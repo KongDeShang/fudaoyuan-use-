@@ -15,6 +15,7 @@
  */
 
 const http = require('http')
+const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
 
 /** @param {any} v @returns {string} */
 function text(v) {
@@ -29,6 +30,7 @@ function text(v) {
  *   getClassId: ()=> string|null,
  *   pair: (body:any)=> Promise<any>|any,
  *   authorize: (body:any)=> Promise<any>|any,
+ *   getSessionToken: (deviceId:string)=> string|null,
  *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
  *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any,
  *   listAttachments: ()=> Promise<any>|any,
@@ -155,16 +157,37 @@ function createSyncServer(options) {
   const port = Number(options.port) || 0
 
   const server = serverModule.createServer(async (/** @type {any} */ req, /** @type {any} */ res) => {
+    /** @type {Buffer|null} */
+    let responseKey = null
     try {
       let body = {}
-      if (req.method === 'POST') body = await readJsonBody(req)
+      if (req.method === 'POST') {
+        const raw = await readJsonBody(req)
+        if (raw && raw.v === 2 && raw.deviceId) {
+          // B3-4：加密请求按 deviceId 查会话 token 解密，认证在解密后仍由 routeRequest 走一遍。
+          const token = options.deps.getSessionToken(String(raw.deviceId))
+          if (!token) {
+            res.writeHead(401, { 'content-type': 'application/json; charset=utf-8' })
+            res.end(Buffer.from(JSON.stringify({ ok: false, reason: '设备未配对' }), 'utf8'))
+            return
+          }
+          responseKey = deriveKey(String(token))
+          body = decryptEnvelope(responseKey, raw)
+        } else {
+          body = raw
+        }
+      }
       const result = await routeRequest(options.deps, { method: req.method, url: req.url, body })
-      const payload = Buffer.from(JSON.stringify(result.body), 'utf8')
+      const outBody = responseKey ? encryptEnvelope(responseKey, result.body) : result.body
+      const payload = Buffer.from(JSON.stringify(outBody), 'utf8')
       res.writeHead(result.status, { 'content-type': 'application/json; charset=utf-8' })
       res.end(payload)
     } catch (error) {
       const message = (error && error.message) || String(error)
-      const payload = Buffer.from(JSON.stringify({ ok: false, reason: message }), 'utf8')
+      const outBody = responseKey
+        ? encryptEnvelope(responseKey, { ok: false, reason: message })
+        : { ok: false, reason: message }
+      const payload = Buffer.from(JSON.stringify(outBody), 'utf8')
       res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
       res.end(payload)
     }

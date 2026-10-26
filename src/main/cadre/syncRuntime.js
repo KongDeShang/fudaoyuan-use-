@@ -176,6 +176,10 @@ function createSyncRuntime(options) {
       getClassId,
       pair,
       authorize: auth,
+      getSessionToken: (/** @type {string} */ deviceId) => {
+        const session = store.getSession(deviceId)
+        return session && session.token ? session.token : null
+      },
       applyOperations: applyAndAck,
       operationsSince,
       listAttachments: attachments.list,

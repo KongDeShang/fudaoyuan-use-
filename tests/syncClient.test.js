@@ -48,4 +48,41 @@ describe('班内同步 HTTP 客户端（ADR-011）', () => {
     const result = await requestJson({ host: '', port: 0, pathname: '/hello', http: fakeHttp({}) })
     expect(result).toMatchObject({ ok: false, reason: '缺少对端地址' })
   })
+
+  it('有 token 时请求体走加密信封，明文 token 与载荷不上线（B3-4）', async () => {
+    /** @type {any} */
+    let sentBody = null
+    const http = {
+      request(_options, cb) {
+        const req = {
+          on: vi.fn(),
+          end: vi.fn((body) => { sentBody = body }),
+          destroy: vi.fn()
+        }
+        setTimeout(() => {
+          cb({
+            statusCode: 200,
+            on(event, handler) {
+              if (event === 'data') handler(Buffer.from(JSON.stringify({ ok: true, ack: [] })))
+              if (event === 'end') setTimeout(handler, 0)
+            }
+          })
+        }, 0)
+        return req
+      }
+    }
+    await pushTo({
+      host: 'h', port: 1,
+      payload: { deviceId: 'd1', classId: 'cls', token: 'secret-token', operations: [{ content: '敏感' }] },
+      http
+    })
+    const wire = JSON.parse(sentBody.toString('utf8'))
+    expect(wire.v).toBe(2)
+    expect(wire.deviceId).toBe('d1')
+    expect(wire.iv).toBeTruthy()
+    expect(wire.ct).toBeTruthy()
+    expect(wire.tag).toBeTruthy()
+    expect(JSON.stringify(wire)).not.toContain('secret-token')
+    expect(JSON.stringify(wire)).not.toContain('敏感')
+  })
 })

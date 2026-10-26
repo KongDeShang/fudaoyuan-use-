@@ -12,6 +12,7 @@
  */
 
 const http = require('http')
+const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
 
 const DEFAULT_TIMEOUT_MS = 8000
 
@@ -29,7 +30,14 @@ function requestJson(options) {
   const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS
   if (!host || !port) return Promise.resolve({ ok: false, reason: '缺少对端地址' })
 
-  const body = Buffer.from(JSON.stringify(options.payload === undefined ? {} : options.payload), 'utf8')
+  const payload = options.payload === undefined ? {} : options.payload
+  const token = payload && payload.token
+  const deviceId = payload && payload.deviceId
+  // 有会话 token 就整包加密（B3-4）；pair / hello 这类握手阶段无 token，仍走明文。
+  const key = token ? deriveKey(String(token)) : null
+  const body = key
+    ? Buffer.from(JSON.stringify({ deviceId, ...encryptEnvelope(key, payload) }), 'utf8')
+    : Buffer.from(JSON.stringify(payload), 'utf8')
 
   return new Promise(resolve => {
     let settled = false
@@ -46,9 +54,14 @@ function requestJson(options) {
         const chunks = []
         res.on('data', (/** @type {Buffer} */ chunk) => chunks.push(chunk))
         res.on('end', () => {
+          const raw = Buffer.concat(chunks)
           let parsed
           try {
-            parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+            if (key && raw.length) {
+              parsed = decryptEnvelope(key, JSON.parse(raw.toString('utf8')))
+            } else {
+              parsed = JSON.parse(raw.toString('utf8'))
+            }
           } catch (_) {
             finish({ ok: false, status: res.statusCode, reason: '对端返回的不是有效 JSON' })
             return

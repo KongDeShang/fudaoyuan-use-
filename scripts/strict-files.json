@@ -5,6 +5,7 @@
   "src/main/cadre/syncAttachmentStore.js",
   "src/main/cadre/syncAuth.js",
   "src/main/cadre/syncClient.js",
+  "src/main/cadre/syncCrypto.js",
   "src/main/cadre/syncDiscovery.js",
   "src/main/cadre/syncIpc.js",
   "src/main/cadre/syncProtocol.js",
