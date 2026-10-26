@@ -1,5 +1,6 @@
 // @ts-check
 import { idbClose, idbDelete, idbLoad, idbSave } from './idb'
+import { stripStudentsForPersistence } from '../../utils/photoStore'
 
 /**
  * 三级降级持久化（T2-B4 part 2）：IndexedDB → localStorage → 内存。
@@ -229,10 +230,16 @@ function save(parts, { base = null, forceLs = false } = {}) {
         unknown.push(part)
         continue
       }
+      // 照片防回写（P4-1）：学生照片在落盘前搬进独立桶，photo 字段从待持久化内容里
+      // 剥离，避免 base64 反复序列化进 IndexedDB。写不进桶时 strip 函数原样返回，
+      // 照片仍留在主记录里，不会因此丢。
+      const value = part === 'students'
+        ? stripStudentsForPersistence(snapshot[part])
+        : snapshot[part]
       try {
-        clean[part] = JSON.parse(JSON.stringify(snapshot[part]))
+        clean[part] = JSON.parse(JSON.stringify(value))
       } catch (_) {
-        clean[part] = snapshot[part]
+        clean[part] = value
       }
       data[part] = clean[part]
     }

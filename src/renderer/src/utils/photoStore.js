@@ -107,6 +107,52 @@ export function getPhoto (studentId) {
   return loadAll()[studentId] || ''
 }
 
+/**
+ * 把一张照片写进独立桶（上传 / 持久化时用）。
+ *
+ * 桶里已有同一张时不再重复写（幂等）；返回成败，失败时调用方必须保留
+ * 主记录里的内联照片 —— 与 migratePhotoAssets 的「写不进桶就不清主记录」
+ * 同一语义，否则照片只活在内存里、关掉就没了。
+ *
+ * @param {string} studentId
+ * @param {string} dataUrl
+ * @returns {{ok:boolean, stored:boolean, error?:string}}
+ */
+export function storePhoto (studentId, dataUrl) {
+  if (!studentId) return { ok: true, stored: false }
+  if (!dataUrl) return { ok: true, stored: false }
+  const map = loadAll()
+  if (map[studentId] === dataUrl) return { ok: true, stored: false }
+  const next = { ...map, [studentId]: dataUrl }
+  const r = saveAll(next)
+  return r.ok ? { ok: true, stored: true } : { ok: false, stored: false, error: r.error }
+}
+
+/**
+ * 持久化前的学生集合清洗：把记录里内联的 photo 搬进独立桶，并返回「可落盘」
+ * 的学生数组（photo 字段已清空）。任何一张写不进桶时**整体返回原数组**（不剥离），
+ * 照片仍留在主记录里、下次落盘再试 —— 与 migratePhotoAssets 的失败语义一致。
+ *
+ * 这是「照片落盘防回写」的唯一落点：主记录 photo 字段只在「上传后、第一次落盘前」
+ * 短暂存在，一经写入桶就从待持久化内容里剥离，base64 不再反复写回 IndexedDB。
+ * @param {any[]} students
+ * @returns {any[]}
+ */
+export function stripStudentsForPersistence (students) {
+  if (!Array.isArray(students)) return students
+  let failed = false
+  const out = students.map(student => {
+    if (!student || !student.id || !student.photo) return student
+    const r = storePhoto(String(student.id), String(student.photo))
+    if (!r.ok) {
+      failed = true
+      return student
+    }
+    return { ...student, photo: '' }
+  })
+  return failed ? students : out
+}
+
 /** 桶里现在有多少张照片（导入报告/诊断要知道「这份数据带没带照片」）。 */
 export function photoBucketCount () {
   return Object.keys(loadAll()).length

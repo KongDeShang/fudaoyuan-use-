@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import {
-  getPhoto, photoBucketCount, exportPhotoBucket, importPhotoBucket, migratePhotoAssets
+  getPhoto, photoBucketCount, exportPhotoBucket, importPhotoBucket, migratePhotoAssets,
+  storePhoto, stripStudentsForPersistence
 } from '../src/renderer/src/utils/photoStore.js'
 import { buildBackupPayload, analyzeBackup, labelOf } from '../src/renderer/src/utils/backup.js'
 
@@ -80,6 +81,54 @@ describe('migratePhotoAssets：写桶失败就不许清主记录', () => {
     const r = migratePhotoAssets({ students: [{ id: 's1' }], markDirty: () => { dirty++ } })
     expect(r).toEqual({ ok: true, moved: 0, cleared: 0 })
     expect(dirty).toBe(0)
+  })
+})
+
+describe('storePhoto / stripStudentsForPersistence：照片落盘防回写（P4-1）', () => {
+  it('storePhoto 幂等：同一张不重复写桶，返回 stored:false', () => {
+    const storage = fakeStorage()
+    let writes = 0
+    const realSet = storage.setItem
+    storage.setItem = (k, v) => { writes++; realSet(k, v) }
+    globalThis.localStorage = storage
+
+    expect(storePhoto('s1', PHOTO)).toEqual({ ok: true, stored: true })
+    expect(storePhoto('s1', PHOTO)).toEqual({ ok: true, stored: false })
+    expect(writes).toBe(1)
+    expect(getPhoto('s1')).toBe(PHOTO)
+  })
+
+  it('storePhoto 写不进桶时返回 ok:false，且不吞异常', () => {
+    globalThis.localStorage = fakeStorage({ throwOnSet: true })
+    const r = storePhoto('s1', PHOTO)
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('空间不足')
+    expect(getPhoto('s1')).toBe('')
+  })
+
+  it('strip 把内联照片搬进桶、清空 photo 字段，且不改原数组', () => {
+    const students = [
+      { id: 's1', photo: PHOTO, name: '甲' },
+      { id: 's2', name: '乙' }   // 没有照片的记录原样保留
+    ]
+    const out = stripStudentsForPersistence(students)
+    expect(out[0].photo).toBe('')
+    expect(out[1].name).toBe('乙')
+    expect(getPhoto('s1')).toBe(PHOTO)
+    expect(students[0].photo).toBe(PHOTO)   // 不就地改 reactive 数组
+  })
+
+  it('strip 任一张写不进桶时整体原样返回，不丢照片', () => {
+    importPhotoBucket({ s1: 'data:old' })
+    const students = [{ id: 's1', photo: PHOTO }]
+    globalThis.localStorage.setItem = () => {
+      const e = new Error('quota exceeded')
+      e.name = 'QuotaExceededError'
+      throw e
+    }
+    const out = stripStudentsForPersistence(students)
+    expect(out).toBe(students)
+    expect(students[0].photo).toBe(PHOTO)
   })
 })
 
