@@ -30,6 +30,9 @@ release-rebuild/
 # 文件名、体积与 SHA-256 见 src/main/llm/ModelRegistry.js 的 TIERS。
 resources/models/
 
+# 本地 embedding 小模型（bge GGUF，约 50MB，不进 git；随包由 extraResources 打入）。
+resources/embeddings/
+
 # IDE
 .idea/
 .vscode/

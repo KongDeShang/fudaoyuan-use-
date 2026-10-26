@@ -90,8 +90,8 @@ electronFuses:
 # ⚠️ **不要在这里补 models 段。** 少写它就是"不随包带模型"的全部含义；
 # 补上会让安装包凭空多出几百 MB，而那个模型买到的东西很少（见文件头）。
 # OCR 语言包不是模型（约 32MB，扫描识别的功能必备），照常携带。
-# 注意 resources/ocr 是**唯一**一项 extraResources —— 再加一项之前先想清楚
-# 它是不是又一个"几百 MB 换一点点能力"。
+# embedding 检索的小模型（bge-small GGUF，约 50MB）也随包 —— 用户已定（P3-2）。
+# 其余大模型（0.5GB~4.7GB）仍按需下载、绝不随包。
 extraResources:
   - from: resources/ocr
     to: ocr
@@ -99,6 +99,10 @@ extraResources:
       - '**/*.gz'
       - 'worker.min.js'
       - 'core/**'
+  - from: resources/embeddings
+    to: embeddings
+    filter:
+      - '*.gguf'
 
 win:
   icon: build/icon.ico
