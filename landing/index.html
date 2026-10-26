@@ -476,6 +476,22 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .kicker-short{display:inline}
   .hero .kicker{font-size:10px;letter-spacing:.02em;padding:6px 10px;white-space:nowrap}
 }
+
+/* 首屏字体层级：突出“表格和材料”与“时间还给学生” */
+.hero h1{font-weight:900;line-height:1.08;letter-spacing:-.055em}
+.hero h1 .hl{position:relative;display:inline-block;isolation:isolate;z-index:0}
+.hero h1 .hl::after{content:"";position:absolute;left:-3px;right:-3px;bottom:.08em;height:.17em;background:rgba(245,158,11,.32);z-index:-1;border-radius:3px}
+.hero .sub{font-size:20px;line-height:1.75;color:var(--ink2)}
+.hero .sub b{color:var(--brand-text);font-weight:800}
+.hero-def{max-width:860px;font-size:15px;line-height:1.65;color:var(--ink2)}
+.hero-def b{color:var(--ink);font-weight:800}
+.hero-def .def-row{display:block}
+.hero-def .def-row + .def-row{margin-top:2px}
+@media(max-width:600px){
+  .hero h1{letter-spacing:-.04em}
+  .hero .sub{font-size:16px}
+  .hero-def{font-size:14px;padding:0 20px;max-width:calc(100% - 8px)}
+}
 </style>
 </head>
 <body>
@@ -515,9 +531,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
   <div class="hero-top">
     <div class="kicker reveal"><span class="dot"></span><span class="kicker-full">统一安装包 · 装时选角色 · 本机运行 · 离线可用 · v3.6.0</span><span class="kicker-short">统一安装包 · 装时选角色 · 离线可用 · v3.6.0</span></div>
-    <h1 id="hero-title" class="reveal">别让表格和材料，<br /><span class="g">把学生工作挤没了。</span></h1>
-    <p class="sub reveal">把档案、考勤、谈话、评议收进一台电脑，<br />把时间还给学生。</p>
-    <p class="hero-def reveal"><span>辅导员端管多班，班干部端管单班。</span><span>数据留在本机，AI 也在本机；</span><span>找文件，查数据，不再翻聊天记录。</span></p>
+    <h1 id="hero-title" class="reveal">别让<span class="hl">表格和材料</span>，<br /><span class="g">把学生工作挤没了。</span></h1>
+    <p class="sub reveal">把档案、考勤、谈话、评议收进一台电脑，<br /><b>把时间还给学生。</b></p>
+    <p class="hero-def reveal"><span class="def-row">辅导员端管多班，班干部端管单班。</span><span class="def-row"><b>数据留在本机，AI 也在本机</b>；找文件、查数据，不再翻聊天记录。</span></p>
     <div class="type-line reveal" aria-label="AI 演示提问示例">问 AI：<span class="w" id="typeword">哪个班缺勤率最高？</span><span class="type-cursor" aria-hidden="true"></span></div>
     <div class="cta reveal">
       <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载 Windows 版</a>
