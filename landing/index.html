@@ -1154,6 +1154,100 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .lan-spokes path,.lan-core::before,.ld-status{animation:none}
   .lan-packets{display:none}
 }
+
+/* 班委协同：从各自电脑到班长主数据 */
+.team-head h2{font-size:clamp(29px,3.1vw,39px)}
+.sync-stage{display:grid;grid-template-columns:250px minmax(50px,1fr) 190px minmax(50px,1fr) 300px;gap:8px;align-items:center;max-width:1040px;margin:0 auto 26px;padding:28px 24px;border-radius:24px;border:1px solid rgba(22,119,255,.12);background:radial-gradient(520px 300px at 70% 45%,rgba(22,119,255,.1),transparent 70%),linear-gradient(135deg,rgba(255,255,255,.76),rgba(238,248,255,.58));box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 24px 54px rgba(16,88,180,.08);backdrop-filter:blur(14px);overflow:hidden}
+.sync-stage::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(22,119,255,.11) 1px,transparent 1px);background-size:22px 22px;opacity:.3;-webkit-mask-image:radial-gradient(60% 70% at 50% 50%,#000,transparent 76%);mask-image:radial-gradient(60% 70% at 50% 50%,#000,transparent 76%);pointer-events:none}
+.sync-col{position:relative;z-index:2;display:flex;flex-direction:column;gap:8px}
+.sync-label{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;letter-spacing:.1em;color:var(--ink3);margin-bottom:2px}
+.sync-device{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(22,119,255,.13);background:rgba(255,255,255,.82);box-shadow:0 8px 18px rgba(16,88,180,.05)}
+.sync-device b{display:block;font-size:11.5px;line-height:1.3;color:var(--ink)}
+.sync-device small{display:block;font-size:9.5px;color:var(--ink3)}
+.sync-device .ld-status{width:6px;height:6px}
+.sync-more{font-size:9.5px;color:var(--ink3);padding-left:20px;margin-top:1px}
+.sync-arrow{position:relative;height:70px;z-index:1}
+.sync-arrow::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:linear-gradient(90deg,rgba(22,119,255,.06),rgba(22,119,255,.34),rgba(22,119,255,.06))}
+.sync-arrow::after{content:"›";position:absolute;right:-2px;top:50%;transform:translateY(-55%);font-size:20px;line-height:1;color:var(--brand-text)}
+.sync-arrow span{position:absolute;left:50%;top:calc(50% - 20px);transform:translateX(-50%);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.06em;color:var(--brand-text);white-space:nowrap}
+.sync-arrow i{position:absolute;left:0;top:calc(50% - 2px);width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 9px rgba(22,119,255,.8);animation:syncDot 2s linear infinite}
+.sync-arrow--2 i{animation-delay:.9s}
+@keyframes syncDot{0%{left:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:calc(100% - 6px);opacity:0}}
+.sync-hub{position:relative;z-index:2;text-align:center;padding:18px 12px;border-radius:16px;border:1px solid rgba(22,119,255,.24);background:rgba(255,255,255,.9);box-shadow:0 16px 36px rgba(16,88,180,.12),0 0 0 6px rgba(22,119,255,.04)}
+.sync-hub::before{content:"";position:absolute;inset:-8px;border-radius:20px;border:1px solid rgba(22,119,255,.1);animation:hubPulse 3s ease-in-out infinite;pointer-events:none}
+.sync-wifi{display:inline-flex;align-items:flex-end;gap:2px;height:16px;margin-bottom:7px}
+.sync-wifi i{display:block;width:4px;border-radius:2px;background:var(--brand-text);animation:wifi 1.4s ease-in-out infinite}
+.sync-wifi i:nth-child(1){height:7px}.sync-wifi i:nth-child(2){height:11px;animation-delay:.15s}.sync-wifi i:nth-child(3){height:15px;animation-delay:.3s}
+@keyframes wifi{50%{opacity:.35}}
+.sync-hub b{display:block;font-size:14px;letter-spacing:-.02em;color:var(--ink)}
+.sync-hub small{display:block;margin-top:4px;font-size:9.5px;line-height:1.5;color:var(--ink3)}
+.sync-hub__chips{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:9px}
+.sync-hub__chips span{font-size:8px;color:var(--ink3);background:rgba(22,119,255,.05);border:1px solid rgba(22,119,255,.12);border-radius:5px;padding:2px 5px}
+.sync-ledger{padding:16px;border-radius:14px;border:1px solid rgba(22,119,255,.18);background:linear-gradient(150deg,rgba(255,255,255,.95),rgba(235,247,255,.84));box-shadow:0 16px 36px rgba(16,88,180,.1)}
+.sync-ledger__eyebrow{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.08em;color:var(--brand-text)}
+.sync-ledger b{display:block;margin-top:5px;font-size:16px;letter-spacing:-.02em;color:var(--ink)}
+.sync-ledger ul{list-style:none;display:grid;gap:4px;margin-top:10px;border-top:1px solid rgba(22,119,255,.09);padding-top:8px}
+.sync-ledger li{display:flex;justify-content:space-between;font-size:10px;color:var(--ink3)}
+.sync-ledger li em{font-style:normal;color:var(--brand-text);font-weight:700}
+.sync-conflict{display:flex;align-items:center;gap:5px;margin-top:9px;padding:5px 7px;border-radius:6px;background:rgba(245,158,11,.09);font-size:9px;color:#8a5d0a}
+.sync-conflict i{width:5px;height:5px;border-radius:50%;background:var(--amber)}
+@media(max-width:900px){
+  .sync-stage{grid-template-columns:1fr;gap:10px;padding:16px}
+  .sync-arrow{height:28px}
+  .sync-arrow span{top:2px}.sync-arrow::after{right:50%;top:auto;bottom:-2px;transform:translateX(50%) rotate(90deg)}
+  .sync-arrow i{animation:none;left:50%;top:8px}
+  .sync-more{padding-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .sync-arrow i,.sync-hub::before,.sync-wifi i{animation:none}
+}
+
+/* 班委协同：一个可读的产品界面，而不是抽象连线 */
+.team-ui{max-width:1040px;margin:0 auto 26px;border-radius:20px;border:1px solid rgba(22,119,255,.16);background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(247,252,255,.88));box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 30px 70px rgba(16,88,180,.12);overflow:hidden;backdrop-filter:blur(16px)}
+.tu-bar{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;border-bottom:1px solid rgba(22,119,255,.1);background:rgba(255,255,255,.72)}
+.tu-dots{display:flex;gap:5px}.tu-dots i{width:7px;height:7px;border-radius:50%;background:#dbe7f5}.tu-dots i:first-child{background:#f7b7b1}.tu-dots i:nth-child(2){background:#f7dca6}.tu-dots i:nth-child(3){background:#b9e6cf}
+.tu-bar>b{font-size:11.5px;font-weight:800;color:var(--ink)}
+.tu-status{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--ink3)}
+.tu-status i{width:6px;height:6px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(16,185,129,.12);animation:pulse 2.2s infinite}
+.tu-body{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:300px}
+.tu-side{padding:16px 12px;border-right:1px solid rgba(22,119,255,.1);background:linear-gradient(180deg,rgba(245,251,255,.8),rgba(255,255,255,.6))}
+.tu-label{display:block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.1em;color:var(--ink3);margin:0 4px 7px}
+.tu-role{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;margin-bottom:2px;border:1px solid transparent}
+.tu-role.is-main{background:rgba(22,119,255,.07);border-color:rgba(22,119,255,.14)}
+.tu-dot{width:6px;height:6px;border-radius:50%;background:var(--teal);flex:none}
+.tu-dot.c{background:var(--brand)}.tu-dot.v{background:var(--teal)}.tu-dot.a{background:var(--amber)}.tu-dot.t{background:#7c6cf0}
+.tu-role b{display:block;font-size:10.5px;line-height:1.3;color:var(--ink)}
+.tu-role small{display:block;font-size:8.5px;color:var(--ink3)}
+.tu-role em{margin-left:auto;font-style:normal;font-size:8px;color:var(--teal);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.tu-role.is-main em{color:var(--brand-text)}
+.tu-main{padding:17px 20px;display:flex;flex-direction:column;gap:10px}
+.tu-mainhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.tu-mainhead .tu-label{margin-left:0}
+.tu-mainhead h3{font-size:17px;letter-spacing:-.03em;color:var(--ink);margin-top:3px}
+.tu-sync{display:inline-flex;align-items:center;gap:5px;font-size:8.5px;color:var(--brand-text);background:rgba(22,119,255,.07);border:1px solid rgba(22,119,255,.12);border-radius:5px;padding:3px 6px;white-space:nowrap}
+.tu-sync i{width:4px;height:4px;border-radius:50%;background:var(--brand);animation:pulse 1.2s infinite}
+.tu-changes{display:grid;gap:6px;margin-top:1px}
+.tu-change{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;border:1px solid rgba(22,119,255,.09);background:rgba(255,255,255,.7);animation:tuRow .85s cubic-bezier(.22,1,.36,1) both}
+.tu-change:nth-child(2){animation-delay:.12s}.tu-change:nth-child(3){animation-delay:.24s}
+@keyframes tuRow{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.tu-avatar{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(22,119,255,.09);color:var(--brand-text);font-size:9px;font-weight:800;flex:none}
+.tu-avatar.c{background:rgba(15,184,230,.1);color:#0788ad}.tu-avatar.v{background:rgba(16,185,129,.1);color:#07866a}
+.tu-change b{display:block;font-size:10.5px;line-height:1.3;color:var(--ink)}
+.tu-change small{display:block;font-size:8.5px;color:var(--ink3)}
+.tu-change em{margin-left:auto;font-style:normal;font-size:10.5px;font-weight:800;color:var(--teal);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.tu-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:9px;border-top:1px solid rgba(22,119,255,.08)}
+.tu-conflict{display:inline-flex;align-items:center;gap:5px;font-size:8.5px;color:#8a5d0a;background:rgba(245,158,11,.09);border-radius:5px;padding:3px 6px}
+.tu-conflict i{width:4px;height:4px;border-radius:50%;background:var(--amber)}
+.tu-count{font-size:8.5px;color:var(--ink3)}
+@media(max-width:760px){
+  .tu-body{grid-template-columns:1fr}
+  .tu-side{display:grid;grid-template-columns:1fr 1fr;gap:2px;border-right:0;border-bottom:1px solid rgba(22,119,255,.1);padding:12px}
+  .tu-side .tu-label{grid-column:1/-1}
+  .tu-main{padding:14px}
+  .tu-bar{height:40px}
+}
+@media(max-width:420px){.tu-side{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.tu-status i,.tu-sync i,.tu-change{animation:none}}
 </style>
 </head>
 <body>
@@ -1446,37 +1540,40 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <div class="team-head reveal">
     <div class="team-head__copy">
       <div class="s-eyebrow">班委版协同 <span>TEAM &amp; LAN SYNC</span></div>
-      <h2 id="team-title">一个班，<span class="g2">不止三个班委。</span></h2>
-      <p>班长是主节点，团支书、学委、心理委员、卫生委员、生活委员……各记各的；同一个局域网里，增量汇总成同一份班级数据。</p>
+      <h2 id="team-title">各记各的，<span class="g2">最后合成一份班级数据。</span></h2>
+      <p>班长、团支书、学委、心理委员、卫生委员……各在自己电脑上记；同一个 Wi-Fi 下，班长只收增量，汇总成一份班级数据。</p>
     </div>
-    <div class="team-flags" aria-hidden="true"><span>同一 Wi-Fi</span><span>班长主节点</span><span>增量汇总</span></div>
+    <div class="team-flags" aria-hidden="true"><span>同一 Wi-Fi</span><span>只传增量</span><span>班长主节点</span></div>
   </div>
 
-  <div class="lan-stage lan-radial reveal" role="img" aria-label="班长作为主节点，团支书、学委、心理委员、卫生委员、生活委员各自维护本机记录，在局域网内把增量汇总成同一份班级数据">
-    <svg class="lan-spokes" viewBox="0 0 1000 400" fill="none" preserveAspectRatio="none" aria-hidden="true">
-      <path id="ls-p1" d="M220 70 C 310 70 340 160 390 190"/>
-      <path id="ls-p2" d="M780 70 C 690 70 660 160 610 190"/>
-      <path id="ls-p3" d="M210 190 C 300 190 330 195 390 200"/>
-      <path id="ls-p4" d="M790 190 C 700 190 670 195 610 200"/>
-      <path id="ls-p5" d="M500 330 C 500 300 500 285 500 265"/>
-      <g class="lan-packets">
-        <circle r="4"><animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#ls-p1"/></animateMotion></circle>
-        <circle r="4"><animateMotion dur="3.6s" begin=".8s" repeatCount="indefinite"><mpath href="#ls-p2"/></animateMotion></circle>
-        <circle r="4"><animateMotion dur="3.4s" begin="1.4s" repeatCount="indefinite"><mpath href="#ls-p3"/></animateMotion></circle>
-        <circle r="4"><animateMotion dur="3.8s" begin=".4s" repeatCount="indefinite"><mpath href="#ls-p4"/></animateMotion></circle>
-        <circle r="4"><animateMotion dur="2.8s" begin="1.2s" repeatCount="indefinite"><mpath href="#ls-p5"/></animateMotion></circle>
-      </g>
-    </svg>
-    <div class="lan-peer lan-p1"><span class="ld-status"></span><div><b>团支书</b><small>团日活动</small></div></div>
-    <div class="lan-peer lan-p2"><span class="ld-status c"></span><div><b>学委</b><small>学习考勤</small></div></div>
-    <div class="lan-peer lan-p3"><span class="ld-status v"></span><div><b>心理委员</b><small>心理记录</small></div></div>
-    <div class="lan-peer lan-p4"><span class="ld-status a"></span><div><b>卫生委员</b><small>卫生检查</small></div></div>
-    <div class="lan-peer lan-p5"><span class="ld-status t"></span><div><b>生活委员</b><small>班级事务</small></div></div>
-    <div class="lan-core">
-      <span class="lan-core__kicker">主节点</span>
-      <b>班长</b>
-      <p>汇总增量，维护同一份班级数据</p>
-      <div class="lan-core__chips"><span>增量汇总</span><span>冲突确认</span><span>不共用账号</span></div>
+  <div class="team-ui reveal" role="img" aria-label="班委版协同界面：班长电脑作为主数据，团支书、学委、心理委员、卫生委员、生活委员各自记录，在同一 Wi-Fi 下只同步增量">
+    <div class="tu-bar">
+      <span class="tu-dots"><i></i><i></i><i></i></span>
+      <b>班委版协同</b>
+      <span class="tu-status"><i></i>同一 Wi-Fi · 6 台在线</span>
+    </div>
+    <div class="tu-body">
+      <aside class="tu-side">
+        <span class="tu-label">班委电脑</span>
+        <div class="tu-role is-main"><span class="tu-dot"></span><div><b>班长</b><small>主节点</small></div><em>汇总</em></div>
+        <div class="tu-role"><span class="tu-dot"></span><div><b>团支书</b><small>团日活动</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot c"></span><div><b>学委</b><small>学习考勤</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot v"></span><div><b>心理委员</b><small>心理记录</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot a"></span><div><b>卫生委员</b><small>卫生检查</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot t"></span><div><b>生活委员</b><small>班级事务</small></div><em>在线</em></div>
+      </aside>
+      <main class="tu-main">
+        <div class="tu-mainhead">
+          <div><span class="tu-label">班长电脑 · 班级档案</span><h3>本次汇总</h3></div>
+          <span class="tu-sync">增量同步中<i></i></span>
+        </div>
+        <div class="tu-changes">
+          <div class="tu-change"><span class="tu-avatar">团</span><div><b>团日活动</b><small>团支书 · 3 条新增</small></div><em>+3</em></div>
+          <div class="tu-change"><span class="tu-avatar c">学</span><div><b>学习考勤</b><small>学委 · 2 条修改</small></div><em>+2</em></div>
+          <div class="tu-change"><span class="tu-avatar v">心</span><div><b>心理记录</b><small>心理委员 · 1 条新增</small></div><em>+1</em></div>
+        </div>
+        <div class="tu-foot"><span class="tu-conflict"><i></i>1 条字段冲突待确认</span><span class="tu-count">已汇总 6 条改动</span></div>
+      </main>
     </div>
   </div>
 
@@ -1488,7 +1585,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     </article>
     <article class="rm-card rm-card--sync reveal" style="--d:.08s">
       <div class="rm-top"><span class="rm-no">02</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8"/><path d="M21 3v5h-5"/></svg></span></div>
-      <h3>班长主节点，只汇总增量</h3>
+      <h3>只在同一 Wi-Fi 传增量</h3>
       <p>其他人的改动按操作同步到班长，不传整库、不共用账号；不经过服务器，断网后回到网内继续。</p>
     </article>
     <article class="rm-card rm-card--conflict reveal" style="--d:.16s">
