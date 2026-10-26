@@ -2700,42 +2700,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <p class="tiers-note reveal">统一安装包，安装时选角色；档位功能来自产品真实开关表。本地模型可选档位由授权决定，具体使用哪档看电脑配置。高版本包含低版本全部功能。</p>
 </div></section>
 
-<!-- 怎么开始 -->
-<section id="activate" aria-labelledby="activate-title"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">GET STARTED</div>
-    <h2 id="activate-title">怎么开始 · 怎么升级</h2>
-    <p>一个安装包，装时选角色；装后数据目录与更新源各自独立。</p>
-  </div>
-  <div class="start-timeline rv">
-    <div class="start-step reveal" style="--d:0s">
-      <span class="ss-num">01</span>
-      <div class="ss-body">
-        <span class="ss-meta">INSTALL</span>
-        <h3>下载安装，装时选角色</h3>
-        <p>下载统一安装包，安装时选「辅导员工作平台」（管全校）或「班干部工作平台」（管单班）；装后是两个独立应用。</p>
-      </div>
-    </div>
-    <div class="start-step reveal" style="--d:.08s">
-      <span class="ss-num">02</span>
-      <div class="ss-body">
-        <span class="ss-meta">TRY</span>
-        <h3>先用 30 天</h3>
-        <p>首装即享 30 天标准版全功能；之后基础版继续可用，随时可留。</p>
-      </div>
-    </div>
-    <div class="start-step reveal" style="--d:.16s">
-      <span class="ss-num">03</span>
-      <div class="ss-body">
-        <span class="ss-meta">ACTIVATE</span>
-        <h3>激活 / 升级</h3>
-        <p>需要标准版时，用激活码在应用内激活、绑定本机；双端各自检查更新，互不影响。</p>
-      </div>
-    </div>
-  </div>
-
-</div></section>
-
 <!-- 收尾 CTA -->
 <section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
   <h2 id="cta-title">学生工作，一台电脑管到底</h2>
@@ -2831,7 +2795,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
-    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers','activate'], cur=''
+    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
     doc.querySelectorAll('.navlink').forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+cur)
