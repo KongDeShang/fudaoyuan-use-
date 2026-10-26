@@ -142,6 +142,7 @@
   "src/renderer/src/utils/policyRefs.js",
   "src/renderer/src/utils/psych.js",
   "src/renderer/src/utils/rankAssign.js",
+  "src/renderer/src/utils/review/commands.js",
   "src/renderer/src/utils/safeUrl.js",
   "src/renderer/src/utils/schedule.js",
   "src/renderer/src/utils/sheetDownload.js",

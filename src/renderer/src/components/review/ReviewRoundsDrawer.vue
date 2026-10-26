@@ -47,34 +47,34 @@
           </div>
           <el-form label-width="82px" label-position="right">
             <el-form-item label="标题">
-              <el-input v-model="form.title" placeholder="如：2026 年国家励志奖学金班级评议" />
+              <el-input v-model="form.title" :disabled="!editable" placeholder="如：2026 年国家励志奖学金班级评议" />
             </el-form-item>
             <el-form-item label="评议日期">
-              <el-date-picker v-model="form.reviewDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+              <el-date-picker v-model="form.reviewDate" :disabled="!editable" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
             </el-form-item>
             <el-form-item label="状态">
-              <el-select v-model="form.status" style="width: 100%">
-                <el-option label="草稿" value="draft" />
-                <el-option label="已评议" value="reviewed" />
-                <el-option label="已归档" value="archived" />
-              </el-select>
+              <div class="rr-status">
+                <el-tag :type="statusTagType(form.status)" effect="plain">{{ statusLabel(form.status) }}</el-tag>
+                <el-button v-if="form.status === 'archived'" link size="small" @click="doReopen">解锁</el-button>
+                <el-button v-else-if="!isNew" link size="small" type="primary" @click="doArchive">归档</el-button>
+              </div>
             </el-form-item>
             <el-form-item label="小组成员">
               <div class="rr-members">
                 <div v-for="(m, i) in form.committeeMembers" :key="i" class="rr-member">
-                  <el-input v-model="m.name" placeholder="姓名" />
-                  <el-input v-model="m.role" placeholder="角色（组长/学生代表）" />
-                  <el-button link size="small" type="danger" @click="form.committeeMembers.splice(i, 1)">移除</el-button>
+                  <el-input v-model="m.name" :disabled="!editable" placeholder="姓名" />
+                  <el-input v-model="m.role" :disabled="!editable" placeholder="角色（组长/学生代表）" />
+                  <el-button link size="small" type="danger" :disabled="!editable" @click="form.committeeMembers.splice(i, 1)">移除</el-button>
                 </div>
-                <el-button link size="small" type="primary" @click="form.committeeMembers.push({ name: '', role: '' })">+ 添加成员</el-button>
+                <el-button link size="small" type="primary" :disabled="!editable" @click="form.committeeMembers.push({ name: '', role: '' })">+ 添加成员</el-button>
               </div>
             </el-form-item>
             <el-form-item label="备注">
-              <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="评议范围、公示时间等" />
+              <el-input v-model="form.notes" :disabled="!editable" type="textarea" :rows="2" placeholder="评议范围、公示时间等" />
             </el-form-item>
             <div class="rr-actions">
               <el-button size="small" @click="cancelEdit">取消</el-button>
-              <el-button size="small" type="primary" @click="saveRound">保存批次</el-button>
+              <el-button size="small" type="primary" :disabled="!editable" @click="saveRound">保存批次</el-button>
             </div>
           </el-form>
 
@@ -121,6 +121,9 @@ import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { linkedRecords, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
+import {
+  archiveRound, canMutate, reopenRound, REVIEW_STATUS
+} from '../../utils/review/commands'
 import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 import { classNameOf } from '../../utils/classList'
 import { termOf as termOfAny } from '../../utils/term'
@@ -142,6 +145,9 @@ const editingId = ref('')
 const isNew = ref(false)
 const selectedIds = ref([])
 const form = reactive(emptyForm())
+
+/** 已评议/已归档只读；新建与草稿可编辑。 */
+const editable = computed(() => isNew.value || form.status === REVIEW_STATUS.DRAFT)
 
 function emptyForm() {
   return {
@@ -224,6 +230,40 @@ function cancelEdit() {
   Object.assign(form, emptyForm())
 }
 
+function statusLabel(status) {
+  if (status === REVIEW_STATUS.REVIEWED) return '已评议'
+  if (status === REVIEW_STATUS.ARCHIVED) return '已归档'
+  return '草稿'
+}
+
+function statusTagType(status) {
+  if (status === REVIEW_STATUS.ARCHIVED) return 'info'
+  if (status === REVIEW_STATUS.REVIEWED) return 'success'
+  return 'warning'
+}
+
+function doArchive() {
+  const result = archiveRound(store, editingId.value)
+  if (!result.ok) {
+    ElMessage.warning(result.message || '归档失败')
+    return
+  }
+  form.status = REVIEW_STATUS.ARCHIVED
+  logChangeTo(store, { collection: 'reviewRounds', action: '编辑', detail: `归档评议批次：${result.data.title}` })
+  ElMessage.success('已归档')
+}
+
+function doReopen() {
+  const result = reopenRound(store, editingId.value)
+  if (!result.ok) {
+    ElMessage.warning(result.message || '解锁失败')
+    return
+  }
+  form.status = REVIEW_STATUS.DRAFT
+  logChangeTo(store, { collection: 'reviewRounds', action: '编辑', detail: `解锁评议批次：${result.data.title}` })
+  ElMessage.success('已解锁')
+}
+
 function saveRound() {
   if (!String(form.title || '').trim()) {
     ElMessage.warning('先填一个评议标题')
@@ -232,7 +272,6 @@ function saveRound() {
   const payload = {
     title: String(form.title).trim(),
     reviewDate: form.reviewDate || today(),
-    status: form.status || 'draft',
     committeeMembers: form.committeeMembers
       .map(m => ({ name: String(m.name || '').trim(), role: String(m.role || '').trim() }))
       .filter(m => m.name),
@@ -244,7 +283,7 @@ function saveRound() {
     updatedAt: new Date().toISOString()
   }
   if (isNew.value || !editingId.value) {
-    const record = { id: uid('rr'), createdAt: new Date().toISOString(), ...payload }
+    const record = { id: uid('rr'), createdAt: new Date().toISOString(), status: REVIEW_STATUS.DRAFT, ...payload }
     const result = mutation.createRecord({ collection: 'reviewRounds', record, reason: 'review-round:create' })
     if (!result.ok) {
       ElMessage.error(result.conflict?.message || '评议批次创建失败')
@@ -258,6 +297,11 @@ function saveRound() {
   }
   const current = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!current) return
+  const gate = canMutate(current, 'basics')
+  if (!gate.allowed) {
+    ElMessage.warning(gate.message || '当前状态不可编辑')
+    return
+  }
   const before = { ...current }
   const result = mutation.updateRecord({
     collection: 'reviewRounds',
@@ -379,6 +423,7 @@ watch(() => props.modelValue, (v) => {
 .rr-form { min-width: 0; }
 .rr-form__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .rr-head-actions { display: flex; align-items: center; gap: 4px; }
+.rr-status { display: flex; align-items: center; gap: 8px; }
 .rr-members { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .rr-member { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; align-items: center; }
 .rr-actions { display: flex; justify-content: flex-end; gap: 8px; }
