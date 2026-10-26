@@ -1409,6 +1409,17 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .tu-avatar.a{background:rgba(245,158,11,.1);color:#8a5d0a}
 .tu-avatar.t{background:rgba(124,108,240,.1);color:#6656cf}
 .tu-change .tu-idle{color:var(--ink3);font-weight:600;font-size:8.5px}
+
+/* 标题层级：局域网协同最大，价值主张次之 */
+.team-head{display:block;text-align:center;max-width:1040px;margin:0 auto 26px}
+.team-head .s-eyebrow{justify-content:center;font-size:9px;letter-spacing:.16em;color:var(--ink3);font-weight:700}
+.team-head .s-eyebrow span{display:none}
+.team-head h2{font-size:clamp(36px,4.4vw,52px);line-height:1.15;letter-spacing:-.055em;margin-top:10px;color:var(--ink)}
+.team-subtitle{margin-top:12px!important;font-size:clamp(19px,2.2vw,27px)!important;line-height:1.35!important;font-weight:800!important;letter-spacing:-.03em;color:var(--ink)!important;max-width:none!important}
+.team-subtitle span{background:linear-gradient(100deg,#0752c7,#1677ff 55%,#0fb8e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.team-lead{max-width:none!important;margin:12px auto 0!important;font-size:13.5px!important;line-height:1.7!important;color:var(--ink2)!important}
+@media(max-width:1024px){.team-lead{font-size:12.5px!important}}
+@media(max-width:600px){.team-head h2{font-size:33px}.team-subtitle{font-size:18px!important}.team-lead{font-size:12.5px!important}}
 </style>
 </head>
 <body>
@@ -1700,11 +1711,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 <section id="team" aria-labelledby="team-title" style="background:linear-gradient(180deg,rgba(22,119,255,.05),transparent)"><div class="wrap">
   <div class="team-head reveal">
     <div class="team-head__copy">
-      <div class="s-eyebrow">班委版协同 <span>TEAM &amp; LAN SYNC</span></div>
-      <h2 id="team-title">各记各的，<span class="g2">最后汇成一份班级数据。</span></h2>
-      <p>班长、团支书、学委、心理委员、卫生委员……各管自己那块，在各自电脑上记；同一个 Wi-Fi 下只同步改动，最后由班长汇总。</p>
+      <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
+      <h2 id="team-title">班委局域网协同</h2>
+      <p class="team-subtitle">各记各的，<span>最后汇成一份班级数据。</span></p>
+      <p class="team-lead">班长、团支书、学委、心理委员、卫生委员……各管自己那块，在各自电脑上记；同一个 Wi-Fi 下只同步改动，最后由班长汇总。</p>
     </div>
-    <div class="team-flags" aria-hidden="true"><span>同一 Wi-Fi</span><span>只同步改动</span><span>班长汇总</span></div>
   </div>
 
   <div class="team-ui reveal" role="img" aria-label="班委版协同界面：左侧是班长、团支书、学委、心理委员、卫生委员、生活委员各自的电脑，右侧是班长汇总后的班级主数据，中间只双向同步增量">
