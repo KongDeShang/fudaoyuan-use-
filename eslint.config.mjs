@@ -14,6 +14,7 @@ export default [
       'dist-cadre/**',
       'release/**',
       'release-cadre/**',
+      'release-unified/**',
       // `release-rebuild/` 是"打到别处"的第二份产物（见 electron-builder.rebuild.yml）。
       // 里面是源码的**拷贝**，不忽略就会让 `npm run lint` 一次报几百条 ——
       // 本次就是这么发现的：打了一份新包之后 lint 突然 360 errors。

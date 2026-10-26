@@ -7,6 +7,7 @@ dist/
 dist-cadre/
 release/
 release-cadre/
+release-unified/
 # 遗留：不再有"离线包/在线包"两种形态（理由见 electron-builder.yml 文件头）。
 # 下面两行只为拦住旧流程留下的目录 —— 那里面有 900MB 的产物，若出现在
 # `git status` 里，`git add -A` 就会把它们提进仓库。**删掉那两个目录之后，

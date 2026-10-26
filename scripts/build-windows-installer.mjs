@@ -30,6 +30,10 @@ const products = {
   cadre: {
     config: 'electron-builder.cadre.yml',
     output: 'release-cadre'
+  },
+  unified: {
+    config: 'electron-builder.yml',
+    output: 'release-unified'
   }
 }
 
@@ -58,7 +62,7 @@ if (isUnified) {
   runVite('counselor')
 }
 
-const product = isUnified ? products.counselor : products[editionName]
+const product = isUnified ? products.unified : products[editionName]
 if (!product) {
   console.error(`未知产品 edition：${editionName}`)
   process.exit(2)
