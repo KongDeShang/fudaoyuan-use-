@@ -5,7 +5,7 @@ import {
   KEEP_ALIVE_BUDGET,
   keepAliveBudgetReport,
   keepAliveMissingViews
-} from '../src/renderer/src/utils/keepAliveBudget.js'
+} from '../../src/renderer/src/utils/keepAliveBudget.js'
 
 /**
  * P4-1「keep-alive 内存量化」的静态门禁：
@@ -15,7 +15,7 @@ import {
 
 function viewSource(name) {
   return readFileSync(
-    new URL(`../src/renderer/src/views/${name}.vue`, import.meta.url),
+    new URL(`../../src/renderer/src/views/${name}.vue`, import.meta.url),
     'utf8'
   )
 }
