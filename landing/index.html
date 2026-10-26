@@ -583,6 +583,30 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 }
 @media(max-width:600px){.pain-collage{grid-template-columns:1fr}.pain-center b{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.pain-card{animation:none}}
+
+/* 痛点区压缩：四列卡片墙，左右铺开 */
+.pain-punch{display:flex;align-items:center;justify-content:center;gap:18px;margin:0 auto 26px;color:var(--ink);font-size:19px;font-weight:800;letter-spacing:-.02em;text-align:center}
+.pain-punch span{width:64px;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.45));flex:none}
+.pain-punch span:last-child{background:linear-gradient(90deg,rgba(22,119,255,.45),transparent)}
+.pain-collage{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start;min-height:0;max-width:1120px;margin:0 auto;padding:8px 0 10px}
+.pain-card{position:relative;left:auto;right:auto;top:auto;width:auto;margin:0;transform:translateX(var(--x,0)) rotate(var(--r));animation:painFloat 8s ease-in-out infinite;animation-delay:var(--d)}
+.pain-card:nth-child(4n+1){--x:-7px;margin-top:10px}
+.pain-card:nth-child(4n+2){--x:8px;margin-top:30px}
+.pain-card:nth-child(4n+3){--x:-4px;margin-top:0}
+.pain-card:nth-child(4n){--x:7px;margin-top:40px}
+.pain-card:hover{transform:translateX(0) rotate(0) translateY(-7px)}
+.pain-solution{max-width:900px;margin-top:22px}
+@media(max-width:980px){
+  .pain-collage{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .pain-card{margin-top:0!important}
+  .pain-punch{font-size:17px;margin-bottom:18px}
+  .pain-punch span{width:34px}
+}
+@media(max-width:600px){
+  .pain-collage{grid-template-columns:1fr}
+  .pain-punch{font-size:16px;gap:10px}
+  .pain-punch span{width:18px}
+}
 </style>
 </head>
 <body>
@@ -685,13 +709,10 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <div class="s-head reveal">
     <div class="s-eyebrow">DO YOU RELATE</div>
     <h2 id="pain-title">这些场景，<span class="g2">你中了几个？</span></h2>
-    <p>12 个最常见的学生工作漏点，每个都在偷偷加班。</p>
+    <p>这些学生工作漏点，每个都在偷偷加班。</p>
   </div>
-  <div class="pain-collage reveal" aria-label="十二个常见的学生工作漏点">
-    <div class="pain-center" aria-hidden="true">
-      <span>12 个漏点</span>
-      <b>漏掉的时间，<br />最后都变成加班。</b>
-    </div>
+  <div class="pain-punch reveal"><span aria-hidden="true"></span><b>漏掉的时间，最后都变成加班。</b><span aria-hidden="true"></span></div>
+  <div class="pain-collage reveal" aria-label="常见的学生工作漏点">
     <div class="pain-card pain-card--excel pc1" style="--r:-3.2deg;--d:0s">
       <span class="pain-tag">Excel</span>
       <b>通知名单_最终版(真).xlsx</b>
@@ -720,7 +741,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="pain-card pain-card--stat pc6" style="--r:-2.4deg;--d:-5s">
       <span class="pain-tag">统计</span>
       <b>要一个数字，翻半天表</b>
-      <span>各班人数、挂科、缺勤，最后还被问准不准</span>
+      <span>人数、挂科、缺勤，还要被问准不准</span>
     </div>
     <div class="pain-card pain-card--backup pc7" style="--r:1.4deg;--d:-2.5s">
       <span class="pain-tag">备份</span>
@@ -735,12 +756,12 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="pain-card pain-card--urge pc9" style="--r:-2.2deg;--d:-1.5s">
       <span class="pain-tag">催促</span>
       <b>催材料像讨债</b>
-      <span>群里 @ 三遍，私聊一圈，最后还是少两份</span>
+      <span>群里 @ 三遍，私聊一圈，还是少两份</span>
     </div>
     <div class="pain-card pain-card--ledger pc10" style="--r:1.6deg;--d:-3.5s">
       <span class="pain-tag">台账</span>
       <b>上面要台账，临时补三遍</b>
-      <span>会议、谈话、走访记录，格式每次都不一样</span>
+      <span>会议、谈话、走访记录，格式总在变</span>
     </div>
     <div class="pain-card pain-card--comment pc11" style="--r:-1.8deg;--d:-5s">
       <span class="pain-tag">评语</span>
@@ -750,10 +771,10 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="pain-card pain-card--privacy pc12" style="--r:2.4deg;--d:-0.5s">
       <span class="pain-tag">隐私</span>
       <b>学生信息随手发微信群</b>
-      <span>身份证、家庭、心理记录，转手就说不清</span>
+      <span>身份证、家庭、心理记录，转发失控</span>
     </div>
   </div>
-  <div class="pain-solution reveal">
+  <div class="pain-solution">
     <span class="arrow" aria-hidden="true">→</span>
     <p><b>辅导员工作平台</b>与<b>班干部工作平台</b>，把这些事各自收掉：<br />辅导员端管多班、班干部端管单班，<u>数据只留在本机</u>，班级之间走 .ewclass。</p>
   </div>
