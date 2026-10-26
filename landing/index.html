@@ -2182,6 +2182,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .ss-body h3{font-size:18px}
   .ss-body p{font-size:12.5px}
 }
+
+/* 第一步说明保持单行，并移除底部下载链接 */
+.start-cta{display:none}
+.ss-body p{max-width:none;white-space:nowrap;font-size:13px}
+@media(max-width:900px){.ss-body p{white-space:normal;font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -2701,7 +2706,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         <p>需要标准版时，用激活码在应用内激活、绑定本机；双端各自检查更新，互不影响。</p>
       </div>
     </div>
-    <a class="start-cta" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">下载统一安装包 <span aria-hidden="true">→</span></a>
   </div>
 
   <div class="faq">
