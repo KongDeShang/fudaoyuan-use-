@@ -1,10 +1,12 @@
 # 2026Q4 班委端单班化体验优化计划
 
-- 状态：**待确认**
+- 状态：**已执行完成（C-1–C-8）**
 - 日期：2026-10-27
 - 基线：v4.0.0（已发布，tag `v4.0.0`）；分支 `codex/2026q4-batch-a-stabilization`
 - 关联：`AGENTS.md`（双产品边界）、`docs/architecture/dual-product-boundaries.md`
 - 口径：本计划只做**班委端单班体验收口**，不新增跨班能力、不改数据模型、不另建产品判断；所有分支经 `useWorkspaceCapabilities()` 的 `singleClass` / `canPickClass` / `showClassSummary` 消费，业务页不散写 `isCadre` / `__APP_EDITION__`。
+
+> 执行备注：C-5 经核对已由既有 `Home.vue` 的 `cadreKpiItems`（人数 / 本周考勤 / 待办 / 待谈话）覆盖，无需重复新增；C-7 本轮先落地「待处理冲突」计数，「已落档 / 无主(孤儿)」因口径需与数据体检统一、另案确认后再补。
 
 ## 0. 背景与已完成基线
 
