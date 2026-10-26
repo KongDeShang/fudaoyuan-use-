@@ -41,11 +41,7 @@ jobs:
           fi
           echo "✓ 未发现入库的私钥"
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: npm
-
+      # 自托管 runner 使用机器上的 Node（.nvmrc 与系统版本一致），不再下载 Node 工具链。
       # electron 的二进制有一百多兆，而这里的测试全部跑在 node 环境里、
       # 一条都不需要真的启动 Electron。跳过下载，CI 从几分钟变几十秒。
       - name: 安装依赖
@@ -80,11 +76,6 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: npm
 
       # 这里**不能**跳过 Electron 二进制：Playwright 要真的启动 Electron。
       - name: 安装依赖
@@ -123,11 +114,6 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: npm
 
       - name: 安装依赖
         run: npm ci
