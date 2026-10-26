@@ -973,6 +973,43 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 /* 场景卡只做垂直轻抬，避免左右错位破坏时间轴 */
 #scenarios .scene.reveal,#scenarios .scene.reveal:nth-child(even){--rx:0;--ry:32px}
+
+/* 团队协作：左侧说明 + 右侧在线状态 + 三张分工卡 */
+#team{background:linear-gradient(180deg,rgba(22,119,255,.045),transparent 38%)}
+.team-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:36px;align-items:end;max-width:1040px;margin:0 auto 30px;text-align:left}
+.team-head .s-eyebrow::before,.team-head .s-eyebrow::after{display:none}
+.team-head h2{font-size:clamp(28px,3vw,38px);line-height:1.25;letter-spacing:-.045em;margin-top:12px}
+.team-head p{max-width:650px;margin-top:12px;font-size:14px;line-height:1.8;color:var(--ink2)}
+.team-live{min-width:236px;padding:14px 16px;border-radius:15px;border:1px solid rgba(22,119,255,.14);background:rgba(255,255,255,.68);backdrop-filter:blur(12px);box-shadow:0 14px 32px rgba(16,88,180,.07)}
+.team-live__eyebrow{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--ink3);letter-spacing:.02em}
+.team-live__eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(16,185,129,.12);animation:pulse 2.2s infinite}
+.team-roles{display:flex;gap:6px;margin:9px 0 5px;flex-wrap:wrap}
+.team-roles span{font-size:11px;font-weight:700;color:var(--brand-text);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.14);border-radius:7px;padding:2px 7px}
+.team-live small{font-size:10px;color:var(--ink3)}
+.roadmap{gap:18px;max-width:1040px}
+.rm-card{--c:#1677ff;--cg:rgba(22,119,255,.1);padding:22px;border-radius:18px;border:1px solid rgba(22,119,255,.13);background:radial-gradient(360px 180px at 95% 0%,var(--cg),transparent 66%),linear-gradient(180deg,#fff,#f8fbff);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 16px 38px rgba(16,88,180,.06);overflow:hidden}
+.rm-card--sync{--c:#0fb8e6;--cg:rgba(15,184,230,.1);border-color:rgba(15,184,230,.15);background:radial-gradient(360px 180px at 95% 0%,var(--cg),transparent 66%),linear-gradient(180deg,#fff,#f7fdff)}
+.rm-card--conflict{--c:#f59e0b;--cg:rgba(245,158,11,.1);border-color:rgba(245,158,11,.16);background:radial-gradient(360px 180px at 95% 0%,var(--cg),transparent 66%),linear-gradient(180deg,#fff,#fffdf7)}
+.rm-card:hover{border-color:var(--c);box-shadow:0 22px 48px rgba(16,88,180,.12)}
+.rm-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.rm-no{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--c);background:var(--cg);border-radius:6px;padding:3px 7px}
+.rm-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.72);border:1px solid rgba(22,119,255,.12);color:var(--c);box-shadow:0 6px 14px rgba(16,88,180,.05)}
+.rm-icon svg{width:17px;height:17px}
+.rm-card h3{font-size:17px;line-height:1.35;letter-spacing:-.02em;margin:0 0 7px;color:var(--ink)}
+.rm-card p{font-size:12.5px;line-height:1.75;color:var(--ink2)}
+.rm-card ul{margin-top:14px}
+.rm-card li::before{content:"·";color:var(--c)}
+.team-note{display:block;width:max-content;max-width:calc(100% - 32px);margin:22px auto 0;padding:8px 16px;border:1px solid rgba(22,119,255,.14);border-radius:999px;background:rgba(255,255,255,.6);font-size:12px;color:var(--ink3);text-align:center}
+.team-note b{color:var(--brand-text)}
+@media(max-width:860px){
+  .team-head{grid-template-columns:1fr;gap:18px}
+  .team-live{width:100%;min-width:0}
+  .roadmap{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .team-head h2{font-size:28px}
+  .team-note{width:auto;border-radius:14px;text-align:left}
+}
 </style>
 </head>
 <body>
@@ -1261,6 +1298,42 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 </div></section>
 
 <!-- 班干部协作 -->
+<section id="team" aria-labelledby="team-title" style="background:linear-gradient(180deg,rgba(22,119,255,.05),transparent)"><div class="wrap">
+  <div class="team-head reveal">
+    <div class="team-head__copy">
+      <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
+      <h2 id="team-title">一个班，几个人，<span class="g2">各记一块。</span></h2>
+      <p>班长、团支书、学委各管自己那块，在各自电脑上记；同一个 Wi-Fi 下按操作增量同步，不用来回发文件。</p>
+    </div>
+    <div class="team-live" aria-hidden="true">
+      <span class="team-live__eyebrow"><i></i>同一个班 · 同一个局域网</span>
+      <div class="team-roles"><span>班长</span><span>团支书</span><span>学委</span></div>
+      <small>各自电脑 · 按操作增量同步</small>
+    </div>
+  </div>
+  <div class="roadmap">
+    <article class="rm-card rm-card--members reveal" style="--d:0s">
+      <div class="rm-top"><span class="rm-no">01</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span></div>
+      <h3>各管一块，各记各的</h3>
+      <p>把班干部成员和各自电脑加进同一个班级工作区；谁负责哪块，各自记，每条记录带操作人和设备。</p>
+      <ul><li>成员与设备单独管理</li><li>设备丢失可单独撤销</li><li>只改自己负责的内容</li></ul>
+    </article>
+    <article class="rm-card rm-card--sync reveal" style="--d:.08s">
+      <div class="rm-top"><span class="rm-no">02</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M8.5 16.03a6 6 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/></svg></span></div>
+      <h3>同一个 Wi-Fi，点一下同步</h3>
+      <p>几台电脑连同一个局域网，点「立即同步」只传改动的记录，不传整库；不经过服务器，也不依赖外网。</p>
+      <ul><li>按操作合并，不做整库覆盖</li><li>断网后回到网内继续</li><li>在办公室局域网就能用</li></ul>
+    </article>
+    <article class="rm-card rm-card--conflict reveal" style="--d:.16s">
+      <div class="rm-top"><span class="rm-no">03</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5"/><path d="M12 17h.01"/></svg></span></div>
+      <h3>改重了，人来定</h3>
+      <p>同一条记录的同一个字段被两个人改过，不静默覆盖；冲突单独列出，人选一边，处理结果留痕。</p>
+      <ul><li>同字段冲突进人工处理</li><li>修改、删除冲突同样处理</li><li>每次处理都写入日志</li></ul>
+    </article>
+  </div>
+  <p class="team-note reveal">不在一起时，用 <b>.ewclass 增量交接包</b>：导入前预览、逐项合并、可整批撤销。</p>
+</div></section>
+
 <!-- AI 工作方式 -->
 <section id="ai" aria-labelledby="ai-title"><div class="wrap">
   <div class="s-head reveal">
@@ -1325,46 +1398,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 </div></section>
 
 <!-- 真实工作场景 -->
-<section id="team" aria-labelledby="team-title" style="background:linear-gradient(180deg,rgba(22,119,255,.05),transparent)"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
-    <h2 id="team-title">一个班，几个班干部一起维护</h2>
-    <p>班长、团支书、学委各管一块，各自电脑上记；同一局域网内按操作增量同步，不用来回发文件。</p>
-  </div>
-  <div class="roadmap">
-    <div class="rm-card reveal" style="--d:0s">
-      <h3>各管一块，各记各的</h3>
-      <p>把班干部成员和各自的电脑加进同一个班级工作区，谁负责哪块各自记；每条记录带操作人和设备。</p>
-      <ul>
-        <li>成员与设备单独管理</li>
-        <li>一台设备丢了可单独撤销</li>
-        <li>每个人只改自己负责的内容</li>
-      </ul>
-    </div>
-    <div class="rm-card reveal" style="--d:.08s">
-      <h3>同一个 Wi-Fi，点一下同步</h3>
-      <p>几台电脑连同一个局域网，点「立即同步」只传改动的那几条记录，不传整库；不经过服务器，也不依赖外网。</p>
-      <ul>
-        <li>按操作合并，不是整库覆盖</li>
-        <li>断网了，回到网内继续</li>
-        <li>办公室内就能用</li>
-      </ul>
-    </div>
-    <div class="rm-card reveal" style="--d:.16s">
-      <h3>撞车了，人来定</h3>
-      <p>同一条记录被两个人改了同一个字段，不静默覆盖：冲突单独列出来，人选一边，处理结果留痕。</p>
-      <ul>
-        <li>同字段冲突进人工处理</li>
-        <li>修改 / 删除冲突同样处理</li>
-        <li>每次处理都写进日志</li>
-      </ul>
-    </div>
-  </div>
-  <p class="note reveal">不在一起时，用 <b>.ewclass 交接包</b>：导入前预览、逐项合并、可整批撤销。</p>
-</div></section>
-
-
-
 <!-- 授权档位 -->
 <section id="tiers" aria-labelledby="tiers-title"><div class="wrap">
   <div class="s-head reveal">
@@ -1539,7 +1572,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
-    var ids = ['pain','matrix','scenarios','ai','whylocal','team','tiers','activate','versions'], cur=''
+    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers','activate','versions'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
     doc.querySelectorAll('.navlink').forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+cur)
