@@ -165,10 +165,10 @@ export const DEFAULT_RULES = [
     category: 'psychology',
     enabled: true,
     threshold: null,
-    condition: (ctx) => ctx.hasPsychKeywords,
-    message: (ctx) => `${ctx.name} 近期谈话中出现心理关键词：${ctx.matchedKeywords}`,
+    condition: (ctx) => ctx.keywordHits90 > 0,
+    message: (ctx) => `${ctx.name} 近 90 天命中 ${ctx.keywordHits90} 次心理关键词（${ctx.matchedKeywords}，最近：${ctx.keywordLastDate || '未知'}）`,
     suggestion: '请重点关注，联系心理咨询中心评估',
-    why: (ctx) => [`近期谈话命中心理关键词：${ctx.matchedKeywords}`]
+    why: (ctx) => [`近 90 天命中 ${ctx.keywordHits90} 次：${ctx.matchedKeywords}`]
   },
   {
     id: 'family-keyword',
@@ -276,6 +276,77 @@ export const DEFAULT_RULES = [
     message: (ctx) => `${ctx.name} 为毕业班学生，尚未登记就业意向`,
     suggestion: '了解就业意向，提供就业指导',
     why: () => ['毕业班学生尚未登记就业意向']
+  },
+
+  // ===== 时序规则（P3-1 · T1.4，15 → 19）=====
+  {
+    id: 'talk-frequency-decline',
+    name: '谈话频率下降',
+    severity: 'warning',
+    category: 'talk',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) =>
+      (ctx.focusLevel === 'L1' || ctx.focusLevel === 'L2') &&
+      ctx.talkCountPrev30 >= 2 && ctx.talkCount30 === 0 && ctx.daysSinceLastTalk <= 30,
+    message: (ctx) => `${ctx.name} 前 30-60 天谈话 ${ctx.talkCountPrev30} 次，近 30 天未谈话`,
+    suggestion: '关注谈话频率下降，及时跟进',
+    why: (ctx) => [
+      `前 30-60 天谈话 ${ctx.talkCountPrev30} 次，近 30 天 0 次`,
+      `关注等级 ${ctx.focusLevel}`
+    ]
+  },
+  {
+    id: 'gpa-drop',
+    name: '绩点下滑',
+    severity: 'warning',
+    category: 'academic',
+    enabled: true,
+    threshold: 0.5,
+    condition: (ctx) =>
+      ctx.prevTermGpa != null && ctx.termGpa != null &&
+      ctx.prevTermGpa >= 2.0 && ctx.gpaDrop >= 0.5,
+    message: (ctx) => `${ctx.name} 绩点较上一学期下滑 ${ctx.gpaDrop}（${ctx.prevTermGpa} → ${ctx.termGpa}）`,
+    suggestion: '了解绩点下滑原因，安排学业帮扶',
+    why: (ctx) => [`上期绩点 ${ctx.prevTermGpa}，本期 ${ctx.termGpa}，下滑 ${ctx.gpaDrop}`]
+  },
+  {
+    id: 'attendance-escalation',
+    name: '缺勤升级',
+    severity: 'warning',
+    category: 'attendance',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => {
+      if (ctx.lastAbsentSpan < 2 || !ctx.lastAbsentEnd) return false
+      if (daysSince(ctx.lastAbsentEnd, Date.now()) > 60) return false
+      return ctx.priorAbsentSpan === 0
+        ? ctx.lastAbsentSpan >= 3
+        : ctx.lastAbsentSpan > ctx.priorAbsentSpan
+    },
+    message: (ctx) => `${ctx.name} 最近一次连续缺勤 ${ctx.lastAbsentSpan} 天，较上一次（${ctx.priorAbsentSpan || 0} 天）升级`,
+    suggestion: '关注缺勤升级，及时谈话了解原因',
+    why: (ctx) => [
+      `最近连续缺勤 ${ctx.lastAbsentSpan} 天`,
+      `上一次 ${ctx.priorAbsentSpan || 0} 天`
+    ]
+  },
+  {
+    id: 'psych-keyword-escalation',
+    name: '心理关键词升级',
+    severity: 'critical',
+    category: 'psychology',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) =>
+      ctx.keywordHits90 >= 2 && ctx.keywordLastDate &&
+      daysSince(ctx.keywordLastDate, Date.now()) <= 21,
+    message: (ctx) => `${ctx.name} 近 90 天命中 ${ctx.keywordHits90} 次心理关键词，且最近 21 天内仍有命中`,
+    suggestion: '立即安排谈话并联系心理咨询中心',
+    why: (ctx) => [
+      `近 90 天命中 ${ctx.keywordHits90} 次`,
+      `最近命中 ${ctx.keywordLastDate}`
+    ]
   }
 ]
 

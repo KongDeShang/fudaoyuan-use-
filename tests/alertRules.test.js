@@ -392,13 +392,20 @@ describe('谈话关键词与回访', () => {
     expect(found[0].message).toContain('失眠')
   })
 
-  it('日期在 5 条以外的关键词不再触发', () => {
+  it('关键词只在 90 天窗口内触发，窗口外不再触发（旧「最近 5 条」已改为 90 天）', () => {
     const talks = [
       ...Array.from({ length: 5 }, (_, i) => ({ studentName: '张伟', date: daysAgo(i + 1), content: '正常' })),
       { studentName: '张伟', date: daysAgo(30), content: '提到自杀念头' }
     ]
     const store = makeStore({ students: [student()], talks })
-    expect(hits(scanAlerts(store), 'psych-keyword')).toHaveLength(0)
+    // 30 天前仍在 90 天窗口内 → 触发（比旧「最近 5 条」更宽）
+    expect(hits(scanAlerts(store), 'psych-keyword')).toHaveLength(1)
+
+    const old = makeStore({
+      students: [student()],
+      talks: [{ studentName: '张伟', date: daysAgo(100), content: '提到自杀念头' }]
+    })
+    expect(hits(scanAlerts(old), 'psych-keyword')).toHaveLength(0)
   })
 
   it('家庭危机关键词单独一条规则', () => {

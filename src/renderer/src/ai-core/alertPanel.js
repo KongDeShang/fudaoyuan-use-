@@ -39,14 +39,18 @@ export const RULE_DESCRIPTIONS = {
   'no-talk-l1': '一级关注学生超过 7 天（默认，可在设置调整）没有谈话记录',
   'no-talk-l2': '二级关注学生超过 14 天（默认，可在设置调整）没有谈话记录',
   'talk-follow-overdue': '谈话回访已逾期未完成',
-  'psych-keyword': '近期谈话记录中出现心理关键词（焦虑、抑郁、失眠、自残等）',
+  'psych-keyword': '近 90 天谈话记录中出现心理关键词（焦虑、抑郁、失眠、自残等）',
   'family-keyword': '近期谈话记录中出现家庭危机关键词（单亲、孤儿、家暴、经济困难等）',
   'attendance-absent': '连续缺勤达到 3 天（默认，可在设置调整）',
   'attendance-low-rate': '本月缺勤占比高于 20%（默认，可在设置调整）',
   'discipline-active': '当前有在处（未解除）的处分记录',
   'safety-unresolved': '关联安全事件未处理完毕',
   'no-activity-60': '超过 60 天没有任何谈话或考勤记录',
-  'graduating-no-plan': '毕业班学生尚未登记就业意向'
+  'graduating-no-plan': '毕业班学生尚未登记就业意向',
+  'talk-frequency-decline': '一级/二级关注学生近 30 天未谈话，前 30-60 天至少谈过 2 次',
+  'gpa-drop': '绩点较上一学期下滑 0.5 及以上（上一学期绩点 ≥ 2.0）',
+  'attendance-escalation': '最近一次连续缺勤天数较上一次升级（且发生在 60 天内）',
+  'psych-keyword-escalation': '近 90 天命中 2 次及以上心理关键词，且最近 21 天内仍有命中'
 }
 
 /**
