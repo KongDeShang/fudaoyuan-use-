@@ -215,6 +215,18 @@ describe('组合规则与预警强度（P3-1 · T2）', () => {
     const ids = RULE_COMBOS.map(c => c.id)
     expect(new Set(ids).size).toBe(ids.length)
   })
+
+  it('autoActions：只实例化参数，不调 store；工具限定 createTalk/createTask', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    const alerts = scanAlerts(store)
+    const l1 = alerts.find(a => a.ruleId === 'psych-l1')
+    expect(l1.actions.length).toBeGreaterThan(0)
+    expect(l1.actions.every(a => ['createTalk', 'createTask'].includes(a.tool))).toBe(true)
+    expect(l1.actions[0].params.studentName).toBe('张伟')
+  })
 })
 
 describe('重点关注（psych-l1 / no-talk-l1 / no-talk-l2）', () => {

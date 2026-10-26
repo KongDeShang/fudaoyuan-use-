@@ -58,6 +58,10 @@ export const DEFAULT_RULES = [
     why: (ctx) => [
       `重点关注等级 L1，类别「${ctx.focusCategory}」`,
       ctx.hasTalk ? `最近一次谈话在 ${ctx.daysSinceLastTalk} 天前` : '至今没有谈话记录'
+    ],
+    autoActions: [
+      { key: 'talk-today', label: '建一条今天的谈话记录', tool: 'createTalk', params: (ctx) => ({ studentName: ctx.name, content: '（待填写）' }) },
+      { key: 'follow-task', label: '建回访待办', tool: 'createTask', params: (ctx) => ({ title: `回访 ${ctx.name}（${ctx.focusLevel || '关注'}）` }) }
     ]
   },
   {
@@ -124,6 +128,9 @@ export const DEFAULT_RULES = [
     why: (ctx) => [
       '一级关注学生',
       ctx.hasTalk ? `距上次谈话已 ${ctx.daysSinceLastTalk} 天` : '从未谈话'
+    ],
+    autoActions: [
+      { key: 'talk-today', label: '建一条今天的谈话记录', tool: 'createTalk', params: (ctx) => ({ studentName: ctx.name, content: '（待填写）' }) }
     ]
   },
   {
@@ -200,6 +207,9 @@ export const DEFAULT_RULES = [
     why: (ctx) => [
       `连续缺勤 ${ctx.consecutiveAbsent} 次`,
       `本月缺勤 ${ctx.monthAbsentDays} 天`
+    ],
+    autoActions: [
+      { key: 'talk-today', label: '建一条今天的谈话记录', tool: 'createTalk', params: (ctx) => ({ studentName: ctx.name, content: '（待填写）' }) }
     ]
   },
   {
@@ -245,7 +255,10 @@ export const DEFAULT_RULES = [
     condition: (ctx) => ctx.hasUnresolvedSafety,
     message: (ctx) => `${ctx.name} 关联安全事件未处理完毕`,
     suggestion: '请尽快处理并记录处理结果',
-    why: () => ['存在未处理完毕的安全事件']
+    why: () => ['存在未处理完毕的安全事件'],
+    autoActions: [
+      { key: 'follow-task', label: '建安全事件跟进待办', tool: 'createTask', params: (ctx) => ({ title: `跟进 ${ctx.name} 的安全事件` }) }
+    ]
   },
 
   // ===== 综合 =====
@@ -812,6 +825,14 @@ export function scanAlerts(store, options = {}) {
           if (typeof rule.why === 'function') {
             try { why = Array.isArray(rule.why(ctx)) ? rule.why(ctx) : [] } catch (_) { why = [] }
           }
+          const actions = Array.isArray(rule.autoActions)
+            ? rule.autoActions.map((/** @type {any} */ action) => ({
+                key: action.key,
+                label: action.label,
+                tool: action.tool,
+                params: typeof action.params === 'function' ? action.params(ctx) : {}
+              }))
+            : []
           alerts.push({
             id: `${rule.id}::${ctx.id}`,
             ruleId: rule.id,
@@ -824,7 +845,8 @@ export function scanAlerts(store, options = {}) {
             studentName: ctx.name,
             message: rule.message(ctx),
             suggestion: rule.suggestion,
-            why
+            why,
+            actions
           })
         }
       } catch (_) {

@@ -275,6 +275,24 @@
               <span class="pf-block__hint">先处理风险，再补资料</span>
             </div>
 
+            <div v-if="ruleActions.length" class="pf-rule-actions">
+              <div class="pf-rule-actions__head">
+                <span class="pf-rule-actions__title">来自预警</span>
+                <span class="pf-rule-actions__sub">点击生成确认卡，确认后才写入</span>
+              </div>
+              <button
+                v-for="action in ruleActions"
+                :key="action.alertId + action.key"
+                type="button"
+                class="pf-next__item is-risk"
+                @click="runRuleAction(action)"
+              >
+                <span class="pf-next__label">{{ action.label }}</span>
+                <span class="pf-next__hint">{{ action.ruleName }}</span>
+                <span class="pf-next__go" aria-hidden="true">→</span>
+              </button>
+            </div>
+
             <div class="pf-next">
               <div class="pf-next__head">
                 <span class="pf-next__title">下一步</span>
@@ -724,6 +742,8 @@ import {
 import {
   buildRiskContextIndex, buildRiskRadar, buildProfileMetrics, buildRadarShape, riskTone
 } from '../../utils/riskRadar'
+import { scanAlerts } from '../../ai-core/alertRules'
+import { proposeWrite } from '../../utils/ai/writeConfirm'
 import { studentTags } from '../../utils/studentTags'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
@@ -1258,6 +1278,25 @@ const nextActions = computed(() => nextActionsForStudent({
   profile: profile.value,
   absentCount: absentCount.value
 }))
+const ruleAlerts = computed(() => {
+  const id = student.value?.id
+  const name = student.value?.name
+  return scanAlerts(store).filter(a => a.studentId === id || a.studentName === name)
+})
+const ruleActions = computed(() =>
+  ruleAlerts.value.flatMap((/** @type {any} */ alert) =>
+    (alert.actions || []).map((/** @type {any} */ action) => ({
+      ...action,
+      ruleName: alert.ruleName,
+      alertId: alert.id
+    }))
+  )
+)
+function runRuleAction(/** @type {any} */ action) {
+  const result = proposeWrite({ tool: action.tool, params: action.params })
+  if (result && result.error) ElMessage.error(result.error)
+  else ElMessage.success(`已生成确认卡：${action.label}`)
+}
 const moduleSummaries = computed(() => buildModuleSummaries(profile.value, { today: today() }))
 
 const avgScoreText = computed(() => {
@@ -1847,6 +1886,10 @@ function scoreClass(record) {
 .pf-next__item.is-danger .pf-next__label { color: var(--danger-ink); }
 .pf-next__item.is-warn .pf-next__label { color: var(--warn-ink); }
 .pf-next__empty { padding: 8px 2px 4px; font-size: 12px; color: var(--text-mute); }
+.pf-rule-actions { margin-bottom: 14px; }
+.pf-rule-actions__head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.pf-rule-actions__title { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.pf-rule-actions__sub { font-size: 11.5px; color: var(--text-mute); }
 
 .pf-radar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .pf-radar__legend {
