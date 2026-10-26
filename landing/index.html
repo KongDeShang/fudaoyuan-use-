@@ -2236,6 +2236,39 @@ footer{padding:60px 0 28px;background:linear-gradient(180deg,#fff,#f3f9ff);borde
   .foot-col{padding-left:0;border-left:0;border-top:1px solid rgba(22,119,255,.1);padding-top:18px}
   .foot-base{margin-top:28px}
 }
+
+/* 档位与最终 CTA 之间的过渡：从选档到开始 */
+.quick-start{max-width:900px;margin:36px auto 0;padding-top:24px;border-top:1px solid rgba(22,119,255,.12);text-align:center}
+.qs-label{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.16em;color:var(--ink3)}
+.qs-flow{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.qs-flow span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);white-space:nowrap}
+.qs-flow b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid rgba(22,119,255,.18);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;color:var(--brand-text);background:rgba(255,255,255,.55)}
+.qs-flow i{font-style:normal;color:#a9bdd6;font-size:12px}
+.qs-note{margin-top:9px;font-size:9.5px;color:var(--ink3)}
+@media(max-width:700px){
+  .quick-start{margin-top:28px;padding-top:20px}
+  .qs-flow{gap:8px}
+  .qs-flow i{display:none}
+  .qs-flow span{font-size:11px}
+}
+
+/* 选档到开始：放大成真正的过渡流程 */
+.quick-start{max-width:900px;margin:26px auto 0;padding:22px 0 4px;border-top:1px solid rgba(22,119,255,.12);background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent)}
+.qs-label{font-size:9px;letter-spacing:.18em}
+.qs-flow{gap:18px;margin-top:14px}
+.qs-flow span{font-size:14px;gap:8px}
+.qs-flow b{width:26px;height:26px;font-size:9.5px}
+.qs-flow i{font-size:16px}
+.qs-note{font-size:10.5px;margin-top:11px}
+#tiers{padding-bottom:36px}
+section[aria-labelledby="cta-title"]{padding-top:48px}
+@media(max-width:700px){
+  .quick-start{padding-top:18px}
+  .qs-flow{gap:10px}
+  .qs-flow span{font-size:12px}
+  .qs-flow b{width:22px;height:22px}
+  .qs-note{font-size:9.5px}
+}
 </style>
 </head>
 <body>
@@ -2720,6 +2753,17 @@ footer{padding:60px 0 28px;background:linear-gradient(180deg,#fff,#f3f9ff);borde
     </div>
   </div>
   <p class="tiers-note reveal">统一安装包，安装时选角色；档位功能来自产品真实开关表。本地模型可选档位由授权决定，具体使用哪档看电脑配置。高版本包含低版本全部功能。</p>
+
+  <div class="quick-start reveal">
+    <span class="qs-label">从选档到开始</span>
+    <div class="qs-flow">
+      <span><b>01</b>下载安装包</span><i>→</i>
+      <span><b>02</b>装时选角色</span><i>→</i>
+      <span><b>03</b>先用 30 天</span><i>→</i>
+      <span><b>04</b>需要时激活</span>
+    </div>
+    <p class="qs-note">激活码在应用内粘贴，绑定本机；升级不迁移数据。</p>
+  </div>
 </div></section>
 
 <!-- 收尾 CTA -->
