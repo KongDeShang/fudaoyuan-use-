@@ -1420,6 +1420,24 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .team-lead{max-width:none!important;margin:12px auto 0!important;font-size:13.5px!important;line-height:1.7!important;color:var(--ink2)!important}
 @media(max-width:1024px){.team-lead{font-size:12.5px!important}}
 @media(max-width:600px){.team-head h2{font-size:33px}.team-subtitle{font-size:18px!important}.team-lead{font-size:12.5px!important}}
+
+/* 标题区：更克制的高级感 */
+.team-head{position:relative;padding:4px 0 2px}
+.team-head::before{content:"";position:absolute;left:50%;top:-90px;width:700px;height:300px;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(22,119,255,.1),rgba(15,184,230,.04) 42%,transparent 70%);filter:blur(4px);pointer-events:none;z-index:-1}
+.team-head .s-eyebrow{display:flex;align-items:center;justify-content:center;gap:12px;font-size:8.5px;letter-spacing:.24em;color:#6a7f9e;font-weight:700}
+.team-head .s-eyebrow::before,.team-head .s-eyebrow::after{content:"";display:block;width:32px;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.35))}
+.team-head .s-eyebrow::after{background:linear-gradient(90deg,rgba(22,119,255,.35),transparent)}
+.team-head h2{font-size:clamp(38px,4.8vw,58px);font-weight:700;line-height:1.12;letter-spacing:-.06em;color:#0b1e3a;background:linear-gradient(180deg,#0a1b33 10%,#17365e 92%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-top:12px}
+.team-subtitle{margin-top:12px!important;font-size:clamp(20px,2.1vw,26px)!important;font-weight:600!important;letter-spacing:-.02em;color:#203a5c!important}
+.team-subtitle span{background:linear-gradient(100deg,#0a3f9e,#1166d8 68%,#0b8fd6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.team-lead{margin:10px auto 0!important;font-size:13px!important;line-height:1.75!important;color:#5f738f!important;letter-spacing:.01em}
+.team-head__copy::after{content:"";display:block;width:48px;height:1px;margin:18px auto 0;background:linear-gradient(90deg,transparent,rgba(22,119,255,.38),transparent)}
+@media(max-width:600px){
+  .team-head h2{font-size:34px}
+  .team-subtitle{font-size:18px!important}
+  .team-lead{font-size:12.5px!important}
+  .team-head .s-eyebrow::before,.team-head .s-eyebrow::after{width:18px}
+}
 </style>
 </head>
 <body>
