@@ -281,3 +281,156 @@ export function restoreRound(store, roundId, ctx = {}) {
   if (!result.ok) return fail('CONFLICT', (result.conflict && result.conflict.message) || '保存失败')
   return ok(result.record)
 }
+
+/**
+ * 把一条荣誉/资助记录关联到评议批次（只认「尚未归入评议」的记录）。
+ * 已归入其他批次时返回 MOVE_REQUIRED，由调用方确认后走 moveRecordToRound。
+ *
+ * @param {any} store
+ * @param {string} collection 'honor' | 'finance'
+ * @param {string} recordId
+ * @param {string} roundId
+ * @param {{edition?:string, className?:string}} [ctx]
+ */
+export function linkRecordToRound(store, collection, recordId, roundId, ctx = {}) {
+  const round = roundById(store, roundId)
+  const gate = canMutate(round, 'link')
+  if (!gate.allowed) return fail(gate.code, gate.message)
+  if (!inScope(round, ctx)) return fail('FORBIDDEN', '只能在本班范围内操作')
+  const list = Array.isArray(store?.[collection]) ? store[collection] : []
+  const record = list.find(r => r && String(r.id) === String(recordId))
+  if (!record) return fail('NOT_FOUND', '记录不存在')
+  if (record.roundId === round.id) return fail('DUPLICATE', '这条记录已经关联到该批次')
+  if (record.roundId) return fail('MOVE_REQUIRED', '这条记录已归入其他评议，需要先移动')
+  const result = mutationOf(store).updateRecord({
+    collection, id: record.id, patch: { roundId: round.id },
+    expectedRevision: record.revision, reason: 'review-record:link'
+  })
+  if (!result.ok) return fail('CONFLICT', (result.conflict && result.conflict.message) || '关联失败')
+  return ok(result.record)
+}
+
+/** 移动记录：从一个评议批次改到另一个（调用方需先向用户确认，不静默覆盖）。 */
+/** @param {any} store @param {string} collection @param {string} recordId
+ *  @param {string} fromRoundId @param {string} toRoundId @param {{edition?:string, className?:string}} [ctx] */
+export function moveRecordToRound(store, collection, recordId, fromRoundId, toRoundId, ctx = {}) {
+  const target = roundById(store, toRoundId)
+  const gate = canMutate(target, 'link')
+  if (!gate.allowed) return fail(gate.code, gate.message)
+  if (!inScope(target, ctx)) return fail('FORBIDDEN', '只能在本班范围内操作')
+  const list = Array.isArray(store?.[collection]) ? store[collection] : []
+  const record = list.find(r => r && String(r.id) === String(recordId))
+  if (!record) return fail('NOT_FOUND', '记录不存在')
+  if (record.roundId !== String(fromRoundId)) {
+    return fail('CONFLICT', '记录的归属已经变化，请刷新后重试')
+  }
+  const result = mutationOf(store).updateRecord({
+    collection, id: record.id, patch: { roundId: target.id },
+    expectedRevision: record.revision, reason: 'review-record:move'
+  })
+  if (!result.ok) return fail('CONFLICT', (result.conflict && result.conflict.message) || '移动失败')
+  return ok(result.record)
+}
+
+/** 取消关联：清掉 roundId。 */
+/** @param {any} store @param {string} collection @param {string} recordId @param {{edition?:string, className?:string}} [ctx] */
+export function unlinkRecord(store, collection, recordId, ctx = {}) {
+  const list = Array.isArray(store?.[collection]) ? store[collection] : []
+  const record = list.find(r => r && String(r.id) === String(recordId))
+  if (!record) return fail('NOT_FOUND', '记录不存在')
+  if (!record.roundId) return fail('DUPLICATE', '这条记录没有归入任何评议')
+  const round = roundById(store, record.roundId)
+  if (round && !canMutate(round, 'link').allowed) {
+    return fail('LOCKED', '所属评议已归档，不能取消关联')
+  }
+  if (round && !inScope(round, ctx)) return fail('FORBIDDEN', '只能在本班范围内操作')
+  const result = mutationOf(store).updateRecord({
+    collection, id: record.id, patch: { roundId: '' },
+    expectedRevision: record.revision, reason: 'review-record:unlink'
+  })
+  if (!result.ok) return fail('CONFLICT', (result.conflict && result.conflict.message) || '取消关联失败')
+  return ok(result.record)
+}
+
+/**
+ * 从参与学生生成一条荣誉/资助记录（预填学生/学期/评议，roundId 只读关联）。
+ * 生成后仍需用户补全标题/等级等，所以类型/标题给空、日期取评议日期。
+ *
+ * @param {any} store
+ * @param {string} roundId
+ * @param {any} participant 参与学生快照
+ * @param {'honor'|'finance'} collection
+ * @param {{edition?:string, className?:string}} [ctx]
+ */
+export function createRecordFromParticipant(store, roundId, participant, collection, ctx = {}) {
+  const round = roundById(store, roundId)
+  const gate = canMutate(round, 'link')
+  if (!gate.allowed) return fail(gate.code, gate.message)
+  if (!inScope(round, ctx)) return fail('FORBIDDEN', '只能在本班范围内操作')
+  const base = {
+    studentId: text(participant && participant.studentId),
+    studentNo: text(participant && participant.studentNo),
+    studentName: text(participant && participant.name),
+    date: text(round.reviewDate),
+    term: text(round.term),
+    roundId: round.id
+  }
+  const record = collection === 'finance'
+    ? {
+        ...base,
+        type: '', level: '', basis: '', amount: 0, reason: '',
+        status: '已认定', notes: ''
+      }
+    : {
+        ...base,
+        subjectType: 'personal', title: '', type: '', subtype: '', level: '',
+        issuer: '', notes: ''
+      }
+  const result = mutationOf(store).createRecord({
+    collection, record: { id: newId(''), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...record },
+    reason: 'review-record:create-from-participant'
+  })
+  if (!result.ok) return fail('CONFLICT', (result.conflict && result.conflict.message) || '生成失败')
+  return ok(result.record)
+}
+
+/**
+ * 复制评议设置：从 sourceRoundId 复制类型/标题/小组/备注，新建一个草稿批次，
+ * 记录 copiedFromRoundId。不复制参与学生与材料（§8.5 明确「只复制类型/标题/小组/备注」）。
+ *
+ * @param {any} store
+ * @param {string} sourceRoundId
+ * @param {{edition?:string, className?:string}} [ctx]
+ */
+export function copyRoundSettings(store, sourceRoundId, ctx = {}) {
+  const source = roundById(store, sourceRoundId)
+  if (!source) return fail('NOT_FOUND', '源评议批次不存在')
+  if (!inScope(source, ctx)) return fail('FORBIDDEN', '只能在本班范围内操作')
+  const record = {
+    id: newId(''),
+    title: `${source.title || '评议'}（副本）`,
+    module: source.module === 'finance' ? 'finance' : 'honor',
+    reviewType: source.reviewType || (source.module === 'finance' ? '资助' : '评优'),
+    className: text(source.className),
+    term: text(source.term),
+    reviewDate: '',
+    status: REVIEW_STATUS.DRAFT,
+    committeeMembers: (source.committeeMembers || []).map((/** @type {any} */ m) => ({ ...m })),
+    participants: [],
+    resultSummary: '',
+    publicityDate: '',
+    reviewedAt: null,
+    archivedAt: null,
+    deletedAt: null,
+    deletedReason: '',
+    copiedFromRoundId: source.id,
+    notes: text(source.notes),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  }
+  const result = mutationOf(store).createRecord({
+    collection: 'reviewRounds', record, reason: 'review-round:copy-settings'
+  })
+  if (!result.ok) return fail('CONFLICT', (result.conflict && result.conflict.message) || '复制失败')
+  return ok(result.record)
+}

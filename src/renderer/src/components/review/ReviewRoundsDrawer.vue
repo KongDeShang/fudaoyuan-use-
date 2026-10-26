@@ -131,6 +131,9 @@
                     style="width: 150px"
                     @change="v => onParticipantChange(p, 'result', v)"
                   />
+                  <el-button link size="small" type="primary" :disabled="!editable" @click="generateRecord(p)">
+                    生成记录
+                  </el-button>
                 </div>
               </div>
             </div>
@@ -167,8 +170,8 @@ import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { linkedRecords, participantsOf, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
 import {
-  addParticipants, archiveRound, canMutate, participantKey, reopenRound,
-  setParticipantDecision, REVIEW_STATUS
+  addParticipants, archiveRound, canMutate, createRecordFromParticipant,
+  linkRecordToRound, participantKey, reopenRound, setParticipantDecision, REVIEW_STATUS
 } from '../../utils/review/commands'
 import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 import { classNameOf } from '../../utils/classList'
@@ -236,18 +239,22 @@ function linkSelected() {
   const round = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!round || !selectedIds.value.length) return
   const collection = round.module === 'honor' ? 'honor' : 'finance'
-  let count = 0
+  let linked = 0
+  let skipped = 0
   for (const id of selectedIds.value) {
-    const record = store[collection].find(r => r && r.id === id)
-    if (!record || record.roundId) continue
-    record.roundId = round.id
-    count += 1
+    const result = linkRecordToRound(store, collection, id, round.id)
+    if (result.ok) linked += 1
+    else skipped += 1
   }
-  if (count) {
+  if (linked) {
     store.markDirty(collection)
-    logChangeTo(store, { collection, action: '编辑', detail: `批量关联 ${count} 条记录到评议批次：${round.title}` })
-    ElMessage.success(`已关联 ${count} 条记录`)
+    logChangeTo(store, { collection, action: '编辑', detail: `批量关联 ${linked} 条记录到评议批次：${round.title}` })
   }
+  ElMessage.success(
+    linked
+      ? `已关联 ${linked} 条记录${skipped ? `，${skipped} 条已归入其他批次未动` : ''}`
+      : '这些记录已归入其他评议，未改动'
+  )
   selectedIds.value = []
 }
 
@@ -340,6 +347,19 @@ function onParticipantChange(participant, field, value) {
     store, editingId.value, participantKey(participant), { [field]: value }
   )
   if (!result.ok) ElMessage.warning(result.message || '保存失败')
+}
+
+function generateRecord(participant) {
+  const round = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!round) return
+  const collection = round.module === 'finance' ? 'finance' : 'honor'
+  const result = createRecordFromParticipant(store, round.id, participant, collection)
+  if (!result.ok) {
+    ElMessage.warning(result.message || '生成失败')
+    return
+  }
+  const label = collection === 'finance' ? '资助' : '荣誉'
+  ElMessage.success(`已为 ${participant.name} 生成一条${label}记录，请到${label}页面补全标题与等级`)
 }
 
 function saveRound() {
@@ -512,7 +532,7 @@ watch(() => props.modelValue, (v) => {
 .rr-participants__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rr-participants__hint { font-size: 12px; color: var(--text-3); }
 .rr-participant-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
-.rr-participant { display: grid; grid-template-columns: minmax(140px, 1fr) 88px 110px 150px; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); }
+.rr-participant { display: grid; grid-template-columns: minmax(140px, 1fr) 88px 110px 150px auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); }
 .rr-participant__name { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-1); }
 .rr-candidates { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; }
 .rr-candidate { height: 26px; }
