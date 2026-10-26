@@ -154,6 +154,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pair: (payload) => ipcRenderer.invoke('cadre-sync:pair', payload),
     push: (payload) => ipcRenderer.invoke('cadre-sync:push', payload),
     pull: (payload) => ipcRenderer.invoke('cadre-sync:pull', payload),
+    revoke: (payload) => ipcRenderer.invoke('cadre-sync:revoke', payload),
     setOutbox: (payload) => ipcRenderer.invoke('cadre-sync:set-outbox', payload),
     setAttachments: (payload) => ipcRenderer.invoke('cadre-sync:set-attachments', payload),
     listAttachments: (payload) => ipcRenderer.invoke('cadre-sync:list-attachments', payload),

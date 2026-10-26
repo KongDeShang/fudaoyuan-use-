@@ -51,6 +51,23 @@
       </div>
     </section>
 
+    <section v-if="(status?.sessions || []).length" class="diff__section">
+      <h4>已配对设备</h4>
+      <div v-for="session in status.sessions" :key="session.deviceId" class="diff__peer">
+        <span class="diff__peer-name">{{ session.name || session.deviceId }}</span>
+        <el-tag v-if="session.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
+        <el-tag v-if="session.revokedAt" type="info" effect="plain" size="small">已撤销</el-tag>
+        <span class="diff__peer-addr">{{ session.deviceId }}</span>
+        <el-button
+          v-if="monitor && !session.revokedAt"
+          link
+          type="danger"
+          size="small"
+          @click="emit('revoke', session.deviceId)"
+        >撤销</el-button>
+      </div>
+    </section>
+
     <section v-if="lastResult" class="diff__section">
       <h4>最近一次同步</h4>
       <p class="diff__muted">{{ lastResult }}</p>
@@ -71,7 +88,7 @@ const props = defineProps({
   pairCode: { type: String, default: '' }
 })
 
-const emit = defineEmits(['toggle-monitor'])
+const emit = defineEmits(['toggle-monitor', 'revoke'])
 const conflictsCount = computed(() => (props.status?.conflicts || []).length)
 </script>
 

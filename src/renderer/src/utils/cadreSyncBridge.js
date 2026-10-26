@@ -60,6 +60,12 @@ export async function cadreSyncPull(payload) {
   return await api().pull(payload)
 }
 
+/** @param {{deviceId:string}} payload */
+export async function cadreSyncRevoke(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().revoke(payload)
+}
+
 /** @param {any[]} operations */
 export async function cadreSyncSetOutbox(operations) {
   if (!api()) return { ok: false, reason: 'no-electron' }

@@ -34,6 +34,7 @@
             :monitor="isMonitor"
             :pair-code="pairCode"
             @toggle-monitor="toggleMonitor"
+            @revoke="revokeDevice"
           />
         </el-tab-pane>
         <el-tab-pane label="本班冲突" name="conflicts">
@@ -72,7 +73,7 @@ import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncResolveConflict,
   cadreSyncSetOutbox, cadreSyncSetAttachments, cadreSyncListAttachments, cadreSyncGetAttachment,
-  cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, onCadreSyncIncoming
+  cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, cadreSyncRevoke, onCadreSyncIncoming
 } from '../../utils/cadreSyncBridge'
 import { addAttachmentFile } from '../../utils/ebridge'
 import { uid } from '../../utils/dates'
@@ -303,6 +304,17 @@ async function toggleMonitor(on) {
     name: deviceName.value,
     isMonitor: on
   })
+  await refreshStatus()
+}
+
+/** 撤销一台已配对设备：主进程吊销会话 token，之后该设备的请求一律 401。 */
+async function revokeDevice(deviceId) {
+  const result = await cadreSyncRevoke({ deviceId: String(deviceId || '') })
+  if (!result.ok) {
+    ElMessage.warning(result.reason || '撤销失败')
+    return
+  }
+  ElMessage.success('设备已撤销')
   await refreshStatus()
 }
 

@@ -99,6 +99,15 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return { ok: true, status: runtime.status() }
   })
 
+  ipcMain.handle('cadre-sync:revoke', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const deviceId = String((payload && payload.deviceId) || '')
+    if (!deviceId) return { ok: false, reason: '缺少设备标识' }
+    const result = runtime.store.revokeSession(deviceId)
+    logEvent({ operation: 'revoke', level: result.ok ? 'warn' : 'info', message: result.ok ? `设备 ${deviceId} 已撤销` : (result.reason || '撤销失败') })
+    return result
+  })
+
   ipcMain.handle('cadre-sync:start', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const port = Number((payload && payload.port) || 0)
