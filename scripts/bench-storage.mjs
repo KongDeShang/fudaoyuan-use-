@@ -17,13 +17,18 @@ import { idbDelete, idbLoad, idbSave } from '../src/renderer/src/stores/persiste
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = join(ROOT, 'tests', 'benchmarks', 'storage.json')
+const SCALE_BASELINE = join(ROOT, 'tests', 'benchmarks', 'storage-100k.json')
 const UPDATE = process.argv.includes('--update')
+// 十万级基准：--scale 100000（P3-4 数据库 revisit 的入场券，不进 CI 常规门禁）
+const SCALE = Number(process.argv.includes('--scale')
+  ? (process.argv[process.argv.indexOf('--scale') + 1] || '100000')
+  : '10000')
 
 function makeData() {
   const students = Array.from({ length: 300 }, (_, i) => ({
     id: 's' + i, name: '学生' + i, studentNo: '2024' + String(i).padStart(4, '0'), class: '计算机' + (i % 10 + 1) + '班'
   }))
-  const scores = Array.from({ length: 10000 }, (_, i) => ({
+  const scores = Array.from({ length: SCALE }, (_, i) => ({
     id: 'sc' + i, studentName: '学生' + (i % 300), studentId: 's' + (i % 300),
     subject: '科目' + (i % 20), score: 40 + (i % 61), fullScore: 100, date: '2026-10-01'
   }))
@@ -52,13 +57,14 @@ async function main() {
   const load = await measure(() => idbLoad())
   const current = { fullSave, dirtySave, load, records: data.scores.length, students: data.students.length, measuredAt: new Date().toISOString() }
   console.log(JSON.stringify(current, null, 2))
-  if (UPDATE || !existsSync(BASELINE)) {
-    mkdirSync(dirname(BASELINE), { recursive: true })
-    writeFileSync(BASELINE, JSON.stringify(current, null, 2) + '\n')
-    console.log('基线已写入', BASELINE)
+  const baselineFile = SCALE >= 100000 ? SCALE_BASELINE : BASELINE
+  if (UPDATE || !existsSync(baselineFile)) {
+    mkdirSync(dirname(baselineFile), { recursive: true })
+    writeFileSync(baselineFile, JSON.stringify(current, null, 2) + '\n')
+    console.log('基线已写入', baselineFile)
     return
   }
-  const base = JSON.parse(readFileSync(BASELINE, 'utf8'))
+  const base = JSON.parse(readFileSync(baselineFile, 'utf8'))
   let failed = false
   for (const key of ['fullSave', 'dirtySave', 'load']) {
     const limit = Number(base[key]) * 1.2
