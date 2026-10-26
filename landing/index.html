@@ -909,6 +909,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   #matrix .mcard.reveal{clip-path:none!important;transition:none!important}
   #matrix .mcard::before{width:74px!important;transition:none!important}
 }
+
+.ewflow-head{text-align:center;margin:34px auto 20px;max-width:760px}
+.ewflow-head span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.16em;color:var(--brand-text)}
+.ewflow-head h3{margin-top:8px;font-size:clamp(18px,1.8vw,22px);font-weight:700;letter-spacing:-.02em;color:var(--ink)}
+@media(max-width:600px){.ewflow-head{margin-top:24px}.ewflow-head h3{font-size:17px}}
 </style>
 </head>
 <body>
@@ -1106,7 +1111,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         <div class="mrow"><dt>班级范围</dt><dd>多班、多学期、<b>全校口径</b>；跨班统计与排名。</dd></div>
         <div class="mrow"><dt>安装与更新</dt><dd>统一安装包，<b>装时选角色</b>；装后独立更新源。</dd></div>
         <div class="mrow"><dt>数据</dt><dd>本机独立数据目录，与班干部端互不读写。</dd></div>
-        <div class="mrow"><dt>与班委端</dt><dd>下发评议任务与材料清单；接收 <b>.ewclass</b>，预览、逐项批准、可整批撤销。</dd></div>
+        <div class="mrow"><dt>与班委端</dt><dd>接收班干部上交的 <b>.ewclass</b>，预览、去重、逐项整合入库，可整批撤销。</dd></div>
       </dl>
       <div class="tags"><span class="tag">学生档案</span><span class="tag">成绩</span><span class="tag">考勤</span><span class="tag">谈话</span><span class="tag">预警</span><span class="tag">待办</span><span class="tag">资助</span><span class="tag">党团</span><span class="tag">荣誉</span><span class="tag">班级评议</span><span class="tag">材料归档</span></div>
       <div class="dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「辅导员工作平台」</span></div>
@@ -1119,22 +1124,26 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         <div class="mrow"><dt>班级范围</dt><dd>一个实例只绑定<b>一个班级</b>，不提供跨班切换；当前班级就是工作区边界。</dd></div>
         <div class="mrow"><dt>安装与更新</dt><dd>统一安装包，<b>装时选角色</b>；装后独立更新源。</dd></div>
         <div class="mrow"><dt>数据</dt><dd>本机独立数据目录，与辅导员端互不读写。</dd></div>
-        <div class="mrow"><dt>与辅导员端</dt><dd>照清单收材料，一键打包上交 <b>.ewclass</b>；删除只能作「建议删除」。</dd></div>
+        <div class="mrow"><dt>与辅导员端</dt><dd>整理本班记录与材料，一键打包上交 <b>.ewclass</b>；删除只能作「建议删除」。</dd></div>
       </dl>
       <div class="tags"><span class="tag">学生档案</span><span class="tag">成绩</span><span class="tag">考勤</span><span class="tag">谈话</span><span class="tag">待办</span><span class="tag">班级评议</span><span class="tag">材料归档</span><span class="tag">一人一档材料包</span></div>
       <div class="dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「班干部工作平台」</span></div>
     </div>
   </div>
 
+  <div class="ewflow-head reveal">
+    <span>DATA HANDOFF</span>
+    <h3>从班干部到辅导员，三步整合本班数据</h3>
+  </div>
   <div class="ewflow rv">
-    <div class="ew-step reveal" style="--d:0s"><div class="n">STEP 1</div><h4>辅导员下发</h4><p>下发评议任务与材料清单，截止时间和缺项一眼看清。</p></div>
-    <div class="ew-step reveal" style="--d:.08s"><div class="n">STEP 2</div><h4>班干部打包上交</h4><p>照单收齐后一键打包 <b>.ewclass</b>，谁交了谁没交一屏可见。</p></div>
-    <div class="ew-step reveal" style="--d:.16s"><div class="n">STEP 3</div><h4>辅导员批准入库</h4><p>先自动备份，再预览、去重、冲突检测、逐项批准，可整批撤销。</p></div>
+    <div class="ew-step reveal" style="--d:0s"><div class="n">STEP 1</div><h4>班干部整理</h4><p>本班学生记录、评议材料、名单在班干部端收齐；缺谁、缺哪份，一屏看清。</p></div>
+    <div class="ew-step reveal" style="--d:.08s"><div class="n">STEP 2</div><h4>导出 .ewclass</h4><p>一键打包本班数据与材料，文件名带班级和日期，直接交给辅导员。</p></div>
+    <div class="ew-step reveal" style="--d:.16s"><div class="n">STEP 3</div><h4>辅导员整合</h4><p>先自动备份，再预览、去重、冲突检测、逐项合并入库；整批可撤销。</p></div>
   </div>
 
   <div class="now-note reveal">
     <span class="badge-now">当前</span>
-    <span>当前分发形态：<b>一个统一安装包、安装时选角色</b>。装后即为单一产品，数据目录与更新源各自独立，不提供装后切换角色的入口。</span>
+    <span>当前形态：<b>一个统一安装包、安装时选角色</b>。装后即为单一产品，数据目录与更新源各自独立，不提供装后切换角色的入口。</span>
   </div>
 </div></section>
 
@@ -1151,7 +1160,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="card tilt reveal" style="--d:.14s"><span class="feat-no">03</span><h3>谈话与预警 · 留痕到人</h3><p>谈话记录带时间与内容；预警名单由规则<b>自动生成</b>，待办跟进到具体的人。</p></div>
     <div class="card tilt reveal" style="--d:.21s"><span class="feat-no">04</span><h3>班级评议 · 一个批次一本账</h3><p>建批次、列名单、签到与现场照片；材料清单自动核对，<b>缺谁的、缺哪份一屏列出</b>。</p></div>
     <div class="card tilt reveal" style="--d:.28s"><span class="feat-no">05</span><h3>材料归档 · 一键成包</h3><p>资助、党团、荣誉、评议材料统一归档；导入导出、备份恢复、<b>数据健康检查</b>随用随有。</p></div>
-    <div class="card tilt reveal" style="--d:.35s"><span class="feat-no">06</span><h3>交接 · .ewclass</h3><p>辅导员下发批次与清单，班干部打包上交 <b>.ewclass</b>；导入前备份、预览、逐项批准，可整批撤销。</p></div>
+    <div class="card tilt reveal" style="--d:.35s"><span class="feat-no">06</span><h3>交接 · .ewclass</h3><p>班干部把本班记录与材料打包上交 <b>.ewclass</b>；辅导员端先备份，再预览、去重、整合入库，可整批撤销。</p></div>
   </div>
 </div></section>
 
@@ -1243,15 +1252,15 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="scene reveal" style="--d:.16s">
       <div class="scene-time">14:00</div>
       <div class="scene-body">
-        <h4>班干部：照着材料清单收，缺项当场补</h4>
-        <p>评议批次下发到本班，<b>材料清单和截止时间都写清楚</b>；收齐一键打包 .ewclass 上交，谁交了谁没交，一屏可见。</p>
+        <h4>班干部：本班材料，一次收齐</h4>
+        <p>本班学生记录、评议材料、名单在班干部端收齐，<b>缺谁缺哪份一屏看清</b>；一键打包 .ewclass 交给辅导员。</p>
       </div>
     </div>
     <div class="scene reveal" style="--d:.24s">
       <div class="scene-time">16:00</div>
       <div class="scene-body">
-        <h4>辅导员：收到交接包，逐项批准入库</h4>
-        <p>先自动备份，再逐项预览：每条记录、每个新字段，<b>你点头才入库</b>；不满意整批撤销，像没发生过一样。</p>
+        <h4>辅导员：收到交接包，整合入库</h4>
+        <p>先自动备份，再预览、去重、冲突检测，<b>把本班数据合并进辅导员端</b>；不满意整批撤销，像没发生过一样。</p>
       </div>
     </div>
     <div class="scene reveal" style="--d:.32s">
@@ -1300,7 +1309,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </ul>
     </div>
   </div>
-  <p class="note reveal">不在一起时，用 <b>.ewclass 交接包</b>：导入前预览、逐项批准、可整批撤销。</p>
+  <p class="note reveal">不在一起时，用 <b>.ewclass 交接包</b>：导入前预览、逐项合并、可整批撤销。</p>
 </div></section>
 
 <!-- 授权档位 -->
@@ -1356,7 +1365,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     </div>
     <div class="qa reveal">
       <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a2">班干部的数据怎么到辅导员手里？<span class="qi" aria-hidden="true">+</span></button></h4>
-      <p class="a" id="faq-a2">走 .ewclass 交接包：班干部打包上交，辅导员先自动备份，再预览、去重、冲突检测、逐项批准入库，可整批撤销。Excel 只用于人工查看。</p>
+      <p class="a" id="faq-a2">走 .ewclass 交接包：班干部打包上交，辅导员先自动备份，再预览、去重、冲突检测、逐项合并入库，可整批撤销。Excel 只用于人工查看。</p>
     </div>
     <div class="qa reveal">
       <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a3">AI 会不会改错我的台账？<span class="qi" aria-hidden="true">+</span></button></h4>
