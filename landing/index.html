@@ -2279,6 +2279,38 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
 .cta-card .qs-note{font-size:9.5px}
 #tiers{padding-bottom:52px}
 @media(max-width:700px){.cta-card .quick-start{margin-top:20px;padding-top:16px}.cta-card .qs-flow span{font-size:11px}}
+
+/* 收尾 CTA：深蓝收官面板，流程并入右侧 */
+.cta-card{display:grid;grid-template-columns:1.15fr .85fr;padding:0;text-align:left;background:radial-gradient(620px 320px at 86% -8%,rgba(56,189,248,.25),transparent 66%),radial-gradient(420px 280px at 0% 120%,rgba(37,99,235,.22),transparent 70%),linear-gradient(135deg,#061426,#0a2442 55%,#071b35);border-color:rgba(110,200,255,.18);border-radius:24px;box-shadow:0 34px 80px rgba(3,18,38,.28);overflow:hidden}
+.cta-card::before{content:"";position:absolute;inset:0;right:auto;top:auto;width:auto;height:auto;background-image:linear-gradient(rgba(110,200,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(110,200,255,.04) 1px,transparent 1px);background-size:38px 38px;mask-image:radial-gradient(70% 80% at 30% 30%,#000,transparent 80%);pointer-events:none}
+.cta-main{position:relative;z-index:1;padding:52px 48px}
+.cta-kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.18em;color:#6ed8ff}
+.cta-card h2{margin:12px 0 0;font-size:clamp(34px,4vw,46px);line-height:1.2;letter-spacing:-.05em;color:#f2f9ff;font-weight:800}
+.cta-card h2 span{background:linear-gradient(100deg,#7ee7ff,#3d9bff 70%,#8bb8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cta-card p{max-width:470px;margin:14px 0 24px;font-size:13px;line-height:1.8;color:#9db9cf}
+.cta-card p b{color:#dff4ff}
+.cta-btn{display:inline-flex;align-items:center;gap:16px;background:#fff;color:#08203b;padding:13px 24px;border-radius:9px;font-size:13px;font-weight:700;box-shadow:0 14px 30px rgba(0,0,0,.22)}
+.cta-btn:hover{transform:translateY(-2px);box-shadow:0 18px 36px rgba(0,0,0,.28)}
+.cta-btn span{font-size:16px;line-height:1}
+.cta-steps{position:relative;z-index:1;padding:36px 34px;border-left:1px solid rgba(110,200,255,.12);background:rgba(255,255,255,.025);display:flex;flex-direction:column;justify-content:center}
+.cs-kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.14em;color:#6f96b2}
+.cs-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:12px;border:1px solid rgba(110,200,255,.12);border-radius:11px;overflow:hidden;background:rgba(110,200,255,.1)}
+.cs-grid>div{display:flex;align-items:center;gap:8px;padding:12px 11px;background:rgba(7,26,45,.88)}
+.cs-grid b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;font-weight:700;color:#6ed8ff}
+.cs-grid span{font-size:10.5px;color:#c4dcec}
+.cta-steps p{margin:12px 0 0;font-size:9px;line-height:1.7;color:#6f8aa4}
+@media(max-width:800px){
+  .cta-card{grid-template-columns:1fr}
+  .cta-main{padding:34px 26px 28px}
+  .cta-steps{padding:24px 26px 28px;border-left:0;border-top:1px solid rgba(110,200,255,.12)}
+  .cta-card h2{font-size:32px}
+  .cta-card p{font-size:12.5px}
+}
+
+.cs-kicker{font-size:9px;color:#82a8c2}
+.cs-grid b{font-size:9px}
+.cs-grid span{font-size:11.5px;color:#d1e5f3}
+.cta-steps p{font-size:9.5px;color:#84a0b8}
 </style>
 </head>
 <body>
@@ -2768,21 +2800,22 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
 
 <!-- 收尾 CTA -->
 <section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
-  <h2 id="cta-title">学生工作，一台电脑管到底</h2>
-  <p>33 个模块全开。<b>数据不出本机，AI 也装在本机。</b><br />一个安装包装两个平台，装时选角色。</p>
-  <div class="cta-actions">
-    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a>
-      </div>
-        <div class="quick-start reveal">
-    <span class="qs-label">从选档到开始</span>
-    <div class="qs-flow">
-      <span><b>01</b>下载安装包</span><i>→</i>
-      <span><b>02</b>装时选角色</span><i>→</i>
-      <span><b>03</b>先用 30 天</span><i>→</i>
-      <span><b>04</b>需要时激活</span>
-    </div>
-    <p class="qs-note">激活码在应用内粘贴，绑定本机；升级不迁移数据。</p>
+  <div class="cta-main">
+    <span class="cta-kicker">READY WHEN YOU ARE</span>
+    <h2 id="cta-title">学生工作，<br /><span>一台电脑管到底</span></h2>
+    <p>33 个模块全开。数据不出本机，AI 也装在本机。一个安装包，装时选角色。</p>
+    <a class="btn cta-btn" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">下载统一安装包 <span aria-hidden="true">→</span></a>
   </div>
+  <aside class="cta-steps">
+    <span class="cs-kicker">从选档到开始</span>
+    <div class="cs-grid">
+      <div><b>01</b><span>下载安装包</span></div>
+      <div><b>02</b><span>装时选角色</span></div>
+      <div><b>03</b><span>先用 30 天</span></div>
+      <div><b>04</b><span>需要时激活</span></div>
+    </div>
+    <p>激活码在应用内粘贴，绑定本机；升级不迁移数据。</p>
+  </aside>
 </div></div></section>
 
   <section id="faq" aria-label="常见问题"><div class="wrap">
