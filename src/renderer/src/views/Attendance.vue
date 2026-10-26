@@ -161,7 +161,12 @@
         </div>
         <div class="class-schedule-card__hint">点击有异常的课程，查看具体请假 / 缺勤 / 迟到的同学</div>
       </div>
-      <EmptyState v-else icon="Calendar" title="选择班级查看考勤课表" description="先在上方选择班级，即显示该班每节课请假/缺勤/迟到人数" />
+      <EmptyState
+        v-else
+        icon="Calendar"
+        :title="canPickClass ? '选择班级查看考勤课表' : '本班还没有考勤记录'"
+        :description="canPickClass ? '先在上方选择班级，即显示该班每节课请假/缺勤/迟到人数' : '先去登记考勤，或从名单导入本班学生'"
+      />
     </el-card>
 
     <!-- 班级课表某节课的异常名单 -->

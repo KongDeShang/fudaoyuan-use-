@@ -15,7 +15,7 @@
  * EDU_APP_EDITION=cadre 构建）。
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -45,6 +45,30 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(read('views/Scores.vue')).toContain('canPickClass')
     expect(read('views/Students.vue')).toContain('canPickClass')
     expect(read('components/scores/CourseView.vue')).toContain('canPickClass')
+  })
+
+  it('「选择班级」类空态文案必须走 canPickClass 分支，不得写成静态 title/description', () => {
+    const walk = (dir, out) => {
+      for (const name of readdirSync(dir)) {
+        const full = path.join(dir, name)
+        if (statSync(full).isDirectory()) walk(full, out)
+        else if (name.endsWith('.vue')) out.push(path.relative(SRC, full).split(path.sep).join('/'))
+      }
+      return out
+    }
+    const files = []
+    walk(path.join(SRC, 'views'), files)
+    walk(path.join(SRC, 'components'), files)
+    // 班委端没有班级下拉，任何「选择班级」提示若写成静态属性就会指向一个不存在的控件。
+    const bad = []
+    for (const f of files) {
+      const src = read(f)
+      if (/(?<!:)title="[^"]*(选择班级|全部班级)[^"]*"/.test(src) ||
+          /(?<!:)description="[^"]*(选择班级|全部班级)[^"]*"/.test(src)) {
+        bad.push(f)
+      }
+    }
+    expect(bad, '这些视图的「选择班级」文案没有按 canPickClass 分支').toEqual([])
   })
 
   it('首页与学生的空态文案指向「导入本班学生」', () => {

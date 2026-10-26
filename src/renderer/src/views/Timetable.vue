@@ -82,7 +82,12 @@
       </el-card>
     </div>
 
-    <EmptyState v-else icon="Calendar" title="选择班级查看课表" description="课表按班级维护，学生的全息档案会同步展示本班课表" />
+    <EmptyState
+      v-else
+      icon="Calendar"
+      :title="canPickClass ? '选择班级查看课表' : '本班还没有课表'"
+      :description="canPickClass ? '课表按班级维护，学生的全息档案会同步展示本班课表' : '点右上角新增，给本班维护一份课表'"
+    />
 
     <!-- 课程编辑弹窗 -->
     <EditorModal

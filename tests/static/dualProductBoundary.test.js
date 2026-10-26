@@ -24,6 +24,7 @@ const EDITION_AWARE = new Set([
   'components/layout/WorkspaceScope.vue',
   'components/startup/StartupGate.vue',
   'components/startup/Onboarding.vue',
+  'components/startup/BootSplash.vue',
   'components/startup/LockScreen.vue',
   'components/settings/SettingsProfilePane.vue',
   'components/settings/SettingsAboutPane.vue'
