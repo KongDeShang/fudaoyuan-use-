@@ -90,7 +90,10 @@ electronFuses:
 # ⚠️ **不要在这里补 models 段。** 少写它就是"不随包带模型"的全部含义；
 # 补上会让安装包凭空多出几百 MB，而那个模型买到的东西很少（见文件头）。
 # OCR 语言包不是模型（约 32MB，扫描识别的功能必备），照常携带。
-# embedding 检索的小模型（bge-small GGUF，约 50MB）也随包 —— 用户已定（P3-2）。
+# embedding 检索的小模型（bge-small GGUF，约 50MB）计划随包（P3-2-4）。
+# 但 B2-1 spike（CLS 池化 + 双模型按需加载）尚未验证通过，当前检索走 BM25 兜底。
+# 为避免每次打包都告警「file source doesn't exist」，这里先不声明该目录；
+# spike 通过、决定启用 embedding 后再补回下面这段 extraResources。
 # 其余大模型（0.5GB~4.7GB）仍按需下载、绝不随包。
 extraResources:
   - from: resources/ocr
@@ -99,10 +102,6 @@ extraResources:
       - '**/*.gz'
       - 'worker.min.js'
       - 'core/**'
-  - from: resources/embeddings
-    to: embeddings
-    filter:
-      - '*.gguf'
 
 win:
   icon: build/icon.ico
