@@ -230,17 +230,6 @@ button{font-family:inherit}
 .tag{border:1px solid var(--line2);border-radius:999px;padding:3px 11px;font-size:12px;color:var(--ink2);background:rgba(22,119,255,.05)}
 .mcard .dl{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .mcard .dl .hint{width:100%;font-size:11.5px;color:var(--ink3);line-height:1.6}
-.mtx-wrap{margin-top:40px;overflow-x:auto;border-radius:18px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);box-shadow:var(--shadow)}
-.mtx{width:100%;border-collapse:collapse;min-width:660px;table-layout:fixed}
-.mtx th,.mtx td{padding:14px 16px;text-align:left;font-size:13px;border-bottom:1px solid rgba(22,119,255,.08);vertical-align:top;line-height:1.75}
-.mtx th:first-child,.mtx td:first-child{width:23%}
-.mtx thead th{background:rgba(22,119,255,.06);color:#1e3a6e;font-weight:800;font-size:13.5px}
-.mtx thead th:first-child{border-top-left-radius:12px}
-.mtx thead th:last-child{border-top-right-radius:12px}
-.mtx td:first-child{color:#1e3a6e;font-weight:700}
-.mtx tbody tr:last-child td{border-bottom:none}
-.mtx td.col-hl{background:rgba(22,119,255,.05)}
-.mtx tfoot td{color:var(--ink3);font-size:12px;background:rgba(22,119,255,.03);border-bottom:none;border-radius:0 0 12px 12px}
 .ewflow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
 .ew-step{position:relative;background:var(--panel);border:1px dashed var(--line2);border-radius:16px;padding:22px 20px;box-shadow:var(--shadow-soft)}
 .ew-step .n{font-size:12px;font-weight:800;color:var(--brand-text);letter-spacing:1px;margin-bottom:8px}
@@ -688,7 +677,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 #matrix .s-head.reveal{--ry:60px}
 #matrix .mcard.reveal:nth-child(1){--rx:-86px;--ry:24px;--sc:.96}
 #matrix .mcard.reveal:nth-child(2){--rx:86px;--ry:24px;--sc:.96}
-#matrix .mtx-wrap.reveal{--ry:92px;--sc:.95}
 #features .s-head.reveal{--ry:60px}
 #features .card.reveal:nth-child(odd){--rx:-34px;--ry:92px;--sc:.94}
 #features .card.reveal:nth-child(even){--rx:34px;--ry:92px;--sc:.94}
@@ -1136,26 +1124,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <div class="tags"><span class="tag">学生档案</span><span class="tag">成绩</span><span class="tag">考勤</span><span class="tag">谈话</span><span class="tag">待办</span><span class="tag">班级评议</span><span class="tag">材料归档</span><span class="tag">一人一档材料包</span></div>
       <div class="dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「班干部工作平台」</span></div>
     </div>
-  </div>
-
-  <div class="mtx-wrap reveal">
-    <table class="mtx" id="mtx">
-      <caption class="sr-only">辅导员工作平台与班干部工作平台对比</caption>
-      <thead><tr>
-        <th scope="col">维度</th><th scope="col" data-c="0">辅导员工作平台</th><th scope="col" data-c="1">班干部工作平台</th>
-      </tr></thead>
-      <tbody>
-        <tr><th scope="row">班级范围</th><td>多班、多学期、全校口径</td><td>单班：一个实例只绑定一个班级</td></tr>
-        <tr><th scope="row">数据目录</th><td>本机独立目录，与班干部端互不读写</td><td>本机独立目录，与辅导员端互不读写</td></tr>
-        <tr><th scope="row">安装包</th><td>统一安装包（安装时选「辅导员工作平台」）</td><td>统一安装包（安装时选「班干部工作平台」）</td></tr>
-        <tr><th scope="row">更新源</th><td>fudaoyuan-releases，应用内检查更新</td><td>fudaoyuan-cadre-releases，应用内检查更新</td></tr>
-        <tr><th scope="row">装后身份</th><td>装后即单一产品，不提供切换角色入口</td><td>装后即单一产品，不提供切换角色入口</td></tr>
-        <tr><th scope="row">业务核心</th><td>同一仓库、同一套业务核心</td><td>同一仓库、同一套业务核心</td></tr>
-        <tr><th scope="row">与对端的协作</th><td>下发评议任务与材料清单；接收 .ewclass，预览、逐项批准、可整批撤销</td><td>照清单收材料；打包上交 .ewclass；删除只能作「建议删除」</td></tr>
-        <tr><th scope="row">适合谁</th><td>辅导员、学院学工：年级与学院的日常、统计、归档</td><td>班长、团支书、学委等：本班记录与材料收集</td></tr>
-      </tbody>
-      <tfoot><tr><td colspan="3">两端共用同一业务核心：界面、规则与模块一致，差异只在班级口径、安装角色、数据目录与更新源。</td></tr></tfoot>
-    </table>
   </div>
 
   <div class="ewflow rv">
@@ -1629,14 +1597,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     }
     setTimeout(cycle, 1800)
   }
-
-  /* 产品矩阵表列高亮 */
-  var thead=doc.querySelectorAll('#mtx thead th[data-c]')
-  function highlight(c){
-    doc.querySelectorAll('#mtx tbody tr').forEach(function(r){ for(var i=1;i<r.cells.length;i++){ var cd=r.cells[i]; cd.classList.toggle('col-hl', i-1===c) } })
-  }
-  thead.forEach(function(th){ th.addEventListener('mouseenter', function(){ highlight(+th.getAttribute('data-c')) }); th.addEventListener('mouseleave', function(){ highlight(-1) }) })
-  highlight(-1)
 
   /* 磁性按钮 */
   if(fine && !REDUCE){
