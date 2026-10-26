@@ -1923,6 +1923,52 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .ls-col li b{font-size:14.5px}
   .ls-col li span{font-size:12.5px}
 }
+
+/* 一键部署：模型选择 + 部署向导，合成一个控制台 */
+.deploy-shell{max-width:1040px;margin:28px auto 0;border-radius:22px;border:1px solid rgba(22,119,255,.15);background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(246,251,255,.85));box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 24px 54px rgba(16,88,180,.09);overflow:hidden}
+.dp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 20px;border-bottom:1px solid rgba(22,119,255,.1);background:rgba(255,255,255,.55)}
+.dp-live{display:inline-flex;align-items:center;gap:7px;font-size:10px;font-weight:700;color:var(--ink3)}
+.dp-live i{width:6px;height:6px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(16,185,129,.12);animation:pulse 2.2s infinite}
+.dp-offline{font-size:9.5px;color:var(--ink3)}
+.dp-body{display:grid;grid-template-columns:1.05fr 1fr}
+.dp-left{padding:22px;border-right:1px solid rgba(22,119,255,.1);background:linear-gradient(180deg,rgba(245,251,255,.55),rgba(255,255,255,.2))}
+.dp-right{padding:22px}
+.dp-label{display:block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.12em;color:var(--ink3);margin-bottom:10px}
+.dp-model{display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid rgba(22,119,255,.12);border-radius:12px;background:rgba(255,255,255,.62);margin-bottom:10px;position:relative;transition:border-color .25s,box-shadow .25s}
+.dp-model.is-selected{border-color:rgba(22,119,255,.34);background:linear-gradient(145deg,rgba(255,255,255,.95),rgba(237,247,255,.8));box-shadow:0 10px 26px rgba(16,88,180,.07)}
+.dp-radio{width:14px;height:14px;border-radius:50%;border:1px solid rgba(22,119,255,.25);background:#fff;flex:none;margin-top:3px}
+.dp-model.is-selected .dp-radio{border:4px solid var(--brand);box-shadow:0 0 0 3px rgba(22,119,255,.08)}
+.dp-model__copy{min-width:0}
+.dp-model__copy b{display:block;font-size:13.5px;color:var(--ink);line-height:1.4}
+.dp-model__copy b em{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-style:normal;font-size:11.5px;color:var(--brand-text);margin-left:3px}
+.dp-model__copy small{display:block;margin-top:3px;font-size:10.5px;color:var(--ink3)}
+.dp-model__copy p{margin-top:5px;font-size:11px;line-height:1.5;color:var(--ink2)}
+.dp-badge{position:absolute;right:12px;top:12px;font-size:8px;font-weight:700;color:var(--brand-text);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.12);border-radius:4px;padding:2px 5px}
+.dp-steps{display:grid;gap:9px}
+.dp-step{display:grid;grid-template-columns:26px minmax(0,1fr) 16px;align-items:center;gap:9px;padding:8px 9px;border-radius:9px;border:1px solid transparent}
+.dp-step>span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid rgba(22,119,255,.15);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;color:var(--ink3);background:#fff}
+.dp-step b{display:block;font-size:11.5px;line-height:1.35;color:var(--ink)}
+.dp-step small{display:block;font-size:9px;color:var(--ink3);margin-top:2px}
+.dp-step i{display:grid;place-items:center;width:15px;height:15px;border-radius:50%;font-style:normal;font-size:8px;color:#fff}
+.dp-step.is-done>span{border-color:rgba(16,185,129,.25);color:#07866a;background:rgba(16,185,129,.08)}
+.dp-step.is-done i{background:var(--teal)}
+.dp-step.is-active{background:rgba(22,119,255,.04);border-color:rgba(22,119,255,.12)}
+.dp-step.is-active>span{border-color:rgba(22,119,255,.35);color:var(--brand-text)}
+.dp-step.is-active i{width:5px;height:5px;background:var(--brand);justify-self:center;box-shadow:0 0 0 3px rgba(22,119,255,.1);animation:pulse 1.6s infinite}
+.dp-progress{height:3px;border-radius:3px;background:rgba(22,119,255,.08);margin-top:12px;overflow:hidden}
+.dp-progress i{display:block;width:62%;height:100%;border-radius:3px;background:linear-gradient(90deg,#0fb8e6,#1677ff)}
+.dp-actions{display:flex;align-items:center;gap:11px;margin-top:16px}
+.dp-cta{display:inline-flex;align-items:center;gap:14px;padding:10px 16px;border-radius:9px;background:linear-gradient(115deg,#1268e8,#0f8fe6);color:#fff;font-size:11.5px;font-weight:700;box-shadow:0 10px 22px rgba(22,119,255,.22)}
+.dp-cta b{font-weight:400;font-size:15px;line-height:1}
+.dp-hint{font-size:9px;color:var(--ink3)}
+.dp-foot{padding:10px 20px;border-top:1px solid rgba(22,119,255,.09);background:rgba(245,251,255,.55);font-size:9.5px;color:var(--ink3);text-align:center}
+@media(max-width:760px){
+  .dp-body{grid-template-columns:1fr}
+  .dp-left{border-right:0;border-bottom:1px solid rgba(22,119,255,.1);padding:18px}
+  .dp-right{padding:18px}
+  .dp-actions{align-items:flex-start;flex-direction:column;gap:7px}
+  .dp-head{align-items:flex-start;flex-direction:column;gap:4px}
+}
 </style>
 </head>
 <body>
@@ -2340,32 +2386,33 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     </div>
   </div>
 
-  <div class="local-deploy reveal">
-    <div class="ld-top"><span class="ld-badge">一键部署</span><span class="ld-once">模型只下载一次 · 之后完全离线</span></div>
-    <h3>把大模型装进这台电脑</h3>
-    <p>自动检测内存，推荐 4B / 8B；下载完直接启动，不用命令行、不用配环境。</p>
-    <div class="ld-steps"><span>检测配置</span><i>→</i><span>下载模型</span><i>→</i><span>本机运行</span></div>
-  </div>
-
-    <div class="ai-models reveal">
-    <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
-    <div class="model-options">
-      <div class="model-option is-rec">
-        <div class="mo-top"><span class="mo-tier">增强档</span><b>Qwen3-4B</b><span class="mo-badge">推荐</span></div>
-        <div class="mo-spec">约 2.3GB · ≥8GB 内存</div>
-        <div class="mo-use">日常查询、润色、规划</div>
-        <div class="mo-meter"><i style="width:66%"></i></div>
-        <div class="mo-foot">适合大多数电脑</div>
+  <div class="deploy-shell reveal">
+    <div class="dp-head"><span class="dp-live"><i></i>本机模型 · 一键部署</span><span class="dp-offline">模型只下载一次 · 之后完全离线</span></div>
+    <div class="dp-body">
+      <div class="dp-left">
+        <span class="dp-label">选择模型</span>
+        <div class="dp-model is-selected">
+          <span class="dp-radio"></span>
+          <div class="dp-model__copy"><b>增强档 <em>Qwen3-4B</em></b><small>约 2.3GB · ≥8GB 内存</small><p>日常查询、润色、规划 · 适合大多数电脑</p></div>
+          <span class="dp-badge">推荐</span>
+        </div>
+        <div class="dp-model">
+          <span class="dp-radio"></span>
+          <div class="dp-model__copy"><b>强力档 <em>Qwen3-8B</em></b><small>约 4.7GB · ≥16GB 内存</small><p>多步推理、复杂查询、长文写作 · 适合深度使用</p></div>
+        </div>
       </div>
-      <div class="model-option">
-        <div class="mo-top"><span class="mo-tier">强力档</span><b>Qwen3-8B</b></div>
-        <div class="mo-spec">约 4.7GB · ≥16GB 内存</div>
-        <div class="mo-use">多步推理、复杂查询、长文写作</div>
-        <div class="mo-meter"><i style="width:100%"></i></div>
-        <div class="mo-foot">适合深度使用 AI</div>
+      <div class="dp-right">
+        <span class="dp-label">部署流程</span>
+        <div class="dp-steps">
+          <div class="dp-step is-done"><span>01</span><div><b>检测配置</b><small>自动识别内存与可用空间</small></div><i>✓</i></div>
+          <div class="dp-step is-active"><span>02</span><div><b>下载模型</b><small>按需下载，只下一次</small></div><i></i></div>
+          <div class="dp-step"><span>03</span><div><b>本机启动</b><small>装好即离线运行</small></div><i></i></div>
+        </div>
+        <div class="dp-progress"><i></i></div>
+        <div class="dp-actions"><span class="dp-cta">一键部署 <b>→</b></span><span class="dp-hint">不用命令行 · 不用配环境</span></div>
       </div>
     </div>
-    <p class="ai-model-note">模型按需下载，装好后完全离线；内存越大、档位越高，回答质量越好。</p>
+    <div class="dp-foot">模型和数据都留在本机 · 装好后断网也能用</div>
   </div>
 
 </div></section>
