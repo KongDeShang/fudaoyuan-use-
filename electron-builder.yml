@@ -71,16 +71,18 @@ asarUnpack:
 # 三者都要"能在这台机器上设环境变量/改命令行"才谈得上利用，属于纵深防御，
 # 但代价确实是零 —— 本应用既不 fork 子进程、也不用 NODE_OPTIONS。
 #
-# 另外三条**刻意不开**（见交付说明"安全边界"一节）：
-#   enableEmbeddedAsarIntegrityValidation / onlyLoadAppFromAsar 在 Windows 上与
-#     签名状态耦合，未签名的安装包上行为不一致，可能在别人机器上"装完打不开"；
-#   grantFileProtocolExtraPrivileges 关掉会削弱 file:// 页面的能力，而本应用
-#     生产环境正是 loadFile("dist/index.html")，需要一次打包后的实机冒烟才能确认。
-# 这三条要随代码签名证书一起做，不是"顺手打开"的事。
+# 另外两条随**自签名证书**一起开启（2026-10-26 决策：自签名即可，不采购 CA 证书）：
+#   enableEmbeddedAsarIntegrityValidation  开启 asar 完整性校验（防篡改 app.asar）
+#   onlyLoadAppFromAsar                    只从 asar 加载应用代码（防本地文件替换）
+#   grantFileProtocolExtraPrivileges **保持默认 true、不要关闭**：
+#     2026-10-26 实测关闭后 file:// 页面白屏（本应用正是 loadFile("dist/index.html")），
+#     所以这条不开。
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 
 # ⚠️ **不要在这里补 models 段。** 少写它就是"不随包带模型"的全部含义；
 # 补上会让安装包凭空多出几百 MB，而那个模型买到的东西很少（见文件头）。
