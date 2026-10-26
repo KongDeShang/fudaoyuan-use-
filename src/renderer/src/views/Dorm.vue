@@ -35,7 +35,7 @@
           </div>
           <div class="dorm-card__badges">
             <el-tag v-if="room.honor" type="success" size="small" effect="dark">文明宿舍</el-tag>
-            <el-tag v-if="hasOutsider(room)" type="danger" size="small" effect="dark">跨辅导员混宿</el-tag>
+            <el-tag v-if="!singleClass && hasOutsider(room)" type="danger" size="small" effect="dark">跨辅导员混宿</el-tag>
           <el-tag v-else-if="isMixed(room)" type="warning" size="small" effect="dark">混宿</el-tag>
             <span v-if="latestClean(room)" class="dorm-clean-tag" :class="`dorm-clean-tag--${latestClean(room).level}`">
               {{ latestClean(room).level }} · {{ latestClean(room).date.slice(5) }}
@@ -52,7 +52,9 @@
             v-for="m in memberChips(room)"
             :key="m.name"
             class="dorm-member-tag dorm-member-tag--link"
-            :title="m.outsider ? `其他辅导员学生，点击查看/维护档案` : `点击查看 ${m.name} 的学生档案`"
+            :title="m.outsider
+              ? (singleClass ? '未在本班名单' : '其他辅导员学生，点击查看/维护档案')
+              : `点击查看 ${m.name} 的学生档案`"
             v-activate @click.stop="onMemberClick(room, m.name)"
           >{{ m.label }}</span>
           <span v-if="!room.members" class="dorm-member-empty">（未登记成员）</span>
@@ -84,7 +86,7 @@
         <div v-for="room in allRooms" :key="room.id" class="check-item">
           <div class="check-item__name">
             {{ room.building }} {{ room.room }}
-            <span v-if="hasOutsider(room)" class="check-item__mix check-item__mix--outer">跨辅导员混宿</span>
+            <span v-if="!singleClass && hasOutsider(room)" class="check-item__mix check-item__mix--outer">跨辅导员混宿</span>
             <span v-else-if="isMixed(room)" class="check-item__mix">混宿</span>
           </div>
           <div class="check-item__members">{{ shortMembers(room) }}</div>
@@ -108,7 +110,7 @@
     <el-drawer v-model="detailDrawer" :title="detailTitle" size="440px">
       <div v-if="currentRoom" class="detail">
         <div class="detail-badges">
-          <el-tag v-if="hasOutsider(currentRoom)" type="danger" size="small" effect="dark">跨辅导员混宿</el-tag>
+          <el-tag v-if="!singleClass && hasOutsider(currentRoom)" type="danger" size="small" effect="dark">跨辅导员混宿</el-tag>
           <el-tag v-else-if="isMixed(currentRoom)" type="warning" size="small" effect="dark">混宿</el-tag>
           <span v-if="latestClean(currentRoom)" class="dorm-clean-tag" :class="`dorm-clean-tag--${latestClean(currentRoom).level}`">
             最近卫生 {{ latestClean(currentRoom).level }}（{{ latestClean(currentRoom).date }}）
@@ -120,13 +122,19 @@
           <div v-for="(item, i) in bedList(currentRoom)" :key="i" class="detail-member">
             <span class="detail-member__bed">{{ item.bed }}</span>
             <a class="detail-member__name" v-activate @click="onMemberClick(currentRoom, item.name)"><AvatarChip :name="item.name" size="small" /></a>
-            <span v-if="isOutsider(currentRoom, item.name)" class="detail-member__counselor">辅导员：{{ outsiderInfo(currentRoom, item.name).counselor || '待补' }}</span>
+            <span v-if="isOutsider(currentRoom, item.name)" class="detail-member__counselor">
+              {{ singleClass ? '未在名单' : `辅导员：${outsiderInfo(currentRoom, item.name).counselor || '待补'}` }}
+            </span>
             <el-tag v-if="item.name === currentRoom.leader" type="warning" size="small" effect="dark">宿舍长</el-tag>
             <el-tag v-for="d in dutiesOf(item.name)" :key="d" size="small" effect="plain">{{ d }}</el-tag>
           </div>
           <div v-if="!currentRoom.members" class="detail-empty">（未登记成员）</div>
         </div>
-        <div class="detail-caption">点击成员姓名可查看学生档案 · 其他辅导员学生可维护其独立档案（不纳入本班学生名单）</div>
+        <div class="detail-caption">
+          {{ singleClass
+            ? '点击成员姓名可查看学生档案'
+            : '点击成员姓名可查看学生档案 · 其他辅导员学生可维护其独立档案（不纳入本班学生名单）' }}
+        </div>
 
         <div v-if="currentRoom.honor" class="detail-section">宿舍荣誉</div>
         <div v-if="currentRoom.honor" class="detail-honor">
@@ -260,7 +268,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('dorm', { filterClass: '', filterBuilding: '' })
-const { canPickClass } = useWorkspaceClassSync(ui)
+const { canPickClass, singleClass } = useWorkspaceClassSync(ui)
 const router = useRouter()
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -279,7 +287,12 @@ const formFields = [
   { key: 'building', label: '楼栋', type: 'input', placeholder: '如：1号楼' },
   { key: 'room', label: '房间号', type: 'input', placeholder: '如：301' },
   { key: 'capacity', label: '可住人数', type: 'number' },
-  { key: 'members', label: '成员', type: 'student-multi', placeholder: '从学生名单选择（按床位顺序），也支持直接输入不在名单的学生（如其他辅导员学生）' },
+  {
+    key: 'members', label: '成员', type: 'student-multi',
+    placeholder: singleClass
+      ? '从本班学生名单选择（按床位顺序）'
+      : '从学生名单选择（按床位顺序），也支持直接输入不在名单的学生（如其他辅导员学生）'
+  },
   { key: 'date', label: '最近检查日期', type: 'date' },
   { key: 'issues', label: '问题', type: 'textarea', rows: 2, placeholder: '检查发现的问题' }
 ]
@@ -297,6 +310,8 @@ function memberChips(room) {
   return sortedMemberNames(room.members).map(name => {
     const s = store.studentByName(name)
     if (s) return { name, label: store.studentLabel(name), outsider: false }
+    // 班委端单班：不在本班名单就是「未在名单」，不存在「其他辅导员学生」这一说。
+    if (singleClass) return { name, label: `${name} · 未在名单`, outsider: true }
     const c = outsiderInfo(room, name).counselor
     return { name, label: c ? `${name} · 辅导员：${c}` : `${name} · 其他辅导员`, outsider: true }
   })
@@ -314,7 +329,13 @@ function isOutsider(room, name) {
 }
 // 点击成员：本班学生跳档案；其他辅导员学生打开其档案弹窗
 function onMemberClick(room, name) {
-  if (isOutsider(room, name)) openOutsiderProfile(room, name)
+  if (isOutsider(room, name)) {
+    if (singleClass) {
+      ElMessage.info('该成员不在本班学生名单里，请先核对名单或更正宿舍成员')
+      return
+    }
+    openOutsiderProfile(room, name)
+  }
   else openStudentProfile(name)
 }
 const outsiderDialog = ref(false)

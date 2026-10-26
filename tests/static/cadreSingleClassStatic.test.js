@@ -71,6 +71,23 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(bad, '这些视图的「选择班级」文案没有按 canPickClass 分支').toEqual([])
   })
 
+  it('「跨辅导员 / 其他辅导员」多班业务词只留在宿舍页，且按 singleClass 门控', () => {
+    const walk = (dir, out) => {
+      for (const name of readdirSync(dir)) {
+        const full = path.join(dir, name)
+        if (statSync(full).isDirectory()) walk(full, out)
+        else if (name.endsWith('.vue')) out.push(path.relative(SRC, full).split(path.sep).join('/'))
+      }
+      return out
+    }
+    const files = []
+    walk(path.join(SRC, 'views'), files)
+    walk(path.join(SRC, 'components'), files)
+    const bad = files.filter(f => f !== 'views/Dorm.vue' && /跨辅导员|其他辅导员/.test(read(f)))
+    expect(bad, '这些视图出现了多辅导员业务词').toEqual([])
+    expect(read('views/Dorm.vue'), '宿舍的跨辅导员概念没有按 singleClass 门控').toContain('!singleClass && hasOutsider')
+  })
+
   it('首页与学生的空态文案指向「导入本班学生」', () => {
     expect(read('views/Home.vue')).toContain('导入本班学生名单')
     expect(read('views/Students.vue')).toContain('导入本班学生名单')
