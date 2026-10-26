@@ -90,6 +90,51 @@
             </div>
             <el-empty v-else description="还没有学生记录关联到这个批次；在荣誉/资助记录里选择“所属评议”。" :image-size="60" />
 
+            <el-divider content-position="left">参与学生（{{ participants.length }}）</el-divider>
+            <div class="rr-participants">
+              <div class="rr-participants__bar">
+                <span class="rr-participants__hint">草稿态可改；已评议 / 已归档只读。</span>
+                <el-button link size="small" type="primary" :disabled="!editable" @click="bringWholeClass">从全班带入</el-button>
+              </div>
+              <el-empty v-if="!participants.length" description="还没有参与学生；可从全班带入，或关联下方记录后回填" :image-size="56" />
+              <div v-else class="rr-participant-list">
+                <div v-for="p in participants" :key="participantKey(p)" class="rr-participant">
+                  <span class="rr-participant__name">
+                    {{ p.name }}<span v-if="p.studentNo"> · {{ p.studentNo }}</span>
+                    <el-tag v-if="p.identityPending" size="small" type="warning" effect="plain">待确认</el-tag>
+                  </span>
+                  <el-select
+                    :model-value="p.status"
+                    size="small"
+                    :disabled="!editable"
+                    style="width: 88px"
+                    @change="v => onParticipantChange(p, 'status', v)"
+                  >
+                    <el-option v-for="s in REVIEW_PARTICIPANT_STATUS" :key="s" :label="s" :value="s" />
+                  </el-select>
+                  <el-select
+                    :model-value="p.decision"
+                    size="small"
+                    :disabled="!editable"
+                    clearable
+                    placeholder="结论"
+                    style="width: 110px"
+                    @change="v => onParticipantChange(p, 'decision', v)"
+                  >
+                    <el-option v-for="d in REVIEW_DECISIONS" :key="d" :label="d" :value="d" />
+                  </el-select>
+                  <el-input
+                    :model-value="p.result"
+                    size="small"
+                    :disabled="!editable"
+                    placeholder="结果说明"
+                    style="width: 150px"
+                    @change="v => onParticipantChange(p, 'result', v)"
+                  />
+                </div>
+              </div>
+            </div>
+
             <el-divider content-position="left">待关联学生记录</el-divider>
             <div v-if="candidates.length" class="rr-candidates">
               <el-checkbox-group v-model="selectedIds">
@@ -120,13 +165,15 @@ import { getMutationService } from '../../stores/mutation'
 import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
-import { linkedRecords, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
+import { linkedRecords, participantsOf, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
 import {
-  archiveRound, canMutate, reopenRound, REVIEW_STATUS
+  addParticipants, archiveRound, canMutate, participantKey, reopenRound,
+  setParticipantDecision, REVIEW_STATUS
 } from '../../utils/review/commands'
 import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 import { classNameOf } from '../../utils/classList'
 import { termOf as termOfAny } from '../../utils/term'
+import { REVIEW_DECISIONS, REVIEW_PARTICIPANT_STATUS } from '../../utils/constants/status'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 
 const props = defineProps({
@@ -163,6 +210,7 @@ const rounds = computed(() => roundsFor(store, {
   module: props.module, className: props.className, term: props.term
 }))
 const linked = computed(() => linkedRecords(store, editingId.value))
+const participants = computed(() => participantsOf(store, editingId.value))
 const statsOf = (id) => roundMaterialStats(store, id)
 
 const candidates = computed(() => {
@@ -262,6 +310,36 @@ function doReopen() {
   form.status = REVIEW_STATUS.DRAFT
   logChangeTo(store, { collection: 'reviewRounds', action: '编辑', detail: `解锁评议批次：${result.data.title}` })
   ElMessage.success('已解锁')
+}
+
+function bringWholeClass() {
+  const round = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!round) return
+  const students = (store.students || []).filter(s =>
+    s && (!round.className || String(s.class || '') === round.className))
+  if (!students.length) {
+    ElMessage.warning('本班还没有学生档案')
+    return
+  }
+  const list = students.map(s => ({
+    studentId: String(s.id || ''),
+    studentNo: String(s.studentNo || ''),
+    name: String(s.name || ''),
+    className: String(s.class || round.className || '')
+  }))
+  const result = addParticipants(store, round.id, list)
+  if (!result.ok) {
+    ElMessage.warning(result.message || '带入失败')
+    return
+  }
+  ElMessage.success(`已带入 ${result.data.participants.length} 名学生`)
+}
+
+function onParticipantChange(participant, field, value) {
+  const result = setParticipantDecision(
+    store, editingId.value, participantKey(participant), { [field]: value }
+  )
+  if (!result.ok) ElMessage.warning(result.message || '保存失败')
 }
 
 function saveRound() {
@@ -430,6 +508,12 @@ watch(() => props.modelValue, (v) => {
 .rr-linked { display: flex; flex-direction: column; gap: 4px; }
 .rr-linked__row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); padding: 4px 0; border-bottom: 1px solid var(--line); }
 .rr-linked__meta { color: var(--text-3); }
+.rr-participants { display: flex; flex-direction: column; gap: 8px; }
+.rr-participants__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rr-participants__hint { font-size: 12px; color: var(--text-3); }
+.rr-participant-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+.rr-participant { display: grid; grid-template-columns: minmax(140px, 1fr) 88px 110px 150px; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); }
+.rr-participant__name { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-1); }
 .rr-candidates { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; }
 .rr-candidate { height: 26px; }
 .rr-candidate-actions { display: flex; justify-content: flex-end; }

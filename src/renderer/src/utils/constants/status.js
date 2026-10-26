@@ -201,6 +201,13 @@ export const ZONGCE_DIMENSIONS = [
   { key: 'innovation', label: '创新实践', max: 10 }
 ]
 
+// ── 班级评议参与学生 ───────────────────────────────────────
+/** 参与状态（§8.2：参加/请假/未参加） */
+export const REVIEW_PARTICIPANT_STATUS = ['参加', '请假', '未参加']
+
+/** 评议结论（§8.2：推荐/不推荐/通过/不通过/弃权/待定） */
+export const REVIEW_DECISIONS = ['推荐', '不推荐', '通过', '不通过', '弃权', '待定']
+
 // ── 班会 / 党团 ───────────────────────────────────────────
 export const MEETING_TYPES = ['辅导员主题班会', '团日活动']
 export const PARTY_KINDS = ['党员发展', '团员发展']
