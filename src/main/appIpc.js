@@ -259,6 +259,7 @@ function registerAppIpc({
   fs = defaultFs,
   path = defaultPath,
   userDataDir,
+  getAbnormalExit = () => false,
   now = () => new Date()
 }) {
   ipcMain.handle('app:version', (event) => {
@@ -269,6 +270,15 @@ function registerAppIpc({
   ipcMain.handle('app:bootInfo', (event) => {
     assertTrusted(event)
     return { id: process.env.EDU_E2E === '1' ? '' : APP_BOOT_ID }
+  })
+
+  // 启动自检（P1-5 / 愿景 F3）：上次异常退出 + 存在完整备份时，渲染层给恢复提示。
+  ipcMain.handle('app:startupHealth', (event) => {
+    assertTrusted(event)
+    const backup = path.join(userDataDir(), 'backups', '最新完整备份.zip')
+    let hasBackup = false
+    try { hasBackup = fs.existsSync(backup) } catch (_) {}
+    return { abnormalExit: getAbnormalExit(), hasBackup }
   })
 
   ipcMain.handle('app:userDataPath', (event) => {

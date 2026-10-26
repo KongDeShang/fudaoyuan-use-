@@ -15,6 +15,7 @@
   "src/main/smtpStore.js",
   "src/main/startup/revoked.js",
   "src/main/startup/tray.js",
+  "src/main/startupHealth.js",
   "src/main/trial.js",
   "src/main/trust.js",
   "src/main/wordExport.js",

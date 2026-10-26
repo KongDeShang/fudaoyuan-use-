@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   app: {
     version: () => ipcRenderer.invoke('app:version'),
     bootInfo: () => ipcRenderer.invoke('app:bootInfo'),
+    startupHealth: () => ipcRenderer.invoke('app:startupHealth'),
     userDataPath: () => ipcRenderer.invoke('app:userDataPath'),
     // 数据目录占用（批次五 · 7b）：设置页「数据与存储」显示路径与体积明细。
     // 只读目录本身，不读文件内容。

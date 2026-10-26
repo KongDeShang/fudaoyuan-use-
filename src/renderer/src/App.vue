@@ -145,6 +145,7 @@
     库里有数据时连扫描都不发。文案与门槛见组件自身与 utils/recoveryFlow.js。
   -->
   <RecoveryPrompt ref="recoveryPrompt" :store="store" />
+  <StartupHealthPrompt />
   <!-- 阶段D · 启动门控：开机动画 → 界面锁 → 首次引导，最高层遮罩 -->
   <StartupGate />
 </template>
@@ -205,6 +206,7 @@ import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
 import UpdateDialog from './components/update/UpdateDialog.vue'
 import RecoveryPrompt from './components/RecoveryPrompt.vue'
+import StartupHealthPrompt from './components/StartupHealthPrompt.vue'
 import StartupGate from './components/startup/StartupGate.vue'
 import CadreWorkspaceGate from './apps/cadre/CadreWorkspaceGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'

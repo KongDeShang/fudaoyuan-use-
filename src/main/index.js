@@ -41,6 +41,7 @@ const { registerLockIpc, readLock } = require('./startup/lockStore')
 const { createLockTriggers } = require('./startup/lockTriggers')
 const { createAppTray } = require('./startup/tray')
 const { resolveEdition } = require('./edition')
+const { wasAbnormalExit, markRunning, markCleanShutdown } = require('./startupHealth')
 
 // ADR-010：单安装包按安装目录的 edition.json 取角色；环境变量优先（开发/构建期身份）。
 const PRODUCT_CONFIG = getProductEdition(resolveEdition())
@@ -54,6 +55,8 @@ if (!PRODUCT_CONFIG_VALID.ok) throw new Error(PRODUCT_CONFIG_VALID.reason)
  * 打包后不认这个重定向（app.isPackaged 时忽略），避免生产环境被环境变量改数据目录。
  */
 const E2E = process.env.EDU_E2E === '1'
+/** 本次启动时检测到的「上次异常退出」标记（给渲染层启动自检提示用） */
+let abnormalExitAtStartup = false
 app.setName(PRODUCT_CONFIG.productName)
 const hasCliUserDataDir = process.argv.some(arg => String(arg).startsWith('--user-data-dir='))
 const smokeUsesTemporaryProfile = process.env.EDU_SMOKE === '1' || process.env.EDU_SMOKE === '2'
@@ -240,7 +243,8 @@ function registerIpc() {
     shell,
     dialog,
     session,
-    userDataDir: () => app.getPath('userData')
+    userDataDir: () => app.getPath('userData'),
+    getAbnormalExit: () => abnormalExitAtStartup
   })
 
   // 备份（导出 / 导入 / 自动备份 / 选目录）—— 实现见 main/backupIpc.js。
@@ -663,6 +667,8 @@ if (!isPrimaryInstance) {
   }
 
   app.whenReady().then(() => {
+    abnormalExitAtStartup = wasAbnormalExit(app.getPath('userData'))
+    markRunning(app.getPath('userData'))
     try {
       registerIpc()
       createWindow()
@@ -738,6 +744,7 @@ if (!isPrimaryInstance) {
   })
 
   app.on('will-quit', () => {
+    markCleanShutdown(app.getPath('userData'))
     if (updateController) updateController.dispose()
   })
 }
