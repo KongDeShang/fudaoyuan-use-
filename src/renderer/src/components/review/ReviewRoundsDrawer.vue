@@ -173,7 +173,8 @@ import {
   addParticipants, archiveRound, canMutate, createRecordFromParticipant,
   linkRecordToRound, participantKey, reopenRound, setParticipantDecision, REVIEW_STATUS
 } from '../../utils/review/commands'
-import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
+import { exportMaterialsPackage } from '../../utils/materialsPackage'
+import { buildReviewPackagePlan } from '../../utils/review/reviewPackage'
 import { classNameOf } from '../../utils/classList'
 import { termOf as termOfAny } from '../../utils/term'
 import { REVIEW_DECISIONS, REVIEW_PARTICIPANT_STATUS } from '../../utils/constants/status'
@@ -419,10 +420,13 @@ function saveRound() {
 async function exportRound() {
   const current = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!current) return
-  const entries = packageEntriesForOwners(store, [{ ownerType: 'reviewRound', ownerId: current.id }])
+  const plan = buildReviewPackagePlan(store, current)
   await exportMaterialsPackage({
     fileName: `${current.className || '班级'} ${current.title || '评议'}-评议包.zip`,
-    entries,
+    entries: plan.entries,
+    layout: 'review',
+    csv: plan.csv,
+    missingText: plan.missingText,
     summary: {
       type: 'reviewRound',
       title: current.title,
@@ -433,6 +437,7 @@ async function exportRound() {
       status: current.status,
       committeeMembers: current.committeeMembers || [],
       notes: current.notes || '',
+      participants: current.participants || [],
       linkedRecords: linked.value.map(r => ({
         collection: r._collection,
         studentName: r.studentName,

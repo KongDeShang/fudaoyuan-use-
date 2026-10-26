@@ -16,7 +16,7 @@ export function packageEntriesForOwners(store, owners) {
 }
 
 /** 生成一个材料包 ZIP；返回主进程结果，调用方决定文案。 */
-export async function exportMaterialsPackage({ fileName, entries, summary }) {
+export async function exportMaterialsPackage({ fileName, entries, summary, layout, csv, missingText }) {
   if (!isElectron()) {
     ElMessage.warning('材料包导出只支持安装版')
     return { ok: false, error: '非 Electron 环境' }
@@ -26,7 +26,10 @@ export async function exportMaterialsPackage({ fileName, entries, summary }) {
     result = await exportAttachmentPackage({
       fileName: fileName || '材料包.zip',
       entries: entries || [],
-      summary: summary || {}
+      summary: summary || {},
+      layout: layout || '',
+      csv: csv || '',
+      missingText: missingText || ''
     })
   } catch (e) {
     ElMessage.error(`材料包导出失败：${e?.message || e}`)

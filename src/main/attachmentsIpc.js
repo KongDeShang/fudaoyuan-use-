@@ -40,6 +40,8 @@ const MAX_BYTES_PER_OWNER = 200 * 1024 * 1024
 const OWNER_ID_RE = /^[A-Za-z0-9_-]{1,80}$/
 /** 附件落盘用 uuid 名：显示名在元数据里，目录被误发时不泄露学生姓名。 */
 const SAFE_EXT_RE = /^[A-Za-z0-9]+$/
+/** 评议包（§8.8）固定目录白名单：材料只能落进这四个目录，越界一律归「结果公示」。 */
+const REVIEW_DIRS = new Set(['02-评议表', '03-现场照片', '04-结果公示', '05-学生材料'])
 
 /** @param {string} name */
 function safeDisplayName(name) {
@@ -277,6 +279,7 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
     assertTrusted(event, 'attachments:exportPackage')
     const data = payload && typeof payload === 'object' ? payload : {}
     const rawEntries = Array.isArray(data.entries) ? data.entries : []
+    const review = data.layout === 'review'
     if (rawEntries.length > 500) throw new Error('材料包条目过多（最多 500 个文件）')
     if (!dialog || typeof dialog.showSaveDialog !== 'function') throw new Error('当前环境不支持材料包导出')
 
@@ -302,7 +305,14 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
         continue
       }
       if (totalBytes + stat.size > MAX_BYTES * 8) throw new Error('材料包超过 512MB，请分批导出')
-      let entryName = `材料/${ownerType}/${ownerId}/${safeFileName(item.name || path.basename(target))}`
+      const displayName = safeFileName(item.name || path.basename(target))
+      let entryName
+      if (review) {
+        const dir = REVIEW_DIRS.has(String(item.dir || '')) ? String(item.dir) : '04-结果公示'
+        entryName = `${dir}/${displayName}`
+      } else {
+        entryName = `材料/${ownerType}/${ownerId}/${displayName}`
+      }
       let suffix = 2
       while (usedNames.has(entryName)) {
         const ext = path.extname(entryName)
@@ -324,29 +334,36 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
 
     const summary = data.summary && typeof data.summary === 'object' ? data.summary : {}
     const readme = {
-      format: 'edu-workbench-material-package',
+      format: review ? 'edu-workbench-review-package' : 'edu-workbench-material-package',
       version: 1,
       exportedAt: new Date().toISOString(),
       ...summary,
       files: exported,
       missing
     }
-    zipEntries.unshift({
-      name: '说明.json',
-      data: JSON.stringify(readme, null, 2)
-    })
-    zipEntries.unshift({
-      name: '说明.txt',
-      data: [
-        '辅导员工作平台 · 材料包',
-        `导出时间：${new Date().toLocaleString()}`,
-        `文件：${exported.length} 个${missing.length ? `（缺失 ${missing.length} 个）` : ''}`,
-        '说明.json 里有每条材料的归属与分类。',
-        ''
-      ].join('\n')
-    })
+    if (review) {
+      // 评议包固定结构：00-说明 / 01-结果 CSV / 02-06 材料与缺失清单。
+      zipEntries.unshift({ name: '00-说明.json', data: JSON.stringify(readme, null, 2) })
+      zipEntries.unshift({ name: '01-评议结果.csv', data: String(data.csv || '') })
+      zipEntries.push({ name: '06-缺失清单.txt', data: String(data.missingText || '') })
+    } else {
+      zipEntries.unshift({
+        name: '说明.json',
+        data: JSON.stringify(readme, null, 2)
+      })
+      zipEntries.unshift({
+        name: '说明.txt',
+        data: [
+          '辅导员工作平台 · 材料包',
+          `导出时间：${new Date().toLocaleString()}`,
+          `文件：${exported.length} 个${missing.length ? `（缺失 ${missing.length} 个）` : ''}`,
+          '说明.json 里有每条材料的归属与分类。',
+          ''
+        ].join('\n')
+      })
+    }
     const buffer = makeZip(zipEntries)
-    const defaultName = safeFileName(data.fileName || '材料包.zip')
+    const defaultName = safeFileName(data.fileName || (review ? '评议包.zip' : '材料包.zip'))
     const save = await dialog.showSaveDialog({
       title: '导出材料包',
       defaultPath: defaultName.endsWith('.zip') ? defaultName : `${defaultName}.zip`,
