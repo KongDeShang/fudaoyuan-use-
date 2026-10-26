@@ -1,6 +1,6 @@
 # CI：lint + 单测 + E2E + 打包。
 # 自托管 runner（本机 win-runner-01）执行全部 job，绕开 GitHub Actions 计费。
-# checkout 走部署密钥 SSH（本机到 github.com 的 443 不稳定）。
+# checkout 走部署密钥 SSH；所有 run 步骤用 bash，绕开本机 PowerShell 执行策略。
 name: CI
 
 on:
@@ -9,6 +9,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+env:
+  TEMP: 'D:\edu-workbench\.agents\runner\tmp'
+  TMP: 'D:\edu-workbench\.agents\runner\tmp'
+  TMPDIR: 'D:\edu-workbench\.agents\runner\tmp'
 
 jobs:
   verify:
@@ -57,6 +62,9 @@ jobs:
 
   windows-e2e:
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,20 +89,19 @@ jobs:
           tests/e2e/settings-search.e2e.ts
         env:
           CI: '1'
-          TEMP: 'D:\temp'
-          TMP: 'D:\temp'
 
       - name: E2E（release 全量）
         if: github.event_name != 'pull_request'
         run: npm run test:e2e
         env:
           CI: '1'
-          TEMP: 'D:\temp'
-          TMP: 'D:\temp'
 
   windows-package:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:

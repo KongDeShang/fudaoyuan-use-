@@ -15,9 +15,17 @@ on:
         type: boolean
         default: true
 
+env:
+  TEMP: 'D:\edu-workbench\.agents\runner\tmp'
+  TMP: 'D:\edu-workbench\.agents\runner\tmp'
+  TMPDIR: 'D:\edu-workbench\.agents\runner\tmp'
+
 jobs:
   build:
     runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
