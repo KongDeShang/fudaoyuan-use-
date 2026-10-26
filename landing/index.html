@@ -2052,6 +2052,39 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .do-cta{padding:14px 32px;font-size:14px}
   .do-note{font-size:10.5px}
 }
+
+/* 一键部署不再做按钮，整体放大成开放式部署说明 */
+.deploy-open{max-width:1040px;margin-top:42px;text-align:center}
+.do-kicker{font-size:10px;letter-spacing:.18em}
+.deploy-open h3{font-size:clamp(38px,4.2vw,48px);line-height:1.22;margin-top:12px}
+.deploy-open>p{font-size:16px;margin-top:11px;color:var(--ink2)}
+.do-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:0;max-width:1000px;margin:30px auto 0;border-top:1px solid rgba(22,119,255,.14);border-bottom:1px solid rgba(22,119,255,.14);text-align:left}
+.do-step{display:block;padding:22px 26px;border-left:1px solid rgba(22,119,255,.12)}
+.do-step:first-child{border-left:0}
+.do-step>span{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid rgba(22,119,255,.2);color:var(--brand-text);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;background:rgba(255,255,255,.5);margin-bottom:11px}
+.do-step b{display:block;font-size:16px;line-height:1.35;color:var(--ink)}
+.do-step small{display:block;font-size:12px;line-height:1.6;color:var(--ink3);margin-top:4px}
+.do-picker{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1000px;margin:26px auto 0;text-align:left}
+.do-label{grid-column:1/-1;font-size:10.5px;letter-spacing:.1em;color:var(--ink3);margin-bottom:-3px}
+.do-model{display:flex;align-items:center;gap:11px;padding:17px 18px;border:1px solid rgba(22,119,255,.14);border-radius:13px;background:rgba(255,255,255,.55);min-width:0;width:100%}
+.do-model.is-active{border-color:rgba(22,119,255,.34);background:rgba(255,255,255,.86);box-shadow:0 12px 28px rgba(16,88,180,.07)}
+.do-radio{width:17px;height:17px}
+.do-model b{font-size:15px}
+.do-model small{font-size:12px;margin-top:3px}
+.do-model em{font-size:9px;padding:2px 6px;top:13px;right:14px}
+.do-byline{display:flex;align-items:center;justify-content:center;gap:7px;max-width:1000px;margin:22px auto 0;font-size:11.5px;line-height:1.6;color:var(--ink3)}
+.do-byline span{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:rgba(16,185,129,.1);color:#07866a;font-size:8px;font-weight:800;flex:none}
+@media(max-width:760px){
+  .deploy-open{margin-top:30px}
+  .deploy-open h3{font-size:30px}
+  .deploy-open>p{font-size:13.5px}
+  .do-steps{grid-template-columns:1fr;margin-top:22px}
+  .do-step{border-left:0;border-top:1px solid rgba(22,119,255,.1);padding:15px 4px}
+  .do-step:first-child{border-top:0}
+  .do-picker{grid-template-columns:1fr;margin-top:20px}
+  .do-model{padding:15px 14px}
+  .do-byline{font-size:10.5px;align-items:flex-start;text-align:left}
+}
 </style>
 </head>
 <body>
@@ -2476,9 +2509,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
     <div class="do-steps">
       <div class="do-step"><span>01</span><div><b>检测配置</b><small>自动识别内存与空间</small></div></div>
-      <i aria-hidden="true">→</i>
       <div class="do-step"><span>02</span><div><b>下载模型</b><small>只下载一次</small></div></div>
-      <i aria-hidden="true">→</i>
       <div class="do-step"><span>03</span><div><b>本机运行</b><small>装好即完全离线</small></div></div>
     </div>
 
@@ -2488,10 +2519,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <div class="do-model"><span class="do-radio"></span><div><b>强力档 Qwen3-8B</b><small>约 4.7GB · ≥16GB 内存</small></div></div>
     </div>
 
-    <div class="do-cta-row">
-      <span class="do-cta">一键部署 <b>→</b></span>
-      <span class="do-note">不用命令行 · 不用配环境 · 模型和数据都留在本机</span>
-    </div>
+    <div class="do-byline"><span>✓</span>一键部署由安装向导完成 · 不用命令行 · 不用配环境 · 模型和数据都留在本机</div>
   </div>
 
 </div></section>
