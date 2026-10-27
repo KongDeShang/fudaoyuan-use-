@@ -141,7 +141,7 @@ const POLICY_TOPICS = [
  * 记录若带 `courseType` 且为 '必修'/'选修' 之一，则只统计必修课（与制度表述一致）；
  * 不带课程性质（成绩单无此列）时按全部课程正考统计，并在答案中注明口径。
  *
- * @param {Object[]} records 成绩记录（score 集合里某学生某学期的记录）
+ * @param {any[]} records 成绩记录（score 集合里某学生某学期的记录）
  * @param {{ term?: string }} [opts] term 限定学期（不传则全学期合并判定）
  * @returns {{ level: 'red'|'yellow'|null, failingCredits: number, note?: string }}
  */
@@ -158,13 +158,16 @@ export function judgeStudyWarning(records, opts = {}) {
     ? '成绩记录未区分课程性质，按全部课程正考不及格学分判定'
     : undefined
   const failingCredits = target.reduce((sum, r) => sum + (creditOf(r) || 0), 0)
+  /** @type {'red'|'yellow'|null} */
   let level = null
   if (failingCredits >= 10) level = 'red'
   else if (failingCredits >= 5) level = 'yellow'
   return { level, failingCredits: Math.round(failingCredits * 100) / 100, note }
 }
 
-/** 预警等级的中文名（字面量与 Warnhelp.vue 同一份，见 constants/status.js） */
+/** 预警等级的中文名（字面量与 Warnhelp.vue 同一份，见 constants/status.js）
+ * @param {any} level
+ */
 export function studyWarnLevelName(level) {
   return level === 'red' ? WARN_RED : level === 'yellow' ? WARN_YELLOW : null
 }
@@ -195,6 +198,7 @@ export function judgePoverty(desc) {
  * 导出是给 7D 的政策库检索用的 —— 「这句话是在问制度还是在查数据」只能有一份判据，
  * 否则会出现"同一句话在制度条目那儿算查数据、在政策库那儿算问制度"这种两头不着调。
  */
+/** @param {any} q */
 export function isQueryLike(q) {
   return /哪些|谁|多少|几个|名单|人数|统计|次数/.test(q)
 }
@@ -214,6 +218,10 @@ export const ASK_THE_RULE_RE = /预警制度|制度|规定|怎么|如何|是什�
  * 但「计算机2班的贫困认定流程是什么」仍是制度问句 —— 由一个班名挡不住「流程」二字，
  * 所以 ASK_THE_RULE_RE 在这里仍然是否决票。
  */
+/**
+ * @param {any} q
+ * @param {any} classTokens
+ */
 export function scopedToCohort(q, classTokens) {
   if (Array.isArray(classTokens) && classTokens.length) return true
   // 没传班级表或没抽到班名时的兜底：泛指"班里/我班"同样是范围
@@ -223,8 +231,8 @@ export function scopedToCohort(q, classTokens) {
 /**
  * 命中制度条目。
  * @param {string} q 问句
- * @param {{ classTokens?: Array }} [ctx] 已抽好的班级词（answer.js 那边算过一次，别重算）
- * @returns {Object|null} { topic, matched: string[] }
+ * @param {{ classTokens?: any[] }} [ctx] 已抽好的班级词（answer.js 那边算过一次，别重算）
+ * @returns {any} { topic, matched: string[] }
  */
 export function detectPolicyQuestion(q, ctx = {}) {
   const s = String(q || '')
@@ -244,6 +252,10 @@ export function detectPolicyQuestion(q, ctx = {}) {
 /**
  * 制度答案装配（answerQuestion 分支）。
  * @returns {{ id: string, title: string, draft: Object }|null}
+ */
+/**
+ * @param {any} question
+ * @param {any} store
  */
 export function buildPolicyAnswer(question, store, ctx = {}) {
   const hit = detectPolicyQuestion(question, ctx)
@@ -282,10 +294,12 @@ export function buildPolicyAnswer(question, store, ctx = {}) {
   }
 }
 
-/** 按学业预警制度核算当前数据（供答案与测试复用） */
+/** 按学业预警制度核算当前数据（供答案与测试复用）
+ * @param {any} store
+ */
 export function studyWarnRows(store) {
-  const students = (store && store.students) || []
-  const scores = (store && store.scores) || []
+  const students = /** @type {any[]} */ ((store && store.students) || [])
+  const scores = /** @type {any[]} */ ((store && store.scores) || [])
   const out = []
   for (const stu of students) {
     const own = scores.filter(s => s.studentId === stu.id || s.studentName === stu.name)
