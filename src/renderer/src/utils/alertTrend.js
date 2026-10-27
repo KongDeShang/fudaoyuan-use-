@@ -27,6 +27,7 @@ function load () {
   }
 }
 
+/** @param {any} list */
 function save (list) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list))
@@ -34,12 +35,14 @@ function save (list) {
 }
 
 /** 拍当天快照（幂等：同天覆盖）。返回当天快照。 */
+/** @param {any} store */
 export function snapshotAlertTrend (store) {
   const today = new Date().toISOString().slice(0, 10)
+  /** @type {{date:string, total:number, byRule:Record<string, number>}} */
   const entry = { date: today, total: 0, byRule: {} }
   try {
     const alerts = scanAlerts(store, { settings: store.settings || {} })
-    for (const a of alerts) {
+    for (const a of /** @type {Array<any>} */ (alerts)) {
       entry.byRule[a.ruleId] = (entry.byRule[a.ruleId] || 0) + 1
     }
     entry.total = alerts.length

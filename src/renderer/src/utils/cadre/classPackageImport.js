@@ -35,6 +35,7 @@ function knownFieldKeys(collection) {
  * @param {Record<string, any>} store
  * @param {any} manifest
  * @param {Record<string, any>} modules
+ * @param {any} [options]
  */
 export function buildClassPackageImport(store, manifest, modules = {}, options = {}) {
   const packageId = String(manifest?.packageId || '')
@@ -42,6 +43,7 @@ export function buildClassPackageImport(store, manifest, modules = {}, options =
     ? options.allowedUnknownFields
     : new Set()
   const operations = []
+  /** @type {Record<string, any>} */
   const journals = {}
   const modulesPreview = []
   const unknownFields = []
@@ -84,6 +86,7 @@ export function buildClassPackageImport(store, manifest, modules = {}, options =
         continue
       }
 
+      /** @type {Record<string, any>} */
       const patch = {}
       for (const key of new Set([...Object.keys(existing), ...Object.keys(row)])) {
         if (META_KEYS.has(key)) continue

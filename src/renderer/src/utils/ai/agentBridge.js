@@ -32,7 +32,7 @@ import { guardNarration } from './answerGuard'
 /**
  * 只把“哪里不对 + 工具事实”交给反思，不把整段对话重新灌回去。
  * 这样既能让模型知道要修什么，又不会让它沿着错误上下文越走越远。
- * @param {{question?:string, observations?:Array, badText?:string, reasons?:string[]}} [o]
+ * @param {{question?:string, observations?:Array<any>, badText?:string, reasons?:string[]}} [o]
  */
 export function buildReflectPrompt({ question = '', observations = [], badText = '', reasons = [] } = {}) {
   const facts = (Array.isArray(observations) ? observations : [])
@@ -88,14 +88,14 @@ export function reconcileWithRuleAnswer(agentText, ruleText, knownEntities = [])
 }
 
 /**
- * @param {{question?:string, store?:object, tier?:string, step?:Function, candidates?:Array,
+ * @param {{question?:string, store?:object, tier?:string, step?:Function, candidates?:Array<any>,
  *   maxSteps?:number, knownEntities?:string[], onEvent?:Function, reflect?:Function|null}} [o]
  *   tier 是当前档位（effectiveTier）；step 可覆盖模型那一脚（测试用）；
  *   knownEntities 是数据里全部名字，用于发现「提到了不在本次事实里的人」；
  *   onEvent 供推理过程面板用；reflect 只在核对回滚时调用一次。
  * @returns {Promise<{ok:boolean, reason:string, error?:string, level?:string, lines?:string[],
  *   entities?:string[], guardReasons?:string[], fallback?:boolean, reflectTried?:boolean,
- *   reflected?:boolean, steps?:number, trace:Array}>}
+ *   reflected?:boolean, steps?:number, trace:Array<any>}>}
  */
 export async function runAgentAnswer({
   question, store, tier, step, candidates, maxSteps, knownEntities = [], onEvent = () => {}, reflect = null
@@ -108,6 +108,7 @@ export async function runAgentAnswer({
 
   const observations = trace.filter(t => t && t.role === 'observation')
   const authorityText = observations.map(t => String(t.text || '')).join('\n')
+  /** @type {any[]} */
   const entities = []
   for (const o of observations) {
     for (const e of (o.entities || [])) {
@@ -154,7 +155,9 @@ export async function runAgentAnswer({
   }
 
   const rollback = guard.level === 'rollback'
-  const lines = rollback ? observations.map(t => String(t.text || '')) : [finalText]
+  const lines = rollback
+    ? observations.map(t => String(t.text || ''))
+    : [String(finalText || '')]
   return {
     ok: true,
     reason: 'final',

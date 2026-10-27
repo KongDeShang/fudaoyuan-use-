@@ -57,6 +57,7 @@
  */
 const SMTP_TIMEOUTS = { connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000 }
 
+/** @param {any} cfg @param {any} msg @param {any} [deps] */
 async function sendMail(cfg, msg, deps = {}) {
   // 惰性 require：nodemailer 是全应用使用频率最低的依赖（只有手动发反馈用），
   // 启动就加载白白拖慢主进程冷启动 —— 与 electron-updater 的延迟 require 同一先例。
@@ -77,6 +78,7 @@ async function sendMail(cfg, msg, deps = {}) {
       // 证书链是正常的；真有企业自建 SMTP 报证书错的，属于需要 IT 出场的问题，
       // 不该由关闭校验来兜底。
     })
+    /** @type {any} */
     const mail = {
       from: cfg.from || cfg.user,
       to: msg.to,
@@ -85,7 +87,7 @@ async function sendMail(cfg, msg, deps = {}) {
     }
     if (msg.replyTo) mail.replyTo = msg.replyTo
     if (Array.isArray(msg.attachments) && msg.attachments.length) {
-      mail.attachments = msg.attachments.map((a) => ({
+      mail.attachments = msg.attachments.map((/** @type {any} */ a) => ({
         path: a.path,
         filename: a.filename || undefined
       }))

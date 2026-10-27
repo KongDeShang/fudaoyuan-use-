@@ -94,12 +94,13 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
   }
 
   /** 统计 owner 目录中真实文件数与总字节；不跟随符号链接。 */
+  /** @param {string} ownerDirPath */
   function ownerStats(ownerDirPath) {
     let files = 0
     let bytes = 0
     const stack = [ownerDirPath]
     while (stack.length) {
-      const dir = stack.pop()
+      const dir = /** @type {string} */ (stack.pop())
       if (!dir || !fs.existsSync(dir)) continue
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
@@ -261,7 +262,7 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
     const out = []
     const stack = [base]
     while (stack.length) {
-      const dir = stack.pop()
+      const dir = /** @type {string} */ (stack.pop())
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) stack.push(full)
@@ -383,7 +384,7 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
     let removed = 0
     const stack = [base]
     while (stack.length) {
-      const dir = stack.pop()
+      const dir = /** @type {string} */ (stack.pop())
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) stack.push(full)

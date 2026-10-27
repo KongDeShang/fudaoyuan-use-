@@ -131,9 +131,10 @@ const GENERIC_FOLLOWUPS = [
  */
 export function followUpsFor(ids, question = '', ctx = {}) {
   const q = String(question || '')
+  /** @type {Array<{label:string, text:string}>} */
   const out = []
   const seen = new Set()
-  const push = (item) => {
+  const push = (/** @type {any} */ item) => {
     if (!item || !item.label || !item.text) return
     const t = String(item.text)
     if (q && (q.includes(t) || t.includes(q))) return // 重复问法：点了等于重问一遍
@@ -144,7 +145,7 @@ export function followUpsFor(ids, question = '', ctx = {}) {
 
   // 批次 8：记忆外显 —— 常问的班级/学生优先，做成一句可点的问法
   const items = ctx && ctx.memory && Array.isArray(ctx.memory.items) ? ctx.memory.items : []
-  const topOf = (kind) => {
+  const topOf = (/** @type {any} */ kind) => {
     const list = items.filter(it => it && it.kind === kind)
       .sort((a, b) => (b.count - a.count) || (b.at - a.at))
     return list[0] ? String(list[0].value || '').trim() : ''
@@ -159,7 +160,7 @@ export function followUpsFor(ids, question = '', ctx = {}) {
   // 追问应围绕"这个学生"展开，由调用方按人名生成（见 answer.js 的 studentFollowUps）。
   for (const id of list) {
     if (id.startsWith('student')) continue
-    for (const tpl of FOLLOWUP_TEMPLATES[id] || []) push(tpl)
+    for (const tpl of FOLLOWUP_TEMPLATES[/** @type {keyof typeof FOLLOWUP_TEMPLATES} */ (id)] || []) push(tpl)
   }
   if (!out.length) {
     for (const g of GENERIC_FOLLOWUPS) push(g)
@@ -168,7 +169,7 @@ export function followUpsFor(ids, question = '', ctx = {}) {
 }
 
 /** 学生类回答的追问：围绕某人展开（「X 的成绩」「X 的宿舍」）。 */
-export function studentFollowUps(name) {
+export function studentFollowUps(/** @type {any} */ name) {
   const n = String(name || '').trim()
   if (!n) return followUpsFor(['students'])
   return [

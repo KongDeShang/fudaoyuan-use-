@@ -21,11 +21,12 @@ import { termOf } from './term'
  * - 匹配不到时生成“待审核课程”，但由 ImportDialog 在真正写入前统一征求同意。
  * - 分项成绩在已有权重时自动算总评；新课权重未知时不猜。
  */
+/** @param {any} rows @param {any} [store] */
 export function prepareScoreCourseLinks(rows, store = {}) {
   const courses = Array.isArray(store.courses) ? store.courses : []
   const index = buildCourseIndex(courses)
   const students = Array.isArray(store.students) ? store.students : []
-  const classOf = new Map(students.map(s => [s.name, String(s.class || '').trim()]))
+  const classOf = new Map(students.map((/** @type {any} */ s) => [s.name, String(s.class || '').trim()]))
   const pending = new Map()
   const errors = []
   const nextRows = []
