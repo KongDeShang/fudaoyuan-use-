@@ -145,6 +145,31 @@
         </div>
       </article>
 
+      <article v-if="weeklySuggestions.length" class="home-panel home-panel--week">
+        <header class="panel-head">
+          <div>
+            <h2>本周该做什么</h2>
+            <p>按预警自动归成待办，先处理后补录</p>
+          </div>
+        </header>
+        <div class="week-list">
+          <button
+            v-for="item in weeklySuggestions"
+            :key="item.key"
+            type="button"
+            class="week-row"
+            @click="navigate(item.route)"
+          >
+            <span :class="['week-row__mark', item.gap ? 'is-gap' : `is-${item.severity}`]" />
+            <span class="week-row__main">
+              <span class="week-row__title">{{ item.title }}</span>
+              <span v-if="item.students.length" class="week-row__names">{{ item.students.join('、') }}{{ item.count > item.students.length ? ` 等 ${item.count} 人` : '' }}</span>
+            </span>
+            <span class="week-row__count">{{ item.count }} 人</span>
+          </button>
+        </div>
+      </article>
+
       <article class="home-panel home-panel--talks">
         <header class="panel-head">
           <div>
@@ -280,6 +305,7 @@ const {
   kpiItems,
   riskAlerts,
   gapAlerts,
+  weeklySuggestions,
   overdueCount,
   todayTasks,
   recentTalks,
@@ -846,6 +872,32 @@ onMounted(() => {
   background: var(--info-soft);
   font-size: 12px;
 }
+
+.week-list { display: flex; flex-direction: column; gap: 8px; }
+.week-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.week-row:hover { background: var(--card-2); }
+.week-row__mark { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--info-ink); }
+.week-row__mark.is-critical { background: var(--danger); }
+.week-row__mark.is-warning { background: var(--warn); }
+.week-row__mark.is-gap { background: var(--text-3); }
+.week-row__main { min-width: 0; display: grid; gap: 2px; flex: 1; }
+.week-row__title { font-size: 13px; color: var(--text-1); }
+.week-row__names {
+  font-size: 12px; color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.week-row__count { font-size: 12px; color: var(--text-2); flex: none; }
 
 .talk-row {
   display: grid;

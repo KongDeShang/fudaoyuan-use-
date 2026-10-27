@@ -181,6 +181,7 @@
   "src/renderer/src/utils/version.js",
   "src/renderer/src/utils/virtualList.js",
   "src/renderer/src/utils/warnhelp.js",
+  "src/renderer/src/utils/weeklySuggestions.js",
   "src/renderer/src/utils/workspaceContext.js",
   "src/types/css-shims.d.ts",
   "src/types/electron-api.d.ts",

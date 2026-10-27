@@ -25,6 +25,7 @@ import { tickDependency } from './nowTick'
 import { isPsychCrisis } from '../utils/psych'
 import { isTaskOverdue, taskOverview, overdueDays, TASK_DONE } from '../utils/taskStats'
 import { getMutationService } from '../stores/mutation'
+import { buildWeeklySuggestions } from './weeklySuggestions'
 
 export function useDashboard(store) {
   const mutation = getMutationService(store)
@@ -55,6 +56,7 @@ export function useDashboard(store) {
   })
   const riskAlerts = computed(() => alerts.value.filter(a => a.bucket !== 'gap'))
   const gapAlerts = computed(() => alerts.value.filter(a => a.bucket === 'gap'))
+  const weeklySuggestions = computed(() => buildWeeklySuggestions(alerts.value))
   const ruleCount = getRuleCount()
   const criticalCount = computed(() => alerts.value.filter(a => a.severity === 'critical').length)
   const warningCount = computed(() => alerts.value.filter(a => a.severity === 'warning').length)
@@ -335,6 +337,7 @@ export function useDashboard(store) {
     alerts,
     riskAlerts,
     gapAlerts,
+    weeklySuggestions,
     ruleCount,
     criticalCount,
     warningCount,
