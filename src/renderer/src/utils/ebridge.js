@@ -64,6 +64,7 @@ export async function getStorageInfo() {
 }
 
 /** 数据明细中的安全分项清理；白名单与路径拼接都在主进程。 */
+/** @param {any} category */
 export async function cleanupStorageCategory(category) {
   if (!window.electronAPI?.app?.cleanupStorageCategory) {
     return { ok: false, error: '网页预览模式不支持清理本机数据' }
@@ -74,6 +75,7 @@ export async function cleanupStorageCategory(category) {
 /**
  * 打开外部路径
  */
+/** @param {any} p */
 export async function openPath(p) {
   if (!window.electronAPI?.app?.openPath) {
     window.open(p, '_blank')
@@ -115,6 +117,7 @@ export async function factoryResetInfo() {
  * 环境/目录占用/崩溃报告由主进程补。返回 { ok, path, dir }。
  * 浏览器环境没有这条通道，返回 ok:false 让调用方如实提示。
  */
+/** @param {any} rendererInfo */
 export async function exportDiagnostics(rendererInfo) {
   if (!window.electronAPI?.app?.diagnostics) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.app.diagnostics(rendererInfo)
@@ -128,12 +131,14 @@ export async function exportDiagnostics(rendererInfo) {
  * 还会按 key 名再拦一道（diagnosticPackage.js 的 SECRET_KEY_RE）。
  * 脱敏**一律在主进程做**，调用方不需要（也不应该）先洗一遍。
  */
+/** @param {any} payload */
 export async function exportDiagnosticPackage(payload) {
   if (!window.electronAPI?.app?.exportDiagnosticPackage) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.app.exportDiagnosticPackage(payload)
 }
 
 /** 诊断包预览：导出前拿「包里有什么 / 没有什么」的清单（复用主进程 buildReadme）。 */
+/** @param {any} payload */
 export async function diagnosticPackagePreview(payload) {
   if (!window.electronAPI?.app?.diagnosticPackagePreview) return { ok: false, readme: '' }
   return await window.electronAPI.app.diagnosticPackagePreview(payload)
@@ -147,6 +152,7 @@ export async function diagnosticPackagePreview(payload) {
  * 渲染层只传已经组装好的纯条目；ZIP 容器、用户保存位置和原子写都在主进程。
  * 浏览器预览没有这条通道，必须明确告知，而不是让按钮点了没反应。
  */
+/** @param {any} payload */
 export async function saveClassArchive(payload) {
   if (!window.electronAPI?.classArchive?.save) {
     return { ok: false, error: '班级档案包只能在桌面版导出' }
@@ -155,6 +161,7 @@ export async function saveClassArchive(payload) {
 }
 
 /** 保存 `.ewclass` 班级交接包（桌面版专用，主进程校验与原子写） */
+/** @param {any} payload */
 export async function saveClassPackage(payload) {
   if (!window.electronAPI?.classPackage?.save) {
     return { ok: false, error: '班级交接包只能在桌面版导出' }
@@ -175,6 +182,10 @@ export async function openClassPackage() {
 /**
  * 导出备份（Electron 原生文件对话框）
  */
+/**
+ * @param {any} payload
+ * @param {any} options
+ */
 export async function exportBackupNative(payload, options) {
   if (!window.electronAPI?.backup?.export) return { ok: false, canceled: true, error: '非 Electron 环境' }
   return await window.electronAPI.backup.export(payload, options)
@@ -188,11 +199,19 @@ export async function importBackupNative() {
   return await window.electronAPI.backup.import()
 }
 
+/**
+ * @param {any} payload
+ * @param {any} options
+ */
 export async function exportBackupArchiveNative(payload, options) {
   if (!window.electronAPI?.backup?.exportArchive) return { ok: false, canceled: true, error: '非 Electron 环境' }
   return await window.electronAPI.backup.exportArchive(payload, options)
 }
 
+/**
+ * @param {any} payload
+ * @param {any} options
+ */
 export async function autoExportBackupArchiveNative(payload, options) {
   if (!window.electronAPI?.backup?.autoExportArchive) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.backup.autoExportArchive(payload, options)
@@ -203,11 +222,13 @@ export async function importBackupArchiveNative() {
   return await window.electronAPI.backup.importArchive()
 }
 
+/** @param {any} stagingId */
 export async function commitBackupArchiveNative(stagingId) {
   if (!window.electronAPI?.backup?.commitArchive) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.backup.commitArchive({ stagingId })
 }
 
+/** @param {any} stagingId */
 export async function discardBackupArchiveNative(stagingId) {
   if (!window.electronAPI?.backup?.discardArchive) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.backup.discardArchive({ stagingId })
@@ -219,6 +240,10 @@ export async function discardBackupArchiveNative(stagingId) {
  * options.dir 是用户在设置页选的目录；空 = 默认 userData/backups。
  * 返回的 { ok:false, error } 必须一路传上去（F5）—— 以前这里吞掉失败，
  * 于是"自动备份早就停了"这件事在界面上没有任何痕迹。
+ */
+/**
+ * @param {any} payload
+ * @param {any} options
  */
 export async function autoExportBackupNative(payload, options) {
   if (!window.electronAPI?.backup?.autoExport) return { ok: false, canceled: true, error: '非 Electron 环境' }
@@ -240,6 +265,7 @@ export async function chooseBackupDirNative() {
  * 渲染层连一个路径参数都递不进去。写成功是安装放行的前提，所以返回值里的
  * `ok:false, error` 必须一路传到用户眼前（它决定这次更新装不装）。
  */
+/** @param {any} payload */
 export async function preUpdateWriteNative(payload) {
   if (!window.electronAPI?.backup?.preUpdateWrite) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.backup.preUpdateWrite(payload)
@@ -259,6 +285,7 @@ export async function listPreUpdateNative() {
  * 读某一份更新前备份的内容。参数是**文件名**（只能来自 listPreUpdate 的结果），
  * 不是路径 —— 主进程按命名规则卡着，任何带分隔符的名字都会被拒。
  */
+/** @param {any} name */
 export async function readPreUpdateNative(name) {
   if (!window.electronAPI?.backup?.readPreUpdate) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.backup.readPreUpdate(name)
@@ -282,6 +309,7 @@ export async function scanRecoverableNative() {
  * 只传 token，不传路径：token 是上一次扫描发出来的，主进程那边记着它对应哪个
  * 文件；作废的、伪造的一律拒绝。与 8a 的 readPreUpdate 同一条规矩。
  */
+/** @param {any} token */
 export async function readRecoverableNative(token) {
   if (!window.electronAPI?.backup?.readRecoverable) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.backup.readRecoverable(token)
@@ -292,6 +320,7 @@ export async function readRecoverableNative(token) {
 /**
  * 添加文件到资料库
  */
+/** @param {any} payload */
 export async function addDocFile(payload) {
   if (!window.electronAPI?.docs?.addFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.docs.addFile(payload)
@@ -300,6 +329,7 @@ export async function addDocFile(payload) {
 /**
  * 打开资料库文件
  */
+/** @param {any} payload */
 export async function openDocFile(payload) {
   if (!window.electronAPI?.docs?.open) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.docs.open(payload)
@@ -308,6 +338,7 @@ export async function openDocFile(payload) {
 /**
  * 删除资料库文件
  */
+/** @param {any} payload */
 export async function deleteDocFile(payload) {
   if (!window.electronAPI?.docs?.deleteFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.docs.deleteFile(payload)
@@ -324,41 +355,49 @@ export async function readAllDocs() {
 // ===== 记录材料（v1） =====
 // 与 policy/comp 附件一样：非 Electron 环境返回 {ok:false,error}，不抛。
 
+/** @param {any} payload */
 export async function addAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.addFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.addFile(payload)
 }
 
+/** @param {any} payload */
 export async function readAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.readFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.readFile(payload)
 }
 
+/** @param {any} payload */
 export async function openAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.openFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.openFile(payload)
 }
 
+/** @param {any} payload */
 export async function revealAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.revealFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.revealFile(payload)
 }
 
+/** @param {any} payload */
 export async function deleteAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.deleteFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.deleteFile(payload)
 }
 
+/** @param {any} payload */
 export async function restoreAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.restoreFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.restoreFile(payload)
 }
 
+/** @param {any} payload */
 export async function purgeAttachmentFile(payload) {
   if (!window.electronAPI?.attachments?.purgeFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.purgeFile(payload)
 }
 
+/** @param {any} payload */
 export async function exportAttachmentPackage(payload) {
   if (!window.electronAPI?.attachments?.exportPackage) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.exportPackage(payload)
@@ -369,6 +408,7 @@ export async function listPresentAttachments() {
   return await window.electronAPI.attachments.listPresent()
 }
 
+/** @param {any} payload */
 export async function purgeAttachmentTrash(payload) {
   if (!window.electronAPI?.attachments?.purgeTrash) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.attachments.purgeTrash(payload)
@@ -379,18 +419,21 @@ export async function purgeAttachmentTrash(payload) {
 // 浏览器里跑 vite dev 时这些调用是"做不到"，界面要能如实说做不到。
 
 /** 把附件落进 userData/policy-files，返回主进程生成的落盘名 storedName */
+/** @param {any} payload */
 export async function addPolicyFile(payload) {
   if (!window.electronAPI?.policy?.addFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.policy.addFile(payload)
 }
 
 /** 用系统默认程序打开附件。只传 storedName，主进程自己拼路径 */
+/** @param {any} payload */
 export async function openPolicyFile(payload) {
   if (!window.electronAPI?.policy?.openFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.policy.openFile(payload)
 }
 
 /** 删附件。返回 { ok, removed }；removed:false = 文件本来就不在（不是失败） */
+/** @param {any} payload */
 export async function deletePolicyFile(payload) {
   if (!window.electronAPI?.policy?.deleteFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.policy.deleteFile(payload)
@@ -409,12 +452,14 @@ export async function listPolicyFiles() {
  * pdfjs 要的正是 Uint8Array，图片直接塞进 Blob 也行。
  * 读不到时**抛错**（与 openFile 一致），调用方按"附件不在本机"处理。
  */
+/** @param {any} payload */
 export async function readPolicyFile(payload) {
   if (!window.electronAPI?.policy?.readFile) throw new Error('非 Electron 环境，读不了附件')
   return await window.electronAPI.policy.readFile(payload)
 }
 
 /** 在资源管理器里选中这个附件 */
+/** @param {any} payload */
 export async function revealPolicyFile(payload) {
   if (!window.electronAPI?.policy?.revealFile) throw new Error('非 Electron 环境，打不开文件夹')
   return await window.electronAPI.policy.revealFile(payload)
@@ -426,18 +471,21 @@ export async function revealPolicyFile(payload) {
 // 与 addPolicyFile 那一组的风格一致。
 
 /** 把通知文件落进 userData/comp-files，返回主进程生成的落盘名 storedName */
+/** @param {any} payload */
 export async function addCompNotice(payload) {
   if (!window.electronAPI?.comp?.addFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.comp.addFile(payload)
 }
 
 /** 用系统默认程序打开通知文件。只传 storedName，主进程自己拼路径 */
+/** @param {any} payload */
 export async function openCompNotice(payload) {
   if (!window.electronAPI?.comp?.openFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.comp.openFile(payload)
 }
 
 /** 删通知文件。返回 { ok, removed }；removed:false = 文件本来就不在（不是失败） */
+/** @param {any} payload */
 export async function deleteCompNotice(payload) {
   if (!window.electronAPI?.comp?.deleteFile) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.comp.deleteFile(payload)
@@ -453,12 +501,14 @@ export async function listCompNotices() {
  * 读通知文件字节（详情抽屉里内嵌预览用）。
  * 读不到时**抛错**（与 openCompNotice 一致），调用方按"文件不在本机"处理。
  */
+/** @param {any} payload */
 export async function readCompNotice(payload) {
   if (!window.electronAPI?.comp?.readFile) throw new Error('非 Electron 环境，读不了通知文件')
   return await window.electronAPI.comp.readFile(payload)
 }
 
 /** 在资源管理器里选中这个通知文件 */
+/** @param {any} payload */
 export async function revealCompNotice(payload) {
   if (!window.electronAPI?.comp?.revealFile) throw new Error('非 Electron 环境，打不开文件夹')
   return await window.electronAPI.comp.revealFile(payload)
@@ -473,6 +523,7 @@ export async function revealCompNotice(payload) {
  * 最常见的正常结果（对方站点改了、断网、超时），调用方一律按 `ok` 分支处理。
  * 若这里改抛，就多出第三条路 —— 而多出来的那条路一定是没人写分支的。
  */
+/** @param {any} payload */
 export async function fetchFeedPage(payload) {
   if (!window.electronAPI?.feeds?.fetch) {
     return { ok: false, kind: 'env', error: '当前不在桌面端，抓不了网页（请在应用里试用）' }
@@ -489,6 +540,7 @@ export async function fetchFeedPage(payload) {
  * 返回值 `{ ok:true, bytes, filename, contentType }` 或 `{ ok:false, kind, error }`，
  * 其中 `kind:'too-large'` 单是一种 —— 附件超限是失败而不是"抓回来一半"。
  */
+/** @param {any} payload */
 export async function fetchFeedBinary(payload) {
   if (!window.electronAPI?.feeds?.fetchBinary) {
     return { ok: false, kind: 'env', error: '当前不在桌面端，抓不了附件（请在应用里试用）' }
@@ -505,6 +557,7 @@ export async function fetchFeedBinary(payload) {
  * 非 Electron 环境（npm run dev 的 web 模式）返回 armed:false 而不是抛：
  * 没有钟不代表功能坏了，界面据此说"网页版里不会自动检查"，而不是点了没反应。
  */
+/** @param {any} payload */
 export async function scheduleFeeds(payload) {
   if (!window.electronAPI?.feeds?.schedule) return { ok: false, armed: false, reason: 'no-electron' }
   return await window.electronAPI.feeds.schedule(payload)
@@ -517,6 +570,7 @@ export async function scheduleFeeds(payload) {
  * lastChecked / intervalDays 自己算（见 utils/feeds/runCheck.js 的 isDue）。
  * 主进程不持有源配置，也读不到它 —— 这是 10a 那条分工的延续。
  */
+/** @param {any} cb */
 export function onFeedTick(cb) {
   if (!window.electronAPI?.feeds?.onTick) return () => {}
   return window.electronAPI.feeds.onTick(cb)
@@ -536,12 +590,14 @@ export async function getNetState() {
   return await window.electronAPI.net.getState()
 }
 
+/** @param {any} on */
 export async function setNetEnabled(on) {
   if (!window.electronAPI?.net?.setEnabled) return { ok: true, enabled: !!on, state: { enabled: !!on, pending: [] } }
   return await window.electronAPI.net.setEnabled(on)
 }
 
 /** 弹窗里「只这一次」的落点：单次、单动作、六十秒失效、不落盘 */
+/** @param {any} kind */
 export async function grantNetOnce(kind) {
   if (!window.electronAPI?.net?.grantOnce) return { ok: true, kind }
   return await window.electronAPI.net.grantOnce(kind)
@@ -553,6 +609,7 @@ export async function grantNetOnce(kind) {
  * 必须有这条推送：开关会被**主进程自己**改 —— 外链的原生弹窗里选了
  * 「打开并继续」，渲染层那时候什么都还不知道。
  */
+/** @param {any} cb */
 export function onNetChanged(cb) {
   if (!window.electronAPI?.net?.onChanged) return () => {}
   return window.electronAPI.net.onChanged(cb)
@@ -566,6 +623,7 @@ export function onNetChanged(cb) {
  * 浏览器（npm run dev 的 web 模式）里没有这条通道，调用方应回退到 Blob URL ——
  * `ok:false` 且 `reason === 'no-electron'` 就是这个信号。
  */
+/** @param {any} payload */
 export async function openReportNative(payload) {
   if (!window.electronAPI?.report?.open) return { ok: false, reason: 'no-electron' }
   return await window.electronAPI.report.open(payload)
@@ -575,6 +633,7 @@ export async function openReportNative(payload) {
  * 工作总结导出（1.3）：docx / md 由主进程生成落盘并打开。
  * payload: { kind:'docx'|'md', name, doc:{title,blocks} }
  */
+/** @param {any} payload */
 export async function exportSummaryNative(payload) {
   if (!window.electronAPI?.report?.exportDoc) return { ok: false, reason: 'no-electron' }
   return await window.electronAPI.report.exportDoc(payload)
@@ -609,18 +668,24 @@ export async function getLockState() {
  * 返回 `{ ok, pinSet, recoveryCode? }` —— **recoveryCode 只在这一次返回**，
  * 界面必须当场让用户抄下来（主进程只存它的哈希，之后再也取不回来）。
  */
+/**
+ * @param {any} pin
+ * @param {any} currentPin
+ */
 export async function setLockPin(pin, currentPin) {
   if (!window.electronAPI?.lock?.setPin) return { ok: false, pinSet: false }
   return await window.electronAPI.lock.setPin(pin, currentPin)
 }
 
 /** 校验 PIN。返回 `{ ok:boolean, lockedFor?:number }`（lockedFor = 退避还要等多少秒） */
+/** @param {any} pin */
 export async function verifyLockPin(pin) {
   if (!window.electronAPI?.lock?.verify) return { ok: true }
   return await window.electronAPI.lock.verify(pin)
 }
 
 /** 清除 PIN（关闭界面锁）。必须带 currentPin（旧 PIN）—— 主进程不验旧 PIN 不给摘锁。 */
+/** @param {any} currentPin */
 export async function clearLockPin(currentPin) {
   if (!window.electronAPI?.lock?.clearPin) return { ok: false, pinSet: false }
   return await window.electronAPI.lock.clearPin(currentPin)
@@ -630,6 +695,7 @@ export async function clearLockPin(currentPin) {
  * 用**找回码**清掉 PIN（忘记 PIN 的正式出路，不需要旧 PIN）。
  * 返回 `{ ok, pinSet, reason?, lockedFor? }`；reason 取值见 lockStore.verifyRecovery。
  */
+/** @param {any} code */
 export async function verifyLockRecovery(code) {
   if (!window.electronAPI?.lock?.verifyRecovery) return { ok: false, reason: 'no-electron' }
   return await window.electronAPI.lock.verifyRecovery(code)
@@ -654,6 +720,7 @@ export async function markOnboarded() {
  * 保存自动上锁策略（J2）——启动要求解锁 / 休眠唤醒后锁定 / 离开 N 分钟锁定。
  * 策略存在主进程的 lock.json（触发判定与冷启动判定都读它），这里是唯一编辑入口。
  */
+/** @param {any} policy */
 export async function setLockPolicy(policy) {
   if (!window.electronAPI?.lock?.setPolicy) return { ok: false, reason: 'no-electron' }
   return await window.electronAPI.lock.setPolicy(policy)
@@ -664,6 +731,7 @@ export async function setLockPolicy(policy) {
  * 收到后挂起锁屏遮罩；挂好要调 `notifyLockPrepared()` 回执 ——
  * 托盘还原在等这个信号再 show()（先锁后显，消除"主页面闪一下"）。
  */
+/** @param {any} cb */
 export function onLockRequested(cb) {
   if (!window.electronAPI?.lock?.onRequested) return () => {}
   return window.electronAPI.lock.onRequested(cb)

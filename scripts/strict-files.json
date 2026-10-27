@@ -262,6 +262,7 @@
   "src/renderer/src/utils/diagnosticsExport.js",
   "src/renderer/src/utils/docParser.js",
   "src/renderer/src/utils/domainUsage.js",
+  "src/renderer/src/utils/ebridge.js",
   "src/renderer/src/utils/echartsSlim.js",
   "src/renderer/src/utils/exportSheets.js",
   "src/renderer/src/utils/factoryReset.js",
