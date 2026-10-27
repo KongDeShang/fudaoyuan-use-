@@ -29,6 +29,7 @@ import { courseWeightErrors } from './courseModel'
 /** @typedef {{ key:string, label:string, category:string, severity:QualitySeverity, count:number, unit:string, impact:string, detail:string, examples:QualityExample[], fixKey?:string, fixes?:ClassRename[], manual?:boolean }} QualityIssue */
 /** @typedef {{ ok:boolean, changed:number, changes:Array<Record<string, any>>, reason?:string }} QualityFixResult */
 
+/** @type {Record<string, string>} */
 const COLLECTION_LABELS = {
   talks: '谈心谈话',
   attendance: '考勤',
@@ -52,6 +53,7 @@ const COLLECTION_LABELS = {
   zongce: '综测'
 }
 
+/** @type {Record<string, string>} */
 const COLLECTION_ROUTES = {
   talks: '/talks',
   attendance: '/attendance',
@@ -76,6 +78,7 @@ const COLLECTION_ROUTES = {
 }
 
 /** 记录集合 → 人类可读名称（日志与修复清单共用）。 */
+/** @param {any} key */
 export function collectionLabel(key) {
   return COLLECTION_LABELS[key] || String(key || '')
 }
@@ -86,8 +89,10 @@ export const SEVERITY_LABELS = {
   low: '低'
 }
 
+/** @type {Record<string, number>} */
 const CN_DIGITS = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
 
+/** @param {any} text */
 function cnNumber(text) {
   if (CN_DIGITS[text]) return CN_DIGITS[text]
   if (text.length === 2 && text[0] === '十' && CN_DIGITS[text[1]]) return 10 + CN_DIGITS[text[1]]
@@ -102,6 +107,7 @@ function cnNumber(text) {
  * 班级名的**展示归一**：只处理无歧义差异（空格、全角数字、中文班号、括号）。
  * 不猜专业简称，也不改「未分班」。
  */
+/** @param {any} raw */
 export function normalizeClassName(raw) {
   let text = String(raw ?? '').trim()
   if (!text) return ''
@@ -115,6 +121,7 @@ export function normalizeClassName(raw) {
   return text
 }
 
+/** @param {any} student */
 function studentExample(student) {
   return {
     label: `${student?.name || '未填姓名'}（${student?.class || '未分班'}）`,
@@ -124,6 +131,10 @@ function studentExample(student) {
   }
 }
 
+/**
+ * @param {any} collection
+ * @param {any} record
+ */
 function recordExample(collection, record) {
   return {
     label: `${COLLECTION_LABELS[collection] || collection} · ${record?.name || record?.studentName || '未填姓名'}`,
@@ -136,6 +147,13 @@ function recordExample(collection, record) {
   }
 }
 
+/**
+ * @param {any} key
+ * @param {any} label
+ * @param {any} severity
+ * @param {any} students
+ * @param {any} detail
+ */
 function missingIssue(key, label, severity, students, detail) {
   return {
     key,
@@ -151,6 +169,10 @@ function missingIssue(key, label, severity, students, detail) {
   }
 }
 
+/**
+ * @param {any} list
+ * @param {any} keyOf
+ */
 function groupBy(list, keyOf) {
   const map = new Map()
   for (const item of list || []) {
@@ -163,6 +185,12 @@ function groupBy(list, keyOf) {
 }
 
 /** 把一组重复学生变成一条可定位的问题。 */
+/**
+ * @param {any} key
+ * @param {any} label
+ * @param {any} groups
+ * @param {any} detail
+ */
 function duplicateIssue(key, label, groups, detail) {
   const examples = []
   let affected = 0
@@ -170,7 +198,7 @@ function duplicateIssue(key, label, groups, detail) {
     affected += list.length
     examples.push({
       label: `${label}：${groupKey}`,
-      detail: list.map(s => `${s.name || '未填姓名'}（${s.class || '未分班'}）`).join('、'),
+      detail: list.map((/** @type {any} */ s) => `${s.name || '未填姓名'}（${s.class || '未分班'}）`).join('、'),
       route: '/students',
       query: list[0]?.id ? { profile: String(list[0].id) } : {}
     })
@@ -196,11 +224,12 @@ function duplicateIssue(key, label, groups, detail) {
  */
 export function analyzeDataQuality(store) {
   const src = store || {}
-  const students = Array.isArray(src.students) ? src.students : []
+  const students = /** @type {any[]} */ (Array.isArray(src.students) ? src.students : [])
+  /** @type {any[]} */
   const issues = []
 
   // 1) 重复学生
-  const byNo = groupBy(students, s => String(s?.studentNo || '').trim())
+  const byNo = groupBy(students, (/** @type {any} */ s) => String(s?.studentNo || '').trim())
   const dupNo = new Map([...byNo].filter(([, list]) => list.length > 1))
   if (dupNo.size) {
     issues.push(duplicateIssue(
@@ -210,7 +239,7 @@ export function analyzeDataQuality(store) {
       '同一个学号对应多名学生。成绩、考勤、谈话等记录会按学号认人，重复会让记录落到错误的人名下。'
     ))
   }
-  const byNameClass = groupBy(students, s => {
+  const byNameClass = groupBy(students, (/** @type {any} */ s) => {
     const name = String(s?.name || '').trim()
     const cls = String(s?.class || '').trim()
     return name ? `${name} · ${cls || '未分班'}` : ''
@@ -260,7 +289,7 @@ export function analyzeDataQuality(store) {
   }
 
   // 4) 班级名写法不一致（只处理空格、全角数字、中文班号）
-  const classGroups = groupBy(students, s => normalizeClassName(s?.class))
+  const classGroups = groupBy(students, (/** @type {any} */ s) => normalizeClassName(s?.class))
   const classVariants = []
   for (const [canonicalKey, list] of classGroups) {
     const rawCount = new Map()
@@ -282,7 +311,7 @@ export function analyzeDataQuality(store) {
       impact: `${fixes.length} 种写法`,
       detail: `建议统一为「${canonical}」。只合并去空格、全角数字、中文班号这类无歧义差异。`,
       examples: fixes.map(f => {
-        const first = list.find(s => String(s?.class || '').trim() === f.from)
+        const first = list.find((/** @type {any} */ s) => String(s?.class || '').trim() === f.from)
         return {
           label: `${f.from} → ${f.to}`,
           detail: `${rawCount.get(f.from)} 人`,
@@ -319,7 +348,7 @@ export function analyzeDataQuality(store) {
 
   // 6) 无主记录
   const audit = auditStudentRelations(src)
-  const orphanGroups = groupBy(audit.orphans, r => r.collection)
+  const orphanGroups = groupBy(audit.orphans, (/** @type {any} */ r) => r.collection)
   for (const [collection, list] of orphanGroups) {
     issues.push({
       key: `orphan-${collection}`,
@@ -330,7 +359,7 @@ export function analyzeDataQuality(store) {
       unit: '条',
       impact: `${list.length} 条记录`,
       detail: 'studentId 失效或缺失，姓名也无法唯一命中。可先按姓名安全回填；重名记录会跳过。',
-      examples: list.slice(0, 3).map(r => recordExample(collection, r)),
+      examples: list.slice(0, 3).map((/** @type {any} */ r) => recordExample(collection, r)),
       fixKey: 'backfill-relations',
       manual: false
     })
@@ -346,7 +375,7 @@ export function analyzeDataQuality(store) {
   }
   for (const [collection, label] of Object.entries(COLLECTION_LABELS)) {
     const list = Array.isArray(src[collection]) ? src[collection] : []
-    const candidates = list.filter(rec => {
+    const candidates = list.filter((/** @type {any} */ rec) => {
       const id = rec?.studentId ?? rec?.student_id
       const name = String(rec?.studentName ?? rec?.student_name ?? '').trim()
       return !String(id || '').trim() && name && nameCount.get(name) === 1
@@ -391,8 +420,8 @@ export function analyzeDataQuality(store) {
   }
 
   // 8) 自定义字段冲突：首版只展示与定位，不自动迁移定义
-  const defs = customFieldsOf(src.settings)
-  const byLabel = groupBy(defs, f => f.label)
+  const defs = /** @type {any[]} */ (customFieldsOf(src.settings))
+  const byLabel = groupBy(defs, (/** @type {any} */ f) => f.label)
   const dupLabels = new Map([...byLabel].filter(([, list]) => list.length > 1))
   if (dupLabels.size) {
     issues.push({
@@ -406,7 +435,7 @@ export function analyzeDataQuality(store) {
       detail: '同一个中文名对应多个 key，导入与导出可能落到不同字段。首版只展示，不自动迁移字段定义。',
       examples: [...dupLabels].slice(0, 3).map(([label, list]) => ({
         label,
-        detail: list.map(f => f.key).join('、')
+        detail: list.map((/** @type {any} */ f) => f.key).join('、')
       })),
       manual: true
     })
@@ -434,8 +463,8 @@ export function analyzeDataQuality(store) {
   }
 
   // 9) 课程主数据：缺失、重复、权重异常与成绩关联
-  const courses = Array.isArray(src.courses) ? src.courses : []
-  const scoreRows = Array.isArray(src.scores) ? src.scores : []
+  const courses = /** @type {any[]} */ (Array.isArray(src.courses) ? src.courses : [])
+  const scoreRows = /** @type {any[]} */ (Array.isArray(src.scores) ? src.scores : [])
   const courseById = new Map(courses.map(c => [c.id, c]))
 
   const courseMissingTerm = courses.filter(c => !String(c?.term || '').trim())
@@ -483,7 +512,7 @@ export function analyzeDataQuality(store) {
       manual: true
     })
   }
-  const byCourseIdentity = groupBy(courses, c => `${String(c?.term || '').trim()}|${String(c?.code || c?.name || '').trim()}`)
+  const byCourseIdentity = groupBy(courses, (/** @type {any} */ c) => `${String(c?.term || '').trim()}|${String(c?.code || c?.name || '').trim()}`)
   const duplicateCourses = new Map([...byCourseIdentity].filter(([, list]) => list.length > 1))
   if (duplicateCourses.size) {
     issues.push({
@@ -495,7 +524,7 @@ export function analyzeDataQuality(store) {
       unit: '组',
       impact: `${duplicateCourses.size} 组课程`,
       detail: '同一学期课程代码或名称重复，成绩可能被拆到两门课。建议在课程视图核对后合并。',
-      examples: [...duplicateCourses.values()].slice(0, 3).map(list => ({ label: list.map(c => c.name).join(' / '), route: '/scores', query: { tab: 'course' } })),
+      examples: [...duplicateCourses.values()].slice(0, 3).map((/** @type {any} */ list) => ({ label: list.map((/** @type {any} */ c) => c.name).join(' / '), route: '/scores', query: { tab: 'course' } })),
       manual: true
     })
   }
@@ -600,23 +629,28 @@ export function applyDataQualityFix(store, issue) {
   }
 }
 
+/** @param {any} value */
 function csvCell(value) {
   const text = String(value ?? '')
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 /** 问题清单 CSV（带 BOM，Excel 直接打开不乱码）。 */
+/**
+ * @param {any} issues
+ * @param {any} relations
+ */
 export function buildQualityCsv(issues, relations = null) {
   const rows = [['严重度', '类别', '问题', '数量', '影响', '说明', '示例']]
   for (const issue of issues || []) {
     rows.push([
-      SEVERITY_LABELS[issue.severity] || issue.severity,
+      (/** @type {Record<string, string>} */ (SEVERITY_LABELS))[issue.severity] || issue.severity,
       issue.category,
       issue.label,
       `${issue.count} ${issue.unit}`,
       issue.impact,
       issue.detail,
-      (issue.examples || []).map(e => e.label).join('；')
+      (issue.examples || []).map((/** @type {any} */ e) => e.label).join('；')
     ])
   }
   // T3-C3：把同名/无主逐条写进报告，导出后不必再回界面猜是哪几条。

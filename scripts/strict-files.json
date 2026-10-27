@@ -252,6 +252,7 @@
   "src/renderer/src/utils/crypto.js",
   "src/renderer/src/utils/dataHealthAutomation.js",
   "src/renderer/src/utils/dataMigration.js",
+  "src/renderer/src/utils/dataQuality.js",
   "src/renderer/src/utils/dates.js",
   "src/renderer/src/utils/demoState.js",
   "src/renderer/src/utils/demoWorkspaceFlow.js",
