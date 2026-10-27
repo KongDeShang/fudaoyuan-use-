@@ -44,6 +44,7 @@
   "src/main/feeds/scheduler.js",
   "src/main/hardware.js",
   "src/main/hardwareIpc.js",
+  "src/main/index.js",
   "src/main/license.js",
   "src/main/licenseIpc.js",
   "src/main/llm/ModelRegistry.js",

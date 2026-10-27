@@ -265,7 +265,7 @@ export function executePlan(plan, store, opts = {}) {
   let narratable = true
 
   for (const q of queries) {
-    const r = runModelQuery(JSON.stringify(q), store)
+    const r = /** @type {any} */ (runModelQuery(JSON.stringify(q), store))
     if (!r.ok) {
       return { ok: false, reason: r.reason, stage: r.stage || 'execute' }
     }

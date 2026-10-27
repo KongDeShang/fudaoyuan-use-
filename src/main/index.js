@@ -7,7 +7,12 @@
 
 
 
-const { app, BrowserWindow, ipcMain, shell, dialog, powerMonitor, session } = require('electron')
+const electron = require('electron')
+const { app, BrowserWindow, shell, dialog, session } = electron
+/** @type {any} */
+const ipcMain = electron.ipcMain
+/** @type {any} */
+const powerMonitor = electron.powerMonitor
 const path = require('path')
 const { getProductEdition, validateProductEditions } = require('../shared/productEdition')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
@@ -70,12 +75,15 @@ if (E2E && app && !app.isPackaged && process.env.EDU_USER_DATA_DIR) {
   app.setPath('userData', path.join(app.getPath('appData'), PRODUCT_CONFIG.userDataName))
 }
 
-let mainWindow
+/** @type {any} */
+let mainWindow = null
 // 阶段D · 界面锁 / 托盘后台驻留：isQuitting 区分"关到托盘"与"真退出"。
 let isQuitting = false
+/** @type {any} */
 let appTray = null
 // 更新控制器（批次五 · 7d）：退出时摘掉定时器与 updater 上的监听，
 // 免得一个已经没人在看的定时器还在后台报警
+/** @type {any} */
 let updateController = null
 
 /**
@@ -85,9 +93,11 @@ let updateController = null
  * 模型下载 / 资讯抓取 / 自动更新三处做闸门，而 `createWindow()` 之后
  * 外链的原生弹窗还要用它 —— 后者在函数执行完之后才发生。
  */
+/** @type {any} */
 let netGuard = null
 
 // 界面锁的触发源（J2）：休眠/唤醒 + 系统空闲轮询。在 registerIpc() 里创建并启动。
+/** @type {any} */
 let lockTriggers = null
 // 窗口隐藏（托盘驻留）的时刻：还原时按"离开了多久"决定要不要先上锁（J2）。
 let hiddenAt = 0
@@ -121,6 +131,7 @@ const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
  *
  * 不在这里判更新策略：`updateController.start()` 自己在 `strategy === 'off'`
  * 时第一步就返回了 —— 那条规则只该写在一个地方（autoUpdater.js:439）。
+ * @param {any} enabled
  */
 function onNetEnabled(enabled) {
   if (!enabled) return
@@ -143,6 +154,8 @@ function onNetEnabled(enabled) {
  * 这里不用绕：这个弹窗就在动作本身的正上方，用户点完立刻 openExternal。
  * 反过来 grantOnce 会留下一个六十秒的放行，那段时间里**别的**链接会静默打开
  * —— 那就成了"每分钟问一次"，与"每次都问"的承诺不符。
+ * @param {any} win
+ * @param {any} url
  */
 async function openExternalGuarded(win, url) {
   const kind = externalKindOf(url)
@@ -164,7 +177,10 @@ async function openExternalGuarded(win, url) {
   shell.openExternal(url)
 }
 
-/** `mailto:` 之外的 http/https 都算 link；不是 URL 就返回空串（调用方据此放弃）。 */
+/**
+ * `mailto:` 之外的 http/https 都算 link；不是 URL 就返回空串（调用方据此放弃）。
+ * @param {any} url
+ */
 function externalKindOf(url) {
   try {
     return new URL(url).protocol === 'mailto:' ? 'mailto' : 'link'
@@ -173,7 +189,11 @@ function externalKindOf(url) {
   }
 }
 
-/** 原生三按钮弹窗。返回 0=只这一次 / 1=打开并继续 / 2=取消（弹不出来也按取消办）。 */
+/**
+ * 原生三按钮弹窗。返回 0=只这一次 / 1=打开并继续 / 2=取消（弹不出来也按取消办）。
+ * @param {any} kind
+ * @param {any} win
+ */
 async function askExternal(kind, win) {
   // 标上 MessageBoxOptions：`type: 'warning'` 在无上下文的字面量里会被拓宽成 string，
   // 而 dialog.showMessageBox 要的是那五个字面量的联合。
@@ -403,7 +423,7 @@ function registerIpc() {
   // 用户没点过之前这个程序一条外部请求都不发。
   netGuard = createNetGuard({
     userDataDir: app.getPath('userData'),
-    log: (...a) => console.warn(...a)
+    log: (/** @type {any[]} */ ...a) => console.warn(...a)
   })
 
   // 信息采集（批次八 · 10a）。这条通道**只负责把页面抓回来**，解析在选择器
@@ -483,7 +503,7 @@ function registerIpc() {
     // 控制器里默认是空对象，这样单测与探针不会被宿主环境里的变量影响。
     env: process.env,
     // 状态一律推给界面：更新是主进程单方面发生的，渲染层没法靠一问一答知道
-    emit: (state) => pushState(state)
+    emit: (/** @type {any} */ state) => pushState(state)
   })
   pushState = registerUpdateIpc({
     ipcMain,
@@ -549,7 +569,7 @@ function createWindow() {
   })
 
   // CSP
-  mainWindow.webContents.session.webRequest.onHeadersReceived((details, callback) => {
+  mainWindow.webContents.session.webRequest.onHeadersReceived((/** @type {any} */ details, /** @type {any} */ callback) => {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
@@ -563,7 +583,7 @@ function createWindow() {
   //
   // 「交给系统浏览器」也是**一次对外的动作**，所以走 openExternalGuarded：
   // 开关关着时先弹一个原生框问一次（批次八 · 8B）。
-  mainWindow.webContents.on('will-navigate', (event, url) => {
+  mainWindow.webContents.on('will-navigate', (/** @type {any} */ event, /** @type {any} */ url) => {
     const current = mainWindow.webContents.getURL()
     if (url.split('#')[0] !== current.split('#')[0]) {
       event.preventDefault()
@@ -576,7 +596,7 @@ function createWindow() {
 
   // 外部链接用系统浏览器打开（含反馈的 mailto：渲染层走 window.open，
   // 落到这里来 —— 见 FeedbackDialog.vue）。
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  mainWindow.webContents.setWindowOpenHandler((/** @type {{ url: any }} */ { url }) => {
     try {
       const u = new URL(url)
       if (EXTERNAL_PROTOCOLS.has(u.protocol)) {
@@ -590,7 +610,7 @@ function createWindow() {
   // 阶段D · 后台驻留：点了关闭按钮不是退出，而是隐藏到托盘。进程继续跑
   // （本地模型常驻、采集心跳照走），托盘「打开」再还原（离开过久则先上锁，J2）。
   // 真退出只走托盘菜单「退出」或系统关机（before-quit 置 isQuitting）。
-  mainWindow.on('close', (event) => {
+  mainWindow.on('close', (/** @type {any} */ event) => {
     if (appTray && !isQuitting) {
       event.preventDefault()
       mainWindow.hide()
@@ -648,6 +668,8 @@ if (!isPrimaryInstance) {
    * 建窗、托盘）只会变成一条 unhandledRejection —— crashGuard 的 uncaughtException
    * 分支（弹窗 + 退出）接不住它，用户面对"进程在、窗口无"的幽灵状态。
    * 这里显式 catch：写崩溃报告 + 原生 dialog 告知 + 退出。
+   * @param {any} step
+   * @param {any} error
    */
   function failStartup(step, error) {
     let file = null
