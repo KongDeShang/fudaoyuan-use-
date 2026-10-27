@@ -131,6 +131,10 @@ const VAGUE_PATTERNS = /(怎么办|咋办|怎么弄|怎么处理|情况如何|�
  * 一句"24安全1班每人平均几门不及格"会拿全年级的名册去比，
  * 报出一个凭空的缺口（"另有 200 人没有记录"）。
  */
+/**
+ * @param {any[]} students
+ * @param {any} filters
+ */
 function rosterFor(students, filters) {
   if (!filters || (!filters.class && !filters.gender)) return students
   return students.filter(s => s
@@ -142,6 +146,7 @@ function shapeGateNote() {
   return `当前版本没有按人/按班摊开看（${SHAPE_LABELS.percapita}、${SHAPE_LABELS.rank}这类视角），上面答的是概览。`
 }
 
+/** @param {any} question */
 export function looksVagueQuestion(question) {
   return VAGUE_PATTERNS.test(String(question || ''))
 }
@@ -165,7 +170,7 @@ const INTENTS = [
   // 学生档案筛选：match 是函数（要同时看"有没有属性词"和"有没有学生语境"），
   // 排在记录域意图之前 —— 属性词（党员/贫困/团支书）也会命中别的域，学生语境
   // 在时按学生档案答，否则才轮到那些域
-  { id: 'students', title: '学生档案筛选', match: (q, students) => isStudentFilterQuery(q, students), build: buildStudents },
+  { id: 'students', title: '学生档案筛选', match: (/** @type {any} */ q, /** @type {any} */ students) => isStudentFilterQuery(q, students), build: buildStudents },
   { id: 'courses', title: '课程情况', match: termsToRegex(DOMAINS.courses.words), build: buildCourses },
   { id: 'scores', title: '成绩分布', match: termsToRegex(DOMAINS.scores.words), build: buildScores },
   { id: 'psych', title: '心理摸排', match: termsToRegex(DOMAINS.psych.words), build: buildPsych },
@@ -182,7 +187,7 @@ const INTENTS = [
   // 排在 focus 之前 —— "工作重点"里的'重点'会命中 focus 词表，两个意图同时命中时
   // 由更具体的 worksummary 主导（primary 取第一个）。match 用函数排除「重点关注」的
   // 学生语境（那是 focus 的问法），避免「重点关注的学生」被工作总结抢走
-  { id: 'worksummary', title: '工作总结', match: (q, students) => {
+  { id: 'worksummary', title: '工作总结', match: (/** @type {any} */ q, /** @type {any} */ students) => {
     if (!termsToRegex(DOMAINS.worksummary.words).test(q)) return false
     if (/重点(关注|学生|人群|名单)/.test(q)) return false
     return true
@@ -202,7 +207,7 @@ const INTENTS = [
   { id: 'discipline', title: '记过处分', match: termsToRegex(DOMAINS.discipline.words), build: makeCountBuilder('discipline') },
   { id: 'honor', title: '评优榜样', match: termsToRegex(DOMAINS.honor.words), build: makeCountBuilder('honor') },
   { id: 'finance', title: '家庭困难', match: termsToRegex(DOMAINS.finance.words), build: makeCountBuilder('finance') },
-  { id: 'party', title: '党团发展', match: (q, students) => {
+  { id: 'party', title: '党团发展', match: (/** @type {any} */ q, /** @type {any} */ students) => {
     if (!termsToRegex(DOMAINS.party.words).test(q)) return false
     // 「班里有几个团员/党员」由学生档案政治面貌筛选答（students 意图更具体），
     // party 只接不带学生语境的说法（「有多少党员」「入党积极分子有几人」）
@@ -225,7 +230,7 @@ const INTENTS = [
   {
     id: 'moduleexport', title: '模块导出',
     match: termsToRegex(DOMAINS.moduleexport.words),
-    build: (store, opts) => buildModuleExport(store, { ...(opts || {}), moduleId: extractModuleId((opts && opts.question) || '') })
+    build: (/** @type {any} */ store, /** @type {any} */ opts) => buildModuleExport(store, { ...(opts || {}), moduleId: extractModuleId((opts && opts.question) || '') })
   },
   // 数据体检（模块 3）：跨域检查数据缺口，derived 现算 —— 排在末尾，
   // 不跟任何具体域抢词（'数据健康' 里的 '健康' 不该把心理摸排截走）
@@ -262,6 +267,7 @@ export const INTENT_TITLES = INTENTS.map(i => i.title)
  *   · 全部为空 → 才算 isEmpty（一段有数据一段没数据时，正是要说清
  *     "这个域暂无记录 + 那个域有 N 条"，不该整体报"暂无数据"）
  */
+/** @param {any} parts */
 function mergeDrafts(parts) {
   const lines = []
   const refs = []
@@ -285,19 +291,24 @@ function mergeDrafts(parts) {
   }
   // 换了视角的话，是换成了哪一种（3c-3）。多栏目合并时形态是同一个，取第一个
   // 生效的即可 —— 一段都没生效（都答不了这个形态）时是 null，"当前视角"就不算数
-  const shaped = parts.find(p => p.draft.shapeMode)
+  const shaped = parts.find((/** @type {any} */ p) => p.draft.shapeMode)
   return {
     lines,
     refs,
     cards,
     shapeMode: shaped ? shaped.draft.shapeMode : null,
-    narratable: parts.every(p => p.draft.narratable !== false),
-    containsNames: parts.some(p => !!p.draft.containsNames),
-    isEmpty: parts.every(p => !!p.draft.isEmpty)
+    narratable: parts.every((/** @type {any} */ p) => p.draft.narratable !== false),
+    containsNames: parts.some((/** @type {any} */ p) => !!p.draft.containsNames),
+    isEmpty: parts.every((/** @type {any} */ p) => !!p.draft.isEmpty)
   }
 }
 
 /** 跑一个意图，把它算崩的情形包成如实说明（不回退成胡编） */
+/**
+ * @param {any} intent
+ * @param {any} store
+ * @param {any} opts
+ */
 function runIntent(intent, store, opts) {
   try {
     return intent.build(store, opts)
@@ -314,14 +325,14 @@ function runIntent(intent, store, opts) {
  * 命中就不带它们，理由见意图表注释。
  *
  * @param {string} question 用户原话
- * @param {Object} store appStore 实例
- * @param {Object} [options]
+ * @param {any} store appStore 实例
+ * @param {object} [options]
  * @param {Date} [options.now] 注入"现在"，让涉及日期口径的结论可测（默认取系统时间）
  * @param {Object} [options.filters] 预抽好的筛条件（不传则从 question 里抽），测试用
  * @param {{advancedQuery?:boolean}} [options.features] 档位放开的能力（见下面 advancedOff）：
  *   不传 = 全都放开（单测与评测集走的正是这一条）
  * @param {Object} [options.shape] 引擎抽到的视角（一般由本函数自己抽，测试里可直接给）
- * @param {Object} [options.context] 当前工作上下文（班级 / 学生 / 学期），只用于失败引导的指代承接
+ * @param {any} [options.context] 当前工作上下文（班级 / 学生 / 学期），只用于失败引导的指代承接
  * @param {Function} [options.lookup] 记录→班级/性别的查表函数（不传则按 store 建一份）
  * @param {any} [options.roster] 人均形态的分母对照（不传则按在册名册算）
  * @param {Array<{label:string,text:string}>} [options.suggest] 落回兜底时给的可点问法，
@@ -344,7 +355,7 @@ export function answerQuestion(question, store, options = {}) {
   // 指代班级（「这个班」「两个班」）但没有当前班级范围：先问清是哪一班，
   // 不要把它当成"不存在的班级"或直接甩能力清单。
   const deicticClass = /这个班|那个班|本班|我们班|咱们班|两个班|2个班/.test(q)
-  const classNames = [...new Set((s.students || []).map(x => String(x && x.class || '').trim()).filter(Boolean))].slice(0, 4)
+  const classNames = [...new Set((s.students || []).map((/** @type {any} */ x) => String(x && x.class || '').trim()).filter(Boolean))].slice(0, 4)
   const scopedClass = String((options.context && options.context.className) || '').trim()
   // 已经选了工作范围时，把「这个班/本班/我们班」落成具体班名：
   // 后面的取数、辨班和复合问题拆分都读这一句，不能只让澄清分支知道上下文。
@@ -364,8 +375,8 @@ export function answerQuestion(question, store, options = {}) {
     })
   }
   const unresolvedClass = findUnresolvedClass(q, s)
-  const failureDraft = (guide, extra = {}) => {
-    const pageSuggest = pickSuggest(options.suggest).slice(0, 1)
+  const failureDraft = (/** @type {any} */ guide, extra = {}) => {
+    const pageSuggest = pickSuggest(/** @type {any} */ (options.suggest)).slice(0, 1)
     const guideSuggest = guide.code === FAILURE_CODES.unparsed && pageSuggest.length
       ? []
       : pickSuggest(guide.suggest).slice(0, 1)
@@ -421,7 +432,7 @@ export function answerQuestion(question, store, options = {}) {
   const shape = advancedOff ? null : rawShape
   const shapeBlocked = advancedOff && !!rawShape
   /** 形态被档位挡下时补一句 —— 不能默默少掉一层视角（见 shapeGateNote） */
-  const gate = (draft) => (shapeBlocked && draft
+  const gate = (/** @type {any} */ draft) => (shapeBlocked && draft
     ? { ...draft, lines: [...(draft.lines || []), shapeGateNote()] }
     : draft)
   const opts = {
@@ -479,21 +490,23 @@ export function answerQuestion(question, store, options = {}) {
     const info = buildStudentInfoAnswer(q, student, s)
     const fields = matchedStudentFields(q)
     // 字段与业务域同时命中（如「马娜的成绩和宿舍」）→ 合并成一份，两个都答
-    const records = buildStudentRecordsAnswer(q, student, s, { skipDomains: fields })
-    if (records && records.lines.length > 1 && records.lines.slice(1).every(line => /暂无记录/.test(line))) {
+    const records = /** @type {any} */ (buildStudentRecordsAnswer(q, student, s, { skipDomains: fields }))
+    if (records && records.lines.length > 1 && records.lines.slice(1).every((/** @type {any} */ line) => /暂无记录/.test(line))) {
       const guide = buildFailureGuide({
         code: FAILURE_CODES.dataEmpty,
         question: q,
         store: s,
         context: options.context || {}
       })
-      records.lines = [...records.lines, '', guide.alternative].filter(Boolean)
+      const baseLines = /** @type {any[]} */ (records.lines || [])
+      const nextLines = [...baseLines, '', guide.alternative].filter(Boolean)
+      records.lines = /** @type {any} */ (nextLines)
       records.failureGuide = guide
     }
     const who = [{ id: 'studentInfo', title: '学生信息' }]
     // 按姓名取数这条路不吃班级/时间条件（"张伟上个月的谈话"仍会列出全部谈话）。
     // 这一点**必须说出来** —— 否则用户看到"筛选条件没生效"无从判断是没筛还是筛完一样
-    const wrap = (d) => withFilterLines(d, who, opts)
+    const wrap = (/** @type {any} */ d) => withFilterLines(d, who, opts)
     // 2.6：学生类回答的追问围绕「这个人」展开（他的成绩/记录/宿舍）
     //
     // ⚠️ 这里原先是 `studentFollowUps(student.name)` —— 而 student 的两种形状
@@ -539,7 +552,7 @@ export function answerQuestion(question, store, options = {}) {
   const policyMiss = buildPolicyMissAnswer(q, s, policyCtx)
   if (policyMiss) return assembleAnswer(policyMiss.id, policyMiss.title, policyMiss.draft)
 
-  const testMatch = (i, qq) => typeof i.match === 'function'
+  const testMatch = (/** @type {any} */ i, /** @type {any} */ qq) => typeof i.match === 'function'
     ? i.match(qq, s.students || [])
     : i.match.test(qq)
   const specific = INTENTS.filter(i => testMatch(i, q) && !i.broad)
@@ -552,7 +565,7 @@ export function answerQuestion(question, store, options = {}) {
     // 不是一份他能答什么的说明书。
     const personMatch = q.match(/(他|她|它|这位|那位|这个人|这学生|那学生|那谁|这位同学|那位同学)/)
     if (personMatch && !extractStudentName(q, s.students || [])) {
-      return assembleAnswer('help', '我能回答什么', buildClarifyPerson(personMatch[1], opts.suggest))
+      return assembleAnswer('help', '我能回答什么', buildClarifyPerson(personMatch[1], /** @type {any} */ (opts.suggest)))
     }
     // v2.7.1 · B2：兜底不再背能力清单，而是先复述用户问的对象/主题，
     // 再说明缺什么，只给一个最接近的下一步。
@@ -573,13 +586,13 @@ export function answerQuestion(question, store, options = {}) {
     return failureDraft(guide, { tierGap: true })
   }
 
-  const uncovered = findUncoveredClauses(q, clause => INTENTS.some(i => testMatch(i, clause)))
+  const uncovered = findUncoveredClauses(q, (/** @type {any} */ clause) => INTENTS.some((/** @type {any} */ i) => testMatch(i, clause)))
   const parts = hits.map(intent => ({ intent, draft: runIntent(intent, s, opts) }))
   const primary = parts[0].intent
   const title = parts.length === 1
     ? primary.title
     : parts.map(p => p.intent.title).join(' · ')
-  const mergeTo = (draft) => {
+  const mergeTo = (/** @type {any} */ draft) => {
     // 条件交代在最前、"没采用"在最后；形态说不清的栏目的说明再往后挂一行
     const merged = withFilterLines(draft, parts.map(p => p.intent), opts)
     const sNotes = shapeNoteLines(parts.map(p => p.intent), opts)
