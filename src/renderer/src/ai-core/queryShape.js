@@ -41,18 +41,20 @@ export const SHAPE_LABELS = { rank: '排名', group: '分组', trend: '趋势', 
 
 const CN_DIGITS = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
 
-/** 中文数字 → 数字，只覆盖 1–20（排名取前 N 够用） */
+/** 中文数字 → 数字，只覆盖 1–20（排名取前 N 够用）
+ * @param {any} s
+ */
 function cnNum(s) {
   if (!s) return null
   if (/^\d+$/.test(s)) return Number(s)
   if (s === '十') return 10
-  if (s.startsWith('十')) return 10 + (CN_DIGITS[s[1]] || 0)
-  if (s.endsWith('十')) return (CN_DIGITS[s[0]] || 0) * 10
+  if (s.startsWith('十')) return 10 + ((/** @type {Record<string, number>} */ (CN_DIGITS))[s[1]] || 0)
+  if (s.endsWith('十')) return ((/** @type {Record<string, number>} */ (CN_DIGITS))[s[0]] || 0) * 10
   if (s.includes('十')) {
     const [a, b] = s.split('十')
-    return (CN_DIGITS[a] || 0) * 10 + (CN_DIGITS[b] || 0)
+    return ((/** @type {Record<string, number>} */ (CN_DIGITS))[a] || 0) * 10 + ((/** @type {Record<string, number>} */ (CN_DIGITS))[b] || 0)
   }
-  return CN_DIGITS[s] || null
+  return (/** @type {Record<string, number>} */ (CN_DIGITS))[s] || null
 }
 
 /* ─────────────────────────── 各形态的触发词 ─────────────────────────── */
@@ -140,6 +142,7 @@ const DEFAULT_TOP_N = 5
  * 而不是"分组"或"排名"二选一。
  *
  * @param {string} question
+ * @param {any} [ctx]
  * ⚠️ 类型字面量里**不能夹中文说明** —— 之前 `raw: string,  触发原话（…）` 这种写法
  * 让 TS 直接报语法错（TS1131），连带下面 n/dir/sides 全部「不存在」。
  * 说明一律写到类型**之后**的行里（scoreStats 那次是同一个坑）。
@@ -149,7 +152,7 @@ const DEFAULT_TOP_N = 5
  *   raw: string,
  *   n?: number, dir?: 'desc'|'asc', byGroup?: string|null, metric?: string|null,
  *   key?: string|null, unit?: 'month'|'week'|'day', buckets?: number,
- *   sides?: Array<{kind:string, value:string}|{kind:'range', from:Object, to:Object}>|null,
+ *   sides?: any[]|null,
  *   rangeCompare?: any, rangeWhy?: any
  * }}
  *   raw 是触发原话（回显与警告用）；rangeCompare 是「两个时间段比」那条路的附加信息，
@@ -215,12 +218,12 @@ export function parseShape(question, ctx = {}) {
   // 用户要的是**排名**（人均只是那个榜的口径），所以排名先接；
   // 而「人均」一旦出现，就不能再落到"按班级分组"上去 —— 那是两个完全不同的答案。
   if (PERCAPITA_RE.test(q)) {
-    return { mode: 'percapita', raw: q.match(PERCAPITA_RE)[0], metric, byGroup: groupKey }
+    return { mode: 'percapita', raw: (q.match(PERCAPITA_RE) || [''])[0], metric, byGroup: groupKey }
   }
 
   /* ── ④ 分组 ── */
   if (groupHit || bareGroup) {
-    return { mode: 'group', raw: groupHit ? groupHit[0] : (q.match(GROUP_BARE_RE) || ['分布'])[0], key: groupKey, metric }
+    return { mode: 'group', raw: groupHit ? (/** @type {any} */ (groupHit))[0] : (q.match(GROUP_BARE_RE) || ['分布'])[0], key: groupKey, metric }
   }
 
   /* ── ⑤ 趋势 ── */
@@ -231,25 +234,25 @@ export function parseShape(question, ctx = {}) {
     const asked = m ? Number(m[1]) : null
     const buckets = asked && asked > 0 ? Math.min(24, asked)
       : unit === 'week' ? 8 : unit === 'day' ? 14 : 6
-    return { mode: 'trend', raw: q.match(TREND_RE)[0], unit, buckets, metric }
+    return { mode: 'trend', raw: (q.match(TREND_RE) || [''])[0], unit, buckets, metric }
   }
 
   /* ── ⑥ 环比 / 同比：两侧都是时间段 ── */
   if (COMPARE_RANGE_RE.test(q)) {
     const rs = rangeCompareSides(q, ctx.now)
     if (Array.isArray(rs)) {
-      return { mode: 'compare', raw: q.match(COMPARE_RANGE_RE)[0], sides: rs, rangeCompare: true, metric }
+      return { mode: 'compare', raw: (q.match(COMPARE_RANGE_RE) || [''])[0], sides: rs, rangeCompare: true, metric }
     }
     // 认出来是要比两个时间段、但说不清是哪两个：如实说明（不静默按单月答）
     return {
-      mode: 'compare', raw: q.match(COMPARE_RANGE_RE)[0],
-      sides: null, rangeCompare: true, rangeWhy: rs.why, metric
+      mode: 'compare', raw: (q.match(COMPARE_RANGE_RE) || [''])[0],
+      sides: null, rangeCompare: true, rangeWhy: (/** @type {any} */ (rs)).why, metric
     }
   }
 
   /* ── ⑦ 只说"对比"没说跟谁比 ── */
   if (COMPARE_RE.test(q)) {
-    return { mode: 'compare', raw: q.match(COMPARE_RE)[0], sides: null, rangeCompare: false, metric }
+    return { mode: 'compare', raw: (q.match(COMPARE_RE) || [''])[0], sides: null, rangeCompare: false, metric }
   }
 
   return null
@@ -267,13 +270,17 @@ export function parseShape(question, ctx = {}) {
  * 筛条件会先把数据筛成上月，于是"本月"那一侧是空的）。留到下一批专门做，
  * 这一批只在 `parseShape` 里把它认出来并如实说明。
  *
- * @returns {Array|null} 恰好两侧才有意义；不足两侧返回 null（交回上层走概览）
+ * @returns {any[]|null} 恰好两侧才有意义；不足两侧返回 null（交回上层走概览）
+ */
+/**
+ * @param {any} q
+ * @param {any} ctx
  */
 function compareSides(q, ctx = {}) {
   if (!/(对比|相比|比较|差距|比|哪个|哪边|谁|vs|VS|V|和|与|跟)/.test(q)) return null
 
   // 两个班级
-  const tokens = (ctx.classTokens || []).map(t => ({
+  const tokens = (ctx.classTokens || []).map((/** @type {any} */ t) => ({
     kind: 'class', value: t.value, raw: t.raw,
     // 回显用**解析后的班名**（用户说"一班"、库里叫"计算机1班"）：与 3a 的
     // 「筛选条件：班级 计算机1班」同一条理由 —— 要让用户能核对听成了哪个班
@@ -318,8 +325,12 @@ function compareSides(q, ctx = {}) {
  */
 const RANGE_SPLIT_RE = /(对比|相比|比较|环比|同比|和|与|跟|比|vs|VS)/
 
-/** 整段话里能认出来的时间段都认一遍（按出现顺序）。给"两侧"用。 */
+/** 整段话里能认出来的时间段都认一遍（按出现顺序）。给"两侧"用。
+ * @param {any} q
+ * @param {any} now
+ */
 function rangesIn(q, now) {
+  /** @type {any[]} */
   const out = []
   for (const part of String(q).split(RANGE_SPLIT_RE)) {
     if (!part || !part.trim()) continue
@@ -330,15 +341,17 @@ function rangesIn(q, now) {
   return out
 }
 
-/** 颗粒度。只认这几种 —— `last:6m`（最近6个月）这类滑窗没有"上一个"可言，不算。 */
+/** 颗粒度。只认这几种 —— `last:6m`（最近6个月）这类滑窗没有"上一个"可言，不算。
+ * @param {any} r
+ */
 function kindOf(r) {
   const k = String((r && r.key) || '').split(':')[0]
   return ['month', 'week', 'year', 'day', 'term'].includes(k) ? k : null
 }
 
-const pad2 = (n) => String(n).padStart(2, '0')
-const shiftDays = (r, back, label) => {
-  const move = (s) => {
+const pad2 = (/** @type {any} */ n) => String(n).padStart(2, '0')
+const shiftDays = (/** @type {any} */ r, /** @type {any} */ back, /** @type {any} */ label) => {
+  const move = (/** @type {any} */ s) => {
     const [y, m, d] = s.split('-').map(Number)
     const t = new Date(y, m - 1, d - back)
     return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`
@@ -362,8 +375,8 @@ const shiftDays = (r, back, label) => {
  * @param {{start:string, end:string}} r
  * @param {string} label
  */
-const shiftYears = (r, label) => {
-  const move = (s) => {
+const shiftYears = (/** @type {any} */ r, /** @type {any} */ label) => {
+  const move = (/** @type {any} */ s) => {
     const [y, m, d] = s.split('-').map(Number)
     const t = new Date(y - 1, m - 1, d)
     // 溢出（2/29 → 3/1）时退到那一年该月的最后一天（2/28）
@@ -384,6 +397,10 @@ const shiftYears = (r, label) => {
  * 挪月份时借 `2026年9月份` 这个**带年份的说法**回到 parseTimeRange ——
  * 日历算术（大小月、跨年）因此仍然只有一处实现，不在这里另写一份。
  */
+/**
+ * @param {any} r
+ * @param {any} delta
+ */
 function shiftMonths(r, delta) {
   const y = Number(r.start.slice(0, 4))
   const m = Number(r.start.slice(5, 7))
@@ -391,7 +408,9 @@ function shiftMonths(r, delta) {
   return parseTimeRange(`${t.getFullYear()}年${t.getMonth() + 1}月份`)
 }
 
-/** 环比：往前挪一个同颗粒度的单位。挪不出（滑窗、学期）返回 null。 */
+/** 环比：往前挪一个同颗粒度的单位。挪不出（滑窗、学期）返回 null。
+ * @param {any} r
+ */
 function prevOf(r) {
   const kind = kindOf(r)
   if (kind === 'month') return shiftMonths(r, -1)
@@ -403,7 +422,9 @@ function prevOf(r) {
   return null
 }
 
-/** 同比：往前挪一整年。月份走"2025年10月份"这条既有说法，周/日按日历年精确回退。 */
+/** 同比：往前挪一整年。月份走"2025年10月份"这条既有说法，周/日按日历年精确回退。
+ * @param {any} r
+ */
 function sameLastYearOf(r) {
   const kind = kindOf(r)
   if (kind === 'month') return shiftMonths(r, -12)
@@ -415,15 +436,15 @@ function sameLastYearOf(r) {
 }
 
 /** 短名（去掉 parseTimeRange 标签里的括号说明）与用于显示的跨度 */
-const shortLabel = (r) => String(r.label || '').replace(/（[^）]*）\s*$/, '').trim()
-const spanOf = (r) => {
+const shortLabel = (/** @type {any} */ r) => String(r.label || '').replace(/（[^）]*）\s*$/, '').trim()
+const spanOf = (/** @type {any} */ r) => {
   const kind = kindOf(r)
   if (kind === 'month') return r.start.slice(0, 7)
   if (kind === 'year') return r.start.slice(0, 4)
   return `${r.start} ~ ${r.end}`
 }
 
-const rangeSide = (r, label) => ({
+const rangeSide = (/** @type {any} */ r, /** @type {any} */ label = '') => ({
   kind: 'range', value: r.key, raw: r.label, label: label || shortLabel(r),
   span: spanOf(r), from: r.start, to: r.end
 })
@@ -454,8 +475,12 @@ export function momSides(now = new Date()) {
 
 /** "现在"这一段是哪种说法（用来把"和上个月比"的另一侧补成本月） */
 const NOW_RANGE = { month: '本月', week: '本周', year: '今年', day: '今天' }
-const nowRangeOf = (kind, now) => (NOW_RANGE[kind] ? parseTimeRange(NOW_RANGE[kind], now) : null)
+const nowRangeOf = (/** @type {any} */ kind, /** @type {any} */ now) => ((/** @type {Record<string, string>} */ (NOW_RANGE))[kind] ? parseTimeRange((/** @type {Record<string, string>} */ (NOW_RANGE))[kind], now) : null)
 /** 今天落在这一段里吗（带闭区间的字符串比较，与 inRange 同一套判法） */
+/**
+ * @param {any} r
+ * @param {any} now
+ */
 function contains(r, now) {
   const d = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
   return d >= r.start && d <= r.end
@@ -466,7 +491,9 @@ function contains(r, now) {
  * 不是 `null` —— 「环比一下」这种问法**确实是**要对比两个时间段，
  * 只是没说清是哪两个，静默按单月答会让人以为比过了。
  *
- * @returns {Array|null|{why:string}}
+ * @returns {any[]|null|{why:string}}
+ * @param {any} q
+ * @param {any} now
  */
 function rangeCompareSides(q, now) {
   const found = rangesIn(q, now)
@@ -479,7 +506,7 @@ function rangeCompareSides(q, now) {
       // 一边一个月、一边一整年：差值没有任何含义。**不猜**是"去年同月"还是"去年整年" ——
       // 猜错会印出一个形式完全正常的错数（本月 80 分 vs 去年 79 分，看着挺像回事）。
       // 把两种写法的区别直接给出来，用户重问一句就好
-      return { why: `「${shortLabel(a)}」和「${shortLabel(b)}」的时间跨度不一样（一个是${KIND_NAMES[kindOf(a)] || '一段'}、一个是${KIND_NAMES[kindOf(b)] || '另一段'}），比不出一个数；要比去年同期请写「同比」` }
+      return { why: `「${shortLabel(a)}」和「${shortLabel(b)}」的时间跨度不一样（一个是${(/** @type {Record<string, string>} */ (KIND_NAMES))[/** @type {string} */ (kindOf(a))] || '一段'}、一个是${(/** @type {Record<string, string>} */ (KIND_NAMES))[/** @type {string} */ (kindOf(b))] || '另一段'}），比不出一个数；要比去年同期请写「同比」` }
     }
     return [rangeSide(a), rangeSide(b)]
   }
@@ -491,13 +518,13 @@ function rangeCompareSides(q, now) {
   // 而用户问的是现在 —— 数字和口径都写着，只是答的是另一个问题。
   if (found.length === 1) {
     const named = found[0]
-    const kind = kindOf(named)
-    const isNow = NOW_RANGE[kind] && contains(named, now)
+    const kind = /** @type {string} */ (kindOf(named))
+    const isNow = (/** @type {Record<string, string>} */ (NOW_RANGE))[kind] && contains(named, now)
     const other = isYoY ? sameLastYearOf(named) : (isNow ? prevOf(named) : nowRangeOf(kind, now))
     if (!other) return { why: `「${shortLabel(named)}」这一档不支持环比/同比，把要比的两个时间段都写出来` }
     // 补出来的那一侧自己起名（"上月""去年同月"）—— parseTimeRange 给不出这些说法
     const otherLabel = isYoY
-      ? (kind === 'year' ? '去年' : kind === 'day' ? '去年同日' : '去年同' + KIND_NAMES[kind])
+      ? (kind === 'year' ? '去年' : kind === 'day' ? '去年同日' : '去年同' + (/** @type {Record<string, string>} */ (KIND_NAMES))[kind])
       : shortLabel(other)
     const namedIsEarlier = named.start < other.start
     return namedIsEarlier
@@ -515,6 +542,7 @@ const KIND_NAMES = { month: '月', week: '周', year: '年', day: '日', term: '
  * 只在**说清了这个形态是什么**的时候返回值 —— 「没听出要对比哪两方」这种情况
  * 由上层单独说，不要在这里编一句像模像样的说明糊过去。
  */
+/** @param {any} shape */
 export function describeShape(shape) {
   if (!shape) return ''
   if (shape.mode === 'rank') {
@@ -542,6 +570,7 @@ export function describeShape(shape) {
 }
 
 /** 有没有抽出任何形态 */
+/** @param {any} s */
 export function hasShape(s) {
   return !!(s && s.mode)
 }

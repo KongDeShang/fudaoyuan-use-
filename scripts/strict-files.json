@@ -111,6 +111,7 @@
   "src/renderer/src/ai-core/proactiveSuggest.js",
   "src/renderer/src/ai-core/progress.js",
   "src/renderer/src/ai-core/query.js",
+  "src/renderer/src/ai-core/queryShape.js",
   "src/renderer/src/ai-core/quickAnswers.js",
   "src/renderer/src/ai-core/readTools.js",
   "src/renderer/src/ai-core/roleResolver.js",
