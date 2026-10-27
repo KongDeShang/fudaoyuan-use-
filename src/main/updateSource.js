@@ -47,6 +47,7 @@ const ENV_KEY = 'EDU_UPDATE_URL'
  * 校验并归一化一个更新源地址。
  * @returns {{ok:boolean, url?:string, error?:string, warning?:string}}
  */
+/** @param {any} raw */
 function normalizeUrl(raw) {
   const s = String(raw == null ? '' : raw).trim()
   if (!s) return { ok: false, error: '更新地址是空的' }
@@ -73,6 +74,7 @@ function normalizeUrl(raw) {
 }
 
 /** 从配置文件文本里取出 url（解析不了就记下原因） */
+/** @param {any} text */
 function urlFromConfigText(text) {
   const raw = String(text == null ? '' : text).trim()
   if (!raw) return { url: '' }
@@ -104,7 +106,7 @@ function resolveUpdateSource({ envUrl = '', fileText = '' } = {}) {
   if (envRaw) {
     const r = normalizeUrl(envRaw)
     if (!r.ok) return { ...empty, origin: 'env', error: ENV_KEY + ' 写错了：' + r.error }
-    return { ok: true, origin: 'env', url: r.url, error: '', warning: r.warning || '' }
+    return { ok: true, origin: 'env', url: String(r.url || ''), error: '', warning: r.warning || '' }
   }
   const cfg = urlFromConfigText(fileText)
   if (cfg.error) return { ...empty, origin: 'file', error: cfg.error }
@@ -112,13 +114,14 @@ function resolveUpdateSource({ envUrl = '', fileText = '' } = {}) {
   if (!fileRaw) return empty
   const r = normalizeUrl(fileRaw)
   if (!r.ok) return { ...empty, origin: 'file', error: 'update-source.json 里的 url 有问题：' + r.error }
-  return { ok: true, origin: 'file', url: r.url, error: '', warning: r.warning || '' }
+  return { ok: true, origin: 'file', url: String(r.url || ''), error: '', warning: r.warning || '' }
 }
 
 /**
  * 从磁盘/环境里读出覆盖配置（给 autoUpdater 用的那一层壳）。
  * fs/path/env 全部注入，测试里不必碰真实文件系统。
  */
+/** @param {{fs?:any, path?:any, userDataDir?:string, env?:Record<string, string>}} o */
 function readUpdateSourceOverride({ fs, path, userDataDir, env = {} }) {
   let fileText = ''
   if (fs && path && userDataDir) {

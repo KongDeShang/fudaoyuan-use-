@@ -11,6 +11,7 @@
  * 参考矿山智工 registry.js 的设计
  */
 
+/** @type {any[]} */
 const domains = []
 
 /**
@@ -24,7 +25,7 @@ function currentEdition() {
 }
 
 /** 未声明 editions 的域默认两端可见；显式声明后只列在对应产品中。 */
-export function domainVisibleForEdition(def, edition = currentEdition()) {
+export function domainVisibleForEdition(/** @type {any} */ def, edition = currentEdition()) {
   const editions = def && Array.isArray(def.editions) ? def.editions : null
   return !editions || editions.includes(edition)
 }
@@ -59,7 +60,7 @@ export function domainVisibleForEdition(def, edition = currentEdition()) {
  *   **只在真有这个模块的规矩时才填**：谈心谈话、家长联系这类没有成文规定可依的，
  *   不填就是不出现，而不是出现一个点进去什么都没有的入口。
  */
-export function registerDomain(def) {
+export function registerDomain(/** @type {any} */ def) {
   if (domains.some(d => d.id === def.id)) {
     // 防重复注册，但**要留痕**。静默 return 的代价是：两个模块文件不小心用了
     // 同一个 id（复制粘贴改一半最典型），后注册的那个被整个丢掉 —— 菜单里少一项、
@@ -132,7 +133,7 @@ export function getMenus({ allow, edition = currentEdition() } = {}) {
  * 认的是 `/${id}`，与 getMenus 给的菜单 path 是同一个口径 —— 两处各算一遍，
  * 迟早有一处会认不出某个域的入口。
  */
-export function domainAt(path, { edition = currentEdition() } = {}) {
+export function domainAt(/** @type {any} */ path, { edition = currentEdition() } = {}) {
   const p = String(path || '')
   return getDomains({ edition }).find(d => `/${d.id}` === p) || null
 }
@@ -141,7 +142,7 @@ export function domainAt(path, { edition = currentEdition() } = {}) {
  * 获取所有路由（供 Router 使用）
  */
 export function getRoutes({ edition = currentEdition() } = {}) {
-  return getDomains({ edition }).flatMap(d => (d.routes || []).map(r => {
+  return getDomains({ edition }).flatMap(d => (d.routes || []).map((/** @type {any} */ r) => {
     // 域上声明了 featureFlag 的，路由自动带上 meta —— 守卫按它拦（评审 0.8）。
     // 路由自己写的 meta 优先：同一个域里个别路由要单独网开一面时用得上。
     if (!d.featureFlag) return r
@@ -157,7 +158,9 @@ export function getRoutes({ edition = currentEdition() } = {}) {
  * 一字不差**：写错一个字不会报错，只会静默掉到末尾（?? 99）—— 之前那份
  * 名单里就没有「政策与信息」，两个入口一直沉在侧边栏最后。
  */
+/** @param {any} group */
 function getGroupOrder(group) {
+  /** @type {Record<string, number>} */
   const order = {
     '工作台': 1,
     '学生事务': 2,

@@ -38,13 +38,15 @@ const PREPARE_TIMEOUT_MS = 400
  * }} deps
  */
 function createLockTriggers({ ipcMain, powerMonitor, assertTrusted, readState, getWindow }) {
+  /** @type {ReturnType<typeof setInterval> | null} */
   let idleTimer = null
   /** 本轮"空闲已达标"是否已经请求过锁（防止每 30 秒重复推）；回到活动自动解除 */
   let idleArmed = false
   /** 等待渲染层"锁屏遮罩已就位"的回执（index.js 的还原编排用） */
+  /** @type {Array<(v:any)=>void>} */
   let preparedResolvers = []
 
-  ipcMain.handle('lock:prepared', (event) => {
+  ipcMain.handle('lock:prepared', (/** @type {any} */ event) => {
     if (assertTrusted) assertTrusted(event)
     const pending = preparedResolvers.slice()
     for (const r of pending) r(true)
@@ -80,7 +82,7 @@ function createLockTriggers({ ipcMain, powerMonitor, assertTrusted, readState, g
     if (!pinSet()) return Promise.resolve(false)
     return new Promise((resolve) => {
       let settled = false
-      const finish = (v) => {
+      const finish = (/** @type {any} */ v) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
@@ -96,6 +98,7 @@ function createLockTriggers({ ipcMain, powerMonitor, assertTrusted, readState, g
    * 托盘还原时该不该先锁：窗口藏了 hiddenMs 毫秒，超过空闲阈值就锁。
    * 阈值与"离开锁定"是同一个设置（同一个语义：离开多久算离开）。
    */
+  /** @param {any} hiddenMs */
   function shouldLockOnRestore(hiddenMs) {
     if (!pinSet()) return false
     const p = policy()
