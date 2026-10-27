@@ -45,10 +45,12 @@ const TRIAL_KEY = 'edu-workbench:trial'
 const TRIAL_DAYS = 30
 const NO_ELECTRON_DEVICE = 'local-browser'
 
+/** @param {any} key */
 function readLocal(key) {
   if (typeof localStorage === 'undefined') return null
   try { return localStorage.getItem(key) } catch (_) { return null }
 }
+/** @param {any} key @param {any} val */
 function writeLocal(key, val) {
   if (typeof localStorage === 'undefined') return
   try { localStorage.setItem(key, val) } catch (_) { /* 隐私模式写不进去：不影响当次使用 */ }
@@ -64,6 +66,7 @@ function readTrialInfo() {
   } catch (_) { return null }
 }
 
+/** @param {any} info */
 function writeTrialInfo(info) {
   writeLocal(TRIAL_KEY, JSON.stringify(info || {}))
 }
@@ -77,9 +80,9 @@ export const useTierStore = defineStore('tier', () => {
   /** 是否已激活（1.1 验签通过） */
   const activated = ref(false)
   /** 授权信息（档位、到期时间、设备指纹…） */
-  const licenseInfo = ref(null)
+  const licenseInfo = /** @type {any} */ (ref(null))
   /** 未激活时的原因（降级提示）：过期 / 被吊销 / 绑定其他设备… 供界面如实展示 */
-  const licenseNotice = ref(null)
+  const licenseNotice = /** @type {any} */ (ref(null))
 
   /**
    * 试用中（布尔，兼容旧调用方）。三件事同时成立才算：
@@ -125,16 +128,19 @@ export const useTierStore = defineStore('tier', () => {
   const tierLabel = computed(() => tierName(effectiveTier.value))
 
   /** 完整的判定结果（有没有 / 几级 / 降级策略 / 升级提示语） */
+  /** @param {any} key */
   function check(key) {
     return checkFeature(effectiveTier.value, key)
   }
 
   /** 只要一个是/否 */
+  /** @param {any} key */
   function can(key) {
     return checkFeature(effectiveTier.value, key).ok
   }
 
   /** 只要级别（'full' / 'basic' / 'keyword' / '4b' …） */
+  /** @param {any} key */
   function levelOf(key) {
     return checkFeature(effectiveTier.value, key).level
   }
@@ -144,11 +150,12 @@ export const useTierStore = defineStore('tier', () => {
    * 先从主进程刷新一次授权状态（license.json 是权威，renderer 改不了），
    * 再按刷新后的档位判定该功能是否可用。返回完整 checkFeature 结果。
    */
-  async function assertFeature(key) {
+  async function assertFeature(/** @type {any} */ key) {
     await refreshLicense()
     return checkFeature(effectiveTier.value, key)
   }
 
+  /** @param {any} id */
   function setTier(id) {
     const next = normalizeTierId(id)
     if (!isTierId(next)) return false
@@ -206,7 +213,7 @@ export const useTierStore = defineStore('tier', () => {
       trialInfo.value = t
       return t
     }
-    const expireAsChanged = (text) => {
+    const expireAsChanged = (/** @type {any} */ text) => {
       trialInfo.value = {
         ...t,
         expired: true,
@@ -311,12 +318,14 @@ export const useTierStore = defineStore('tier', () => {
     return true
   }
 
+  /** @param {any} on */
   function setTrial(on) {
     // 兼容旧调用：只允许"关"（on=false = 结束试用）；on=true 时确保记录存在
     if (on) { ensureTrial(null) } else { endTrial() }
   }
 
   /** 1.1 落地后由主进程的验签结果调用 */
+  /** @param {any} info */
   function setLicense(info) {
     licenseInfo.value = info || null
     activated.value = !!(info && info.ok)
@@ -333,6 +342,7 @@ export const useTierStore = defineStore('tier', () => {
    * status 形如 { activated, tier, licenseInfo?, expiresAt?, reason? }。
    * 主进程是唯一权威：这里只采纳它算好的结论，不自己判断。
    */
+  /** @param {any} status */
   function applyLicenseStatus(status) {
     if (!status) return false
     if (status.activated) {
@@ -405,7 +415,7 @@ export const useTierStore = defineStore('tier', () => {
   }
 
   /** 提交激活码（主进程验签落盘），成功后刷新本 store 状态（转正） */
-  async function activate(code) {
+  async function activate(/** @type {any} */ code) {
     const api = window.electronAPI?.license
     if (!api || !api.activate) return { ok: false, reason: 'no-electron' }
     try {

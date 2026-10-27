@@ -49,7 +49,7 @@ const DISMISS_KEY = 'edu-workbench:data:recovery-dismissed'
 const DISMISS_MAX = 50
 
 /** 候选的唯一标识：同一份文件**内容变了**（大小或时间变了）就该重新问一次 */
-export function candidateKey(item) {
+export function candidateKey(/** @type {any} */ item) {
   return [item?.kind || '', item?.dir || '', item?.name || '', item?.bytes ?? '', Math.round(Number(item?.mtimeMs) || 0)]
     .join('|')
 }
@@ -65,7 +65,7 @@ export function readDismissed() {
 }
 
 /** 记一条"别再问了"。写不进去不影响这次浏览 —— 大不了下次再问一遍 */
-export function dismissCandidate(item) {
+export function dismissCandidate(/** @type {any} */ item) {
   try {
     const next = { ...readDismissed(), [candidateKey(item)]: new Date().toISOString() }
     const entries = Object.entries(next).sort((a, b) => String(b[1]).localeCompare(String(a[1])))
@@ -86,7 +86,7 @@ export function clearDismissed() {
 }
 
 /** 一类文件在界面上的名字。只此一份 —— 主进程给的是 kind，不是中文 */
-export function kindLabel(kind) {
+export function kindLabel(/** @type {any} */ kind) {
   if (kind === 'latest') return '最新备份'
   if (kind === 'rotated') return '自动备份（历史）'
   if (kind === 'pre-update') return '更新前备份'
@@ -100,12 +100,12 @@ export function kindLabel(kind) {
  * "最多的几栏 + 条数"；中文名在这里用 `labelOf` 翻 —— 备份集合清单只有
  * backup.js 那一份，主进程再抄一份就是第二个定义。
  */
-export function summarizeText(item) {
+export function summarizeText(/** @type {any} */ item) {
   if (!item?.ok || !item.summary) return ''
   const { rows, top } = item.summary
   if (!rows) return '这一份里没有任何记录'
-  const parts = top.map(e => `${labelOf(e.key)} ${e.n} 条`)
-  const rest = rows - top.reduce((s, e) => s + e.n, 0)
+  const parts = top.map((/** @type {any} */ e) => `${labelOf(e.key)} ${e.n} 条`)
+  const rest = rows - top.reduce((/** @type {any} */ s, /** @type {any} */ e) => s + e.n, 0)
   return `共 ${rows} 条记录：${parts.join('、')}${rest > 0 ? ` 等（还有 ${rest} 条在其他栏目）` : ''}`
 }
 
@@ -120,11 +120,11 @@ export function summarizeText(item) {
  * `truncated` 不能用 `total - items.length` 去算：那样"用户点了忽略"会被
  * 说成"更旧的被自动清理了" —— 一句会让人白等文件的假话（探针抓到的）。
  *
- * @returns {Promise<{ok:boolean, reason?:string, items:Array, total:number,
+ * @returns {Promise<{ok:boolean, reason?:string, items:Array<any>, total:number,
  *                    listed:number, hidden:number, truncated:number, dirs:string[], error?:string}>}
  *   reason: 'browser' 非 Electron / 'not-ready' 数据库没就绪 / 'has-data' 库里有数据
  */
-export async function scanForRecovery(store) {
+export async function scanForRecovery(/** @type {any} */ store) {
   const empty = { ok: false, items: [], total: 0, listed: 0, hidden: 0, truncated: 0, dirs: [] }
   if (!isElectron()) return { ...empty, reason: 'browser' }
   if (!store?.dbReady || store?.dbError) return { ...empty, reason: 'not-ready' }
@@ -142,7 +142,7 @@ export async function scanForRecovery(store) {
 
   const listed = (r.items || []).length
   const dismissed = readDismissed()
-  const items = (r.items || []).filter(it => !dismissed[candidateKey(it)])
+  const items = (r.items || []).filter((/** @type {any} */ it) => !dismissed[candidateKey(it)])
   const total = Number(r.total) || listed
   return {
     ok: true,
@@ -163,7 +163,7 @@ export async function scanForRecovery(store) {
  * 于是确认框里显示的、以及真正导入的，都是此刻的内容，不会出现
  * "报告说的是 12 名学生、导进来的却是 300 名"这种事。
  */
-export async function restoreFromRecovery(store, item) {
+export async function restoreFromRecovery(/** @type {any} */ store, /** @type {any} */ item) {
   let read
   try {
     read = await readRecoverableNative(item?.token)
@@ -192,7 +192,7 @@ export async function restoreFromRecovery(store, item) {
     return { ok: false, canceled: true }
   }
 
-  const applied = await applyBackup(store, read.data)
+  const applied = /** @type {any} */ (await applyBackup(store, read.data))
   if (!applied.ok) {
     ElMessage.error(`恢复失败：${applied.error}`)
     return { ok: false, error: applied.error }
