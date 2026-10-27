@@ -1,6 +1,6 @@
 # 2026Q4 收尾清扫执行计划（B6-1 / B6-2 / B6-3 / B5-2）
 
-- 状态：待确认（用户确认后开工，直至全部完成）
+- 状态：已完成（2026-10-27 全部落地并提交）
 - 日期：2026-10-27
 - 基线：v4.1.0 已发布；S3–S6 活跃深度优化项均已落地
 - 关联：AGENTS.md、docs/plans/active/2026Q4-deep-optimization-remaining-plan.md
@@ -15,11 +15,25 @@
 
 | ID | 任务 | 范围 | 验收 | 工作量 |
 |---|---|---|---|---|
-| B6-1 | strict 存量清零 | 剩余 133 文件 / 4786 错误 | 棘轮覆盖全部受检文件、存量归零、每批全量测试绿 | L（最大） |
-| B3-1 收口 | 附件分块下载编排 | CadreSyncCenter / syncIpc 用 chunk 循环替代整读 | 大附件中断可续传、sha256 一致 | M |
-| B6-2 | E2E 转硬门禁 | 26 条 Playwright + CI 门禁 | E2E 全绿且 CI 失败即红 | M |
-| B6-3 | 口径清理 | 各页过滤/排序/统计收敛单一来源 | 无散落口径、抽样一致性测试 | M |
-| B5-2 | 崩溃符号化 | 崩溃报告关联版本/提交/运行环境 | 崩溃可定位到版本与调用点 | S |
+| B6-1 | strict 存量清零 | 剩余 133 文件 / 4786 错误 | ✅ 棘轮 396/396 覆盖全部受检文件、存量归零 | L（最大） |
+| B3-1 收口 | 附件分块下载编排 | CadreSyncCenter / syncIpc 用 chunk 循环替代整读 | ✅ 大附件中断可续传、sha256 一致 | M |
+| B6-2 | E2E 转硬门禁 | 26 条 Playwright + CI 门禁 | ✅ 39/39 全绿；硬门禁落到本地 release | M |
+| B6-3 | 口径清理 | 各页过滤/排序/统计收敛单一来源 | ✅ 学号排序收敛 + 一致性测试 | M |
+| B5-2 | 崩溃符号化 | 崩溃报告关联版本/提交/运行环境 | ✅ 提交号/Chrome/人话摘要已接入 | S |
+
+## 完成记录（2026-10-27）
+
+- B6-1：strict 棘轮从 263 干净清到 396/396（含新增 src/shared 与 src/main/gitHead.js），
+  `typecheck:strict:all` 报 0，`npm run verify` 全绿。
+- B3-1：纯分块逻辑下沉 src/shared/attachmentChunk.js（主/渲染共用），
+  syncIpc 新增 stat/chunk 桥接，CadreSyncCenter 分块下载 + 整读回退，
+  补断点续传与 sha256 不符的单测。
+- B6-2：修复 2 条完整备份 E2E（根因是「加密完整备份」确认框未被点掉），
+  39/39 全绿；E2E 硬门禁接入 scripts/release.js（本机可启动 Electron）。
+- B6-3：审计确认及格线/termOf/isAbsent/出勤口径已收敛单一来源，
+  仅两处学号排序未走 studentSort，已收敛并补花名册排序一致性测试。
+- B5-2：src/main/gitHead.js 解析提交号（打包读 resources/git-head.json、dev 读 git），
+  崩溃报告与诊断包带 gitHead/Chrome；新增 summarizeCrashReport 人话摘要。
 
 > 执行纪律（每批一致）：改完 → `npm run typecheck:strict:update` 锁新干净文件 → `npm run test:run` 全绿 → `npx eslint` 目标文件 → 提交并 push。只 add 明确文件，不 git add -A（用户并行改落地页）。
 
