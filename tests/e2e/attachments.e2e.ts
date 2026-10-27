@@ -51,6 +51,7 @@ test('班会记录能上传、重开和恢复材料', async () => {
     }, zipPath)
     await page.evaluate(() => { window.location.hash = '#/settings?tab=data' })
     await page.getByRole('button', { name: /完整备份（含全部数据）/ }).click()
+    await page.getByRole('button', { name: '不加密' }).click()
     await expect.poll(() => fs.existsSync(zipPath), { timeout: 20_000 }).toBe(true)
 
     await ctx.app.evaluate(({ dialog }, p) => {

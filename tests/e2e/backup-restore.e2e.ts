@@ -42,6 +42,7 @@ test('完整备份在新实例恢复 5 名学生和偏好', async () => {
     }, backupPath)
 
     await first.page.getByRole('button', { name: '完整备份（含全部数据）' }).click()
+    await first.page.getByRole('button', { name: '不加密' }).click()
     await expect.poll(() => existsSync(backupPath), { timeout: 20_000 }).toBe(true)
     expect(statSync(backupPath).size).toBeGreaterThan(0)
   } finally {

@@ -104,6 +104,10 @@ if (notesOnly) {
   run('npx', ['tsc', '-p', 'tsconfig.json'])
   run('npm', ['run', 'typecheck:strict'])
   run('npx', ['vitest', 'run'])
+  // E2E 硬门禁（B6-2）：本机可启动 Electron，发布前必须全量绿。
+  // 自托管 CI runner 的沙箱无法启动 Electron，所以这条门禁放在**本地发布**这一环，
+  // 不在 CI 里装死（CI 的 E2E 只作回归信号、continue-on-error）。
+  run('npm', ['run', 'test:e2e'])
   // 放在构建**之前**：密钥不配对属于"包发出去就是废的"那类错
   // （用新私钥签的码在旧公钥的包里一律验签失败），没必要等四分钟构建完才发现。
   run('node', ['scripts/check-license-keys.js'])
