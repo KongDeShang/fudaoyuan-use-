@@ -113,4 +113,31 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
     })
     expect(denied.status).toBe(401)
   })
+
+  it('attachments/stat 与 attachments/chunk：分块传输与鉴权', async () => {
+    const d = deps({
+      statAttachment: async sha256 => (sha256 === 'a'.repeat(64)
+        ? { ok: true, sha256, bytes: 5, name: '证书.jpg' }
+        : { ok: false, reason: '附件不存在' }),
+      readAttachmentChunk: async (sha256, offset, length) => (sha256 === 'a'.repeat(64) && offset < 5
+        ? { ok: true, sha256, offset, bytes: Math.min(length, 5 - offset), total: 5, data: Buffer.from([1, 2, 3, 4, 5]).subarray(offset, offset + Math.min(length, 5 - offset)).toString('base64') }
+        : { ok: false, reason: '附件分块读取失败' })
+    })
+    const stat = await routeRequest(d, {
+      method: 'POST', url: '/attachments/stat', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good', sha256: 'a'.repeat(64) }
+    })
+    expect(stat.status).toBe(200)
+    expect(stat.body).toMatchObject({ ok: true, bytes: 5 })
+
+    const chunk = await routeRequest(d, {
+      method: 'POST', url: '/attachments/chunk', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good', sha256: 'a'.repeat(64), offset: 1, length: 2 }
+    })
+    expect(chunk.status).toBe(200)
+    expect(Buffer.from(chunk.body.data, 'base64')).toEqual(Buffer.from([2, 3]))
+
+    const denied = await routeRequest(d, {
+      method: 'POST', url: '/attachments/chunk', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'bad', sha256: 'a'.repeat(64), offset: 0, length: 2 }
+    })
+    expect(denied.status).toBe(401)
+  })
 })

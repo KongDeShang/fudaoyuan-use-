@@ -34,7 +34,9 @@ function text(v) {
  *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
  *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any,
  *   listAttachments: ()=> Promise<any>|any,
- *   readAttachment: (sha256:string)=> Promise<any>|any
+ *   readAttachment: (sha256:string)=> Promise<any>|any,
+ *   statAttachment?: (sha256:string)=> Promise<any>|any,
+ *   readAttachmentChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any
  * }} deps
  * @param {{method?:string, url?:string, body?:any}} req
  * @returns {Promise<{status:number, body:any}>}
@@ -102,6 +104,32 @@ async function routeRequest(deps, req) {
       return { status: 404, body: { ok: false, reason: (item && item.reason) || '附件不存在' } }
     }
     return { status: 200, body: item }
+  }
+
+  if (method === 'POST' && pathname === '/attachments/stat') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (typeof deps.statAttachment !== 'function') {
+      return { status: 404, body: { ok: false, reason: '本端不支持附件 stat' } }
+    }
+    const item = await deps.statAttachment(text(body.sha256))
+    if (!item || item.ok !== true) {
+      return { status: 404, body: { ok: false, reason: (item && item.reason) || '附件不存在' } }
+    }
+    return { status: 200, body: item }
+  }
+
+  if (method === 'POST' && pathname === '/attachments/chunk') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (typeof deps.readAttachmentChunk !== 'function') {
+      return { status: 404, body: { ok: false, reason: '本端不支持附件分块' } }
+    }
+    const chunk = await deps.readAttachmentChunk(text(body.sha256), Number(body.offset), Number(body.length))
+    if (!chunk || chunk.ok !== true) {
+      return { status: 404, body: { ok: false, reason: (chunk && chunk.reason) || '附件分块读取失败' } }
+    }
+    return { status: 200, body: chunk }
   }
 
   return { status: 404, body: { ok: false, reason: '未知端点' } }

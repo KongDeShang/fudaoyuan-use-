@@ -30,7 +30,12 @@ function text(v) {
  *   http?: any,
  *   applyOperations?: (operations:any[], sourceDeviceId:string)=> Promise<any>,
  *   operationsSince?: (cursors:Record<string, number>)=> Promise<any[]>,
- *   attachments?: { list: ()=> Promise<any[]>|any[], read: (sha256:string)=> Promise<any>|any }
+ *   attachments?: {
+ *     list: ()=> Promise<any[]>|any[],
+ *     read: (sha256:string)=> Promise<any>|any,
+ *     stat?: (sha256:string)=> Promise<any>|any,
+ *     readChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any
+ *   }
  * }} options
  */
 function createSyncRuntime(options) {
@@ -183,7 +188,9 @@ function createSyncRuntime(options) {
       applyOperations: applyAndAck,
       operationsSince,
       listAttachments: attachments.list,
-      readAttachment: attachments.read
+      readAttachment: attachments.read,
+      statAttachment: typeof attachments.stat === 'function' ? attachments.stat : undefined,
+      readAttachmentChunk: typeof attachments.readChunk === 'function' ? attachments.readChunk : undefined
     }
   }
 

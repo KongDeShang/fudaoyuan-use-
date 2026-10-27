@@ -34,4 +34,27 @@ describe('附件传输后端（S-1）', () => {
     expect(store.read('d'.repeat(64)).ok).toBe(false)
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it('stat 只取大小；readChunk 按偏移读一段，越界/超限拒绝', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-sync-att-'))
+    const file = join(dir, 'attachments', 'honor', 'h1', 'u.bin')
+    mkdirSync(join(dir, 'attachments', 'honor', 'h1'), { recursive: true })
+    const bytes = Buffer.from([10, 20, 30, 40, 50])
+    writeFileSync(file, bytes)
+    const store = createSyncAttachmentStore({ dir })
+    store.setManifest([
+      { sha256: 'e'.repeat(64), ownerType: 'honor', ownerId: 'h1', storedName: 'honor/h1/u.bin', name: 'x.bin' }
+    ])
+    const sha = 'e'.repeat(64)
+    expect(store.stat(sha)).toMatchObject({ ok: true, bytes: 5 })
+
+    const chunk = store.readChunk(sha, 1, 3)
+    expect(chunk.ok).toBe(true)
+    expect(chunk).toMatchObject({ offset: 1, bytes: 3, total: 5 })
+    expect(Buffer.from(chunk.data, 'base64')).toEqual(Buffer.from([20, 30, 40]))
+
+    expect(store.readChunk(sha, 5, 1).ok).toBe(false) // 越界
+    expect(store.readChunk(sha, 0, 0).ok).toBe(false) // 长度非法
+    rmSync(dir, { recursive: true, force: true })
+  })
 })

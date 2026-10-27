@@ -40,6 +40,11 @@
 >   的预警按动作聚合成「本周该做什么」待办组（去重、带人数/样例姓名/去向路由），
 >   数字与预警同源；接入 `useDashboard` 与首页「本周该做什么」卡片。测试
 >   `weeklySuggestions.test.js` 覆盖聚合去重、排序与空态。
+> - B3-1（附件分块续传）推进：传输层与续传核心已落地 —— `syncAttachmentStore`
+>   补 `stat`/`readChunk`（1MB 分块按偏移读）、`syncServer`/`syncClient` 补
+>   `/attachments/stat`、`/attachments/chunk` 端点、`syncRuntime` 透传依赖；新增
+>   `attachmentResume.js`（切块/断点游标/拼装校验）纯逻辑与测试。渲染层分块下载
+>   编排（CadreSyncCenter 用 chunk 循环替代整读）为后续收口。
 
 剩余未完成项与阻塞：
 - B2-1 embedding：需下载约 50MB bge GGUF 做 spike，未擅自下载。
@@ -72,7 +77,7 @@
 | B1-1 | 数据健康自动化 | M | 无 | dataQuality.js、DataCheckPanel.vue 加定时扫描 + 批量修复 | 自动发现并一键处理无主/同名/字段漂移 |
 | B1-2 | 关联查询索引化 | L | dataRevision | 为 scores/talks/attendance 建二级索引增量更新 | 万级记录下聚合在预算内 |
 | B1-3 | 撤销与审计检索 | M | 无 | 操作日志、回收站按学生/关键字/操作人检索 | 日志与回收站可检索 |
-| B3-1 | 附件分块断点续传 | M | 无 | syncAttachmentStore.js 分块 + 游标续传 | 大附件中断可续传 |
+| B3-1 | 附件分块断点续传 | M | 传输层+续传核心已完成 | syncAttachmentStore 分块 + 游标续传 | 大附件中断可续传（渲染层下载编排收口） |
 | B3-2 | 设备吊销清理 | M | 无 | 吊销流程补来源设备数据/缓存清理规则 | 吊销后有明确处理 |
 | B3-3 | 同步可观测 | S | 无 | 同步会话/失败/重试事件入诊断包 | 远程可查同步历史与失败原因 |
 

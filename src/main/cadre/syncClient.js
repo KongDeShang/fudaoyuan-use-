@@ -108,4 +108,19 @@ function getAttachment(options) {
   return requestJson({ ...options, pathname: '/attachments/get' })
 }
 
-module.exports = { requestJson, pairWith, pushTo, pullFrom, listAttachments, getAttachment }
+/** 取附件大小（分块前先 stat）。 */
+/** @param {any} options */
+function statAttachment(options) {
+  return requestJson({ ...options, pathname: '/attachments/stat' })
+}
+
+/** 按偏移取附件的一段字节（base64）。 */
+/** @param {any} options */
+function getAttachmentChunk(options) {
+  return requestJson({ ...options, pathname: '/attachments/chunk' })
+}
+
+module.exports = {
+  requestJson, pairWith, pushTo, pullFrom,
+  listAttachments, getAttachment, statAttachment, getAttachmentChunk
+}

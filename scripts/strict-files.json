@@ -1,6 +1,7 @@
 [
   "src/main/backupCrypto.js",
   "src/main/backupFiles.js",
+  "src/main/cadre/attachmentResume.js",
   "src/main/cadre/classPackageIpc.js",
   "src/main/cadre/syncAttachmentStore.js",
   "src/main/cadre/syncAuth.js",
