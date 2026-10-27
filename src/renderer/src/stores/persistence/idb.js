@@ -16,7 +16,9 @@ const META_KEY = '_meta'
 const LEGACY_KEY = 'blob'
 const VERSION = 2
 
+/** @type {any} */
 let _idbInstance = null
+/** @type {Promise<any> | null} */
 let _idbOpening = null
 
 function idbOpen() {
@@ -35,6 +37,7 @@ function idbOpen() {
   return _idbOpening
 }
 
+/** @param {any} req */
 function reqValue(req) {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result)
@@ -48,6 +51,7 @@ async function loadOnce() {
   const store = tx.objectStore(IDB_STORE)
   const meta = await reqValue(store.get(META_KEY))
   if (meta && meta.version === VERSION && Array.isArray(meta.parts)) {
+    /** @type {Record<string, any>} */
     const out = {}
     let complete = true
     for (const part of meta.parts) {
@@ -73,6 +77,7 @@ export async function idbLoad() {
   }
 }
 
+/** @param {any} data @param {any} parts */
 async function saveOnce(data, parts) {
   const idb = await idbOpen()
   // 先读 meta：第一次从旧 blob 升级时必须写全量，否则其它集合在新结构里不存在
@@ -85,7 +90,7 @@ async function saveOnce(data, parts) {
   ])].filter(k => data[k] !== undefined)
 
   const writeParts = known
-    ? parts.filter(p => data[p] !== undefined)
+    ? parts.filter((/** @type {any} */ p) => data[p] !== undefined)
     : allParts
 
   const tx = idb.transaction(IDB_STORE, 'readwrite')
@@ -142,7 +147,7 @@ export async function idbRollbackToBlob() {
   const parts = meta && Array.isArray(meta.parts) ? meta.parts : []
   const tx = idb.transaction(IDB_STORE, 'readwrite')
   const store = tx.objectStore(IDB_STORE)
-  const deletes = parts.map(part => reqValue(store.delete(COL_PREFIX + part)))
+  const deletes = parts.map((/** @type {any} */ part) => reqValue(store.delete(COL_PREFIX + part)))
   deletes.push(reqValue(store.delete(META_KEY)))
   await Promise.all(deletes)
   return true

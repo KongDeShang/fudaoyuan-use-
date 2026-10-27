@@ -40,13 +40,16 @@ const EXTRA_MODULE_ALIASES = {
 
 export function usageDomains() {
   return Object.entries(DOMAINS)
-    .filter(([id, d]) => (
+    .filter(([id, d]) => {
+      const dom = /** @type {any} */ (d)
+      return (
       d &&
       d.route &&
       d.collection &&
-      !d.derived &&
+      !dom.derived &&
       !EXCLUDED_DOMAIN_IDS.has(id)
-    ))
+      )
+    })
     .map(([id, d]) => ({
       id,
       label: d.label,
@@ -56,11 +59,12 @@ export function usageDomains() {
     }))
 }
 
+/** @param {any} id @param {any} domain */
 function moduleAliasesFor(id, domain) {
   const aliases = new Set([
     domain.label,
     moduleLabelOf(domain.collection),
-    ...(EXTRA_MODULE_ALIASES[id] || [])
+    ...((/** @type {any} */ (EXTRA_MODULE_ALIASES))[id] || [])
   ])
   return [...aliases].filter(Boolean)
 }
@@ -75,6 +79,7 @@ function moduleToDomainMap() {
   return out
 }
 
+/** @param {any} now @param {any} windowDays */
 function cutoffMs(now, windowDays) {
   const days = Number(windowDays)
   if (!(days > 0)) return null
@@ -84,14 +89,14 @@ function cutoffMs(now, windowDays) {
   return d.getTime()
 }
 
-export function domainIdForLog(log) {
+export function domainIdForLog(/** @type {any} */ log) {
   if (!log || typeof log !== 'object') return ''
   const mod = String(log.module || '').trim()
   if (!mod) return ''
   return moduleToDomainMap().get(mod) || ''
 }
 
-export function analyzeDomainUsage(logs, options = {}) {
+export function analyzeDomainUsage(/** @type {any} */ logs, options = /** @type {any} */ ({})) {
   const now = options.now || new Date()
   const windowDays = Number(options.windowDays ?? DOMAIN_USAGE_DEFAULTS.windowDays)
   const minSampleLogs = Number(options.minSampleLogs ?? DOMAIN_USAGE_DEFAULTS.minSampleLogs)

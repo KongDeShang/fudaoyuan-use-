@@ -25,7 +25,9 @@ const defaultPath = require('path')
 const { dirSize } = require('./dirSize')
 
 /** 统计一个目录的直接子项与总体积（子目录递归到 maxDepth） */
+/** @param {any} dir @param {{fs?:any, path?:any, maxDepth?:number, skip?:string[]}} [o] */
 function summarizeDir(dir, { fs = defaultFs, path = defaultPath, maxDepth = 4, skip = [] } = {}) {
+  /** @type {{totalBytes:number, entries:any[]}} */
   const out = { totalBytes: 0, entries: [] }
   let names
   try {
@@ -50,11 +52,13 @@ function summarizeDir(dir, { fs = defaultFs, path = defaultPath, maxDepth = 4, s
 }
 
 
+/** @param {any} bytes */
 function mb(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 /** 崩溃报告的尾部若干行（整份贴进来报告会很长，而开头那几行版本信息已经单独有了） */
+/** @param {any} text */
 function tailLines(text, n = 20) {
   const lines = String(text).split(/\r?\n/)
   return lines.slice(-n).join('\n')
@@ -73,9 +77,10 @@ function tailLines(text, n = 20) {
  *   rendererInfo 渲染层侧（版本、集合条数、存储状态、运行期错误）。
  */
 function buildDiagnosticsReport({ mainInfo = {}, rendererInfo = {}, now = new Date() } = {}) {
+  /** @type {any[]} */
   const L = []
   const line = (s = '') => L.push(s)
-  const section = (title) => {
+  const section = (/** @type {any} */ title) => {
     line()
     line(`━━━━ ${title} ━━━━`)
   }
@@ -117,7 +122,7 @@ function buildDiagnosticsReport({ mainInfo = {}, rendererInfo = {}, now = new Da
   const usage = mainInfo.usage
   if (usage) {
     line(`合计：${mb(usage.totalBytes)}`)
-    for (const e of (usage.entries || []).sort((a, b) => b.bytes - a.bytes).slice(0, 25)) {
+    for (const e of (usage.entries || []).sort((/** @type {any} */ a, /** @type {any} */ b) => b.bytes - a.bytes).slice(0, 25)) {
       line(`  ${e.dir ? '[目录] ' : '       '}${e.name}  ${mb(e.bytes)}`)
     }
   } else {
@@ -150,10 +155,12 @@ function buildDiagnosticsReport({ mainInfo = {}, rendererInfo = {}, now = new Da
   return L.join('\n')
 }
 
+/** @param {any} text */
 function indent(text) {
   return String(text).split('\n').map((s) => `    ${s}`).join('\n')
 }
 
+/** @param {any} d */
 function iso(d) {
   try {
     return new Date(d).toISOString()
