@@ -3,6 +3,7 @@
   "src/main/atomicWrite.js",
   "src/main/attachmentsIpc.js",
   "src/main/autoUpdater.js",
+  "src/main/backupArchive.js",
   "src/main/backupCrypto.js",
   "src/main/backupFiles.js",
   "src/main/backupIpc.js",

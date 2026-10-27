@@ -40,10 +40,12 @@ const DATA_NAME = 'backup.json'
 const STAGING_ROOT = '.backup-import'
 const AUTO_BACKUP_NAME = '最新完整备份.zip'
 
+/** @param {any} buf */
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex')
 }
 
+/** @param {any} name */
 function safeRel(name) {
   const rel = String(name || '').replace(/\\/g, '/')
   if (!rel || rel.startsWith('/') || /^[A-Za-z]:/.test(rel)) return null
@@ -52,6 +54,11 @@ function safeRel(name) {
   return rel
 }
 
+/**
+ * @param {any} dir
+ * @param {any} base
+ * @param {any} out
+ */
 function walkFiles(dir, base, out) {
   if (!fs.existsSync(dir)) return
   const stack = [dir]
@@ -69,12 +76,15 @@ function walkFiles(dir, base, out) {
  * 生成归档 Buffer。只读，不写盘，单测可直接调。
  * @returns {{buffer:Buffer, manifest:any, stats:{files:number,bytes:number}}}
  */
+/** @param {any} o */
 function buildArchive({ userDataDir, payload, now = new Date(), password = '' }) {
+  /** @type {any[]} */
   const files = []
   for (const dir of ARCHIVE_DIRS) walkFiles(path.join(userDataDir, dir), userDataDir, files)
   if (files.length > MAX_ARCHIVE_FILES) throw new Error(`附件/资料文件超过 ${MAX_ARCHIVE_FILES} 个，请分批导出`)
   let total = 0
   const entries = []
+  /** @type {any[]} */
   const manifestFiles = []
   for (const file of files) {
     const rel = safeRel(file.rel)
@@ -121,12 +131,15 @@ function buildArchive({ userDataDir, payload, now = new Date(), password = '' })
  *
  * @returns {Promise<{manifest:any, stats:{files:number,bytes:number}, count:number, totalBytes:number, bytes:number}>}
  */
+/** @param {any} o */
 async function buildArchiveToFile({ userDataDir, payload, now = new Date(), password = '', filePath }) {
+  /** @type {any[]} */
   const files = []
   for (const dir of ARCHIVE_DIRS) walkFiles(path.join(userDataDir, dir), userDataDir, files)
   if (files.length > MAX_ARCHIVE_FILES) throw new Error(`附件/资料文件超过 ${MAX_ARCHIVE_FILES} 个，请分批导出`)
 
   let total = 0
+  /** @type {any[]} */
   const valid = []
   for (const file of files) {
     const rel = safeRel(file.rel)
@@ -143,6 +156,7 @@ async function buildArchiveToFile({ userDataDir, payload, now = new Date(), pass
   const dataEntry = password
     ? JSON.stringify(encryptBackupNode(payload, password), null, 2)
     : JSON.stringify(payload, null, 2)
+  /** @type {any[]} */
   const manifestFiles = []
   const manifest = {
     format: 'edu-workbench-archive',
@@ -174,6 +188,10 @@ async function buildArchiveToFile({ userDataDir, payload, now = new Date(), pass
   }
 }
 
+/**
+ * @param {any} userDataDir
+ * @param {any} stagingId
+ */
 function stagingPath(userDataDir, stagingId) {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(String(stagingId || ''))) return null
   const root = path.resolve(userDataDir, STAGING_ROOT)
@@ -185,6 +203,7 @@ function stagingPath(userDataDir, stagingId) {
  * 读取 ZIP 并把文件解到临时目录；不直接覆盖 userData。
  * @returns {{data:any, manifest:any, stagingId:string, stats:{files:number,bytes:number}, missing?:string[], encrypted?:boolean}}
  */
+/** @param {any} o */
 function stageArchive({ buffer, userDataDir, stagingId = crypto.randomUUID() }) {
   const entries = readZip(buffer)
   if (!entries.length) throw new Error('这不是一个有效的完整备份 ZIP')
@@ -224,9 +243,9 @@ function stageArchive({ buffer, userDataDir, stagingId = crypto.randomUUID() }) 
     // 这里不做解密 —— 只如实标记，让调用方先问口令。
     const encrypted = !!(manifest && manifest.encrypted)
     const missing = (encrypted ? [] : (Array.isArray(data.attachments) ? data.attachments : []))
-      .map(a => a && a.storedName)
+      .map((/** @type {any} */ a) => a && a.storedName)
       .filter(Boolean)
-      .filter(rel => !present.has(rel))
+      .filter((/** @type {any} */ rel) => !present.has(rel))
     return { data, manifest, stagingId, stats: { files, bytes }, missing, encrypted }
   } catch (error) {
     try { fs.rmSync(stage, { recursive: true, force: true }) } catch (_) {}
@@ -238,6 +257,7 @@ function stageArchive({ buffer, userDataDir, stagingId = crypto.randomUUID() }) 
  * 把暂存文件搬到正式目录。先移走旧目录，失败时尽力回滚。
  * @returns {{ok:boolean, stats:{files:number,bytes:number}, error?:string}}
  */
+/** @param {any} o */
 function commitArchive({ userDataDir, stagingId }) {
   const stage = stagingPath(userDataDir, stagingId)
   if (!stage || !fs.existsSync(stage)) return { ok: false, stats: { files: 0, bytes: 0 }, error: '导入暂存目录已不存在' }
@@ -276,6 +296,7 @@ function commitArchive({ userDataDir, stagingId }) {
   }
 }
 
+/** @param {any} dir */
 function countFiles(dir) {
   if (!fs.existsSync(dir)) return 0
   let n = 0
@@ -290,6 +311,7 @@ function countFiles(dir) {
   return n
 }
 
+/** @param {any} dir */
 function sizeFiles(dir) {
   if (!fs.existsSync(dir)) return 0
   let n = 0
@@ -307,6 +329,7 @@ function sizeFiles(dir) {
   return n
 }
 
+/** @param {any} o */
 function discardArchive({ userDataDir, stagingId }) {
   const stage = stagingPath(userDataDir, stagingId)
   if (stage) {
@@ -315,11 +338,11 @@ function discardArchive({ userDataDir, stagingId }) {
   return { ok: true }
 }
 
-/** @param {Object} deps */
+/** @param {any} deps */
 function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog, getWindow }) {
-  const ch = (name) => `backup:${name}`
+  const ch = (/** @type {any} */ name) => `backup:${name}`
 
-  ipcMain.handle(ch('exportArchive'), async (event, payload, options) => {
+  ipcMain.handle(ch('exportArchive'), async (/** @type {any} */ event, /** @type {any} */ payload, /** @type {any} */ options) => {
     assertTrusted(event, 'backup:exportArchive')
     try {
       const password = (options && typeof options === 'object' && options.password) || ''
@@ -349,7 +372,7 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
    * 自动备份走 ZIP：有附件时不再写“看起来完整、其实没有材料”的 JSON。
    * 目录只接受调用方给的 backupDir 或 userData/backups；不接受任意路径写入。
    */
-  ipcMain.handle(ch('autoExportArchive'), async (event, payload, options) => {
+  ipcMain.handle(ch('autoExportArchive'), async (/** @type {any} */ event, /** @type {any} */ payload, /** @type {any} */ options) => {
     assertTrusted(event, 'backup:autoExportArchive')
     try {
       const dir = String(options && options.dir || '') || path.join(userDataDir(), 'backups')
@@ -382,7 +405,7 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
     }
   })
 
-  ipcMain.handle(ch('importArchive'), async (event) => {
+  ipcMain.handle(ch('importArchive'), async (/** @type {any} */ event) => {
     assertTrusted(event, 'backup:importArchive')
     try {
       const r = await dialog.showOpenDialog(getWindow(), {
@@ -399,12 +422,12 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
     }
   })
 
-  ipcMain.handle(ch('commitArchive'), (event, payload) => {
+  ipcMain.handle(ch('commitArchive'), (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event, 'backup:commitArchive')
     return commitArchive({ userDataDir: userDataDir(), stagingId: payload && payload.stagingId })
   })
 
-  ipcMain.handle(ch('discardArchive'), (event, payload) => {
+  ipcMain.handle(ch('discardArchive'), (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event, 'backup:discardArchive')
     return discardArchive({ userDataDir: userDataDir(), stagingId: payload && payload.stagingId })
   })
