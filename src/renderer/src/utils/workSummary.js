@@ -32,12 +32,17 @@ import { WARN_RED, WARN_YELLOW } from './constants/status.js'
 import { isRecordFailed, toNum, creditOf } from './scoreStats.js'
 
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
+/** @param {any} r */
 function recordDateStr(r) {
   if (!r) return ''
   return String(r.date || r.startDate || '').slice(0, 10)
 }
 
-/** 是否落在 [start, end]（含端点，字符串比较；日期统一 YYYY-MM-DD） */
+/** 是否落在 [start, end]（含端点，字符串比较；日期统一 YYYY-MM-DD）
+ * @param {any} dateStr
+ * @param {any} start
+ * @param {any} end
+ */
 export function inRange(dateStr, start, end) {
   const d = String(dateStr || '').slice(0, 10)
   if (!d) return false
@@ -53,7 +58,9 @@ export function monthRange(now = new Date()) {
   return { start, end, label: `${y} 年 ${m + 1} 月` }
 }
 
-/** 学期的 [start, end]：优先设置里的 semesterStart，缺省按春秋学季推断 */
+/** 学期的 [start, end]：优先设置里的 semesterStart，缺省按春秋学季推断
+ * @param {any} settings
+ */
 export function semesterRange(settings = {}, now = new Date()) {
   const s = String(settings.semesterStart || '').slice(0, 10)
   const end = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -70,22 +77,22 @@ export function semesterRange(settings = {}, now = new Date()) {
 
 /**
  * 聚合 8 维数据。
- * @param {Object} store appStore 实例（含各 ref 的 .value 集合）
+ * @param {any} store appStore 实例（含各 ref 的 .value 集合）
  * @param {{start:string,end:string,label:string}} range
- * @returns {{ range, dims }}
+ * @returns {{range: any, dims: any}}
  */
 export function collectWorkData(store, range) {
   const s = store || {}
-  const inR = (r) => inRange(recordDateStr(r), range.start, range.end)
+  const inR = (/** @type {any} */ r) => inRange(recordDateStr(r), range.start, range.end)
 
   // ── 考勤：出勤率/请假/缺勤/迟到（口径与 Attendance.vue / buildWorkSummary 一致）
   const attendance = (s.attendance || []).filter(inR)
-    .filter(a => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
-  const attTypeCount = (k) => attendance.filter(a => (a.type || a.status) === k).length
+    .filter((/** @type {any} */ a) => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
+  const attTypeCount = (/** @type {any} */ k) => attendance.filter((/** @type {any} */ a) => (a.type || a.status) === k).length
 
   // ── 谈话：次数 / 覆盖学生 / 主题分布（按 reason 前 6 字聚合，避免把一段话当主题）
   const talks = (s.talks || []).filter(inR)
-  const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
+  const talkStudents = new Set(talks.map((/** @type {any} */ t) => t.studentName).filter(Boolean))
   const topicCount = new Map()
   for (const t of talks) {
     const topic = String(t.reason || t.content || '').trim().slice(0, 6)
@@ -94,12 +101,12 @@ export function collectWorkData(store, range) {
   const topics = [...topicCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
 
   // ── 奖惩：荣誉人次 / 处分人次（记录日期在范围内的）
-  const honorInR = (s.honor || []).filter(r => r && r.subjectType !== 'class').filter(inR)
+  const honorInR = (s.honor || []).filter((/** @type {any} */ r) => r && r.subjectType !== 'class').filter(inR)
   const disciplineInR = (s.discipline || []).filter(inR)
 
   // ── 班会 / 团日
   const meetings = (s.meeting || []).filter(inR)
-  const meetingKind = (k) => meetings.filter(m =>
+  const meetingKind = (/** @type {any} */ k) => meetings.filter((/** @type {any} */ m) =>
     (m.kind || m.type || m.category) === k).length
   const classMeeting = meetingKind('辅导员主题班会') || meetingKind('主题班会') || meetingKind('班会')
   const leagueActivity = meetingKind('团日活动') || meetingKind('团日')
@@ -111,22 +118,22 @@ export function collectWorkData(store, range) {
 
   // ── 资助：困难认定（认定状态）/ 助学金发放
   const finance = (s.finance || []).filter(inR)
-  const certified = finance.filter(f =>
+  const certified = finance.filter((/** @type {any} */ f) =>
     ['已认定', '认定'].includes(String(f.status || '')))
-  const aids = finance.filter(f =>
+  const aids = finance.filter((/** @type {any} */ f) =>
     String(f.type || f.category || f.name || '').includes('助学'))
 
   // ── 学业预警：黄 / 红（由 failCredits 推导，与 warnhelp 页一致）
   const warnhelp = (s.warnhelp || []).filter(inR)
-  const yellow = warnhelp.filter(w => warnLevelLabel(w) === WARN_YELLOW)
-  const red = warnhelp.filter(w => warnLevelLabel(w) === WARN_RED)
+  const yellow = warnhelp.filter((/** @type {any} */ w) => warnLevelLabel(w) === WARN_YELLOW)
+  const red = warnhelp.filter((/** @type {any} */ w) => warnLevelLabel(w) === WARN_RED)
 
   // ── 宿舍：卫生检查次数 / 安全记录（含个人化备注的违禁/矛盾）
   const dorm = (s.dorm || []).filter(inR)
-  const hygieneChecks = dorm.filter(d => String(d.hygieneLevel || d.hygiene || ''))
+  const hygieneChecks = dorm.filter((/** @type {any} */ d) => String(d.hygieneLevel || d.hygiene || ''))
   const safetyRecords = (s.safety || []).filter(inR)
   const dormSafetyInDorm = dorm
-    .flatMap(d => (d.safetyRecords || []).filter(r => inRange(recordDateStr(r), range.start, range.end)))
+    .flatMap((/** @type {any} */ d) => (d.safetyRecords || []).filter((/** @type {any} */ r) => inRange(recordDateStr(r), range.start, range.end)))
     .length
 
   // ── 学业成绩（仅作一句话概览：不及格门次 / 加权均分）—— 取本学期在库成绩
@@ -137,7 +144,7 @@ export function collectWorkData(store, range) {
    * `false` ⇒ 还没出分的课被算成挂科（与加权平均分那处的 0 分问题同源）。
    * 语义收在 scoreStats.isRecordFailed 里（"不知道"两边都不算）。
    */
-  const failCount = scoreRecs.filter(r => isRecordFailed(r)).length
+  const failCount = scoreRecs.filter((/** @type {any} */ r) => isRecordFailed(r)).length
   const avg = weightedAvg(scoreRecs)
 
   return {
@@ -166,8 +173,9 @@ export function collectWorkData(store, range) {
  * 把"没有成绩"说成"考了 0 分"，是往相反方向错。
  * 判定统一走 `toNum`（空值 → NaN），与 scoreStats.aggregateRates 同一口径。
  */
+/** @param {any} recs */
 export function weightedAvg(recs) {
-  const list = (Array.isArray(recs) ? recs : []).filter(r => Number.isFinite(toNum(r && r.score)))
+  const list = (Array.isArray(recs) ? recs : []).filter((/** @type {any} */ r) => Number.isFinite(toNum(r && r.score)))
   if (!list.length) return null
   let wsum = 0
   let csum = 0
@@ -181,7 +189,7 @@ export function weightedAvg(recs) {
 
 /**
  * 模板填充：聚合数据 → 分节正文。
- * @param {Object} data collectWorkData 的返回值
+ * @param {any} data collectWorkData 的返回值
  * @param {'month'|'semester'} mode 影响标题措辞
  * @returns {{ title: string, blocks: Array<{heading:string, items:string[]}> }}
  */
@@ -209,7 +217,7 @@ export function buildSummary(data, mode = 'month') {
       : [`${rangeLabel}暂无谈心谈话记录`]
   })
   if (talk.count && talk.topics && talk.topics.length) {
-    const t = talk.topics.map(([k, n]) => `${k}（${n} 次）`).join('、')
+    const t = talk.topics.map((/** @type {any[]} */ [k, n]) => `${k}（${n} 次）`).join('、')
     blocks[blocks.length - 1].items.push(`主要话题：${t}`)
   }
 
@@ -299,6 +307,7 @@ export function buildSummary(data, mode = 'month') {
 }
 
 /** 组装成可编辑/导出的纯文本（分节，空行分隔） */
+/** @param {any} summary */
 export function summaryToText(summary) {
   const out = [summary.title, '']
   for (const b of summary.blocks) {
@@ -310,6 +319,7 @@ export function summaryToText(summary) {
 }
 
 /** 组装成 Markdown（导出 .md 用，也喂给 docx 生成器转块） */
+/** @param {any} summary */
 export function summaryToMarkdown(summary) {
   const out = [`# ${summary.title}`, '']
   for (const b of summary.blocks) {

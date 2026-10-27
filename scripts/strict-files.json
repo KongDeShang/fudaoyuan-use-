@@ -359,6 +359,7 @@
   "src/renderer/src/utils/virtualList.js",
   "src/renderer/src/utils/warnhelp.js",
   "src/renderer/src/utils/weeklySuggestions.js",
+  "src/renderer/src/utils/workSummary.js",
   "src/renderer/src/utils/workspaceContext.js",
   "src/renderer/src/utils/zongceRank.js",
   "src/types/css-shims.d.ts",
