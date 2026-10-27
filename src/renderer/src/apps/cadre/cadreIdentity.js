@@ -18,21 +18,24 @@ export function useCadreIdentity(store) {
       : { members: [], devices: [] }
   })
 
+  /** @param {any} patch */
   function write(patch) {
     store.settings = { ...store.settings, [KEY]: { ...identity.value, ...patch } }
     store.markDirty?.('settings')
   }
 
+  /** @param {any} prefix @param {any} list */
   function nextId(prefix, list) {
     let n = list.length + 1
-    while (list.some(item => item.id === `${prefix}-${n}`)) n += 1
+    while (list.some((/** @type {any} */ item) => item.id === `${prefix}-${n}`)) n += 1
     return `${prefix}-${n}`
   }
 
+  /** @param {any} name */
   function addMember(name) {
     const memberName = String(name || '').trim()
     if (!memberName) return { ok: false, reason: '请填写成员姓名' }
-    if (identity.value.members.some(m => m.status === 'active' && m.name === memberName)) {
+    if (identity.value.members.some((/** @type {any} */ m) => m.status === 'active' && m.name === memberName)) {
       return { ok: false, reason: '在任成员姓名不能重复' }
     }
     const member = {
@@ -45,8 +48,9 @@ export function useCadreIdentity(store) {
     return { ok: true, member }
   }
 
+  /** @param {any} memberId */
   function leaveMember(memberId) {
-    const members = identity.value.members.map(member =>
+    const members = identity.value.members.map((/** @type {any} */ member) =>
       member.id === memberId && member.status === 'active'
         ? { ...member, status: 'left', leftAt: new Date().toISOString() }
         : member
@@ -55,8 +59,9 @@ export function useCadreIdentity(store) {
     return { ok: true }
   }
 
+  /** @param {any} memberId @param {any} deviceName */
   function bindDevice(memberId, deviceName) {
-    const member = identity.value.members.find(m => m.id === memberId && m.status === 'active')
+    const member = identity.value.members.find((/** @type {any} */ m) => m.id === memberId && m.status === 'active')
     if (!member) return { ok: false, reason: '只有仍在任的成员才能绑定设备' }
     const name = String(deviceName || '').trim()
     if (!name) return { ok: false, reason: '请填写设备名称' }
@@ -71,8 +76,9 @@ export function useCadreIdentity(store) {
     return { ok: true, device }
   }
 
+  /** @param {any} deviceId */
   function revokeDevice(deviceId) {
-    const devices = identity.value.devices.map(device =>
+    const devices = identity.value.devices.map((/** @type {any} */ device) =>
       device.id === deviceId
         ? { ...device, status: 'revoked', revokedAt: new Date().toISOString() }
         : device
@@ -86,9 +92,9 @@ export function useCadreIdentity(store) {
    * @param {string} deviceId
    */
   function canWrite(deviceId) {
-    const device = identity.value.devices.find(d => d.id === deviceId && d.status === 'active')
+    const device = identity.value.devices.find((/** @type {any} */ d) => d.id === deviceId && d.status === 'active')
     if (!device) return false
-    return identity.value.members.some(m => m.id === device.memberId && m.status === 'active')
+    return identity.value.members.some((/** @type {any} */ m) => m.id === device.memberId && m.status === 'active')
   }
 
   return {

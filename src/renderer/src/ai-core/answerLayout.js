@@ -44,7 +44,7 @@
 import { bubbleBars, bubblePoints, cardRowCount } from './answerShape'
 
 /** 去掉行尾冒号（与 answerShape.js 的 titleOf 同一口径，卡片标题就是这么来的） */
-const stripColon = (s) => String(s == null ? '' : s).replace(/[：:]\s*$/, '').trim()
+const stripColon = (/** @type {any} */ s) => String(s == null ? '' : s).replace(/[：:]\s*$/, '').trim()
 
 /** 只剩标点与空白时就算"什么都不剩" */
 const RESIDUE_RE = /[\s：:，,、。.．!！?？·…\-—–~～（）()［］【】「」『』“”"'’‘[\]]/g
@@ -57,6 +57,7 @@ const RESIDUE_RE = /[\s：:，,、。.．!！?？·…\-—–~～（）()［］
  * 顺手拿它去 `.slice` 会直接抛 `slice is not a function` —— 而这条路的调用方
  * 是渲染，抛出去就是整个消息区白屏。模块导出那种回答正好会带上 csv 卡。
  */
+/** @param {any} card */
 function drawnRows(card) {
   if (!card) return null
   if (card.kind === 'bars') return Array.isArray(card.rows) ? bubbleBars(card) : []
@@ -73,6 +74,7 @@ function drawnRows(card) {
  * 界面在 `.ans-card__delta` 里照印一遍，所以正文里那一行同样是重复的。它不按
  * "label + text"匹配（那句话里没有 label 这种结构），只能逐字比。
  */
+/** @param {any} cards */
 function drawnCards(cards) {
   const out = []
   for (const card of Array.isArray(cards) ? cards : []) {
@@ -103,6 +105,7 @@ function drawnCards(cards) {
  * 所以这条规则的另一面是**对卡片的要求**：卡片上多画一样（`rank` / `meta` /
  * `metric`），正文里就允许少印一行。画不出来的东西，一个字都不许从屏幕上消失。
  */
+/** @param {any} line @param {any} row @param {any} card */
 function coveredByRow(line, row, card) {
   const label = String((row && row.label) || '')
   const text = String((row && row.text) || '')
@@ -126,7 +129,7 @@ function coveredByRow(line, row, card) {
  *
  * @returns {{lead:string, body:string[], hidden:string[]}}
  */
-export function displayLines(authority, cards) {
+export function displayLines(/** @type {any} */ authority, /** @type {any} */ cards) {
   const text = String(authority == null ? '' : authority)
   if (!text) return { lead: '', body: [], hidden: [] }
   const lines = text.split('\n')
@@ -157,7 +160,7 @@ export function displayLines(authority, cards) {
     // 差值那一句是**逐字**复制到卡片上的（`renderCompare` 直接引用正文最后一行），
     // 所以相等就是画得出来；其余行必须靠上面那条"抠完只剩标点"的判据。
     const hit = cards0.some(
-      (c) => (c.delta && c.delta === t) || c.rows.some((r) => coveredByRow(line, r, c))
+      (/** @type {any} */ c) => (c.delta && c.delta === t) || c.rows.some((/** @type {any} */ r) => coveredByRow(line, r, c))
     )
     if (hit) {
       hidden.push(line)
@@ -175,7 +178,7 @@ export function displayLines(authority, cards) {
  * `conversation` 拿它在落盘/读回时现算一份（**不读 `msg.shown`**，那个字段是
  * 打字机的进度，正好在关窗那一刻只写了一行也是有的）。
  */
-export function displayText(authority, cards) {
+export function displayText(/** @type {any} */ authority, /** @type {any} */ cards) {
   const { lead, body } = displayLines(authority, cards)
   if (!lead) return ''
   return body.length ? `${lead}\n${body.join('\n')}` : lead
@@ -198,7 +201,7 @@ const NUM_RE = /(?<![\p{L}\p{N}_.-])\d+(?:\.\d+)?%?(?![\p{L}\p{N}_.-])/gu
  * 把一段文字切成 `[{text, num}]`。**无损**：拼回去逐字等于入参。
  * `num:true` 的那些片段由视图加重点样式。
  */
-export function splitNumbers(text) {
+export function splitNumbers(/** @type {any} */ text) {
   const s = String(text == null ? '' : text)
   if (!s) return []
   const out = []
@@ -219,7 +222,7 @@ export function splitNumbers(text) {
  * 纯粹是把上一行又印了一遍。三张同名卡（多意图回答）时**一律保留**：
  * 那时候标题是告诉人"这张是哪一段"的唯一线索，藏了就只能靠猜。
  */
-export function cardTitleRedundant(lead, cards) {
+export function cardTitleRedundant(/** @type {any} */ lead, /** @type {any} */ cards) {
   const list = Array.isArray(cards) ? cards.filter(Boolean) : []
   if (list.length !== 1) return false
   const title = stripColon(list[0].title)
@@ -233,7 +236,7 @@ export function cardTitleRedundant(lead, cards) {
  * 与 `drawnRowPairs` 不同：**被截断的卡片也算有明细**（它确实画了几行，
  * 只是没画完），所以这里只看"画出来几行"，不看"是不是画完了"。
  */
-export function hasDetail(cards) {
+export function hasDetail(/** @type {any} */ cards) {
   for (const card of Array.isArray(cards) ? cards : []) {
     const drawn = drawnRows(card)
     if (drawn && drawn.length) return true

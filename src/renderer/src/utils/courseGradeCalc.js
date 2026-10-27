@@ -12,12 +12,14 @@ import {
   COURSE_GRADE_MODE
 } from './courseModel'
 
+/** @param {any} value */
 function numberOrBlank(value) {
   if (value === '' || value == null) return ''
   const n = Number(value)
   return Number.isFinite(n) ? n : ''
 }
 
+/** @param {any} value @param {any} fullScore */
 function within(value, fullScore) {
   return value === '' || (value >= 0 && value <= Number(fullScore || 100))
 }
@@ -27,7 +29,7 @@ function within(value, fullScore) {
  *
  * `auto`：自动总评；`manual`：手工修正总评；`total`：旧总分制。
  */
-export function gradePatchForCourse(courseInput, input = {}) {
+export function gradePatchForCourse(/** @type {any} */ courseInput, input = /** @type {any} */ ({})) {
   const course = normalizeCourse(courseInput)
   const fullScore = Number(course.fullScore) || 100
   const mode = input.scoreMode || (course.gradeMode === COURSE_GRADE_MODE.COMPONENTS ? 'auto' : 'total')
@@ -96,7 +98,7 @@ export function gradePatchForCourse(courseInput, input = {}) {
 }
 
 /** 重新计算一条自动总评；手工修正保持不动。 */
-export function recalcAutoRecord(courseInput, record) {
+export function recalcAutoRecord(/** @type {any} */ courseInput, /** @type {any} */ record) {
   const course = normalizeCourse(courseInput)
   if (course.gradeMode !== COURSE_GRADE_MODE.COMPONENTS || record?.scoreMode === 'manual') return null
   const autoScore = computeCourseTotal({
@@ -116,8 +118,10 @@ export function recalcAutoRecord(courseInput, record) {
  * 解析批量录入文本。每行：学号/姓名、平时、期末；总分制则是 学号/姓名、总评。
  * 这里只解析格式，学生匹配与最终写入由调用方完成。
  */
-export function parseBulkGradeText(text, { mode = 'components', fullScore = 100 } = {}) {
+export function parseBulkGradeText(/** @type {any} */ text, { mode = 'components', fullScore = 100 } = {}) {
+  /** @type {any[]} */
   const rows = []
+  /** @type {any[]} */
   const errors = []
   const lines = String(text || '').split(/\r?\n/)
   lines.forEach((line, index) => {
