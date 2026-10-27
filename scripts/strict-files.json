@@ -210,6 +210,7 @@
   "src/renderer/src/utils/ai/narrate.js",
   "src/renderer/src/utils/ai/planning.js",
   "src/renderer/src/utils/ai/policyIndex.js",
+  "src/renderer/src/utils/ai/rag.js",
   "src/renderer/src/utils/ai/retrievalQuery.js",
   "src/renderer/src/utils/ai/semanticRetriever.js",
   "src/renderer/src/utils/ai/useAiSelection.js",

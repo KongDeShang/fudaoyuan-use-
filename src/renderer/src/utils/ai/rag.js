@@ -39,11 +39,11 @@ import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 /**
  * 检索会用到的集合键（与 ToolStore 同族，但 RAG 覆盖面更全 ——
  * 学生关联集合 + 班级相关集合 + 栏目集合都在 store 上平铺）。
- * @typedef {{students?:Array, scores?:Array, attendance?:Array, talks?:Array,
- *   tasks?:Array, psych?:Array, warnhelp?:Array, stay?:Array, leave?:Array,
- *   pcontact?:Array, discipline?:Array, honor?:Array, finance?:Array,
- *   party?:Array, org?:Array, safety?:Array, comp?:Array, meeting?:Array,
- *   dorm?:Array, policy?:Array, alumni?:Array, timetable?:Array, node?:Array}} RagStore
+ * @typedef {{students?:any[], scores?:any[], attendance?:any[], talks?:any[],
+ *   tasks?:any[], psych?:any[], warnhelp?:any[], stay?:any[], leave?:any[],
+ *   pcontact?:any[], discipline?:any[], honor?:any[], finance?:any[],
+ *   party?:any[], org?:any[], safety?:any[], comp?:any[], meeting?:any[],
+ *   dorm?:any[], policy?:any[], alumni?:any[], timetable?:any[], node?:any[]}} RagStore
  */
 
 /** RAG 只在带真实推理能力的档位走（plus Qwen3-4B / strong Qwen3-8B）；旧最小档只润色 */
@@ -65,10 +65,13 @@ const MAX_ROW_CHARS = 90
  */
 const MIN_GUARDED_NUMBER_LEN = 2
 
-/** 班级名：从问题里匹配名册中的真实班级（按长度降序，先命中长班名） */
+/** 班级名：从问题里匹配名册中的真实班级（按长度降序，先命中长班名）
+ * @param {any} question
+ * @param {any} store
+ */
 function extractClassName(question, store) {
   const q = String(question || '')
-  const classes = [...new Set((store.students || []).map(s => s && s.class).filter(Boolean))]
+  const classes = [...new Set((store.students || []).map((/** @type {any} */ s) => s && s.class).filter(Boolean))]
   const sorted = classes.slice().sort((a, b) => String(b).length - String(a).length)
   for (const c of sorted) {
     if (q.includes(String(c))) return String(c)
@@ -76,7 +79,9 @@ function extractClassName(question, store) {
   return null
 }
 
-/** 记录 → 一行可读文本（日期 + 正文 + 关联人，缺什么不硬凑） */
+/** 记录 → 一行可读文本（日期 + 正文 + 关联人，缺什么不硬凑）
+ * @param {any} rec
+ */
 function rowToLine(rec) {
   const r = rec || {}
   const date = String(r.date || r.startDate || r.time || '').trim()
@@ -100,7 +105,10 @@ function rowToLine(rec) {
   return parts.join(' ') || '（无正文）'
 }
 
-/** 一个集合的中文名（与 schema COLLECTIONS 的 label 同源，避免两套命名） */
+/** 一个集合的中文名（与 schema COLLECTIONS 的 label 同源，避免两套命名）
+ * @param {any} key
+ * @param {any} store
+ */
 function collectionLabel(key, store) {
   const labelMap = {
     students: '学生档案', talks: '谈心谈话', scores: '成绩记录', psych: '心理摸排',
@@ -110,15 +118,15 @@ function collectionLabel(key, store) {
     comp: '科创竞赛', meeting: '主题班会', dorm: '宿舍管理', policy: '制度政策',
     alumni: '毕业生', timetable: '课程表', node: '日程'
   }
-  return labelMap[key] || key
+  return (/** @type {Record<string, string>} */ (labelMap))[key] || key
 }
 
 /**
  * ① 检索（1.2.1）：从问题里抓学生名 / 班级 / 栏目，把相关记录分组捞出来。
  *
  * @param {string} question 用户原话
- * @param {RagStore} [store] 应用 store（students / 各记录集合）
- * @returns {{groups:Array<{collection:string,label:string,rows:Array}>, names:string[],
+ * @param {any} [store] 应用 store（students / 各记录集合）
+ * @returns {{groups:Array<{collection:string,label:string,rows:any[]}>, names:string[],
  *   className:string|null, touched:string[]}|null}
  *   一个都没命中 → null（调用方不调模型，原路径兜底）
  */
@@ -129,6 +137,7 @@ export function retrieveRelevant(question, store) {
 
   // 学生：全名 / 姓氏模糊 → 名册解析
   const students = st.students || []
+  /** @type {any[]} */
   let names = []
   let studentMatch = extractStudentName(q, students)
   if (!studentMatch) studentMatch = fuzzyStudentMatch(q, students)
@@ -146,7 +155,7 @@ export function retrieveRelevant(question, store) {
     finance: ['困难', '补助', '资助'], party: ['党员', '入党', '党团'], safety: ['安全'],
     comp: ['竞赛', '科创'], meeting: ['班会'], dorm: ['宿舍']
   }
-  const touched = Object.keys(intentWords).filter(k => intentWords[k].some(w => q.includes(w)))
+  const touched = Object.keys(intentWords).filter((/** @type {any} */ k) => (/** @type {Record<string, string[]>} */ (intentWords))[k].some((/** @type {any} */ w) => q.includes(w)))
 
   const groups = []
   const seen = new Set()
@@ -154,7 +163,7 @@ export function retrieveRelevant(question, store) {
   // ① 学生命中：捞该生在各关联集合的记录（同生多集合，是"这学生最近怎么样"的正解）
   if (names.length) {
     for (const c of STUDENT_COLLECTIONS) {
-      const rows = (st[c.key] || []).filter(r =>
+      const rows = (st[c.key] || []).filter((/** @type {any} */ r) =>
         names.includes(String(r.studentName || r.name || '')))
       if (!rows.length) continue
       groups.push({ collection: c.key, label: collectionLabel(c.key, st), rows: rows.slice(0, MAX_ROWS_PER_GROUP) })
@@ -167,7 +176,7 @@ export function retrieveRelevant(question, store) {
     const classCollections = ['attendance', 'scores', 'talks', 'psych', 'warnhelp']
     for (const key of classCollections) {
       if (seen.has(key)) continue
-      const rows = (st[key] || []).filter(r =>
+      const rows = (st[key] || []).filter((/** @type {any} */ r) =>
         String(r.class || r.className || '') === className)
       if (!rows.length) continue
       groups.push({ collection: key, label: collectionLabel(key, st), rows: rows.slice(0, MAX_ROWS_PER_GROUP) })
@@ -188,7 +197,7 @@ export function retrieveRelevant(question, store) {
 
   // ④ 兜底：有名有姓但没捞到任何记录 → 也给出学生档案本身（"张三"至少可答档案信息）
   if (!groups.length && names.length) {
-    const rows = (st.students || []).filter(s => names.includes(String(s.name || '')))
+    const rows = (st.students || []).filter((/** @type {any} */ s) => names.includes(String(s.name || '')))
     if (rows.length) {
       groups.push({ collection: 'students', label: '学生档案', rows: rows.slice(0, MAX_ROWS_PER_GROUP) })
     }
@@ -201,7 +210,7 @@ export function retrieveRelevant(question, store) {
  * ② 打包（1.2.2）：分组片段 → 模型可见的上下文文本。
  * 组内按条渲染、跨组按优先级截断到 MAX_CONTEXT_CHARS。
  *
- * @param {Array<{collection:string,label:string,rows:Array}>} groups
+ * @param {Array<{collection:string,label:string,rows:any[]}>} groups
  * @returns {string}
  */
 export function buildRagContext(groups) {
@@ -219,7 +228,9 @@ export function buildRagContext(groups) {
   return parts.join('\n\n')
 }
 
-/** 从文本里取出所有 ≥ minLen 的阿拉伯数字串 */
+/** 从文本里取出所有 ≥ minLen 的阿拉伯数字串
+ * @param {any} text
+ */
 function longNumbers(text, minLen = MIN_GUARDED_NUMBER_LEN) {
   const out = new Set()
   const re = /\d{2,}/g
@@ -274,8 +285,10 @@ export function guardRagClaims(answer, context, knownNames = [], question = '') 
  * ③ 生成（1.2.3）：RAG 回答 —— 检索 → 打包 → 模型基于片段回答。
  *
  * @param {string} question
- * @param {Array<string>} history 近几轮用户提问（指代参考）
- * @param {RagStore} [store]
+ * @param {string[]} history 近几轮用户提问（指代参考）
+ * @param {any} [store]
+ * @param {Function|null} [onThinkingStream]
+ * @param {Function|null} [onAnswerStream]
  * @returns {Promise<Object|null>} answer（含 thinking）/ 检索为空或护栏不过或档位不足 → null
  */
 export async function tryRagAnswer(question, history = [], store, onThinkingStream = null, onAnswerStream = null) {
@@ -321,6 +334,7 @@ export async function tryRagAnswer(question, history = [], store, onThinkingStre
   const prompt = lines.join('\n')
 
   let raw
+  /** @type {any} */
   let thinking
   let hitLimit
   try {
