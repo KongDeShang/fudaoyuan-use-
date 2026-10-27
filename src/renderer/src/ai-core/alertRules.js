@@ -43,6 +43,16 @@ const FAMILY_KEYWORDS = ['父母离异', '家庭变故', '单亲', '孤儿', '�
 /**
  * 默认教育域规则（12 条）
  */
+/**
+ * @typedef {{id?:string, name?:string, severity?:string, category?:string, enabled?:boolean,
+ *   threshold?:number|null, bucket?:string,
+ *   condition?:(ctx:any, settings?:any)=>boolean,
+ *   message?:(ctx:any)=>string,
+ *   suggestion?:string,
+ *   why?:((ctx:any)=>string[])|(()=>string[]),
+ *   autoActions?:Array<{key:string, label:string, tool:string, params?:(ctx:any)=>any}>}} AlertRule
+ */
+/** @type {AlertRule[]} */
 export const DEFAULT_RULES = [
   // ===== 学业类 =====
   {
@@ -367,6 +377,12 @@ export const DEFAULT_RULES = [
  * 组合规则（P3-1 · T2.1）：同一名学生同时命中多条时，合并成一条，不逐条平铺。
  * `when` 必须全命中；`anyOf`（可选）至少命中一条；命中后替换成员（replaces 语义）。
  */
+/**
+ * @typedef {{id?:string, name?:string, severity?:string, category?:string,
+ *   when?:string[], anyOf?:string[], extraWhen?:(ctx:any)=>boolean,
+ *   message:(ctx:any)=>string, suggestion?:string, why?:((ctx:any)=>string[])|(()=>string[])}} RuleCombo
+ */
+/** @type {RuleCombo[]} */
 export const RULE_COMBOS = [
   {
     id: 'combo-psych-absence',
@@ -430,20 +446,30 @@ export const RULE_COMBOS = [
  * `Math.floor` 会把它算成 0 天 —— 首页「已 N 天无记录」在这几个小时里少算一天。
  * 全部"距今几天"的计算都要走这个本地解析，口径才是"日历天"。
  */
+/** @param {any} str */
 function parseLocalDate(str) {
   const m = String(str || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
   if (!m) return NaN
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
 }
 
-/** 距离今天有几个日历天（不足一天按 0 算；解析不了返回 999 哨兵） */
+/**
+ * 距离今天有几个日历天（不足一天按 0 算；解析不了返回 999 哨兵）
+ * @param {any} dateStr
+ * @param {any} now
+ */
 function daysSince(dateStr, now) {
   const t = parseLocalDate(dateStr)
   if (!Number.isFinite(t)) return 999
   return Math.floor((now - t) / (1000 * 60 * 60 * 24))
 }
 
-/** 某一学期的 GPA（只算该学期成绩，复用 computeScoreStats 的同一套口径）。 */
+/**
+ * 某一学期的 GPA（只算该学期成绩，复用 computeScoreStats 的同一套口径）。
+ * @param {any} scores
+ * @param {any} termLabel
+ * @param {any} creditOptions
+ */
 function gpaOfTerm(scores, termLabel, creditOptions) {
   const subset = (Array.isArray(scores) ? scores : []).filter(s => termOf('scores', s) === termLabel)
   if (!subset.length) return null
@@ -457,10 +483,11 @@ function gpaOfTerm(scores, termLabel, creditOptions) {
  * 300 人 + 数千条记录时是一次典型的 O(学生 × 记录) 扫描。索引仍按原始数组顺序
  * 保存 `{ record, index }`，这样 `find` 的“先出现的先命中”语义不会被改掉。
  */
+/** @param {any[]} list */
 export function indexAssociations(list) {
   const byId = new Map()
   const byName = new Map()
-  const push = (map, key, item) => {
+  const push = (/** @type {any} */ map, /** @type {any} */ key, /** @type {any} */ item) => {
     if (!map.has(key)) map.set(key, [])
     map.get(key).push(item)
   }
@@ -478,6 +505,11 @@ export function indexAssociations(list) {
 }
 
 /** 按原数组顺序返回与这名学生相关的记录（id 或姓名命中，去重一次）。 */
+/**
+ * @param {any} index
+ * @param {any} studentId
+ * @param {any} studentName
+ */
 function matchesOf(index, studentId, studentName) {
   const seen = new Set()
   const items = []
@@ -494,13 +526,18 @@ function matchesOf(index, studentId, studentName) {
 }
 
 /** 与 matchesOf 同一口径的“有没有”；不创建中间数组。 */
+/**
+ * @param {any} index
+ * @param {any} studentId
+ * @param {any} studentName
+ */
 function hasAssociation(index, studentId, studentName) {
   return index.byId.has(studentId) || index.byName.has(studentName)
 }
 
 /**
  * 构建扫描上下文
- * @param {Object} store - appStore 实例
+ * @param {any} store - appStore 实例
  * @returns {Object[]} 学生上下文数组
  */
 export function buildContext(store, now = Date.now()) {
@@ -524,7 +561,7 @@ export function buildContext(store, now = Date.now()) {
     fallbackTerm: store.settings?.semesterLabel || ''
   })
 
-  return store.students.map(student => {
+  return store.students.map((/** @type {any} */ student) => {
     const sid = student.id
     const name = student.name
 
@@ -806,11 +843,11 @@ export function buildContext(store, now = Date.now()) {
 
 /**
  * 扫描预警
- * @param {Object} store - appStore 实例
- * @param {{rules?:Object[], settings?:Object, now?:number, contexts?:Array<any>}} [options] 都可缺省
+ * @param {any} store - appStore 实例
+ * @param {{rules?:any[], settings?:any, now?:number, contexts?:Array<any>}} [options] 都可缺省
  *   （rules→内置规则、settings→store.settings、now→Date.now()；now 供跨天刷新与测试注入；
  *   contexts→已算好的 buildContext 结果，供上层缓存复用，避免重复整库重算）
- * @returns {Object[]} 触发的预警
+ * @returns {any[]} 触发的预警
  */
 export function scanAlerts(store, options = {}) {
   const { rules = DEFAULT_RULES, settings = store.settings || {}, now } = options
@@ -893,8 +930,9 @@ export function scanAlerts(store, options = {}) {
   const merged = alerts.filter(alert => !replaced.has(alert.id))
 
   // 按严重度排序
+  /** @type {Record<string, number>} */
   const severityOrder = { critical: 0, warning: 1, info: 2 }
-  merged.sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
+  merged.sort((/** @type {any} */ a, /** @type {any} */ b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
 
   return merged
 }
@@ -936,7 +974,7 @@ export function rankAlerts(store, options = {}) {
   const byStudent = new Map()
   for (const alert of alerts) {
     if (alert.bucket === 'gap') continue
-    const weight = RISK_WEIGHTS[alert.ruleId] || 0
+    const weight = /** @type {any} */ (RISK_WEIGHTS)[alert.ruleId] || 0
     if (!weight) continue
     if (!byStudent.has(alert.studentId)) byStudent.set(alert.studentId, { score: 0, hits: [] })
     const entry = byStudent.get(alert.studentId)
@@ -971,6 +1009,7 @@ export function getRuleCount() {
  * 获取规则分类统计
  */
 export function getRulesByCategory() {
+  /** @type {Record<string, any>} */
   const map = {}
   for (const r of DEFAULT_RULES) {
     const cat = r.category || 'other'
