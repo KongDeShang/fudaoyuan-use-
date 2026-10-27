@@ -67,7 +67,7 @@ export function buildStudentTimeline(student, store) {
         type: section.key,
         recordId: record.id || '',
         title: section.title(record),
-        desc: section.fields.map((f) => f.get(record)).find(Boolean) || '',
+        desc: (section.fields || []).map((f) => f.get(record)).find(Boolean) || '',
         section: section.key
       })
     }

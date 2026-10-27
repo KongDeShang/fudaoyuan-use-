@@ -41,6 +41,10 @@ import { attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attRea
  * 脏数据。代价是**同名学生会被串档** —— 这是全项目既有约定，
  * `utils/alertRules.js` 的注释里已经承认过。
  */
+/**
+ * @param {any} record
+ * @param {any} student
+ */
 export function matchByStudent(record, student) {
   if (!record || !student) return false
   const id = record.studentId ?? record.student_id
@@ -51,11 +55,19 @@ export function matchByStudent(record, student) {
 }
 
 /** 从集合里筛出属于该学生的记录。 */
+/**
+ * @param {any[]} records
+ * @param {any} student
+ */
 export function collectByStudent(records, student) {
   return (Array.isArray(records) ? records : []).filter(r => matchByStudent(r, student))
 }
 
 /** 取记录上第一个有值的日期字段。 */
+/**
+ * @param {any} record
+ * @param {any[]} keys
+ */
 export function recordDate(record, keys = ['date']) {
   for (const key of keys) {
     const value = record?.[key]
@@ -65,6 +77,10 @@ export function recordDate(record, keys = ['date']) {
 }
 
 /** 按日期倒序（没有日期的一律排到最后）。 */
+/**
+ * @param {any[]} records
+ * @param {any[]} keys
+ */
 export function sortByDateDesc(records, keys = ['date']) {
   return [...records].sort((a, b) => {
     const da = recordDate(a, keys)
@@ -77,7 +93,7 @@ export function sortByDateDesc(records, keys = ['date']) {
 }
 
 /** 取字段值：兼容演示数据的单复数 / 新旧命名。 */
-function pick(record, ...keys) {
+function pick(/** @type {any} */ record, /** @type {any[]} */ ...keys) {
   for (const key of keys) {
     const value = record?.[key]
     if (value !== undefined && value !== null && value !== '') return value
@@ -85,9 +101,11 @@ function pick(record, ...keys) {
   return ''
 }
 
+/** @type {Record<string, string>} */
 const LEVEL_LABELS = { undergraduate: '本科', graduate: '硕士', doctoral: '博士' }
 
 /** 培育层次：normalizeStudent 存的是英文枚举，界面上要显示中文。 */
+/** @param {any} level */
 export function levelLabel(level) {
   return LEVEL_LABELS[level] || level || ''
 }
@@ -98,6 +116,7 @@ export function levelLabel(level) {
  * 认 `photo`（当前写入位置）也认 `photoAssets[photoIds[0]]`（normalizeStudent
  * 里预留的多图挂载点），这样以后换成多图不用改读取方。
  */
+/** @param {any} student */
 export function getStudentPhoto(student) {
   if (!student) return ''
   // 内联 photo 代表“刚在这次编辑里换上的新照片”，必须先于旧桶返回；
@@ -127,6 +146,7 @@ export function getStudentPhoto(student) {
 //
 // `tab` 决定它落在哪个页签；`tag` 返回 { label, variant } 或 null。
 
+/** @type {Record<string, string>} */
 const STATUS_VARIANTS = {
   生效中: 'danger', 已撤销: 'info', 已到期: 'default',
   预警中: 'danger', 已帮扶: 'warning', 已解除: 'success',
@@ -137,13 +157,21 @@ const STATUS_VARIANTS = {
   离校: 'warning', 返校: 'success', 留校: 'info', 延迟返校: 'warning'
 }
 
+/** @param {any} label */
 function statusTag(label) {
   if (!label) return null
   return { label, variant: STATUS_VARIANTS[label] || 'default' }
 }
 
+/** @type {Record<string, string>} */
 const FOCUS_LEVEL_VARIANTS = { L1: 'danger', L2: 'warning', L3: 'info' }
 
+/**
+ * @typedef {{key:string, label:string, tab?:string, dateKeys?:string[],
+ *   title:(r:any)=>string, tag:(r:any)=>any,
+ *   fields?:Array<{label:string, get:(r:any)=>any}>}} RecordSection
+ */
+/** @type {RecordSection[]} */
 export const RECORD_SECTIONS = [
   {
     key: 'talks',
@@ -413,6 +441,7 @@ export const PROFILE_TABS = [
 ]
 
 /** 该页签下有几个域、共几条记录 —— 用来在页签上显示计数。 */
+/** @param {any} tab */
 export function sectionsOfTab(tab) {
   return RECORD_SECTIONS.filter(s => s.tab === tab)
 }
@@ -422,8 +451,8 @@ export function sectionsOfTab(tab) {
 /**
  * 组装一名学生的全息档案。
  *
- * @param {Object} student 学生记录
- * @param {Object} store   Pinia store（或任何带这些集合的对象）
+ * @param {any} student 学生记录
+ * @param {any} store   Pinia store（或任何带这些集合的对象）
  * @returns {Object} 见下方 return
  */
 export function buildStudentProfile(student, store) {
@@ -451,7 +480,9 @@ export function buildStudentProfile(student, store) {
   }
 
   // 逐个域收记录：先筛归属，再按日期倒序，再把字段名拉齐
+  /** @type {Record<string, any>} */
   const records = {}
+  /** @type {Record<string, any>} */
   const counts = {}
   for (const section of RECORD_SECTIONS) {
     const list = collectByStudent(src[section.key], student)
@@ -536,6 +567,7 @@ export function buildStudentProfile(student, store) {
 }
 
 /** 把 [{label, value}] 里空值的项去掉 —— 界面上不显示"户口所在地：（空）"。 */
+/** @param {any[]} pairs */
 function compactPairs(pairs) {
   return pairs
     .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
@@ -547,11 +579,12 @@ function compactPairs(pairs) {
  * 每个成员固定带 role/name/phone/health/job/note 六键，空值保留为空串，
  * 由展示层决定怎么省略 —— 不在聚合层丢信息。
  */
+/** @param {any} student */
 function buildFamily(student) {
   const family = student?.family
   if (!family) return { count: '', members: [] }
   const members = Array.isArray(family.members)
-    ? family.members.map((m) => ({
+    ? family.members.map((/** @type {any} */ m) => ({
         role: String(m?.role || '').trim(),
         name: String(m?.name || '').trim(),
         phone: String(m?.phone || '').trim(),
@@ -574,10 +607,10 @@ function buildFamily(student) {
  * 归属判定与 matchByStudent 同一口径（studentId 优先，其次姓名；同名学生会
  * 串档是全项目既有约定，见 collectByStudent 的注释）。
  *
- * @param {Array<Object>} students 学生列表
- * @param {Object} store   Pinia store
+ * @param {Array<any>} students 学生列表
+ * @param {any} store   Pinia store
  * @param {number} [limit=2] 每生最多几条
- * @returns {Map<string, Array<{date,section,sectionLabel,title,text}>>} 按学生姓名索引
+ * @returns {Map<string, any[]>} 按学生姓名索引
  */
 export function recentDynamicsForAll(students, store, limit = 2) {
   const map = new Map()
@@ -589,7 +622,7 @@ export function recentDynamicsForAll(students, store, limit = 2) {
     if (s.id != null) byId.set(String(s.id), s)
     if (s.name) byName.set(String(s.name), s)
   }
-  const ownerOf = (r) => {
+  const ownerOf = (/** @type {any} */ r) => {
     if (!r || typeof r !== 'object') return null
     const id = r.studentId ?? r.student_id
     if (id != null && byId.has(String(id))) return byId.get(String(id))
@@ -614,7 +647,7 @@ export function recentDynamicsForAll(students, store, limit = 2) {
         section: section.key,
         sectionLabel: section.label,
         title: section.title(r),
-        text: section.fields.map(f => f.get(r)).find(Boolean) || ''
+        text: (section.fields || []).map(f => f.get(r)).find(Boolean) || ''
       })
     }
   }
@@ -628,6 +661,10 @@ export function recentDynamicsForAll(students, store, limit = 2) {
  * 把各域带日期的记录并成一条时间线（倒序）。
  * 概览页签用它回答"这名学生最近发生了什么"。
  */
+/**
+ * @param {any} records
+ * @param {any} limit
+ */
 export function buildTimeline(records, limit = 20) {
   const out = []
   for (const section of RECORD_SECTIONS) {
@@ -640,7 +677,7 @@ export function buildTimeline(records, limit = 20) {
         sectionLabel: section.label,
         recordId: record.id || '',
         title: section.title(record),
-        text: section.fields.map(f => f.get(record)).find(Boolean) || ''
+        text: (section.fields || []).map(f => f.get(record)).find(Boolean) || ''
       })
     }
   }

@@ -357,6 +357,7 @@
   "src/renderer/src/utils/studentImport.js",
   "src/renderer/src/utils/studentIndex.js",
   "src/renderer/src/utils/studentMerge.js",
+  "src/renderer/src/utils/studentProfile.js",
   "src/renderer/src/utils/studentProfileInsights.js",
   "src/renderer/src/utils/studentRank.js",
   "src/renderer/src/utils/studentRelation.js",
