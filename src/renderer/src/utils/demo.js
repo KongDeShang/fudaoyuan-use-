@@ -103,6 +103,7 @@ const DEMO_SEED = 20240901
  * （自检按记录里的 `capacity` 反推"最多能满几间"，两边写岔了它会红）。
  */
 const DORM_CAPACITY = 4
+/** @param {any} seed */
 function mulberry32(seed) {
   let a = seed >>> 0
   return function () {
@@ -116,7 +117,9 @@ function mulberry32(seed) {
 // 每次 generateDemoData 开头重新播种，所以"生成两次"得到的是同一份数据
 let rand = mulberry32(DEMO_SEED)
 
+/** @param {any[]} arr */
 function pick(arr) { return arr[Math.floor(rand() * arr.length)] }
+/** @param {any} min @param {any} max */
 function randInt(min, max) { return Math.floor(rand() * (max - min + 1)) + min }
 function randPhone() { return '1' + pick(['3', '5', '7', '8', '9']) + String(randInt(100000000, 999999999)) }
 function randDate(year = new Date().getFullYear()) {
@@ -127,6 +130,7 @@ function randDate(year = new Date().getFullYear()) {
 function randQQ() { return String(randInt(10000000, 999999999)) }
 
 // 生成相对于今天的日期字符串
+/** @param {any} daysOffset */
 function relativeDate(daysOffset) {
   const d = new Date()
   d.setDate(d.getDate() + daysOffset)
@@ -151,6 +155,7 @@ function currentTermRule() {
 
 // 身份证地址码（前 6 位，与 REGIONS 大体对应）
 const IDCARD_AREA = ['530300', '530100', '130100', '410100', '370100', '510100', '430100', '450100', '520100', '610100', '500100', '360100', '420100', '320100', '330100', '140100', '210100', '440100', '340100']
+/** @param {any} birthday */
 function randIdCard(birthday) {
   const area = pick(IDCARD_AREA)
   const seq = String(randInt(0, 999)).padStart(3, '0')
@@ -159,6 +164,10 @@ function randIdCard(birthday) {
 }
 
 // 内联 SVG 首字头像（data URI，离线可用；坏图时 AvatarChip 自动回落首字）
+/**
+ * @param {any} name
+ * @param {any} gender
+ */
 function makeAvatar(name, gender) {
   const colors = gender === '男'
     ? ['#6B8AFF', '#38BDF8', '#34D399', '#F59E0B', '#8B5CF6', '#22C55E']
@@ -206,6 +215,7 @@ const usedNames = new Set()
 /**
  * 生成单个学生，所有业务字段全部填充
  */
+/** @param {any} combo */
 function generateStudent(combo) {
   const gender = rand() > 0.5 ? '男' : '女'
 
@@ -226,7 +236,7 @@ function generateStudent(combo) {
   const majorOf = (combo && combo.major) || pick((DEPT_MAJORS.find(([d]) => d === deptOf) || DEPT_MAJORS[7])[1])
   const department = deptOf
   const major = majorOf
-  const cls = combo ? combo.cls : `24${DEPT_SHORT[department]}${pick(CLASSES)}`
+  const cls = combo ? combo.cls : `24${/** @type {any} */ (DEPT_SHORT)[department]}${pick(CLASSES)}`
   const region = pick(REGIONS)
   const [province, city, district] = region
   const birthday = randDate(randInt(2005, 2006))
@@ -384,6 +394,7 @@ function generateSchedule() {
   ]
 }
 
+/** @param {any[]} students */
 function generateTalk(students) {
   const student = pick(students)
   const [topic, content] = pick(TALK_TOPICS)
@@ -408,7 +419,7 @@ function generateTalk(students) {
 /**
  * 生成完整演示数据（增强版）
  * 生成逼真的数据，让仪表盘和预警引擎产生有趣的结果
- * @param {Object} store - appStore 实例
+ * @param {any} store - appStore 实例
  * @param {{studentCount?:number, seed?:number}} [options]
  *   studentCount：学生数量（默认 240）；
  *   seed：随机种子，不传就用 DEMO_SEED（每次都生成同一份数据）
@@ -422,7 +433,7 @@ export function generateDemoData(store, options = {}) {
   // 默认演示规模：240 人 · 8 个班级（前 4 学院 × 2 班，每班 30 人）
   const classCombos = DEPT_MAJORS
     .flatMap(([dept, majors]) => (
-      CLASSES.map(c => ({ dept, major: pick(majors), cls: `24${DEPT_SHORT[dept]}${c}` }))
+      CLASSES.map(c => ({ dept, major: pick(majors), cls: `24${/** @type {any} */ (DEPT_SHORT)[dept]}${c}` }))
     ))
     .slice(0, 8)
   const students = Array.from({ length: studentCount }, (_, i) => generateStudent(classCombos[i % classCombos.length]))
@@ -444,13 +455,16 @@ export function generateDemoData(store, options = {}) {
   // 宿舍：男女分楼，按「性别 + 班级」每 4 人一间（同班优先，尽量不混宿），
   // 余数跨班凑间（少量混宿）；含性别标识、宿舍长、文明宿舍荣誉、床位、
   // 卫生检查时间线与安全记录（舍友矛盾带涉及同学）
+  /** @type {Record<string, string[]>} */
   const DORM_BUILDINGS = {
     '男': ['1号楼', '2号楼', '3号楼'],
     '女': ['4号楼', '5号楼', '6号楼']
   }
+  /** @type {any[]} */
   const dormRecords = []
   for (const gender of ['男', '女']) {
     const buildings = DORM_BUILDINGS[gender]
+    /** @type {Record<string, any>} */
     const byClass = {}
     for (const s of students) {
       if ((s.gender === '女' ? '女' : '男') !== gender) continue
@@ -466,9 +480,9 @@ export function generateDemoData(store, options = {}) {
       bi = (bi + 1) % buildings.length
       return { building, room }
     }
-    const makeRoom = (mates) => {
+    const makeRoom = (/** @type {any[]} */ mates) => {
       const { building, room } = nextRoom()
-      mates.forEach(m => { m.dormBuilding = building; m.dormRoom = room })
+      mates.forEach((/** @type {any} */ m) => { m.dormBuilding = building; m.dormRoom = room })
       // 卫生检查历史：1-3 次，档位 优/良/差，按日期升序
       const cleans = []
       for (let k = 0; k < randInt(1, 3); k++) {
@@ -507,8 +521,8 @@ export function generateDemoData(store, options = {}) {
         building,
         room,
         gender,
-        members: mates.map(m => m.name).join('、'),
-        beds: mates.map((m, i) => `${i + 1}号床`),
+        members: mates.map((/** @type {any} */ m) => m.name).join('、'),
+        beds: mates.map((/** @type {any} */ m, /** @type {any} */ i) => `${i + 1}号床`),
         leader: mates[0].name,
         cleans,
         safety,
@@ -599,7 +613,7 @@ export function generateDemoData(store, options = {}) {
   store.stay = []
   const STAY_ADDRS = ['学校东门附近小区', '学府路 88 号院', '师大家属区', '阳光花园 3 栋', '翰林苑 6 栋', '大学城公寓 2 栋']
   const STAY_REASONS = ['父母陪读', '身体原因需单独居住', '考研备考', '实习方便', '勤工俭学', '家中老人需要照顾']
-  const addDays = (dateStr, n) => {
+  const addDays = (/** @type {any} */ dateStr, /** @type {any} */ n) => {
     const d = new Date(dateStr)
     d.setDate(d.getDate() + n)
     return toDateStr(d)
@@ -690,6 +704,7 @@ export function generateDemoData(store, options = {}) {
   const focusCount = Math.min(12, Math.max(4, Math.round(studentCount * 0.1)))
   store.focus = students.slice(0, focusCount).map((s, i) => {
     const category = pick(['心理', '学业', '经济', '行为'])
+    /** @type {Record<string, string>} */
     const reasonMap = {
       心理: '近期情绪波动明显，多次心理咨询记录',
       学业: '多门课程不及格，学习动力不足',
@@ -787,6 +802,7 @@ export function generateDemoData(store, options = {}) {
   // 规则（学校制度）：必修课正考30分以上可补考一次；限选课可补考一次；任选课与实验/实习/课设/毕设不补考；
   //   必修30分以下或补考后仍不及格→重修；重修后仍不及格→继续重修直到及格；及格后可申请刷分重修。
   // 示例分布：92% 一次通过；不及格者约 85% 补考一次通过；仅极少数需重修/刷分。
+  /** @type {Record<string, any>} */
   const SEM_COURSES = {
     '2024-2025学年第一学期': [
       { name: '高等数学', type: '必修', credit: 5 },
@@ -820,6 +836,11 @@ export function generateDemoData(store, options = {}) {
   const SCORE_SEMS = Object.keys(SEM_COURSES)
   const courseByKey = new Map()
   store.courses = []
+  /**
+   * @param {any} name
+   * @param {any} term
+   * @param {any} credit
+   */
   function ensureDemoCourse(name, term, credit) {
     const key = `${term}\u0001${normalizeCourseName(name)}`
     if (courseByKey.has(key)) return courseByKey.get(key)
@@ -847,6 +868,7 @@ export function generateDemoData(store, options = {}) {
   for (const [term, subjects] of Object.entries(SEM_COURSES)) {
     for (const sub of subjects) ensureDemoCourse(sub.name, term, sub.credit)
   }
+  /** @type {Record<string, any>} */
   const SCORE_SEM_DATES = {
     '2024-2025学年第一学期': { exam: '2025-01-12', makeup: '2025-02-23', retake: '2025-03-28' },
     '2024-2025学年第二学期': { exam: '2025-06-29', makeup: '2025-07-20', retake: '2025-08-15' },
@@ -907,7 +929,7 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 至少一门课用分项制，确保课程视图、AI 和档案能看到平时/期末/总评的完整形态。
-  const componentCourse = store.courses.find(c => c.name === '数据结构' && c.term === '2025-2026学年第一学期')
+  const componentCourse = store.courses.find((/** @type {any} */ c) => c.name === '数据结构' && c.term === '2025-2026学年第一学期')
   if (componentCourse) {
     componentCourse.gradeMode = 'components'
     componentCourse.usualWeight = 40
@@ -959,6 +981,7 @@ export function generateDemoData(store, options = {}) {
 
   // 课表：为每个班级生成一张示例课表（档案基础信息与课表管理页共用）
   const TTEACHERS = ['张建国', '李慧敏', '王卫东', '刘春生', '陈志强', '杨文军', '赵淑芬', '孙国华']
+  /** @type {Record<string, number>} */
   const TT_CREDITS = {
     高等数学: 4, 程序设计: 3, 大学英语: 3, 线性代数: 2.5, 数据结构: 4,
     大学体育: 1, 思想政治理论: 2, 计算机网络: 3, 数据库原理: 3,
@@ -998,7 +1021,9 @@ export function generateDemoData(store, options = {}) {
   })
 
   // ===== 考勤（精确到每一节课）：默认全员正常上课，只生成异常记录（请假/缺勤/迟到） =====
+  /** @type {any[]} */
   const attendance = []
+  /** @type {Record<string, string[]>} */
   const ATT_REASONS = {
     请假: ['身体不适，医院就诊', '家中有事，请事假', '亲属病重，回家探望', '参加学科竞赛集训', '生病需卧床休息', '家中突发事务需回家处理'],
     缺勤: ['未到课，已联系家长核实', '未到课，原因待查', '旷课，辅导员已谈话'],
@@ -1006,7 +1031,7 @@ export function generateDemoData(store, options = {}) {
   }
   // 约 12% 学生有异常记录，每人 1-3 条，均关联本班真实课表课程
   students.filter(() => rand() < 0.12).forEach((s) => {
-    const clsLessons = store.timetable.filter(t => t.className === s.class)
+    const clsLessons = store.timetable.filter((/** @type {any} */ t) => t.className === s.class)
     if (!clsLessons.length) return
     const n = randInt(1, 3)
     for (let i = 0; i < n; i++) {
@@ -1029,7 +1054,7 @@ export function generateDemoData(store, options = {}) {
   })
   // 前 2 名学生连续缺勤（制造预警素材）：时间段缺勤 4 天
   students.slice(0, 2).forEach((s, idx) => {
-    const clsLessons = store.timetable.filter(t => t.className === s.class)
+    const clsLessons = store.timetable.filter((/** @type {any} */ t) => t.className === s.class)
     const lesson = clsLessons[0] || { period: 3, course: '高等数学' }
     const start = relativeDate(-6)
     attendance.push({
@@ -1058,7 +1083,7 @@ export function generateDemoData(store, options = {}) {
     })
     classNames.forEach((cls) => {
       const clsStudents = students.filter(s => s.class === cls && s.status === '在读')
-      const clsLessons = store.timetable.filter(t => t.className === cls)
+      const clsLessons = store.timetable.filter((/** @type {any} */ t) => t.className === cls)
       if (!clsStudents.length || !clsLessons.length) return
       // 每班 2-4 名学生，各自随机 1 节课异常（主要请假）
       const n = randInt(2, 4)
@@ -1112,6 +1137,12 @@ export function generateDemoData(store, options = {}) {
   // 就走进未来 —— 实测生成出 2027-03-05（今天 2026-10-03）这种"入党申请都在
   // 未来"的记录，倒序排还排在最上面。现在先把各阶段间隔摇出来累加，再整体
   // 平移，让**末尾阶段**落在 endAgoRange 天之前，链条自然只会往回走。
+  /**
+   * @param {any} s
+   * @param {any} kind
+   * @param {any} stages
+   * @param {any} endAgoRange
+   */
   function genPartyChain(s, kind, stages, endAgoRange) {
     const currentIdx = randInt(0, stages.length - 1)
     const gaps = []
@@ -1190,10 +1221,12 @@ export function generateDemoData(store, options = {}) {
 
   // ===== 主题班会：辅导员主题班会 + 团日活动（按班级分布） =====
   store.meeting = []
+  /** @type {Record<string, string[]>} */
   const MEET_TITLES = {
     '辅导员主题班会': ['安全教育主题班会', '学风建设主题班会', '心理健康主题班会', '诚信考试主题班会', '防诈骗主题班会', '职业生涯规划主题班会', '网络文明素养教育', '宿舍安全教育'],
     '团日活动': ['学雷锋志愿服务主题团日', '五四青年节主题团日', '爱国主义教育主题团日', '科技创新主题团日', '民族团结进步主题团日', '红色文化学习团日', '垃圾分类环保团日', '社会实践动员团日']
   }
+  /** @type {Record<string, string>} */
   const MEET_CONTENT = {
     '安全教育主题班会': '围绕人身财产安全、防溺水、防欺凌等内容开展案例讲解与风险防范教育',
     '学风建设主题班会': '总结学期学风情况，表彰先进，布置帮扶计划与考勤要求',
@@ -1256,6 +1289,7 @@ export function generateDemoData(store, options = {}) {
 
   // ===== 贫困帮扶：贫困认定（A等/B等/C等，按学校 2026 年认定政策）+ 助学金（国家励志 / A/B/C 类） =====
   store.finance = []
+  /** @type {Record<string, number>} */
   const SCHOLAR_AMOUNT = { '国家励志助学金': 5000, 'A类助学金': 4000, 'B类助学金': 3000, 'C类助学金': 2000 }
   // 直接认定（特殊群体，政策规定可免评议直接认定特别困难）
   const DIRECT_BASIS = ['建档立卡家庭', '最低生活保障家庭', '特困供养学生', '孤残学生', '烈士子女', '残疾学生或残疾人子女']
@@ -1366,6 +1400,7 @@ export function generateDemoData(store, options = {}) {
   // ===== 科创成果：论文（不分等级）/ 发明专利 / 实用新型专利 / 软著 =====
   store.comp_works = []
   const WORK_TYPES = ['论文', '发明专利', '实用新型专利', '软著']
+  /** @type {Record<string, string[]>} */
   const WORK_TITLES = {
     '论文': ['基于改进YOLOv8的校园安全巡检系统研究', '融合注意力机制的疲劳驾驶检测方法', '面向智能制造的数据采集与可视化平台设计', '基于ROS2的移动机器人路径规划优化', '高校智慧宿舍管理系统的设计与实现', '基于深度学习的课堂专注度分析'],
     '发明专利': ['一种基于物联网的智能宿舍门禁装置', '一种多功能安全帽检测报警装置', '一种基于压电效应的能量采集装置', '一种自适应环境感知的照明控制装置'],
@@ -1515,13 +1550,15 @@ export function generateDemoData(store, options = {}) {
  *
  * @returns {{total:number, removed:Object, resetSettings:boolean}} 各集合删掉的条数（0 的不列出）与模板是否重置
  */
+/** @param {any} store */
 export function clearDemoData(store) {
+  /** @type {Record<string, any>} */
   const removed = {}
   let total = 0
   for (const key of [...DEMO_GENERATED_COLLECTIONS, ...DEMO_CLEARED_COLLECTIONS]) {
     const arr = store[key]
     if (!Array.isArray(arr)) continue
-    const keep = arr.filter(r => !isDemoRecord(r))
+    const keep = arr.filter((/** @type {any} */ r) => !isDemoRecord(r))
     const n = arr.length - keep.length
     if (!n) continue
     store[key] = keep
@@ -1556,13 +1593,14 @@ export function clearDemoData(store) {
  *  3. 关联完整性：谈话/成绩等记录不能指向不存在的学生（孤儿）。
  * @returns {{ problems: string[], stats: Object }}
  */
+/** @param {any} store */
 export function validateDemoData(store) {
   const problems = []
-  const nameSet = new Set((store.students || []).map(s => s.name))
+  const nameSet = new Set((store.students || []).map((/** @type {any} */ s) => s.name))
 
   // 1) 成绩时间线
   const byKey = new Map()
-  ;(store.scores || []).forEach(r => {
+  ;(store.scores || []).forEach((/** @type {any} */ r) => {
     const k = `${r.studentId}|${r.subject}`
     if (!byKey.has(k)) byKey.set(k, [])
     byKey.get(k).push(r)
@@ -1589,12 +1627,12 @@ export function validateDemoData(store) {
 
   // 2) 宿舍：满员率与混宿数
   const dorms = store.dorm || []
-  const capOf = d => d.capacity || DORM_CAPACITY
-  const sizeOf = d => (d.members || '').split('、').filter(Boolean).length
-  const fullCount = dorms.filter(d => sizeOf(d) >= capOf(d)).length
-  const mixedCount = dorms.filter(d => {
+  const capOf = (/** @type {any} */ d) => d.capacity || DORM_CAPACITY
+  const sizeOf = (/** @type {any} */ d) => (d.members || '').split('、').filter(Boolean).length
+  const fullCount = dorms.filter((/** @type {any} */ d) => sizeOf(d) >= capOf(d)).length
+  const mixedCount = dorms.filter((/** @type {any} */ d) => {
     const names = (d.members || '').split('、').filter(Boolean)
-    const classes = names.map(n => store.students.find(s => s.name === n)?.class).filter(Boolean)
+    const classes = names.map((/** @type {any} */ n) => store.students.find((/** @type {any} */ s) => s.name === n)?.class).filter(Boolean)
     return new Set(classes).size > 1
   }).length
 
@@ -1628,9 +1666,9 @@ export function validateDemoData(store) {
   }
 
   // 3) 关联记录孤儿检查
-  const orphanOf = (coll, label) => {
+  const orphanOf = (/** @type {any} */ coll, /** @type {any} */ label) => {
     const list = store[coll] || []
-    const orphans = list.filter(r => r.studentName && !nameSet.has(r.studentName))
+    const orphans = list.filter((/** @type {any} */ r) => r.studentName && !nameSet.has(r.studentName))
     if (orphans.length) problems.push(`${label}：${orphans.length} 条记录指向不存在的学生`)
     return list.length
   }
@@ -1640,7 +1678,7 @@ export function validateDemoData(store) {
   //    genPartyChain 会一路加到未来（实测 2027-03-05），这里钉住它别再回头。
   //    不查 tasks/leave/stay：待办截止日、请假返校日本来就允许在未来。
   const t = today()
-  const futureParty = (store.party || []).filter(r => r.date && r.date > t)
+  const futureParty = (store.party || []).filter((/** @type {any} */ r) => r.date && r.date > t)
   if (futureParty.length) {
     problems.push(`党团发展：${futureParty.length} 条记录日期在未来（如 ${futureParty[0].date}，今天 ${t}）`)
   }
