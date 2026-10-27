@@ -28,8 +28,11 @@ import { toDateStr } from './dates'
 export const nowMinute = ref(Date.now())
 export const today = ref(toDateStr())
 
+/** @type {ReturnType<typeof setInterval> | null} */
 let timer = null
+/** @type {(() => void) | null} */
 let offFocus = null
+/** @type {(() => void) | null} */
 let offVisibility = null
 
 function refresh() {

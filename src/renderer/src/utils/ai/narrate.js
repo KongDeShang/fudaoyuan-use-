@@ -44,7 +44,7 @@ import { guardNarration } from './answerGuard'
 import { editionPersona } from '../../ai-core/persona'
 
 /** HTML 转纯文本（去掉标签与空白压缩），供 prompt 使用 */
-export function htmlToText(html) {
+export function htmlToText(/** @type {any} */ html) {
   return String(html || '')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -74,7 +74,7 @@ export function isNarrationEnabled() {
   return localStorage.getItem(NARRATION_KEY) !== '0'
 }
 
-export function setNarrationEnabled(enabled) {
+export function setNarrationEnabled(/** @type {any} */ enabled) {
   if (typeof localStorage === 'undefined') return
   localStorage.setItem(NARRATION_KEY, enabled ? '1' : '0')
 }
@@ -87,6 +87,7 @@ export function setNarrationEnabled(enabled) {
 const narrateCache = new Map()
 const NARRATE_CACHE_LIMIT = 50
 
+/** @param {any} key */
 function cacheGet(key) {
   const v = narrateCache.get(key)
   if (v === undefined) return undefined
@@ -96,6 +97,7 @@ function cacheGet(key) {
   return v
 }
 
+/** @param {any} key @param {any} value */
 function cacheSet(key, value) {
   if (narrateCache.has(key)) narrateCache.delete(key)
   narrateCache.set(key, value)
@@ -113,7 +115,7 @@ function cacheSet(key, value) {
  * 而它们都不在 verifyNumbersSubset 的覆盖范围内 —— 数字全对、形状也对，
  * 却把班级写错，是这套护栏真正拦不住的一类。prompt 层拦不住全部，但成本最低。
  */
-export function buildNarratePrompt(conclusionText) {
+export function buildNarratePrompt(/** @type {any} */ conclusionText) {
   const text = String(conclusionText || '').trim()
   if (!text) return ''
   const persona = editionPersona()
@@ -312,7 +314,7 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
  * 文案统一说"本地改写/原始结论"，不出现"模型""校验"等实现层术语
  * （2.8 P0-2 技术术语剥离）：用户只需要知道"这一条直接用了原始结论、为什么"。
  */
-export function narrateFallbackLabel(reason) {
+export function narrateFallbackLabel(/** @type {any} */ reason) {
   // 用户自己关掉的：不必每条都提醒（他记得自己关过）
   if (reason === 'narration-off') return ''
   // 带真实姓名的结论压根不送模型（answerDraft.js 那条闸门）。这不是"失败"，

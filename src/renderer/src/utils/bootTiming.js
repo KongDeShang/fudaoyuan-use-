@@ -18,13 +18,16 @@
  * 只在第一次调用时记值：HMR / 二次挂载不覆盖真实首启时间。
  */
 
+/** @type {Record<string, number>} */
 const marks = {}
 
+/** @param {string} name */
 export function markBoot(name, t = Date.now()) {
   if (marks[name] == null) marks[name] = t
 }
 
 export function bootTiming() {
+  /** @type {Record<string, any>} */
   const out = {}
   try {
     if (typeof performance === 'undefined') return out

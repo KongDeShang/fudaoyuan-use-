@@ -46,7 +46,7 @@ const KEEP = 50
 
 /** 本地时间戳（YYYYMMDD-HHmmss）—— 用本地时区，文件名要跟用户看到的"今天"一致 */
 function stamp(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0')
+  const p = (/** @type {number} */ n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
 }
 
@@ -61,6 +61,7 @@ function stamp(d = new Date()) {
  *
  * 前缀只取 40 字：长题目不该变成 PATH_MAX 的边界测试。
  */
+/** @param {any} input */
 function safeReportName(input, now = new Date()) {
   const raw = String(input || '').trim()
   // 去掉路径分隔符、Windows 非法字符与控制字符，再去掉结尾的点与空格
@@ -79,6 +80,7 @@ function safeReportName(input, now = new Date()) {
 }
 
 /** 只轮转本目录里由本模块写出的文件（`*.html`），别的什么都不动 */
+/** @param {any} dir */
 function rotateReports(dir) {
   let files
   try {
@@ -94,6 +96,7 @@ function rotateReports(dir) {
 }
 
 /** 只轮转 exports 目录里本模块写出的 docx / md（不碰其它任何文件） */
+/** @param {any} dir */
 function rotateExports(dir) {
   let files
   try {
@@ -109,6 +112,7 @@ function rotateExports(dir) {
 }
 
 /** 结构校验：工作总结 doc 只认 {title: string, blocks: [{heading, items[]}]} */
+/** @param {any} v */
 function isSummaryDoc(v) {
   if (!v || typeof v !== 'object') return false
   if (typeof v.title !== 'string' || !v.title.trim()) return false
@@ -123,6 +127,7 @@ function isSummaryDoc(v) {
 }
 
 /** docx/md 的文件名净化（与 safeReportName 同规则，后缀由主进程写死） */
+/** @param {any} input @param {any} ext */
 function safeExportName(input, ext) {
   const raw = String(input || '').trim()
   const cleaned = raw

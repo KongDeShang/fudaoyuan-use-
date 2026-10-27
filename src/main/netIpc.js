@@ -45,6 +45,7 @@ function registerNetIpc({
   }
 
   /** `true` / `{enabled:true}` / `'on'` 都收；只认"明确的真" */
+  /** @param {any} payload */
   function pickEnabled(payload) {
     if (typeof payload === 'boolean') return payload
     if (payload && typeof payload === 'object') return payload.enabled === true
@@ -52,18 +53,19 @@ function registerNetIpc({
   }
 
   /** `'model'` / `{kind:'model'}` 都收（契约漂移的兜底） */
+  /** @param {any} payload */
   function pickKind(payload) {
     if (typeof payload === 'string') return payload
     if (payload && typeof payload === 'object') return String(payload.kind || '')
     return ''
   }
 
-  ipcMain.handle('net:getState', (event) => {
+  ipcMain.handle('net:getState', (/** @type {any} */ event) => {
     assertTrusted(event)
     return { ok: true, state: guard.getState() }
   })
 
-  ipcMain.handle('net:setEnabled', (event, payload) => {
+  ipcMain.handle('net:setEnabled', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const r = guard.setEnabled(pickEnabled(payload))
     if (r.ok) {
@@ -75,7 +77,7 @@ function registerNetIpc({
     return { ...r, state: guard.getState() }
   })
 
-  ipcMain.handle('net:grantOnce', (event, payload) => {
+  ipcMain.handle('net:grantOnce', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const r = guard.grantOnce(pickKind(payload))
     return { ...r, state: guard.getState() }
