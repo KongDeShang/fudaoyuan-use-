@@ -457,7 +457,7 @@ function gpaOfTerm(scores, termLabel, creditOptions) {
  * 300 人 + 数千条记录时是一次典型的 O(学生 × 记录) 扫描。索引仍按原始数组顺序
  * 保存 `{ record, index }`，这样 `find` 的“先出现的先命中”语义不会被改掉。
  */
-function indexAssociations(list) {
+export function indexAssociations(list) {
   const byId = new Map()
   const byName = new Map()
   const push = (map, key, item) => {

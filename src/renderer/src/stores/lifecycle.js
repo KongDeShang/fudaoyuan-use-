@@ -4,6 +4,7 @@ import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBa
 import { pruneLogs } from '../utils/operationLog'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { createStaticVault, STATIC_SENSITIVE_COLLECTIONS } from '../utils/staticCrypto'
+import { markCollectionDirty } from '../utils/alertContext'
 
 /**
  * 写入合并、装载、迁移、恢复出厂（T2-B5 part 3）。
@@ -29,6 +30,8 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
    */
   function markDirty(part) {
     const key = canonicalPart(part)
+    // 预警上下文的增量缓存（B2-3）：写入漏斗里顺手报一下「哪个集合变了」。
+    markCollectionDirty(key)
     if (key === 'students' || key === 'alumni') {
       const target = key === 'students' ? refs.students : refs.alumni
       const sorted = sortStudentsByNo(target.value)

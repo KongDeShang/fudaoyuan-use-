@@ -32,6 +32,10 @@
 >   应用层编排（开启/关闭/改口令/解锁，`lifecycle.js`）＋设置页「数据加密」卡片
 >   （`DataEncryptionCard.vue`）＋启动解锁门控（`CryptoUnlockOverlay.vue`，App.vue 接入）。
 >   全量 6094 测试通过。B4-1 完成。
+> - B2-3（buildContext 增量）已完成：`utils/alertContext.js` 在整库缓存上再加
+>   关联集合级增量 —— 某集合（谈话/考勤/处分/成绩…）变更只重算被波及的学生，
+>   其余复用旧上下文对象；学生/课程/课表/设置变更走整库。`lifecycle.markDirty`
+>   接入 `markCollectionDirty`。测试 `alertContext.test.js` 覆盖「无记录学生复用原对象」。
 
 剩余未完成项与阻塞：
 - B2-1 embedding：需下载约 50MB bge GGUF 做 spike，未擅自下载。
@@ -55,7 +59,7 @@
 |---|---|---|---|---|---|
 | B2-1 | embedding 真正落地 | L | 模型已下载并随包 | spike 已通过；引擎/IPC/客户端已落地；评测 hybrid≈BM25（0.8）未达启用阈值，检索保持 BM25 | 满血档用 embedding，否则退回 BM25（当前退回，能力已备好） |
 | B2-2 | 端到端评测加数字正确率 + 有出处评分 | M | 无 | ai-eval-lib 增评分：答案数字是结构化查询结果子集、事实性断言有出处 | 评测报告含正确率/出处率 |
-| B2-3 | buildContext 增量 | M | 无 | alertContext.js 按 dataRevision 只重算受影响学生 | 万级记录下增量构建在预算内 |
+| B2-3 | buildContext 增量 | M | 已完成 | alertContext.js 关联集合级增量 + markCollectionDirty 接入 | 万级记录下增量构建在预算内 |
 
 ### S4 · 数据 + 同步
 
