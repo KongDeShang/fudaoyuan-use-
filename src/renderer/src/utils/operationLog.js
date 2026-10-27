@@ -124,6 +124,7 @@ const EXTRA_MODULE_LABELS = {
 }
 
 const DOMAIN_LABELS = (() => {
+  /** @type {Record<string, string>} */
   const out = {}
   for (const d of Object.values(DOMAINS)) {
     if (d && d.collection && d.label && !out[d.collection]) out[d.collection] = d.label
@@ -136,19 +137,23 @@ const DOMAIN_LABELS = (() => {
  * 认不出来就**原样返回集合名**（不猜、不编"其它"）——"其它"会让两条不同的
  * 日志看起来像同一个模块，排查时反而更费劲。
  */
+/** @param {any} collection */
 export function moduleLabelOf(collection) {
   const key = String(collection || '')
-  return DOMAIN_LABELS[key] || EXTRA_MODULE_LABELS[key] || key
+  return DOMAIN_LABELS[key] || (/** @type {Record<string, string>} */ (EXTRA_MODULE_LABELS))[key] || key
 }
 
-/** 字段名 → 中文名：先问档案抽屉那份配置，再问通用表，最后原样返回 key */
+/** 字段名 → 中文名：先问档案抽屉那份配置，再问通用表，最后原样返回 key
+ * @param {any} collection
+ * @param {any} field
+ */
 export function fieldLabelOf(collection, field) {
   const editor = getRecordEditor(String(collection || ''))
   if (editor && Array.isArray(editor.fields)) {
-    const hit = editor.fields.find(f => f && f.key === field)
+    const hit = editor.fields.find((/** @type {any} */ f) => f && f.key === field)
     if (hit && hit.label) return hit.label
   }
-  return COMMON_FIELD_LABELS[field] || String(field)
+  return (/** @type {Record<string, string>} */ (COMMON_FIELD_LABELS))[field] || String(field)
 }
 
 /**
@@ -158,10 +163,15 @@ export function fieldLabelOf(collection, field) {
  * 不归一的话，"打开一条记录、什么都不改、点保存"会给每个空字段都记一条
  * "从 '' 改成 undefined"的假改动，把真正的改动淹掉。
  */
+/** @param {any} v */
 function isBlank(v) {
   return v === '' || v === undefined || v === null
 }
 
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function sameValue(a, b) {
   if (isBlank(a) && isBlank(b)) return true
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -174,6 +184,7 @@ function sameValue(a, b) {
 }
 
 /** 落到日志里的值：能 JSON 序列化，长文本截断并注明原长 */
+/** @param {any} v */
 function clipValue(v) {
   if (v === undefined || v === null) return ''
   let out = v
@@ -193,8 +204,8 @@ function clipValue(v) {
 /**
  * 字段级差异。
  *
- * @param {object} before 改前的记录（可以是空对象）
- * @param {object} after  改后的记录（**整条**，不是只有被改的字段）
+ * @param {any} before 改前的记录（可以是空对象）
+ * @param {any} after  改后的记录（**整条**，不是只有被改的字段）
  * @param {{collection?:string}} [opts] collection 用来取字段中文名
  *   （写成内联形状而不是 `{object}` + 花括号说明：后者 TS 取不到 `.collection`）
  * @returns {Array<{field:string,label:string,old:any,new:any}>}
@@ -222,7 +233,12 @@ export function diffObjects(before, after, opts = {}) {
 }
 
 /** 只留下 diff 里出现过的那几个字段 —— see the file header, 取舍 1 */
+/**
+ * @param {any} record
+ * @param {any} fields
+ */
 function pickChanged(record, fields) {
+  /** @type {Record<string, any>} */
   const out = {}
   if (!record || typeof record !== 'object') return out
   for (const f of fields) out[f] = clipValue(record[f])
@@ -247,6 +263,7 @@ const PERSON_KEYS = new Set(['studentName', 'name'])
  *
  * @returns {{text: string, person: boolean}}
  */
+/** @param {any} record */
 export function describeTarget(record) {
   if (!record || typeof record !== 'object') return { text: '', person: false }
   for (const k of TARGET_KEYS) {
@@ -280,14 +297,14 @@ export function buildLogEntry({
   const described = target ? { text: String(target), person: false } : (describeTarget(after).text ? describeTarget(after) : describeTarget(before))
   const name = target ? String(target) : described.text
   const isPerson = person !== undefined ? !!person : described.person
-  const entry = {
+  const entry = /** @type {Record<string, any>} */ ({
     actor: String(actor || ''),
     module,
     action: String(action || '操作'),
     target: name,
     detail: detail != null ? String(detail) : [module, name].filter(Boolean).join(' · '),
     source: String(source || 'manual')
-  }
+  })
   if (isPerson && name) entry.person = true
   if (typeof count === 'number' && Number.isFinite(count)) entry.count = count
   if (diff.length) {
@@ -346,6 +363,7 @@ export function logChangeTo(store, { collection, action, before, after, count, s
  * 而 timestamp 是 ISO(UTC)。用时刻直接减 180×24h，在东八区会把当天早上的
  * 日志提前算成过期。
  */
+/** @param {any} logs */
 export function pruneLogs(logs, { retentionDays = LOG_RETENTION_DEFAULT, now = new Date(), max = MAX_LOGS } = {}) {
   const list = Array.isArray(logs) ? logs : []
   const days = Number(retentionDays)

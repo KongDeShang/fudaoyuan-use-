@@ -75,7 +75,7 @@ export function buildZongceIndex(/** @type {any} */ zongce) {
  * 学期下拉里选得到、筛出来却是空的（下拉由 termOf 生成，筛选只看 examName，
  * 两套口径对不上时页面上没有任何报错，只是数字变少）。
  */
-export function scoreRecsOf(/** @type {any} */ index, /** @type {any} */ name, /** @type {any} */ sem) {
+export function scoreRecsOf(/** @type {any} */ index, /** @type {any} */ name, /** @type {any} */ sem = null) {
   const list = recsOf(index, name)
   if (!sem) return list
   return list.filter((/** @type {any} */ r) => (r.examName || '').includes(sem) || termOf('scores', r).includes(sem))
@@ -90,7 +90,7 @@ export function scoreRecsOf(/** @type {any} */ index, /** @type {any} */ name, /
  * 抠出来的 sem 只是 examName 的一个**片段**。原写法一边 `===`、一边 `includes`，
  * 索引化必须各自保持原样 —— 顺手统一会让某一边突然筛不出东西。
  */
-export function zongceRecsOf(/** @type {any} */ index, /** @type {any} */ name, /** @type {any} */ term) {
+export function zongceRecsOf(/** @type {any} */ index, /** @type {any} */ name, /** @type {any} */ term = null) {
   const list = recsOf(index, name)
   if (!term) return list
   return list.filter((/** @type {any} */ z) => z.term === term)

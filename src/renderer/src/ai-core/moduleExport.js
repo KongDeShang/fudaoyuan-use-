@@ -50,7 +50,9 @@ export const MODULE_EXPORT_SPECS = {
   alumni: { title: '往届毕业生', collection: 'alumni' }
 }
 
-/** CSV 单元格转义（RFC4180） */
+/** CSV 单元格转义（RFC4180）
+ * @param {any} v
+ */
 function escCell (v) {
   const s = v === null || v === undefined ? '' : String(v)
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
@@ -77,7 +79,9 @@ const MODULE_ALIASES = [
   ['毕业生', 'graduate'], ['往届', 'alumni']
 ]
 
-/** 从问句里识别要导出的模块 id（长词优先：竞赛获奖 → comp_awards） */
+/** 从问句里识别要导出的模块 id（长词优先：竞赛获奖 → comp_awards）
+ * @param {any} q
+ */
 export function extractModuleId (q) {
   if (!q) return null
   const hits = MODULE_ALIASES.filter(([w]) => q.includes(w))
@@ -86,7 +90,9 @@ export function extractModuleId (q) {
   return hits[0][1]
 }
 
-/** 该模块的列定义（schema 的 editorFields 的 key + label；查不到就退回空列） */
+/** 该模块的列定义（schema 的 editorFields 的 key + label；查不到就退回空列）
+ * @param {any} id
+ */
 function columnsOf (id) {
   const def = COLLECTIONS[id]
   const fields = def && Array.isArray(def.editorFields) ? def.editorFields : (def && Array.isArray(def.fields) ? def.fields : [])
@@ -95,31 +101,31 @@ function columnsOf (id) {
 
 /**
  * 生成某模块的 CSV 文本。
- * @param {Object} store appStore
+ * @param {any} store appStore
  * @param {string} id 模块 id（MODULE_EXPORT_SPECS 的键）
  * @returns {{ ok: boolean, csv?: string, rows?: number, reason?: string }}
  */
 export function buildModuleCsv (store, id) {
-  const spec = MODULE_EXPORT_SPECS[id]
+  const spec = (/** @type {Record<string, any>} */ (MODULE_EXPORT_SPECS))[id]
   if (!spec) return { ok: false, reason: `没有「${id}」这个模块的导出定义` }
-  const rows = Array.isArray(store[spec.collection]) ? store[spec.collection] : []
+  const rows = /** @type {any[]} */ (Array.isArray(store[spec.collection]) ? store[spec.collection] : [])
   const cols = columnsOf(id)
   // 学生标识列：只要记录实际带 studentName 就保留（editorFields 里可能没有这一列）
   const linked = rows.length > 0 && rows.some(r => r && r.studentName)
-  const dataCols = cols.filter(c => c.key !== 'studentName')
-  const header = [...(linked ? ['学生标识'] : []), ...dataCols.map(c => c.label || c.key)]
-  const body = rows.map(r => {
+  const dataCols = cols.filter((/** @type {any} */ c) => c.key !== 'studentName')
+  const header = [...(linked ? ['学生标识'] : []), ...dataCols.map((/** @type {any} */ c) => c.label || c.key)]
+  const body = rows.map((/** @type {any} */ r) => {
     // 学生标识：优先 store.studentLabel（真实 appStore 有）；没有就按姓名反查班级/性别
     let label = ''
     if (linked) {
       const nm = r.studentName || ''
       if (store.studentLabel) label = store.studentLabel(nm)
       else {
-        const s = (Array.isArray(store.students) ? store.students : []).find(x => x.name === nm)
+        const s = (/** @type {any[]} */ (Array.isArray(store.students) ? store.students : [])).find((/** @type {any} */ x) => x.name === nm)
         label = s ? [s.name, s.class, s.gender].filter(Boolean).join(' · ') : nm
       }
     }
-    return [label, ...dataCols.map(c => {
+    return [label, ...dataCols.map((/** @type {any} */ c) => {
       const v = r[c.key]
       if (v === null || v === undefined) return ''
       // 对象/数组字段压成紧凑 JSON，别导出成 [object Object]
@@ -133,16 +139,20 @@ export function buildModuleCsv (store, id) {
  * AI 回答用：生成「模块导出」草稿。
  * 预览前 6 行 + 行数；完整 CSV 由报告页展示（见下面 expandCsvCard）。
  */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildModuleExport (store, opts) {
   const id = opts && opts.moduleId
-  const spec = MODULE_EXPORT_SPECS[id]
+  const spec = (/** @type {Record<string, any>} */ (MODULE_EXPORT_SPECS))[id]
   if (!spec) return { lines: [`没有可导出的「${id || '该'}」模块`], refs: [], cards: [], narratable: false }
   const r = buildModuleCsv(store, id)
   if (!r.ok) return { lines: [r.reason], refs: [], cards: [], narratable: false }
   const lines = [`${spec.title} · 模块导出（本机数据算出）`]
   lines.push(`共 ${r.rows} 条记录，CSV 已生成：`)
-  const preview = r.csv.split('\n').slice(0, 6).join('\n')
-  lines.push('```csv\n' + preview + (r.rows > 5 ? `\n…（共 ${r.rows} 行，完整内容可直接从本次回答复制）` : '') + '\n```')
+  const preview = (/** @type {any} */ (r)).csv.split('\n').slice(0, 6).join('\n')
+  lines.push('```csv\n' + preview + ((/** @type {any} */ (r)).rows > 5 ? `\n…（共 ${(/** @type {any} */ (r)).rows} 行，完整内容可直接从本次回答复制）` : '') + '\n```')
   lines.push('完整 CSV 在「导出报告页」里（浏览器中可整段复制到表格软件）。')
   return { lines, refs: [], cards: [csvCard(id, spec.title, r.rows)], narratable: true }
 }
@@ -158,6 +168,11 @@ export function buildModuleExport (store, opts) {
  * 示例数据一次「导出成绩数据」就是 531 KB，20 个会话能把备份撑到几十 MB。
  * 记下模块 id，等**真要那份报告时**再按当前数据现生成（见 expandCsvCard）。
  */
+/**
+ * @param {any} moduleId
+ * @param {any} title
+ * @param {any} rows
+ */
 function csvCard (moduleId, title, rows) {
   return { kind: 'csv', moduleId, title: `${title} · 完整 CSV`, rows }
 }
@@ -171,8 +186,8 @@ function csvCard (moduleId, title, rows) {
  *   · 提问时的行数与现在的行数不一样 → 把两个数都摆出来。报告页上那段正文
  *     是**提问当时**算的，CSV 是**现在**的，不说就成了一页自相矛盾的数字。
  *
- * @param {Object} store appStore
- * @param {Object} card  `{ kind:'csv', moduleId, title, rows }`
+ * @param {any} store appStore
+ * @param {any} card  `{ kind:'csv', moduleId, title, rows }`
  * @returns {{kind:'text', title:string, text:string}} 报告页的 renderText 认这个形状
  */
 export function expandCsvCard (store, card) {

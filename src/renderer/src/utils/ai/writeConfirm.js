@@ -42,11 +42,12 @@ import { useTierStore } from '../../features/tierStore'
 import { recordError } from '../rendererErrors'
 
 /** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId, sessionId } */
-export const pendingWrites = ref([])
+export const pendingWrites = /** @type {import('vue').Ref<any[]>} */ (ref([]))
 
 /** 需要额外确认的高风险写入：处分、资助、直接改学生档案。 */
 const SENSITIVE_TOOLS = new Set(['createDiscipline', 'createFinance', 'updateStudentField', 'updateCourseSetting'])
 
+/** @param {any} plan */
 function writeMeta(plan) {
   const params = plan && plan.params ? plan.params : {}
   const tool = String(plan && plan.tool || '')
@@ -65,8 +66,8 @@ function writeMeta(plan) {
 
 /**
  * 提案入队。
- * @param {Object} plan { tool, params } —— writeTools.detectWriteIntent 的产物
- * @param {Object} [opts] { msgId, sessionId } —— 挂在哪条消息下、属于哪个会话
+ * @param {any} plan { tool, params } —— writeTools.detectWriteIntent 的产物
+ * @param {any} [opts] { msgId, sessionId } —— 挂在哪条消息下、属于哪个会话
  * @returns {Object|null} 入队项；校验不过时返回 null（上层如实回话）
  */
 export function proposeWrite(plan, opts = {}) {
@@ -74,7 +75,7 @@ export function proposeWrite(plan, opts = {}) {
   const check = validateWrite(store, plan)
   if (!check.ok) return { error: check.reason }
 
-  const tool = WRITE_TOOLS[plan.tool]
+  const tool = (/** @type {Record<string, any>} */ (WRITE_TOOLS))[plan.tool]
   const diff = diffRecord(store, plan)
   const meta = writeMeta(plan)
   const item = {
@@ -136,6 +137,7 @@ export function expireOrphanWrites(isAlive) {
  * @returns {Promise<{ok:boolean, result?:Object, reason?:string}>}
  *   async 函数必须写成 `Promise<…>`（少写报 TS1064）；返回用单一形状（理由同 modelQuery）
  */
+/** @param {any} id */
 export async function confirmWrite(id) {
   const idx = pendingWrites.value.findIndex(w => w.id === id && w.status === 'pending')
   if (idx < 0) return { ok: false, reason: '这条提案已不存在或已处理' }
@@ -185,6 +187,7 @@ export async function confirmWrite(id) {
 }
 
 /** 用户点「撤销」：什么都不写，直接出队；已提取内容存草稿（模块 6） */
+/** @param {any} id */
 export function cancelWrite(id) {
   const idx = pendingWrites.value.findIndex(w => w.id === id && w.status === 'pending')
   if (idx < 0) return { ok: false, reason: '这条提案已不存在或已处理' }
@@ -214,7 +217,9 @@ export function cancelWrite(id) {
   return { ok: true, plan: item.plan, title: item.title, draftId: saved ? saved.id : null }
 }
 
-/** 提案是否还在等确认（界面据此决定按钮可用性） */
+/** 提案是否还在等确认（界面据此决定按钮可用性）
+ * @param {any} id
+ */
 export function isPending(id) {
   const item = pendingWrites.value.find(w => w.id === id)
   return !!item && item.status === 'pending'
@@ -234,10 +239,11 @@ export function isPending(id) {
 export function rollbackAiWrites(n = 1) {
   const store = useAppStore()
   const steps = Math.max(1, Math.min(50, Number(n) || 1))
-  const logs = (Array.isArray(store.logs) ? store.logs : []).slice()
+  const logs = /** @type {any[]} */ ((Array.isArray(store.logs) ? store.logs : []).slice())
 
   let found = 0
   let rolledBack = 0
+  /** @type {any[]} */
   const skipped = []
   const touched = new Set()
 
@@ -260,9 +266,10 @@ export function rollbackAiWrites(n = 1) {
  * 按提案 id 精确撤销那一条写入（确认卡上的「撤销这条」）。
  * 只回滚 proposalId 匹配的最新一条 ai-write 日志；没有则明确说没有。
  */
+/** @param {any} id */
 export function rollbackWriteByProposal(id) {
   const store = useAppStore()
-  const logs = (Array.isArray(store.logs) ? store.logs : []).slice()
+  const logs = /** @type {any[]} */ ((Array.isArray(store.logs) ? store.logs : []).slice())
   const target = [...logs].reverse().find(l => l.origin === 'ai-write' && l.undo && l.proposalId === id)
   if (!target) return { ok: false, reason: '找不到这条写入记录（可能已被手动改过或已撤销）' }
   const r = rollbackLog(store, target)
@@ -271,12 +278,15 @@ export function rollbackWriteByProposal(id) {
   return { ok: true, collection: r.collection }
 }
 
-/** 单条日志反向执行（新增→移除；修改→还原旧值） */
+/** 单条日志反向执行（新增→移除；修改→还原旧值）
+ * @param {any} store
+ * @param {any} log
+ */
 function rollbackLog(store, log) {
   const undo = log.undo
   try {
     if (undo.patch) {
-      const target = (store[undo.collection] || []).find(r => r && r.id === undo.recordId)
+      const target = (store[undo.collection] || []).find((/** @type {any} */ r) => r && r.id === undo.recordId)
       if (!target) return { ok: false, reason: `找不到待恢复的记录 ${undo.collection}:${undo.recordId}` }
       for (const [k, v] of Object.entries(undo.patch)) target[k] = v
       target.updatedAt = today()
@@ -286,7 +296,7 @@ function rollbackLog(store, log) {
     if (undo.recordId) {
       const arr = store[undo.collection]
       if (!Array.isArray(arr)) return { ok: false, reason: `集合 ${undo.collection} 不存在` }
-      const idx = arr.findIndex(r => r && r.id === undo.recordId)
+      const idx = arr.findIndex((/** @type {any} */ r) => r && r.id === undo.recordId)
       if (idx < 0) return { ok: false, reason: `找不到待移除的记录 ${undo.collection}:${undo.recordId}` }
       arr.splice(idx, 1)
       store.markDirty(undo.collection)

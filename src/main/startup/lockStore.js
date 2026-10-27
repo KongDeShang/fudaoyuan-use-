@@ -66,7 +66,9 @@ const RESET_CONFIRM = 'RESET-LOCK'
 const DEFAULT_LOCK_POLICY = { startupLock: true, lockOnResume: true, idleMinutes: 10 }
 const IDLE_MINUTE_CHOICES = [0, 5, 10, 15, 30]
 
-/** 归一化策略：布尔缺省为 true（默认开启），idleMinutes 只接受 0/5/10/15/30 */
+/** 归一化策略：布尔缺省为 true（默认开启），idleMinutes 只接受 0/5/10/15/30
+ * @param {any} p
+ */
 function normalizePolicy(p) {
   const idle = Number(p && p.idleMinutes)
   return {
@@ -85,7 +87,9 @@ function newRecoveryCode() {
   return out
 }
 
-/** 归一化用户抄回来的找回码：大小写、空格、连字符都不该成为"抄对了却说错"的理由 */
+/** 归一化用户抄回来的找回码：大小写、空格、连字符都不该成为"抄对了却说错"的理由
+ * @param {any} text
+ */
 function normalizeRecovery(text) {
   return String(text == null ? '' : text).toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
@@ -95,6 +99,7 @@ const MAX_FREE_FAILS = 5
 const BACKOFF_BASE_MS = 30 * 1000
 const BACKOFF_CAP_MS = 15 * 60 * 1000
 
+/** @param {any} userDataDir */
 function lockFilePath(userDataDir) {
   return path.join(userDataDir, 'lock.json')
 }
@@ -108,6 +113,7 @@ function lockFilePath(userDataDir) {
  *           · _salt/_hash 是 PIN 的加盐哈希；
  *           · _recoverySalt/_recoveryHash 是**找回码**的加盐哈希。
  *         找回码本身（明文）只在生成那一刻返回一次，之后文件里只有它的哈希。
+ * @param {any} userDataDir
  */
 function readLock(userDataDir) {
   try {
@@ -138,6 +144,10 @@ function readLock(userDataDir) {
   }
 }
 
+/**
+ * @param {any} userDataDir
+ * @param {any} state
+ */
 function persist(userDataDir, state) {
   writeJsonAtomic(lockFilePath(userDataDir), {
     salt: state._salt || null,
@@ -151,11 +161,18 @@ function persist(userDataDir, state) {
   })
 }
 
+/**
+ * @param {any} pin
+ * @param {any} salt
+ */
 function hashPin(pin, salt) {
   return crypto.scryptSync(String(pin), salt, 32).toString('hex')
 }
 
-/** 异步 scrypt：不占主进程主线程（E6 ④）。错误交给调用方（视为校验失败）。 */
+/** 异步 scrypt：不占主进程主线程（E6 ④）。错误交给调用方（视为校验失败）。
+ * @param {any} pin
+ * @param {any} salt
+ */
 function scryptPinAsync(pin, salt) {
   return new Promise((resolve, reject) => {
     crypto.scrypt(String(pin), salt, 32, (err, key) => {
@@ -168,6 +185,8 @@ function scryptPinAsync(pin, salt) {
 /**
  * 常时等长比较，避免通过返回时间猜 PIN（纯防御性，界面锁场景价值有限，
  * 但成本为零，写上也顺手）。
+ * @param {any} a
+ * @param {any} b
  */
 function safeEqual(a, b) {
   const ba = Buffer.from(String(a), 'hex')
@@ -188,11 +207,13 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   let failCount = 0
   let lockedUntil = 0
 
+  /** @param {any} now */
   function lockedForSeconds(now) {
     return Math.max(0, Math.ceil((lockedUntil - now) / 1000))
   }
 
   /** 失败一次：攒满 MAX_FREE_FAILS 后开始指数退避（30s、60s、120s…封顶 15 分钟） */
+  /** @param {any} now */
   function noteFail(now) {
     failCount += 1
     if (failCount >= MAX_FREE_FAILS) {
@@ -204,6 +225,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   /**
    * 校验一个 PIN（verify 与 clearPin/setPin 的旧 PIN 校验共用）。
    * @returns {Promise<{ok:boolean, lockedFor?:number}>}
+   * @param {any} pin
    */
   async function checkPin(pin) {
     const now = Date.now()
@@ -227,7 +249,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   }
 
   // 状态查询：渲染层只知道两个布尔。
-  ipcMain.handle('lock:get', (event) => {
+  ipcMain.handle('lock:get', (/** @type {any} */ event) => {
     assertTrusted(event)
     const s = readLock(userDataDir())
     // hasRecovery 让界面知道"该不该给用户指恢复码这条路"：老版本设的锁没有它
@@ -245,7 +267,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
    *
    * @returns {{ok:boolean, pinSet?:boolean, reason?:string, lockedFor?:number, recoveryCode?:string}}
    */
-  ipcMain.handle('lock:setPin', async (event, payload) => {
+  ipcMain.handle('lock:setPin', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const pin = String((payload && payload.pin) || '').trim()
     if (!PIN_RE.test(pin)) return { ok: false, reason: 'invalid' }
@@ -270,7 +292,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   })
 
   // 清除 PIN（设置页可关掉界面锁）。必须先验当前 PIN —— 否则锁一清就白锁了。
-  ipcMain.handle('lock:clearPin', async (event, payload) => {
+  ipcMain.handle('lock:clearPin', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const cur = readLock(userDataDir())
     if (cur.pinSet) {
@@ -284,7 +306,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   })
 
   // 校验 PIN（开锁）。未设置 PIN 时一律放行（锁没设就等于没这道门）。
-  ipcMain.handle('lock:verify', async (event, payload) => {
+  ipcMain.handle('lock:verify', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const pin = String((payload && payload.pin) || '').trim()
     if (!PIN_RE.test(pin)) return { ok: false }
@@ -305,7 +327,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
    *
    * @returns {{ok:boolean, pinSet?:boolean, reason?:string, lockedFor?:number}}
    */
-  ipcMain.handle('lock:verifyRecovery', async (event, payload) => {
+  ipcMain.handle('lock:verifyRecovery', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const cur = readLock(userDataDir())
     if (!cur.pinSet) return { ok: true, pinSet: false, reason: 'no-pin' }
@@ -351,7 +373,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
    *
    * @returns {{ok:boolean, pinSet?:boolean, reason?:string}}
    */
-  ipcMain.handle('lock:resetLock', async (event, payload) => {
+  ipcMain.handle('lock:resetLock', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const confirm = String((payload && payload.confirm) || '')
     if (confirm !== RESET_CONFIRM) return { ok: false, reason: 'need-confirm' }
@@ -363,7 +385,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   })
 
   // 标记"首次引导已看完"（做完 Onboarding 后渲染层调一次）。
-  ipcMain.handle('lock:setOnboarded', (event) => {
+  ipcMain.handle('lock:setOnboarded', (/** @type {any} */ event) => {
     assertTrusted(event)
     const cur = readLock(userDataDir())
     persist(userDataDir(), { ...cur, onboarded: true })
@@ -374,7 +396,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
    * 保存自动上锁策略（J2）。设置页改的是这里；触发判定在主进程
    * startup/lockTriggers.js，每次判定时现读 lock.json，因此改完立即生效。
    */
-  ipcMain.handle('lock:setPolicy', (event, payload) => {
+  ipcMain.handle('lock:setPolicy', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const cur = readLock(userDataDir())
     const policy = normalizePolicy(payload)

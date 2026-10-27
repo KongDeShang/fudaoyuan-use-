@@ -9,17 +9,23 @@ import { markCollectionDirty } from '../utils/alertContext'
 /**
  * 写入合并、装载、迁移、恢复出厂（T2-B5 part 3）。
  * 通过 refs / persistence / getSnapshot / state 注入，不反向依赖 appStore。
+ * @param {any} deps
  */
 export function createLifecycle({ refs, persistence, getSnapshot, state }) {
   const pendingParts = new Set()
+  /** @type {any} */
   let flushTimer = null
+  /** @type {any} */
   let studentFlushTimer = null
+  /** @type {any} */
   let _initPromise = null
   const SAVE_SYNC_PARTS = new Set(['settings'])
+  /** @type {Record<string, string>} */
   const PART_ALIAS = { compAwards: 'comp_awards', compWorks: 'comp_works' }
-  const canonicalPart = (part) => PART_ALIAS[part] || part
+  const canonicalPart = (/** @type {any} */ part) => PART_ALIAS[part] || part
 
   /** 整库恢复后：把全部集合标脏并触发一次通知重扫。 */
+  /** @param {any[]} parts */
   function markRestored(parts) {
     parts.forEach(p => pendingParts.add(p))
     state.dataRevision.value++
@@ -27,6 +33,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
 
   /**
    * 标记某部分数据为脏
+   * @param {any} part
    */
   function markDirty(part) {
     const key = canonicalPart(part)
@@ -86,7 +93,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
       () => {
         state.saveError.value = ''
       },
-      (error) => {
+      (/** @type {any} */ error) => {
         console.error('[持久化] 写入失败：', error)
         // 重新标记失败的部分，下次 flush 会再试一遍。
         // （以前这段是死代码：saveToStorage 永不 reject，所以永远走不到这里，
@@ -108,7 +115,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
    */
   function initStore() {
     if (_initPromise) return _initPromise
-    const pending = doInitStore().catch((error) => {
+    const pending = doInitStore().catch((/** @type {any} */ error) => {
       // 装载失败的信息走 dbError —— 界面上有提示条会显示它。
       // 这里**不向调用方抛**：调用点是 App.vue / Home.vue 的 onMounted，
       // 抛出去只会变成一个没人接的 unhandledrejection，用户什么也看不到。
@@ -131,6 +138,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
    * **写不成就抛**：没有退路就不动数据（契约③）。这份快照是原样的旧数据，
    * 出问题时可以取证、可以人工恢复。
    */
+  /** @param {any} o */
   async function snapshotBeforeMigration({ data, from, to, steps }) {
     await writeMigrationBackup({ data, from, to, steps })
   }
@@ -235,7 +243,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
         // 失败时不抛（抛出去只是没人接的 unhandledrejection），把原因交给界面。
         const r = await migrateLoadedData(data, { backup: snapshotBeforeMigration })
         // `data` 只对迁移流程本身有用，不进响应式状态（见 migrationResult 的说明）
-        const result = { ...r }
+        const result = /** @type {any} */ ({ ...r })
         delete result.data
         state.migrationResult.value = { ...result, at: Date.now() }
         if (r.ok) {
@@ -273,7 +281,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
   /**
    * 开启静态加密（ADR-013）：生成 vault + DEK，敏感集合随下一次落盘转为密文。
    * 一次 flushNow = 一次 save = 一个 IDB readwrite 事务，vault 与密文原子落盘。
-   * @param {string} passphrase
+ * @param {any} passphrase
    */
   async function enableDataEncryption(passphrase) {
     const { vault, key } = await createStaticVault(passphrase)
@@ -312,7 +320,9 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     return { ok: true }
   }
 
-  /** 只验证口令（关闭加密前的二次确认），不改会话状态。 */
+  /** 只验证口令（关闭加密前的二次确认），不改会话状态。
+   * @param {any} passphrase
+   */
   async function verifyDataPassphrase(passphrase) {
     await persistence.verifyStaticPassphrase(passphrase)
     return { ok: true }
@@ -327,7 +337,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     let migrated = false
     if (data) {
       const r = await migrateLoadedData(data, { backup: snapshotBeforeMigration })
-      const result = { ...r }
+      const result = /** @type {any} */ ({ ...r })
       delete result.data
       state.migrationResult.value = { ...result, at: Date.now() }
       if (r.ok) {

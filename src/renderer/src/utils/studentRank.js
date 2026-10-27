@@ -34,7 +34,11 @@ import { scoreRecsOf, zongceRecsOf } from './scoreIndex'
 import { groupKeyOf } from './zongceRank'
 import { rankWithTies } from './rankAssign'
 
-/** 某人的总学业分：全部成绩按学分加权的平均分（口径同 computeScoreStats）。 */
+/** 某人的总学业分：全部成绩按学分加权的平均分（口径同 computeScoreStats）。
+ * @param {any} index
+ * @param {any} name
+ * @param {any} [creditOptions]
+ */
 export function scoreAvgOf(index, name, creditOptions) {
   const recs = scoreRecsOf(index, name)
   const options = typeof creditOptions === 'function'
@@ -55,20 +59,22 @@ export function scoreAvgOf(index, name, creditOptions) {
  * 有分数的那几条参与平均（真填 0 分的仍然算 0 分，那是真的差）。
  *
  * @returns {number|null} 一条可用记录都没有时返回 null（**不是 0**）
+ * @param {any} index
+ * @param {any} name
  */
 export function zongceAvgOf(index, name) {
   const recs = zongceRecsOf(index, name)
-  const totals = (recs || []).map(z => toNum(z && z.total)).filter(v => Number.isFinite(v))
+  const totals = (recs || []).map((/** @type {any} */ z) => toNum(z && z.total)).filter((/** @type {any} */ v) => Number.isFinite(v))
   if (!totals.length) return null
-  return totals.reduce((a, v) => a + v, 0) / totals.length
+  return totals.reduce((/** @type {any} */ a, /** @type {any} */ v) => a + v, 0) / totals.length
 }
 
 /**
  * 建取值表：姓名 → 总学业分 / 总综测分（没记录或算不出来的为 null）。
  *
- * @param {Array} students 全体学生（**顺序必须与页面的 `store.students` 一致**：
+ * @param {any[]} students 全体学生（**顺序必须与页面的 `store.students` 一致**：
  *   同分谁排在前面取决于稳定排序）
- * @param {Map} index buildScoreIndex / buildZongceIndex 的结果
+ * @param {any} index buildScoreIndex / buildZongceIndex 的结果
  * @param {'score'|'zongce'} domain
  */
 export function buildValueMap(students, index, domain, creditOptions = null) {
@@ -89,8 +95,8 @@ export function buildValueMap(students, index, domain, creditOptions = null) {
  * 一条成绩都没有的学生不该占用"第 1 名～第 N 名"里的位置。
  * 专业为空不成组（与 `zongceRank.js` 同一口径）；班级不设这道门槛。
  *
- * @param {Array} students 全体学生
- * @param {Map} values buildValueMap 的结果
+ * @param {any[]} students 全体学生
+ * @param {any} values buildValueMap 的结果
  * @param {'score'|'zongce'} domain 只用来区分两张表，互不覆盖
  */
 export function buildRankMap(students, values, domain = 'score') {
@@ -106,7 +112,7 @@ export function buildRankMap(students, values, domain = 'score') {
       groups.get(g).push(s.name)
     }
     for (const [group, names] of groups) {
-      const scored = names.map(n => ({ n, v: values.get(n) }))
+      const scored = names.map((/** @type {any} */ n) => ({ n, v: values.get(n) }))
       // 名次由 rankWithTies 统一分配（同分并列、后续跳号）—— 见 utils/rankAssign.js
       for (const [n, rank] of rankWithTies(scored)) {
         const key = `${domain}|${scope}|${group}|${n}`
@@ -117,7 +123,11 @@ export function buildRankMap(students, values, domain = 'score') {
   return map
 }
 
-/** 查名次；查不到（这个人这一组没有可比的取值）返回 null */
+/** 查名次；查不到（这个人这一组没有可比的取值）返回 null
+ * @param {any} map
+ * @param {any} stu
+ * @param {any} scope
+ */
 export function rankOf(map, stu, scope, domain = 'score') {
   if (!stu || !stu.name) return null
   const group = groupKeyOf(stu, scope)
@@ -125,7 +135,9 @@ export function rankOf(map, stu, scope, domain = 'score') {
   return map.get(`${domain}|${scope}|${group}|${stu.name}`) ?? null
 }
 
-/** 名次的显示文案：查不到显示 `-`，不是"第 0 名"。 */
+/** 名次的显示文案：查不到显示 `-`，不是"第 0 名"。
+ * @param {any} rank
+ */
 export function rankTextOf(rank) {
   return rank ? `第 ${rank} 名` : '-'
 }
@@ -135,6 +147,10 @@ export function rankTextOf(rank) {
  *
  * 保留它**只**作为对拍的基准 —— 测试拿它与新表逐条比，两边必须永远一致。
  * 生产代码不要再用：它就是本文件顶部说的那笔开销。
+ * @param {any[]} students
+ * @param {any} valueOf
+ * @param {any} stu
+ * @param {any} scope
  */
 export function rankByScan(students, valueOf, stu, scope) {
   if (!stu || !stu.name) return null

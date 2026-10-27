@@ -46,15 +46,20 @@ const TAG_DEFS = [
   { key: 'followup', label: '待回访', type: 'warning', sort: 9 }
 ]
 
+/** @type {Record<string, any>} */
 const DEF_BY_KEY = {}
 for (const d of TAG_DEFS) DEF_BY_KEY[d.key] = d
 
 /** 取学生名的三个口径：多数集合是 studentName，心理/重点学生两种写法都见过，宿舍长存在 head 上 */
-const BY_NAME = (r) => r && r.studentName
-const BY_NAME_OR_LOOSE = (r) => r && (r.studentName || r.student_name)
-const BY_HEAD = (r) => r && r.head
+const BY_NAME = (/** @type {any} */ r) => r && r.studentName
+const BY_NAME_OR_LOOSE = (/** @type {any} */ r) => r && (r.studentName || r.student_name)
+const BY_HEAD = (/** @type {any} */ r) => r && r.head
 
 /** 一组记录按学生名分桶。名字为空的记录直接丢弃（无法归属）。 */
+/**
+ * @param {any} records
+ * @param {any} nameOf
+ */
 function bucketBy(records, nameOf) {
   const map = new Map()
   for (const r of Array.isArray(records) ? records : []) {
@@ -70,11 +75,13 @@ function bucketBy(records, nameOf) {
 /**
  * 对**一个名字**算标签。谓词与改造前逐字一致，只是从「扫全表」换成「扫这个人的桶」。
  * 每一段各自 try/catch（与原来一样）：某一类数据畸形不该让这个学生的其它标签消失。
+ * @param {any} bucket
+ * @param {any} name
  */
 function tagsForName(bucket, name) {
   const hit = new Set()
   const found = []
-  const at = (key) => bucket[key].get(name) || []
+  const at = (/** @type {any} */ key) => bucket[key].get(name) || []
 
   // 1) 挂科 / 补考重修（成绩：取每科最新记录判不及格；有任何补考/重修记录即标记）
   try {
@@ -87,22 +94,22 @@ function tagsForName(bucket, name) {
       bySubject.get(key).push(r)
     }
     for (const list of bySubject.values()) latest.push(latestOf(list))
-    if (latest.some(r => r && (scoreRatio(r) < PASS_RATIO))) hit.add('fail')
-    if (recs.some(r => /补考|重修/.test(r.examName || ''))) hit.add('retake')
+    if (latest.some((/** @type {any} */ r) => r && (scoreRatio(r) < PASS_RATIO))) hit.add('fail')
+    if (recs.some((/** @type {any} */ r) => /补考|重修/.test(r.examName || ''))) hit.add('retake')
   } catch (_) { /* 成绩缺失不打断 */ }
 
   // 2) 心理关注（心理摸排 crisis 或 关注名单 L1+ 且类别心理）
   try {
-    const psychHit = at('psych').some(p =>
+    const psychHit = at('psych').some((/** @type {any} */ p) =>
       p.riskLevel === '危机' || p.mood === '雨' || p.crisis)
-    const focusHit = at('focus').some(f =>
+    const focusHit = at('focus').some((/** @type {any} */ f) =>
       f.level && f.level !== 'L0' && (f.category === '心理' || f.category === '心理危机'))
     if (psychHit || focusHit) hit.add('psych')
   } catch (_) {}
 
   // 3) 贫困认定
   try {
-    if (at('finance').some(f => f.level && f.level !== '无' && f.level !== '未认定')) hit.add('poor')
+    if (at('finance').some((/** @type {any} */ f) => f.level && f.level !== '无' && f.level !== '未认定')) hit.add('poor')
   } catch (_) {}
 
   // 4) 获奖（荣誉 / 科创获奖 / 科创成果）
@@ -115,13 +122,13 @@ function tagsForName(bucket, name) {
 
   // 5) 班干部 / 宿舍长
   try {
-    if (at('org').some(o => o.position)) hit.add('cadre')
+    if (at('org').some((/** @type {any} */ o) => o.position)) hit.add('cadre')
     if (at('dorm').length) hit.add('dormhead')
   } catch (_) {}
 
   // 6) 校外住宿中
   try {
-    if (at('stay').some(x => x.status === '校外住宿')) hit.add('outside')
+    if (at('stay').some((/** @type {any} */ x) => x.status === '校外住宿')) hit.add('outside')
   } catch (_) {}
 
   // 7) 处分
@@ -132,7 +139,7 @@ function tagsForName(bucket, name) {
   // 8) 待回访（谈话需回访且逾期）
   try {
     const today = new Date().toISOString().slice(0, 10)
-    if (at('talks').some(t => t.followUp && !t.followUpDone && t.followUpDate && t.followUpDate < today)) hit.add('followup')
+    if (at('talks').some((/** @type {any} */ t) => t.followUp && !t.followUpDone && t.followUpDate && t.followUpDate < today)) hit.add('followup')
   } catch (_) {}
 
   for (const k of hit) found.push(DEF_BY_KEY[k])
@@ -141,7 +148,8 @@ function tagsForName(bucket, name) {
 
 /**
  * 建索引：每个集合按学生名分一次桶，再对**出现过的每个名字**算一遍标签。
- * @returns {Map<string, Array>} 名字 → 标签数组（已按严重度排序）
+ * @returns {Map<string, any[]>} 名字 → 标签数组（已按严重度排序）
+ * @param {any} store
  */
 export function buildTagIndex(store) {
   const s = store || {}
@@ -167,9 +175,12 @@ export function buildTagIndex(store) {
 }
 
 /** 按 dataRevision 缓存的索引（见文件头：没有 revision 就不缓存） */
+/** @type {any} */
 let cachedIndex = null
+/** @type {any} */
 let cachedRev = null
 
+/** @param {any} store */
 function indexFor(store) {
   const rev = (store && typeof store.dataRevision === 'number') ? store.dataRevision : null
   if (rev !== null && cachedIndex && cachedRev === rev) return cachedIndex
@@ -181,15 +192,22 @@ function indexFor(store) {
   return index
 }
 
-/** 计算单个学生的画像标签（按严重度排序）。 */
+/** 计算单个学生的画像标签（按严重度排序）。
+ * @param {any} store
+ * @param {any} student
+ */
 export function studentTags (store, student) {
   if (!store || !student || !student.name) return []
   return indexFor(store).get(student.name) || []
 }
 
-/** 按标签筛选学生（标签 key → 判定函数）。 */
+/** 按标签筛选学生（标签 key → 判定函数）。
+ * @param {any} store
+ * @param {any} student
+ * @param {any} tagKey
+ */
 export function studentHasTag (store, student, tagKey) {
-  return studentTags(store, student).some(t => t.key === tagKey)
+  return studentTags(store, student).some((/** @type {any} */ t) => t.key === tagKey)
 }
 
 export { TAG_DEFS }

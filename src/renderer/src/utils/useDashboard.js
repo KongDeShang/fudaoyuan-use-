@@ -28,6 +28,7 @@ import { getMutationService } from '../stores/mutation'
 import { buildWeeklySuggestions } from './weeklySuggestions'
 import { getAlerts } from './alertContext'
 
+/** @param {any} store */
 export function useDashboard(store) {
   const mutation = getMutationService(store)
   // ===== 时间 =====
@@ -55,12 +56,12 @@ export function useDashboard(store) {
     tickDependency()
     return getAlerts(store)
   })
-  const riskAlerts = computed(() => alerts.value.filter(a => a.bucket !== 'gap'))
-  const gapAlerts = computed(() => alerts.value.filter(a => a.bucket === 'gap'))
+  const riskAlerts = computed(() => alerts.value.filter((/** @type {any} */ a) => a.bucket !== 'gap'))
+  const gapAlerts = computed(() => alerts.value.filter((/** @type {any} */ a) => a.bucket === 'gap'))
   const weeklySuggestions = computed(() => buildWeeklySuggestions(alerts.value))
   const ruleCount = getRuleCount()
-  const criticalCount = computed(() => alerts.value.filter(a => a.severity === 'critical').length)
-  const warningCount = computed(() => alerts.value.filter(a => a.severity === 'warning').length)
+  const criticalCount = computed(() => alerts.value.filter((/** @type {any} */ a) => a.severity === 'critical').length)
+  const warningCount = computed(() => alerts.value.filter((/** @type {any} */ a) => a.severity === 'warning').length)
   const showAllAlerts = ref(false)
   const displayedAlerts = computed(() => (showAllAlerts.value ? alerts.value : alerts.value.slice(0, 5)))
 
@@ -73,8 +74,8 @@ export function useDashboard(store) {
   const todayTasks = computed(() => {
     tickDependency()
     return store.tasks
-      .filter(t => t.status !== TASK_DONE)
-      .sort((a, b) => {
+      .filter((/** @type {any} */ t) => t.status !== TASK_DONE)
+      .sort((/** @type {any} */ a, /** @type {any} */ b) => {
         const aOver = isTaskOverdue(a)
         const bOver = isTaskOverdue(b)
         if (aOver && !bOver) return -1
@@ -100,7 +101,7 @@ export function useDashboard(store) {
   // 它只清 studentId、**保留 studentName**，所以孤儿记录只能靠姓名回查。
   // studentByName 同时查在读与往届 —— 毕业生不会因为毕业掉出统计，
   // 只有真的被删掉的学生才会。
-  const activeNames = (list, keep) => {
+  const activeNames = (/** @type {any} */ list, /** @type {any} */ keep) => {
     const names = new Set()
     for (const r of list) {
       if (!keep(r)) continue
@@ -109,7 +110,7 @@ export function useDashboard(store) {
     }
     return names
   }
-  const focusNames = computed(() => activeNames(store.focus, f => f.level && f.level !== 'L0'))
+  const focusNames = computed(() => activeNames(store.focus, (/** @type {any} */ f) => f.level && f.level !== 'L0'))
   // 心理危机必须走共用口径：现行写入方（表单 + 示例数据）写的都是
   // riskLevel（高危/中危/低危/正常），level:'危机' 那套只会随导入的旧备份
   // 回来。原先这里判 `p.level === '危机'`，对用户自己录入的记录**恒为 0**。
@@ -124,7 +125,7 @@ export function useDashboard(store) {
   )
   const normalCount = computed(() => {
     const marked = new Set([...focusNames.value, ...crisisNames.value])
-    return store.students.filter(s => !marked.has(s.name)).length
+    return store.students.filter((/** @type {any} */ s) => !marked.has(s.name)).length
   })
 
   // ===== 月度统计 =====
@@ -133,27 +134,31 @@ export function useDashboard(store) {
   const monthTalkCount = computed(() => {
     tickDependency()
     const thisMonth = toMonthStr()
-    return store.talks.filter(t => (t.date || '').startsWith(thisMonth)).length
+    return store.talks.filter((/** @type {any} */ t) => (t.date || '').startsWith(thisMonth)).length
   })
 
   const lastMonthTalkCount = computed(() => {
     tickDependency()
     const lastMonth = shiftMonth(-1)
-    return store.talks.filter(t => (t.date || '').startsWith(lastMonth)).length
+    return store.talks.filter((/** @type {any} */ t) => (t.date || '').startsWith(lastMonth)).length
   })
 
   const monthTaskDone = computed(() => {
     tickDependency()
     const thisMonth = toMonthStr()
-    return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(thisMonth)).length
+    return store.tasks.filter((/** @type {any} */ t) => t.status === 'done' && (t.completedAt || '').startsWith(thisMonth)).length
   })
 
   const lastMonthTaskDone = computed(() => {
     tickDependency()
     const lastMonth = shiftMonth(-1)
-    return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(lastMonth)).length
+    return store.tasks.filter((/** @type {any} */ t) => t.status === 'done' && (t.completedAt || '').startsWith(lastMonth)).length
   })
 
+  /**
+   * @param {any} current
+   * @param {any} last
+   */
   function deltaPercent(current, last) {
     if (last === 0) return current > 0 ? 100 : 0
     return Math.round(((current - last) / last) * 100)
@@ -180,7 +185,7 @@ export function useDashboard(store) {
     },
     {
       label: '在办任务',
-      value: store.tasks.filter(t => t.status !== 'done').length,
+      value: store.tasks.filter((/** @type {any} */ t) => t.status !== 'done').length,
       icon: 'List',
       color: 'var(--accent-ink)',
       bg: 'var(--accent-soft)',
@@ -237,8 +242,8 @@ export function useDashboard(store) {
       const dt = new Date(d.getFullYear(), d.getMonth() - i, 1)
       months.push(`${dt.getMonth() + 1}月`)
       const key = toMonthStr(dt)
-      talksData.push(store.talks.filter(t => (t.date || '').startsWith(key)).length)
-      tasksData.push(store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(key)).length)
+      talksData.push(store.talks.filter((/** @type {any} */ t) => (t.date || '').startsWith(key)).length)
+      tasksData.push(store.tasks.filter((/** @type {any} */ t) => t.status === 'done' && (t.completedAt || '').startsWith(key)).length)
     }
     return {
       tooltip: { trigger: 'axis' },
@@ -255,14 +260,14 @@ export function useDashboard(store) {
   // ===== 数据洞察 =====
   const insights = computed(() => {
     tickDependency()
-    const openTasks = store.tasks.filter(t => t.status !== 'done')
+    const openTasks = store.tasks.filter((/** @type {any} */ t) => t.status !== 'done')
     const today = toDateStr()
-    const overdue = openTasks.filter(t => t.dueDate && t.dueDate < today).length
+    const overdue = openTasks.filter((/** @type {any} */ t) => t.dueDate && t.dueDate < today).length
     const overdueRate = openTasks.length ? Math.round((overdue / openTasks.length) * 100) : 0
 
     const thisMonth = toMonthStr()
     const monthTalkStudents = new Set(
-      store.talks.filter(t => (t.date || '').startsWith(thisMonth)).map(t => t.studentName)
+      store.talks.filter((/** @type {any} */ t) => (t.date || '').startsWith(thisMonth)).map((/** @type {any} */ t) => t.studentName)
     ).size
     // 谈话对象可能不在花名册上（转专业、新生未建档——录入时学生姓名允许手输），
     // 于是分子会大于分母，算出「覆盖率 150%」这种数。占比类指标一律封顶到 100%，
@@ -306,14 +311,16 @@ export function useDashboard(store) {
 
   // ===== 最近谈话 =====
   const recentTalks = computed(() =>
-    [...store.talks].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)
+    [...store.talks].sort((/** @type {any} */ a, /** @type {any} */ b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)
   )
 
   // ===== 优先级展示 =====
+  /** @param {any} p */
   function prioLabel(p) {
     return PRIO_MAP[p]?.n || p || '常规'
   }
 
+  /** @param {any} p */
   function prioVariant(p) {
     if (p === 'P0') return 'danger'
     if (p === 'P1') return 'warning'
@@ -321,6 +328,7 @@ export function useDashboard(store) {
   }
 
   /** 勾选/取消今日待办。写回 completedAt 并落盘。 */
+  /** @param {any} task */
   function toggleTask(task) {
     const status = task.status === 'done' ? 'todo' : 'done'
     mutation.updateRecord({
