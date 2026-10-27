@@ -23,6 +23,7 @@ import { demoModeOn, maskDeepForDemo } from './demoMask'
 import { isPsychCrisis } from './psych'
 import { getStudentPhoto } from './studentProfile'
 import { safeFilename } from './studentExport'
+import { sortStudentsByNo } from './studentSort'
 import {
   ARCHIVE_RECORD_OPTIONS,
   DEFAULT_ARCHIVE_RECORD_KEYS,
@@ -381,9 +382,9 @@ export async function buildClassArchive({
 }) {
   const name = String(className || '').trim()
   if (!name) return { ok: false, error: '请选择班级' }
-  const students = (store?.students || [])
-    .filter((/** @type {any} */ s) => s && s.class === name)
-    .sort((/** @type {any} */ a, /** @type {any} */ b) => String(a.studentNo || '').localeCompare(String(b.studentNo || ''), 'zh-CN', { numeric: true }))
+  const students = sortStudentsByNo(
+    (store?.students || []).filter((/** @type {any} */ s) => s && s.class === name)
+  )
   if (!students.length) return { ok: false, error: '该班暂无学生' }
 
   const demoMode = demoModeOn(store?.settings)

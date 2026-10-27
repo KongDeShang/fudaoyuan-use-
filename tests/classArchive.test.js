@@ -110,6 +110,27 @@ describe('班级花名册档案包', () => {
     expect(STANDARD_COLUMNS.length).toBeGreaterThan(10)
   })
 
+  it('花名册按学号自然序升序（缺失学号垫底）', async () => {
+    const store = storeFixture({
+      students: [
+        { id: 's2', studentNo: '2024002', name: '李四', class: '计算机1班', status: '在读' },
+        { id: 's10', studentNo: '2024010', name: '赵六', class: '计算机1班', status: '在读' },
+        { id: 's1', studentNo: '2024001', name: '张三', class: '计算机1班', status: '在读' },
+        { id: 's0', studentNo: '', name: '周八', class: '计算机1班', status: '在读' }
+      ]
+    })
+    const result = await buildClassArchive({
+      store,
+      className: '计算机1班',
+      appVersion: '2.10.0',
+      getPhoto: () => ''
+    })
+    const roster = readZip(zipPayload(result)).find(f => f.name === '花名册.xlsx')
+    const wb = XLSX.read(roster.data, { type: 'buffer' })
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets['花名册'], { header: 1 })
+    expect(rows.slice(1).map(r => r[0])).toEqual(['2024001', '2024002', '2024010', ''])
+  })
+
   it('记录集合按勾选进入档案包，说明文件如实列清单', async () => {
     const store = storeFixture({
       scores: [{ id: 's', studentId: 's1', studentName: '张三', subject: '高数', score: 90 }],

@@ -8,6 +8,7 @@
 import { attEndDate, attReason, attStartDate, attType } from './attendanceFields'
 import { DEMO_MASK, demoModeOn, maskNameForDemo, maskStudentNoForDemo } from './demoMask'
 import { psychLevelLabel } from './psych'
+import { compareStudentsByNo } from './studentSort'
 
 export const MAX_RECORD_ROWS = 10000
 
@@ -289,9 +290,7 @@ const SHEET_DEFINITIONS = {
  */
 function rowSort(a, b) {
   if (a.status !== b.status) return a.status === 'matched' ? -1 : 1
-  const no = String(a.studentNo || '').localeCompare(String(b.studentNo || ''), 'zh-CN', { numeric: true })
-  if (no) return no
-  return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
+  return compareStudentsByNo(a, b)
 }
 
 /**
