@@ -44,15 +44,19 @@ import { TERM_OPTIONS } from './dates'
 // 学期选项按「今年」现算，不读上面那张会过期的表（见 utils/term.js 顶部）
 import { termOptions } from './term'
 
+/** @param {any} key @param {any} label @param {any} options */
 function sel(key, label, options, extra = {}) {
   return { key, label, type: 'select', options, ...extra }
 }
+/** @param {any} key @param {any} label */
 function input(key, label, extra = {}) {
   return { key, label, type: 'input', ...extra }
 }
+/** @param {any} key @param {any} label */
 function area(key, label, extra = {}) {
   return { key, label, type: 'textarea', rows: 2, ...extra }
 }
+/** @param {any} key @param {any} label */
 function num(key, label, extra = {}) {
   return { key, label, type: 'number', ...extra }
 }
@@ -164,8 +168,8 @@ export const RECORD_EDITOR_FIELDS = {
       sel('term', '学期', TERM_OPTIONS),
       input('title', '奖项名称'),
       sel('type', '类型', HONOR_TYPES),
-      sel('subtype', '单项类别', (form) => form.type === '单项奖学金' ? SINGLE_SCHOLARSHIP_TYPES : []),
-      sel('level', '级别', (form) => honorLevelOptions(form.type)),
+      sel('subtype', '单项类别', (/** @type {any} */ form) => form.type === '单项奖学金' ? SINGLE_SCHOLARSHIP_TYPES : []),
+      sel('level', '级别', (/** @type {any} */ form) => honorLevelOptions(form.type)),
       input('issuer', '颁发单位'),
       area('notes', '备注')
     ]
@@ -176,7 +180,7 @@ export const RECORD_EDITOR_FIELDS = {
       { key: 'date', label: '日期', type: 'date' },
       sel('term', '学期', TERM_OPTIONS),
       sel('type', '资助类型', FINANCE_TYPES),
-      sel('level', '等级', (form) => financeLevelOptions(form.type)),
+      sel('level', '等级', (/** @type {any} */ form) => financeLevelOptions(form.type)),
       sel('basis', '认定依据', POVERTY_BASIS),
       num('amount', '金额'),
       area('reason', '原因'),
@@ -206,7 +210,7 @@ export const RECORD_EDITOR_FIELDS = {
       sel('term', '学期', TERM_OPTIONS),
       sel('type', '成果类型', COMP_WORK_TYPES),
       input('title', '成果名称'),
-      { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS, hidden: (form) => form.type === '论文' },
+      { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS, hidden: (/** @type {any} */ form) => form.type === '论文' },
       { key: 'notes', label: '备注', type: 'textarea', rows: 2, placeholder: '论文可填写分区（如 SCI 一区、中文核心），其余填写备注' }
     ]
   },
@@ -215,7 +219,7 @@ export const RECORD_EDITOR_FIELDS = {
     fields: [
       { key: 'date', label: '日期', type: 'date' },
       sel('kind', '类别', PARTY_KINDS),
-      sel('stage', '发展阶段', (form) => (form.kind === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES)),
+      sel('stage', '发展阶段', (/** @type {any} */ form) => (form.kind === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES)),
       area('note', '说明'),
       area('notes', '备注')
     ]
@@ -318,6 +322,6 @@ export const RECORD_EDITOR_FIELDS = {
 }
 
 /** 取值：某域存在编辑配置才返回，否则 null（档案里不给编辑的域不渲染操作）。 */
-export function getRecordEditor(key) {
-  return RECORD_EDITOR_FIELDS[key] || null
+export function getRecordEditor(/** @type {any} */ key) {
+  return (/** @type {any} */ (RECORD_EDITOR_FIELDS))[key] || null
 }

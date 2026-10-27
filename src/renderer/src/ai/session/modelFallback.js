@@ -8,6 +8,7 @@ import { llmState, llmTierId } from './runtime'
  * Agent → Plan → Query → RAG → Casual。
  * 所有模型函数由 chatSession 注入，避免模块循环依赖。
  */
+/** @param {any} o */
 export async function runModelFallback({
   answer, askText, store, budget, onProgress, buildHistory,
   tryAgent, tryModelPlan, tryModelQuery, tryRagAnswer, tryCasualChat,
@@ -36,7 +37,7 @@ export async function runModelFallback({
   } else if (planned && (planned.answer || planned.writeItem)) {
     if (planned.writeItem && !planned.answer) {
       const item = planned.writeItem
-      const diffText = item.diff.map(d => d.label + '：' + (d.old ? d.old + ' → ' : '') + d.new).join('；')
+      const diffText = item.diff.map((/** @type {any} */ d) => d.label + '：' + (d.old ? d.old + ' → ' : '') + d.new).join('；')
       answer = {
         id: 'writeProposal',
         text: '我可以帮你' + item.title + '：' + diffText + '。\n确认后才会真正写入，不点「确认」不会改任何数据。',
