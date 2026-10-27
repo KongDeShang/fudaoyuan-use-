@@ -24,6 +24,7 @@
 const MAX_ERRORS = 50
 
 /** 环形缓冲：满了就丢最旧的，永远保留最近 MAX_ERRORS 条 */
+/** @type {any[]} */
 let errors = []
 // 已挂钩子的目标集合。按**目标**记而不是一个全局布尔量：
 // 全局标记会让"给第二个 target 装钩子"静默失效（第一个已经把它置位了），
@@ -41,12 +42,13 @@ let clock = () => new Date()
  */
 const listeners = new Set()
 
-export function subscribeErrors(cb) {
+export function subscribeErrors(/** @type {any} */ cb) {
   if (typeof cb !== 'function') return () => {}
   listeners.add(cb)
   return () => listeners.delete(cb)
 }
 
+/** @param {any} entry */
 function push(entry) {
   errors.push(entry)
   if (errors.length > MAX_ERRORS) errors = errors.slice(-MAX_ERRORS)
@@ -62,6 +64,7 @@ function push(entry) {
 }
 
 /** 归一化：任何值都可能被 throw（字符串、对象、undefined），报告里不该出现 "[object Object]" */
+/** @param {any} error */
 function describe(error) {
   if (error instanceof Error) return { message: error.message, stack: error.stack }
   if (typeof error === 'string') return { message: error, stack: '' }
@@ -88,7 +91,7 @@ export function installRendererErrorHandlers({ onError, target = typeof window !
   if (installed.has(target)) return () => {}
   installed.add(target)
 
-  const onWindowError = (event) => {
+  const onWindowError = (/** @type {any} */ event) => {
     const { message, stack } = describe((event && event.error) || (event && event.message) || '未知错误')
     push({
       time: clock().toISOString(),
@@ -99,7 +102,7 @@ export function installRendererErrorHandlers({ onError, target = typeof window !
     })
   }
 
-  const onRejection = (event) => {
+  const onRejection = (/** @type {any} */ event) => {
     const { message, stack } = describe(event && event.reason)
     push({ time: clock().toISOString(), source: 'promise', message, stack })
   }
@@ -118,7 +121,7 @@ export function installRendererErrorHandlers({ onError, target = typeof window !
  * 给 Vue 的 app.config.errorHandler 用。Vue 的组件错误**不会**冒泡到 window.error，
  * 没有这个钩子的话，模板/生命周期里的报错一条都收不到 —— 而那恰好是最常见的一类。
  */
-export function recordVueError(error, instance, info) {
+export function recordVueError(/** @type {any} */ error, /** @type {any} */ instance, /** @type {any} */ info) {
   const { message, stack } = describe(error)
   push({
     time: clock().toISOString(),
@@ -130,14 +133,14 @@ export function recordVueError(error, instance, info) {
 }
 
 /** 记录一条由业务代码主动上报的失败（如存储写入失败） */
-export function recordError(source, error, extra) {
+export function recordError(/** @type {any} */ source, /** @type {any} */ error, /** @type {any} */ extra) {
   const { message, stack } = describe(error)
   push({ time: clock().toISOString(), source: String(source || 'app'), message, stack, where: extra ? String(extra) : '' })
 }
 
 /** 取一份快照（拷贝，调用方改不动内部缓冲） */
 export function getRuntimeErrors() {
-  return errors.map((e) => ({ ...e }))
+  return errors.map((/** @type {any} */ e) => ({ ...e }))
 }
 
 /** 清空（测试用；界面上不提供，免得用户误点把现场清了） */
