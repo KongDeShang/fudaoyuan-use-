@@ -27,11 +27,13 @@ export const DEFAULT_ARCHIVE_RECORD_KEYS = ARCHIVE_RECORD_OPTIONS
 const OPTION_BY_KEY = new Map(ARCHIVE_RECORD_OPTIONS.map(option => [option.key, option]))
 const HEADERS = ['归属', '学号', '姓名']
 
+/** @param {any} value */
 function text(value) {
   return String(value == null ? '' : value).trim()
 }
 
-function pick(record, ...keys) {
+/** @param {any} record */
+function pick(record, /** @type {any[]} */ ...keys) {
   for (const key of keys) {
     const value = record?.[key]
     if (value !== undefined && value !== null && value !== '') return value
@@ -39,18 +41,22 @@ function pick(record, ...keys) {
   return ''
 }
 
-function dateOf(record, ...keys) {
+/** @param {any} record */
+function dateOf(record, /** @type {any[]} */ ...keys) {
   return text(pick(record, ...keys)).slice(0, 10)
 }
 
+/** @param {any} value */
 function yesNo(value) {
   return value === true ? '是' : (value === false ? '否' : '')
 }
 
+/** @param {any} record */
 function explicitClassName(record) {
   return text(pick(record, 'className', 'class_name', 'studentClass', 'class'))
 }
 
+/** @param {any} record */
 function baseIdentity(record) {
   return {
     id: text(pick(record, 'studentId', 'student_id')),
@@ -59,6 +65,10 @@ function baseIdentity(record) {
   }
 }
 
+/**
+ * @param {any} store
+ * @param {any} className
+ */
 function makeOwnerResolver(store, className) {
   const byId = new Map()
   const byNo = new Map()
@@ -73,7 +83,7 @@ function makeOwnerResolver(store, className) {
     byName.get(name).push(student)
   }
 
-  return function resolve(record) {
+  return function resolve(/** @type {any} */ record) {
     const identity = baseIdentity(record)
     if (identity.id && byId.has(identity.id)) {
       const student = byId.get(identity.id)
@@ -96,7 +106,7 @@ function makeOwnerResolver(store, className) {
         : { status: 'other-class', student }
     }
     if (candidates.length > 1) {
-      const sameClass = candidates.filter(student => student.class === className)
+      const sameClass = candidates.filter((/** @type {any} */ student) => student.class === className)
       if (explicitClassName(record) === className && sameClass.length === 1) {
         return { status: 'matched', student: sameClass[0] }
       }
@@ -110,6 +120,11 @@ function makeOwnerResolver(store, className) {
   }
 }
 
+/**
+ * @param {any} owner
+ * @param {any} record
+ * @param {any} demoMode
+ */
 function identityCells(owner, record, demoMode) {
   const status = owner.status === 'matched' ? '已匹配' : '未匹配学生'
   const no = owner.student?.studentNo || baseIdentity(record).studentNo || ''
@@ -121,11 +136,16 @@ function identityCells(owner, record, demoMode) {
   ]
 }
 
+/**
+ * @param {any} value
+ * @param {any} demoMode
+ */
 function privateText(value, demoMode) {
   if (value === '' || value == null) return ''
   return demoMode ? DEMO_MASK : text(value)
 }
 
+/** @type {Record<string, (record: any, owner: any, demoMode: any) => any[]>} */
 const SOURCE_ROWS = {
   scores(record, owner, demoMode) {
     return [
@@ -263,6 +283,10 @@ const SHEET_DEFINITIONS = {
   }
 }
 
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function rowSort(a, b) {
   if (a.status !== b.status) return a.status === 'matched' ? -1 : 1
   const no = String(a.studentNo || '').localeCompare(String(b.studentNo || ''), 'zh-CN', { numeric: true })
@@ -270,6 +294,11 @@ function rowSort(a, b) {
   return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
 }
 
+/**
+ * @param {any} XLSX
+ * @param {any} sheetName
+ * @param {any} rows
+ */
 function writeRecordWorkbook(XLSX, sheetName, rows) {
   const wb = XLSX.utils.book_new()
   const ws = XLSX.utils.aoa_to_sheet(rows)
@@ -282,7 +311,7 @@ function writeRecordWorkbook(XLSX, sheetName, rows) {
     cell.v = String(cell.v)
     delete cell.f
   }
-  ws['!cols'] = rows[0].map(label => ({ wch: Math.max(9, String(label).length * 2 + 2) }))
+  ws['!cols'] = rows[0].map((/** @type {any} */ label) => ({ wch: Math.max(9, String(label).length * 2 + 2) }))
   XLSX.utils.book_append_sheet(wb, ws, sheetName)
   return new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }))
 }
@@ -312,20 +341,20 @@ export async function buildArchiveRecordSheets({
     .map(option => option.key)
     .filter(key => !requested.includes(key))
   const resolveOwner = makeOwnerResolver(store, target)
-  const stats = {
+  const stats = /** @type {{records: Record<string, any>, excludedOtherClass: number, excludedUnattributed: number, ambiguous: number, unmatched: number, truncated: number}} */ ({
     records: {},
     excludedOtherClass: 0,
     excludedUnattributed: 0,
     ambiguous: 0,
     unmatched: 0,
     truncated: 0
-  }
+  })
   const entries = []
 
   for (let optionIndex = 0; optionIndex < includedKeys.length; optionIndex++) {
     const key = includedKeys[optionIndex]
     const option = OPTION_BY_KEY.get(key)
-    const definition = SHEET_DEFINITIONS[key]
+    const definition = (/** @type {Record<string, any>} */ (SHEET_DEFINITIONS))[key]
     if (!option || !definition) continue
     const dataRows = []
     for (const source of definition.sources) {

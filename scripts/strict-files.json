@@ -231,6 +231,7 @@
   "src/renderer/src/utils/cadre/classPackageImport.js",
   "src/renderer/src/utils/cadreSyncBridge.js",
   "src/renderer/src/utils/calendarGrid.js",
+  "src/renderer/src/utils/classArchiveSheets.js",
   "src/renderer/src/utils/classList.js",
   "src/renderer/src/utils/classProfile.js",
   "src/renderer/src/utils/compClass.js",
