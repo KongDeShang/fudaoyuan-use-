@@ -51,6 +51,7 @@ export function netState() {
 }
 
 /** 把主进程推/答回来的那份状态写进本地。字段缺失时保持原样，不猜。 */
+/** @param {any} next */
 function apply(next) {
   if (!next || typeof next !== 'object') return
   if (typeof next.enabled === 'boolean') state.enabled = next.enabled
@@ -80,7 +81,7 @@ export async function refreshNetState() {
  * 不用 `apply` 的 `persisted` 缺失兜底：主进程那条路一定会回这份信息，
  * 回不来就是没写进磁盘，界面要如实说"重启后会回到关闭"。
  */
-export async function setNetEnabled(on) {
+export async function setNetEnabled(/** @type {any} */ on) {
   const r = await setNetEnabledBridge(on === true)
   apply(r)
   if (r && typeof r.persisted === 'boolean') state.persisted = r.persisted
@@ -94,7 +95,7 @@ export async function setNetEnabled(on) {
  * 选「打开并继续」就是这种情况。
  */
 export function startNetWatch() {
-  return onNetChanged((next) => apply(next))
+  return onNetChanged((/** @type {any} */ next) => apply(next))
 }
 
 /** 每条动作对应的文案。第二人称、无阿拉伯数字（全仓兜底话术都守这条）。 */
@@ -125,8 +126,8 @@ const KIND_TEXT = {
   }
 }
 
-export function netKindText(kind) {
-  return KIND_TEXT[kind] || KIND_TEXT.link
+export function netKindText(/** @type {any} */ kind) {
+  return (/** @type {any} */ (KIND_TEXT))[kind] || KIND_TEXT.link
 }
 
 /**
@@ -135,7 +136,7 @@ export function netKindText(kind) {
  *
  * @returns {Promise<boolean>}
  */
-export async function ensureNet(kind) {
+export async function ensureNet(/** @type {any} */ kind) {
   if (netEnabled()) return true
   // 没有主进程 = 没有闸门，见文件头
   if (!isElectron()) return true
@@ -181,7 +182,7 @@ export async function ensureNet(kind) {
  * 现在它是个**单独导出、能在 node 里真跑一遍**的纯函数，tests/netAccess.test.js
  * 直接 `isVNode()` 断言形状。
  */
-export function netGuardMessage(text, onAlways) {
+export function netGuardMessage(/** @type {any} */ text, /** @type {any} */ onAlways) {
   return h('div', { class: 'net-guard' }, [
     h('p', { class: 'net-guard__body' }, text.body),
     h('button', {
@@ -192,6 +193,7 @@ export function netGuardMessage(text, onAlways) {
   ])
 }
 
+/** @param {any} kind */
 async function askNet(kind) {
   const { ElMessageBox } = await import('element-plus')
   const text = netKindText(kind)

@@ -84,7 +84,7 @@ export function buildFlagIndex(records, { idOf, nameOf, where } = {}) {
     if (name) names.add(name)
   }
   return {
-    has(student) {
+    has(/** @type {any} */ student) {
       if (!student) return false
       const id = pick(student.id)
       if (id && ids.has(id)) return true
