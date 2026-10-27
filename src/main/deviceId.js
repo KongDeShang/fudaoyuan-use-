@@ -51,6 +51,7 @@ function collectDeviceSignals() {
 }
 
 /** deps 直接是信号对象 { macs, cpuModel, hostname }（测试注入）；没给 macs 就现场采集。 */
+/** @param {any} deps */
 function signalsOf(deps) {
   return (deps && deps.macs) ? deps : collectDeviceSignals()
 }
@@ -66,7 +67,7 @@ function deviceFingerprint(deps = {}) {
   return crypto.createHash('sha256').update(src, 'utf8').digest('hex')
 }
 
-const sha = (s) => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex')
+const sha = (/** @type {any} */ s) => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex')
 
 /**
  * 分量摘要：{ mac?, cpu?, host? }（空分量不出现）。
@@ -116,10 +117,12 @@ function deviceIdentity(deps = {}) {
  *
  * @returns {{same:boolean, matched:string[], changed:string[], text:string}}
  */
+/** @param {any} anchorParts @param {any} currentParts */
 function sameDevice(anchorParts, currentParts) {
   const a = anchorParts || {}
   const c = currentParts || {}
   const keys = ['mac', 'cpu', 'host']
+  /** @type {Record<string, string>} */
   const label = { mac: '网卡', cpu: 'CPU', host: '主机名' }
   const known = keys.filter(k => a[k] && c[k])
   const matched = known.filter(k => a[k] === c[k])
@@ -130,7 +133,7 @@ function sameDevice(anchorParts, currentParts) {
     // 判"同一台"并且让调用方去补上分量摘要，别拿一次无法比较当成换机证据。
     return { same: true, matched: [], changed: [], text: '' }
   }
-  const hasAll = (arr) => arr.every(k => matched.includes(k))
+  const hasAll = (/** @type {any[]} */ arr) => arr.every((/** @type {any} */ k) => matched.includes(k))
   /**
    * ⚠️ **只有网卡一项可比**时，网卡对上就算同一台（审计 L4）。
    *

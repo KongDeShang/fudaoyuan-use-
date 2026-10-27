@@ -26,10 +26,12 @@ function bridge() {
   return api && api.diag ? api.diag : null
 }
 
+/** @param {any} prefix */
 function requestId(prefix) {
   return `${prefix || 'req'}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
+/** @param {any} value */
 function byteLength(value) {
   if (value == null) return null
   try {
@@ -42,6 +44,7 @@ function byteLength(value) {
   return null
 }
 
+/** @param {any} response */
 function contentLength(response) {
   try {
     const value = response && response.headers && response.headers.get('content-length')
@@ -52,6 +55,7 @@ function contentLength(response) {
   }
 }
 
+/** @param {any} event */
 async function send(event) {
   const api = bridge()
   if (!api) return
@@ -125,7 +129,7 @@ export function installNetworkTrace(options) {
   if (typeof window === 'undefined' || typeof window.fetch !== 'function') return () => {}
   const original = window.fetch
   const filter = typeof opts.filter === 'function' ? opts.filter : null
-  const wrapped = (input, init) => {
+  const wrapped = (/** @type {any} */ input, /** @type {any} */ init) => {
     const url = typeof input === 'string' ? input : input && input.url ? String(input.url) : ''
     if (filter && !filter(url)) return original.call(window, input, init)
     return tracedFetch(url, init, { fetchImpl: original, operation: 'network.request', component: 'global-fetch' })
@@ -137,7 +141,7 @@ export function installNetworkTrace(options) {
 }
 
 /** 让业务层可以在失败时补一条带错误码的记录（不重复 URL 清洗） */
-export function recordNetworkFailure(error, meta) {
+export function recordNetworkFailure(/** @type {any} */ error, /** @type {any} */ meta) {
   const value = meta || {}
   return recordDiagnosticEvent({
     level: 'warn',

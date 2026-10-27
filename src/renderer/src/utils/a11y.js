@@ -35,6 +35,7 @@ const RECORDS = new WeakMap()
 /** 键盘激活键：Enter 与 Space（现代浏览器只发 ' '，不发遗留的 'Spacebar'） */
 const ACTIVATE_KEYS = new Set(['Enter', ' '])
 
+/** @param {any} e */
 function onKeydown(e) {
   const el = e.currentTarget
   // 只认落在元素**自身**上的按键。可点卡片里嵌着输入框/下拉/按钮时，
@@ -57,6 +58,7 @@ function onKeydown(e) {
   el.click()
 }
 
+/** @param {any} el */
 function enable(el) {
   const rec = RECORDS.get(el) || {}
   if (!rec.on) {
@@ -74,6 +76,7 @@ function enable(el) {
   }
 }
 
+/** @param {any} el */
 function disable(el) {
   const rec = RECORDS.get(el)
   if (!rec || !rec.on) return
@@ -88,14 +91,14 @@ function disable(el) {
 
 /** 指令值语义：不写、或给真值 = 可键盘激活；给假值 = 不进 tab 序列 */
 export const vActivate = {
-  mounted(el, binding) {
+  mounted(/** @type {any} */ el, /** @type {any} */ binding) {
     if (binding.value === undefined || binding.value) enable(el)
   },
-  updated(el, binding) {
+  updated(/** @type {any} */ el, /** @type {any} */ binding) {
     if (binding.value === undefined || binding.value) enable(el)
     else disable(el)
   },
-  unmounted(el) {
+  unmounted(/** @type {any} */ el) {
     disable(el)
   }
 }

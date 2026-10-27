@@ -22,12 +22,14 @@ import { assembleAnswer } from './answerDraft'
 import { sortClasses } from '../utils/classList'
 
 /** 去掉标点/空白后的“裸句”，给“必须整句相等”的快速意图用（避免误伤带前缀/后缀的句子） */
-const bare = (q) => String(q || '').replace(/[！!。.？?，,～~～\s、]+/g, '')
+const bare = (/** @type {any} */ q) => String(q || '').replace(/[！!。.？?，,～~～\s、]+/g, '')
 
+/** @param {any} store */
 function userName(store) {
   return String((store && store.settings && store.settings.userName) || '').trim()
 }
 
+/** @param {any} h */
 function greetingByHour(h) {
   if (h < 6) return '夜深了'
   if (h < 9) return '早上好'
@@ -38,15 +40,16 @@ function greetingByHour(h) {
 }
 
 /** 班级清单：与学生名单同源（去重 + 自然序），不依赖 store 的 classList getter（测试用纯对象也能跑） */
+/** @param {any} store */
 function classesOf(store) {
   const list = (store && store.students) || []
-  return sortClasses([...new Set(list.map((s) => (s && s.class) || '').filter(Boolean))])
+  return sortClasses([...new Set(list.map((/** @type {any} */ s) => (s && s.class) || '').filter(Boolean))])
 }
 
-const pad2 = (n) => String(n).padStart(2, '0')
+const pad2 = (/** @type {number} */ n) => String(n).padStart(2, '0')
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
-const dateLine = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${WEEKDAYS[d.getDay()]}`
-const timeLine = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+const dateLine = (/** @type {any} */ d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${WEEKDAYS[d.getDay()]}`
+const timeLine = (/** @type {any} */ d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 
 const GREETINGS = new Set(['你好', '您好', '你好呀', '嗨', '哈喽', 'hello', 'hi', '在吗', '在不在', '早上好', '上午好', '中午好', '下午好', '晚上好'])
 const SELF_IDS = new Set(['我是谁', '我姓什么', '我叫什么', '我叫啥', '我的名字', '我是'])

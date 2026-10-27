@@ -20,7 +20,7 @@ import { normalizeGrade, normalizeNation } from './dict'
 /**
  * 学生记录标准形状（40+ 字段）
  */
-export function normalizeStudent(raw) {
+export function normalizeStudent(/** @type {any} */ raw) {
   const student = {
     // 基本信息
     id: raw.id || uid('stu'),
@@ -118,10 +118,11 @@ export function normalizeStudent(raw) {
 /**
  * 规范化在读状态
  */
+/** @param {any} raw */
 function normalizeFamily(raw) {
   if (!raw || typeof raw !== 'object') return { count: '', members: [] }
   const members = Array.isArray(raw.members)
-    ? raw.members.map((m) => ({
+    ? raw.members.map((/** @type {any} */ m) => ({
         role: String((m && m.role) || '').trim(),
         name: String((m && m.name) || '').trim(),
         phone: String((m && m.phone) || '').trim(),
@@ -136,7 +137,9 @@ function normalizeFamily(raw) {
   }
 }
 
+/** @param {any} value */
 function normalizeStatus(value) {
+  /** @type {Record<string, string>} */
   const map = {
     '在读': '在读', 'enrolled': '在读',
     '休学': '休学', 'suspended': '休学',
@@ -154,7 +157,9 @@ function normalizeStatus(value) {
 /**
  * 规范化培养层次
  */
+/** @param {any} value */
 function normalizeLevel(value) {
+  /** @type {Record<string, string>} */
   const map = {
     '本科': 'undergraduate', '本科生': 'undergraduate', 'undergraduate': 'undergraduate',
     '硕士': 'graduate', '研究生': 'graduate', '硕士研究生': 'graduate', 'graduate': 'graduate',
@@ -166,6 +171,6 @@ function normalizeLevel(value) {
 /**
  * 学生身份唯一键
  */
-export function studentIdentityKey(student) {
+export function studentIdentityKey(/** @type {any} */ student) {
   return `${student.studentNo}::${student.level}`
 }
