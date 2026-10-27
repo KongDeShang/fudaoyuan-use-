@@ -95,6 +95,7 @@ const LINKED_COLLECTIONS = new Set(STUDENT_COLLECTIONS.map(c => c.key))
  * `fields` 有值 = 字段已知，可用于校验（3.4 的 schema 校验只认这里列出的字段）；
  * `fields: null` = **字段未登记**，校验层遇到它就拒绝，而不是猜。
  */
+/** @type {Record<string, any>} */
 export const COLLECTIONS = {
   students: { label: '学生档案', route: '/students', fields: STUDENT_FIELDS },
   tasks: { label: '工作任务', route: '/tasks', fields: TASK_FIELDS },
@@ -187,12 +188,14 @@ for (const [key, fields] of Object.entries(UNREGISTERED_FIELDS)) {
 COLLECTIONS.alerts = { label: '规则告警', route: '/', derived: true, fields: null }
 
 /** 取一个集合的字段定义；未登记返回 null（调用方据此拒绝，不要猜） */
+/** @param {any} collection */
 export function fieldsOf(collection) {
   const c = COLLECTIONS[collection]
   return c && Array.isArray(c.fields) ? c.fields : null
 }
 
 /** 集合名是否合法 */
+/** @param {any} collection */
 export function isKnownCollection(collection) {
   return Object.prototype.hasOwnProperty.call(COLLECTIONS, collection)
 }
@@ -201,10 +204,14 @@ export function isKnownCollection(collection) {
  * 字段名是否合法。字段未登记的集合一律返回 false ——
  * "没法确认它合法"和"它不合法"在这里必须给出同样的保守答案。
  */
+/**
+ * @param {any} collection
+ * @param {any} field
+ */
 export function isKnownField(collection, field) {
   const fields = fieldsOf(collection)
   if (!fields) return false
-  return fields.some(f => f.key === field)
+  return fields.some((/** @type {any} */ f) => f.key === field)
 }
 
 /**
@@ -241,6 +248,7 @@ export const OPERATIONS = [
  *   denominator **分母怎么写** —— 口径分叉十次有九次出在这里，所以单列一项
  *   note       容易踩的地方
  */
+/** @type {Record<string, any>} */
 export const METRICS = {
   /* ── 成绩 ── */
   scoreAvgRate: {
@@ -426,11 +434,13 @@ export const METRICS = {
 }
 
 /** 取指标口径；未登记返回 null（上层据此说"算不出来"，不要猜） */
+/** @param {any} id */
 export function metricOf(id) {
   return METRICS[id] || null
 }
 
 /** 某个集合相关指标的口径文本，供设置页 / 帮助文档展示 */
+/** @param {any} collection */
 export function calibersOf(collection) {
   return Object.entries(METRICS)
     .filter(([, m]) => m.collection === collection)
@@ -441,6 +451,7 @@ export function calibersOf(collection) {
  * 拼一段人类可读的口径说明（含分母那一行 —— 它才是真正容易错的地方）。
  * @returns {string} 未登记指标返回空串
  */
+/** @param {any} id */
 export function describeCaliber(id) {
   const m = metricOf(id)
   if (!m) return ''
@@ -679,6 +690,7 @@ export const SHAPE_CONVENTIONS = [
  * 口径要留一条 CONVERGED 记录，写明当时**判给哪一边、为什么**。否则下次有人
  * 发现两处写法不同时，无从判断该往哪边收，很容易又各写一套。
  */
+/** @type {any[]} */
 export const DIVERGENCES = []
 
 /**
@@ -755,11 +767,13 @@ export const CONVERGED = [
 ]
 
 /** 某个指标是否存在**尚未收敛**的口径分叉 */
+/** @param {any} id */
 export function divergenceOf(id) {
   return DIVERGENCES.find(d => d.id === id) || null
 }
 
 /** 某个指标的分叉是否已经收敛过（收敛记录里有它的 id） */
+/** @param {any} id */
 export function convergedOf(id) {
   return CONVERGED.find(d => d.id === id) || null
 }

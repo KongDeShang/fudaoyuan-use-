@@ -27,18 +27,24 @@ const USER_HISTORY_REF = /我刚才问|我刚才说|我上次问|我之前问|�
 const META_QUESTION = /这句话是什么意思|什么意思|还记得|你刚才说|我刚才问/
 const HISTORY_CONTENT_QUESTION = /你刚才说的那个人是谁|你刚才说的是谁|我刚才问的.*(?:班级|班).*(?:哪个|是什么|是啥)|你刚才说.+(?:吗|么)|咱们刚才看的是哪个学生|还记得.*(?:问|说)/
 
+/** @param {any} store */
 function knownClasses(store) {
-  return [...new Set((store?.students || []).map(s => s && s.class).filter(Boolean))]
+  return [...new Set((/** @type {any[]} */ (store?.students) || []).map(s => s && s.class).filter(Boolean))]
     .map(String)
     .sort((a, b) => b.length - a.length)
 }
 
+/** @param {any} store */
 function knownStudents(store) {
-  return [...new Set((store?.students || []).map(s => s && s.name).filter(Boolean))]
+  return [...new Set((/** @type {any[]} */ (store?.students) || []).map(s => s && s.name).filter(Boolean))]
     .map(String)
     .sort((a, b) => b.length - a.length)
 }
 
+/**
+ * @param {any} q
+ * @param {any} store
+ */
 function findClass(q, store) {
   return knownClasses(store).find(c => q.includes(c)) || ''
 }
@@ -46,6 +52,8 @@ function findClass(q, store) {
 /**
  * 纠正句里“最后真正要查的人”优先于句中先出现的旧对象。
  * 只在明确出现纠正标记时启用，不影响普通的多人对比。
+ * @param {any} q
+ * @param {any} store
  */
 function findCorrectedStudent(q, store) {
   const names = knownStudents(store)
@@ -68,6 +76,7 @@ function findCorrectedStudent(q, store) {
   return null
 }
 
+/** @param {any} message */
 function messageText(message) {
   if (!message || typeof message !== 'object') return ''
   return String(message.content || message.shown || message.authority || '')
@@ -78,6 +87,9 @@ function messageText(message) {
  *
  * 最近一条提到对象的消息如果同时出现多个候选，视为“仍不明确”，
  * 不再向更早消息里翻，避免把一次多人对比误接成其中某一个人。
+ * @param {any} history
+ * @param {any} store
+ * @param {any} kind
  */
 function previousObject(history, store, kind) {
   const values = kind === 'class' ? knownClasses(store) : knownStudents(store)
@@ -93,7 +105,9 @@ function previousObject(history, store, kind) {
   return { value: '', message: null }
 }
 
+/** @param {any} text */
 function protectQuotes(text) {
+  /** @type {string[]} */
   const parts = []
   const protectedText = String(text || '').replace(
     /```[\s\S]*?```|`[^`\n]*`|“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’/g,
@@ -106,6 +120,10 @@ function protectQuotes(text) {
   return { text: protectedText, parts }
 }
 
+/**
+ * @param {any} text
+ * @param {string[]} parts
+ */
 function restoreQuotes(text, parts) {
   let out = String(text || '')
   for (let i = 0; i < parts.length; i += 1) {
@@ -228,7 +246,9 @@ export function analyzeRoles(question, opts = {}) {
   }
 }
 
-/** 角色层专属追问。 */
+/** 角色层专属追问。
+ * @param {any} missing
+ */
 export function roleClarificationFor(missing) {
   if (missing === 'class-owner') return '你是指你带的班吗？'
   if (missing === 'history') return '我这边没有找到上一条对应内容。你是指哪位学生，还是哪件事？'

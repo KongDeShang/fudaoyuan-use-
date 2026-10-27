@@ -30,11 +30,13 @@
 import { toDateStr } from './dates'
 
 /** 摸排周期：设置里写 'week' 就是按周，其余（含没设置）都按月 */
+/** @param {any} settings */
 export function psychGranularity(settings) {
   return settings?.psychPeriod === 'week' ? 'week' : 'month'
 }
 
 /** 一条记录的日期落在哪一期。没有日期（或日期不成样子）返回 '' —— 进不了任何一期 */
+/** @param {any} date */
 export function periodOf(date, granularity = 'month') {
   const d = String(date ?? '').trim()
   if (!d) return ''
@@ -47,6 +49,7 @@ export function periodOf(date, granularity = 'month') {
 }
 
 /** 期次的显示名：按月「2026年10月」、按周「10-05 ~ 10-11」；键为空返回 '' */
+/** @param {any} key */
 export function periodLabel(key, granularity = 'month') {
   const p = String(key ?? '').trim()
   if (!p) return ''
@@ -64,6 +67,7 @@ export function periodLabel(key, granularity = 'month') {
  * 这一期的第一天 —— 导出待摸排名单时预填给「摸排日期」那一列。
  * 按月 → 当月 1 日；按周 → 那一周的周一（**就是键本身**）。
  * 认不出的键返回 ''（不编一个日期出来）。
+ * @param {any} key
  */
 export function periodStartDate(key) {
   const p = String(key ?? '').trim()
@@ -73,11 +77,13 @@ export function periodStartDate(key) {
 }
 
 /** 今天这一期（页面上的「本期」、导入时默认选中的那一期） */
+/** @param {any} settings */
 export function currentPeriod(settings, now = new Date()) {
   return periodOf(toDateStr(now), psychGranularity(settings))
 }
 
 /** 今天这一期的显示名（页头那句「本期（2026年10月）」） */
+/** @param {any} settings */
 export function currentPeriodLabelOf(settings, now = new Date()) {
   return periodLabel(currentPeriod(settings, now), psychGranularity(settings))
 }
@@ -86,6 +92,8 @@ export function currentPeriodLabelOf(settings, now = new Date()) {
  * 期次下拉 / 导入范围的候选项（**键**的列表）：本期排最前，其余是"数据里已经
  * 出现过的期次"（从近到远）—— 不列将来的、也不列空期。老记录的期次由日期算，
  * 所以这里传日期进来，不传记录。
+ * @param {any} settings
+ * @param {any[]} dates
  */
 export function periodKeys(settings, dates = [], now = new Date()) {
   const g = psychGranularity(settings)
@@ -106,6 +114,8 @@ export function periodKeys(settings, dates = [], now = new Date()) {
  *
  * 口径与页面上显示的**逐字一致**：页面上算作哪一期，这里就按哪一期算。
  * 两者共用 `periodOf` 这一处，不各算各的。
+ * @param {any} record
+ * @param {any} settings
  */
 export function periodKeyOf(record, settings) {
   return periodOf(record?.date, psychGranularity(settings))
@@ -117,6 +127,8 @@ export function periodKeyOf(record, settings) {
  *
  * 按姓名而不是 id，是这一页一直以来的口径（记录里存的是 studentName + studentId，
  * 而班级、档案、覆盖率的算法全走 studentByName）。
+ * @param {any} records
+ * @param {any} periodKey
  */
 export function screenedNamesOf(records, periodKey, granularity = 'month') {
   const set = new Set()
@@ -129,6 +141,9 @@ export function screenedNamesOf(records, periodKey, granularity = 'month') {
 /**
  * 这一期还没摸排的学生 —— 「导出待摸排名单」导的就是这些人。
  * 按班级排（同班的人挨着，名单发下去正好按班裁开），同班内保持名单原序。
+ * @param {any[]} students
+ * @param {any} records
+ * @param {any} periodKey
  */
 export function pendingStudentsOf(students, records, periodKey, granularity = 'month') {
   const done = screenedNamesOf(records, periodKey, granularity)
