@@ -7,6 +7,7 @@ import {
   writeCrashReport,
   rotateReports,
   listCrashReports,
+  summarizeCrashReport,
   crashReportsDir,
   registerCrashGuard
 } from '../src/main/crashGuard.js'
@@ -62,6 +63,27 @@ describe('formatCrashReport：正文里要有能查的东西', () => {
     expect(formatCrashReport({ kind: 'x', error: '只是一句话' })).toContain('只是一句话')
     expect(formatCrashReport({ kind: 'x', error: { a: 1 } })).toContain('object')
     expect(formatCrashReport({ kind: 'x', error: undefined })).toContain('undefined')
+  })
+})
+
+describe('summarizeCrashReport：人话摘要', () => {
+  it('从报告正文抽出时间/类型/版本/提交/关键调用点', () => {
+    const text = [
+      '时间：2026-10-27T15:00:00.000Z',
+      '类型：uncaughtException',
+      '版本：4.1.0（Electron 44.3.0 / Chrome 132.0.0.0 / Node 22.0.0）',
+      '提交：abc123def456',
+      '平台：win32 x64',
+      '打包：否',
+      '──────── 错误 ────────',
+      'Error: 炸了',
+      '    at foo (src/main/crashGuard.js:12:3)'
+    ].join('\n')
+    const s = summarizeCrashReport(text)
+    expect(s.kind).toBe('uncaughtException')
+    expect(s.version).toContain('4.1.0')
+    expect(s.gitHead).toBe('abc123def456')
+    expect(s.topFrame).toContain('crashGuard.js')
   })
 })
 

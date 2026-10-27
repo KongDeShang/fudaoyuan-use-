@@ -85,6 +85,16 @@ function runBuilder(args, label) {
   if (result.status !== 0) process.exit(result.status || 1)
 }
 
+// B5-2：构建前烘焙当前提交号到 resources/git-head.json（随 extraResources 进包）。
+// 失败不中止 —— 拿不到提交号只影响崩溃报告的可定位性，不影响产物可用性。
+{
+  const wh = spawnSync(process.execPath, [path.join(root, 'scripts', 'write-git-head.mjs')], {
+    cwd: root,
+    stdio: 'inherit'
+  })
+  if (wh.status !== 0) console.warn('⚠️ write-git-head 失败，提交号将为空（不影响构建）')
+}
+
 const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), `edu-${editionName}-installer-`))
 console.log(`\nNSIS 临时目录：${stageDir}`)
 

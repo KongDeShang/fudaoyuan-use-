@@ -27,6 +27,7 @@
  */
 const defaultFs = require('fs')
 const defaultPath = require('path')
+const { gitHead } = require('./gitHead')
 
 /** 报告目录（诊断导出也读它）
  * @param {any} userDataDir
@@ -49,7 +50,9 @@ function formatCrashReport({ kind, error, meta = {}, now = new Date() }) {
   const lines = [
     `时间：${toIso(now)}`,
     `类型：${kind}`,
-    `版本：${meta.version || '-'}（Electron ${meta.electron || '-'} / Node ${meta.node || '-'} / ${meta.platform || '-'} ${meta.arch || '-'}）`,
+    `版本：${meta.version || '-'}（Electron ${meta.electron || '-'} / Chrome ${meta.chrome || '-'} / Node ${meta.node || '-'}）`,
+    `提交：${meta.gitHead || '-'}`,
+    `平台：${meta.platform || '-'} ${meta.arch || '-'}`,
     `打包：${meta.isPackaged ? '是' : '否'}`,
     `进程：${meta.pid || '-'}`,
     '──────── 错误 ────────',
@@ -181,6 +184,28 @@ function listCrashReports({ dir, fs = defaultFs, path = defaultPath }) {
 }
 
 /**
+ * 把一份崩溃报告压成人话摘要（B5-2）：时间 / 类型 / 版本 / 提交 / 关键调用点。
+ * 纯函数：输入报告正文，输出可供诊断列表直接展示的几个字段。
+ * @param {any} text
+ */
+function summarizeCrashReport(text) {
+  const lines = String(text || '').split(/\r?\n/)
+  const field = (/** @type {string} */ prefix) => {
+    const hit = lines.find((/** @type {string} */ l) => l.startsWith(prefix))
+    return hit ? hit.slice(prefix.length).trim() : ''
+  }
+  // 关键调用点：错误栈里第一处指向应用源码（src/ 下的 js/ts/vue）的行。
+  const frame = lines.find((/** @type {string} */ l) => /(?:src[\\/]|\bat\s).*\.(?:js|ts|vue)/.test(l))
+  return {
+    time: field('时间：'),
+    kind: field('类型：'),
+    version: field('版本：'),
+    gitHead: field('提交：'),
+    topFrame: frame ? frame.trim().slice(0, 180) : ''
+  }
+}
+
+/**
  * 接上 Electron 的事件。依赖全部注入，测试里用假 app / 假 dialog 就能跑。
  * @param {any} deps
  */
@@ -193,9 +218,11 @@ function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = d
       meta: {
         version: app.getVersion(),
         electron: process.versions.electron,
+        chrome: process.versions.chrome,
         node: process.versions.node,
         platform: process.platform,
         arch: process.arch,
+        gitHead: gitHead(),
         isPackaged: app.isPackaged,
         pid: process.pid,
         extra
@@ -254,4 +281,7 @@ function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = d
   })
 }
 
-module.exports = { registerCrashGuard, formatCrashReport, writeCrashReport, listCrashReports, crashReportsDir, rotateReports }
+module.exports = {
+  registerCrashGuard, formatCrashReport, writeCrashReport, listCrashReports,
+  summarizeCrashReport, crashReportsDir, rotateReports
+}

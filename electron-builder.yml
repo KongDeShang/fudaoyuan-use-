@@ -96,6 +96,8 @@ electronFuses:
 # （CLS 池化 + L2 归一化 + 按需 load/unload），检索是否走 embedding 仍由评测开关决定。
 # 其余大模型（0.5GB~4.7GB）仍按需下载、绝不随包。
 extraResources:
+  - from: resources/git-head.json
+    to: git-head.json
   - from: resources/ocr
     to: ocr
     filter:

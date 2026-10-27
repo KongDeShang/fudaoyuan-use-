@@ -23,8 +23,9 @@ const defaultPath = require('path')
 const os = require('os')
 const { isInsideDir } = require('./trust')
 const { buildDiagnosticsReport, summarizeDir, diagnosticsFileName, tailLines } = require('./diagnostics')
-const { listCrashReports, crashReportsDir } = require('./crashGuard')
+const { listCrashReports, summarizeCrashReport, crashReportsDir } = require('./crashGuard')
 const { buildDiagnosticPackage, buildReadme, scrubErrors } = require('./diagnosticPackage')
+const { gitHead } = require('./gitHead')
 
 /**
  * 本次主进程的启动 id。渲染层用它区分「全新启动」与「窗口/页面重载」：
@@ -210,16 +211,20 @@ function collectMainInfo({ app, fs, path, userDataDir, now }) {
 
   const crashes = listCrashReports({ dir: reportsDir, fs, path }).slice(0, 5).map((/** @type {any} */ c) => {
     let tail = ''
+    let summary = null
     try {
-      tail = tailLines(fs.readFileSync(path.join(reportsDir, c.file), 'utf8'), 12)
+      const text = fs.readFileSync(path.join(reportsDir, c.file), 'utf8')
+      tail = tailLines(text, 12)
+      summary = summarizeCrashReport(text)
     } catch (_) {}
-    return { ...c, tail }
+    return { ...c, tail, summary }
   })
 
   return {
     mainInfo: {
       runtime: {
         version: app.getVersion(),
+        gitHead: gitHead(),
         isPackaged: app.isPackaged,
         electron: process.versions.electron,
         node: process.versions.node,
@@ -238,6 +243,7 @@ function collectMainInfo({ app, fs, path, userDataDir, now }) {
     // 打包侧信息（档位、各运行时版本）与 mainInfo.runtime 同源，只是换了个用法：
     // 报告里是给人读的一行字，json 里是给机器读的字段。
     appInfo: {
+      gitHead: gitHead(),
       isPackaged: app.isPackaged,
       electron: process.versions.electron,
       node: process.versions.node,

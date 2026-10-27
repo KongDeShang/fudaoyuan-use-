@@ -42,6 +42,7 @@
   "src/main/feedbackTarget.js",
   "src/main/feeds/fetcher.js",
   "src/main/feeds/scheduler.js",
+  "src/main/gitHead.js",
   "src/main/hardware.js",
   "src/main/hardwareIpc.js",
   "src/main/index.js",
