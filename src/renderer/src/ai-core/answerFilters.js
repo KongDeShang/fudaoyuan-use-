@@ -66,7 +66,7 @@ export const FILTER_SPECS = {
      * （`isPassing` 返回 null）："还没出分"既不是及格也不是不及格 ——
      * 这正是 `isRecordFailed` 存在的理由。
      */
-    statusMatch: (r, v) => v === '不及格'
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => v === '不及格'
       ? isRecordFailed(r)
       : v === '及格'
         ? isRecordPassed(r)
@@ -84,14 +84,14 @@ export const FILTER_SPECS = {
   },
   warnhelp: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
-    statusMatch: (r, v) => r.status === v
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.status === v
   },
   graduate: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'signDate',
     // '待就业' / '未就业' 归入未签约/未落实，避免用户问"没签的"拿到 0 条。
     // '未就业' 这份词表来自 graduateStats.NOT_EMPLOYED_STATUSES（落实率算法的判据），
     // 漏了它会让"未落实的有哪些"少答一批人 —— 两处必须同源。
-    statusMatch: (r, v) => {
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => {
       if (v === '未签约' || v === '未落实') {
         return NOT_EMPLOYED_STATUSES.includes(r.status) || NOT_EMPLOYED_STATUSES.includes(r.plan)
           || r.status === '未签约' || r.plan === '未签约' || r.plan === '未落实'
@@ -104,7 +104,7 @@ export const FILTER_SPECS = {
   tasks: {
     dims: ['range', 'status'], dateField: 'dueDate',               // 任务不挂学生，无法按班级筛
     // 未完成 = todo + doing；逾期 = 过了截止日且还没 done
-    statusMatch: (r, v, ctx) => {
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v, /** @type {any} */ ctx) => {
       if (v === '未完成') return r.status === 'todo' || r.status === 'doing'
       if (v === '进行中') return r.status === 'doing'
       if (v === '已完成') return r.status === 'done'
@@ -128,7 +128,7 @@ export const FILTER_SPECS = {
     // 已从 constants/status.js 删除），这些值仍然认：只在**没有** endDate 时
     // 拿它兜底。有日期就以日期为准，否则会出现"页面按日期显示已返回、筛选
     // 却按旧 status 说住宿中"这种自相矛盾。
-    statusMatch: (r, v) => {
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => {
       if (r.endDate) {
         const back = String(r.endDate).slice(0, 10) <= toDateStr(new Date())
         if (v === '已回校') return back
@@ -142,7 +142,7 @@ export const FILTER_SPECS = {
   },
   leave: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'leaveDate',
-    statusMatch: (r, v) => r.status === v || r.type === v || r.plan === v
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.status === v || r.type === v || r.plan === v
   },
   pcontact: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
   discipline: {
@@ -153,7 +153,7 @@ export const FILTER_SPECS = {
     // 用户嘴上说的是"未交/已交"，而库里存的是上面那四个值 —— 两种说法都得认。
     // 那几个不在可选项里的写法（'已上交'/'未上交'/'未按时上交'）是历史数据，
     // 保留是为了让老记录仍然数得进来。
-    statusMatch: (r, v) => {
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => {
       const done = r.reportStatus === '已按时上交' || r.reportStatus === '已上交'
       const undone = r.reportStatus === '待上交' || r.reportStatus === '逾期未交'
         || r.reportStatus === '未按时上交' || r.reportStatus === '未上交'
@@ -165,32 +165,32 @@ export const FILTER_SPECS = {
   honor: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
     // 等级（校级/院级…）与称号（三好学生…）都算"状态"：title/type/subtype/level 任一命中即可
-    statusMatch: (r, v) => r.level === v || r.title === v || r.type === v || r.subtype === v
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.level === v || r.title === v || r.type === v || r.subtype === v
   },
   finance: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
     // 认定状态（已认定/未认定）与困难等级（A等/B等/C等、特别困难…）都算
-    statusMatch: (r, v) => r.status === v || r.level === v || r.type === v || r.basis === v || (r.reason && String(r.reason).includes(v))
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.status === v || r.level === v || r.type === v || r.basis === v || (r.reason && String(r.reason).includes(v))
   },
   party: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
-    statusMatch: (r, v) => r.stage === v
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.stage === v
   },
   org: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'startDate' },
   safety: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
-    statusMatch: (r, v) => r.type === v || (v === '宿舍矛盾' && r.type === '舍友矛盾')
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.type === v || (v === '宿舍矛盾' && r.type === '舍友矛盾')
   },
   dorm: { dims: ['range'], dateField: 'date' },                     // 宿舍记录按房间组织，不挂学生
   comp: {
     dims: ['range', 'status'], dateField: 'date',
     // 等级（国家级/省级/校级）直接命中 level；老数据只写 award（'省级三等奖'）时按包含匹配
-    statusMatch: (r, v) => r.level === v || (r.award && String(r.award).includes(v))
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.level === v || (r.award && String(r.award).includes(v))
   },
   // 班会记录自带 class 字段（记录属于哪个班），不必去学生档案查
   meeting: {
     dims: ['class', 'range', 'status'], classField: 'class', dateField: 'date',
-    statusMatch: (r, v) => r.type === v || r.kind === v
+    statusMatch: (/** @type {any} */ r, /** @type {any} */ v) => r.type === v || r.kind === v
   },
   // 操作日志（模块 5）：时间范围在 buildLogs 内按本地日期过滤（timestamp 是 ISO）
   logs: { dims: ['range'] },
@@ -278,9 +278,13 @@ export const STATUS_WORDS = {
   主题班会: '辅导员主题班会', 团日活动: '团日活动'
 }
 
-/** 该域实际能用上哪些条件 —— 能力表裁完的结果；一个都用不上时返回 null */
+/**
+ * 该域实际能用上哪些条件 —— 能力表裁完的结果；一个都用不上时返回 null
+ * @param {any} domainKey
+ * @param {any} opts
+ */
 export function activeFiltersFor(domainKey, opts) {
-  const spec = FILTER_SPECS[domainKey]
+  const spec = /** @type {any} */ (FILTER_SPECS)[domainKey]
   const f = opts && opts.filters
   if (!spec || !hasAnyFilter(f)) return null
   const dims = spec.dims || []
@@ -303,13 +307,23 @@ export function activeFiltersFor(domainKey, opts) {
  * 按条件筛一批记录。**没条件、或该域不支持其中任何一条时原样返回** ——
  * "不支持"由 `filterNotesFor` 明说，不在这里静默处理（否则就成了无声降级）。
  */
+/**
+ * @param {any} rows
+ * @param {any} domainKey
+ * @param {any} opts
+ */
 export function filterRows(rows, domainKey, opts) {
   const active = activeFiltersFor(domainKey, opts)
   if (!active) return rows
-  return applyRowFilters(rows, active, FILTER_SPECS[domainKey], opts && opts.lookup, { now: opts && opts.now })
+  return applyRowFilters(rows, active, /** @type {any} */ (FILTER_SPECS)[domainKey], opts && opts.lookup, { now: opts && opts.now })
 }
 
-/** 某句时间范围是不是就是该域口径本身（例：问"本月"的考勤） */
+/**
+ * 某句时间范围是不是就是该域口径本身（例：问"本月"的考勤）
+ * @param {any} spec
+ * @param {any} range
+ * @param {any} opts
+ */
 function isIntrinsicScope(spec, range, opts) {
   if (!spec || spec.scoped !== 'month' || !range) return false
   const now = (opts && opts.now) || new Date()
@@ -327,7 +341,7 @@ function isIntrinsicScope(spec, range, opts) {
  * @param {string} intentId
  * @param {{filters?:Record<string, any>}} [opts] filters 是解析出来的那袋筛选条件，
  *   字段随域而变（class/gender/status/range/ambiguousClass…），这里只读不补
- * @returns {{applied:Array, ignored:Array}} 每项是 {kind, text}
+ * @returns {{applied:Array<any>, ignored:Array<any>}} 每项是 {kind, text}
  */
 function filterNotesFor(intentId, opts) {
   // 标上类型是必要的：`(opts && opts.filters) || {}` 会被推成
@@ -335,16 +349,18 @@ function filterNotesFor(intentId, opts) {
   // 于是 f.class 照样报错（联合里只要有 {}，取属性就不成立）。
   /** @type {Record<string, any>} */
   const f = (opts && opts.filters) || {}
-  const spec = FILTER_SPECS[intentId]
+  const spec = /** @type {any} */ (FILTER_SPECS)[intentId]
   // "用上了没有"只在 activeFiltersFor 里判一次，这里照抄它的结论 ——
   // 判两遍的话，将来给某个域加了维度而这里忘了改，就会出现
   // "数字筛过了、话里却说没筛"的不一致
   // 同一个理由：`|| {}` 会让类型变成 `… | {}`，而取 `active.class` 就不成立了
   /** @type {Record<string, any>} */
   const active = activeFiltersFor(intentId, opts) || {}
+  /** @type {any[]} */
   const applied = []
+  /** @type {any[]} */
   const ignored = []
-  const put = (kind, text, ok) => (ok ? applied : ignored).push({ kind, text })
+  const put = (/** @type {any} */ kind, /** @type {any} */ text, /** @type {any} */ ok) => (ok ? applied : ignored).push({ kind, text })
 
   if (f.class) put('class', `班级 ${f.class}`, !!active.class)
   if (f.gender) put('gender', `性别 ${f.gender}`, !!active.gender)
@@ -365,6 +381,11 @@ function filterNotesFor(intentId, opts) {
 }
 
 /** 筛完一条不剩时的说法。**必须与"这个域本来就没数据"区分开** */
+/**
+ * @param {any} label
+ * @param {any} opts
+ * @param {any[]} [refs]
+ */
 export function noMatchDraft(label, opts, refs = []) {
   return {
     lines: [`${label}：按「${describeFilters(opts && opts.filters)}」筛完没有记录（该栏目本身是有数据的，是条件筛掉的）`],
@@ -375,13 +396,21 @@ export function noMatchDraft(label, opts, refs = []) {
 }
 
 /** 这次答的是"筛过的一批"还是"全部" —— 措辞要跟着变（见 buildScores 里的用法） */
+/**
+ * @param {any} domainKey
+ * @param {any} opts
+ */
 export function isFiltered(domainKey, opts) {
   return !!activeFiltersFor(domainKey, opts)
 }
 
-/** 单条条件的人话（与 describeFilters 同源，但能只取其中一条） */
+/**
+ * 单条条件的人话（与 describeFilters 同源，但能只取其中一条）
+ * @param {any} kind
+ * @param {any} f
+ */
 function conditionText(kind, f) {
-  const ng = (k) => (f.negations && f.negations[k] ? '非' : '')
+  const ng = (/** @type {any} */ k) => (f.negations && f.negations[k] ? '非' : '')
   if (kind === 'class') return `班级 ${ng('class')}${f.class}`
   if (kind === 'gender') return `性别 ${ng('gender')}${f.gender}`
   if (kind === 'status') return `状态 ${f.status.label}`
@@ -401,6 +430,10 @@ function conditionText(kind, f) {
  * 一句话问到好几个域时，按**域**列举谁没用上，而不是笼统一句"部分条件未生效" ——
  * 后者用户没法知道该信哪一段。
  */
+/**
+ * @param {any} hits
+ * @param {any} opts
+ */
 function filterLinesFor(hits, opts) {
   // 标上类型是必要的：`(opts && opts.filters) || {}` 会被推成
   // `Record<string, any> | {}`，而 `{}` 那一支**没有任何属性** ——
@@ -413,7 +446,9 @@ function filterLinesFor(hits, opts) {
   if (f.status) kinds.push('status')
   if (f.range) kinds.push('range')
 
+  /** @type {any[]} */
   const head = []
+  /** @type {any[]} */
   const tail = []
 
   // 含糊的班级永远用不上（"1班"同时对应好几个），单独说，且要说清是哪几个
@@ -429,11 +464,11 @@ function filterLinesFor(hits, opts) {
     // 中间那类既不该进第一行也不该报警：它没被缩小，也谈不上"没用上" ——
     // 一律算"用上了"会让"这个月考勤怎么样"这种老问题凭空多出一行回显，
     // 一律算"没用上"又会无中生有一条 ⚠️。两种都是噪音。
-    const strict = hits.filter(it => (activeFiltersFor(it.id, opts) || {})[k])
-    const silent = hits.filter(it =>
+    const strict = hits.filter((/** @type {any} */ it) => (/** @type {any} */ (activeFiltersFor(it.id, opts) || {}))[k])
+    const silent = hits.filter((/** @type {any} */ it) =>
       !strict.includes(it) &&
       filterNotesFor(it.id, opts).applied.some(a => a.kind === k))
-    return { k, users: strict, others: hits.filter(it => !strict.includes(it) && !silent.includes(it)) }
+    return { k, users: strict, others: hits.filter((/** @type {any} */ it) => !strict.includes(it) && !silent.includes(it)) }
   })
 
   const used = usage.filter(u => u.users.length)
@@ -445,12 +480,17 @@ function filterLinesFor(hits, opts) {
     // 反过来只有少数几个没用上时，必须**点名**是哪几个，不能笼统一句"部分条件未生效"
     tail.push(u.others.length === hits.length
       ? `⚠️ 「${conditionText(u.k, f)}」不在统计范围内，下面的数字为全量统计`
-      : `⚠️ 「${conditionText(u.k, f)}」在${u.others.map(it => `「${it.title}」`).join('、')}里不适用，那里的数字为全量统计`)
+      : `⚠️ 「${conditionText(u.k, f)}」在${u.others.map((/** @type {any} */ it) => `「${it.title}」`).join('、')}里不适用，那里的数字为全量统计`)
   }
   return { head, tail }
 }
 
-/** 把条件交代拼进草稿：回显在最前，未采用的说明在最后 */
+/**
+ * 把条件交代拼进草稿：回显在最前，未采用的说明在最后
+ * @param {any} draft
+ * @param {any} hits
+ * @param {any} opts
+ */
 export function withFilterLines(draft, hits, opts) {
   const { head, tail } = filterLinesFor(hits, opts)
   if (!head.length && !tail.length) return draft

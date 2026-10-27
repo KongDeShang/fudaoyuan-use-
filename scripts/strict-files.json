@@ -83,6 +83,7 @@
   "src/renderer/src/ai-core/alertPanel.js",
   "src/renderer/src/ai-core/answer.js",
   "src/renderer/src/ai-core/answerDraft.js",
+  "src/renderer/src/ai-core/answerFilters.js",
   "src/renderer/src/ai-core/answerFollowups.js",
   "src/renderer/src/ai-core/answerGuard.js",
   "src/renderer/src/ai-core/answerLayout.js",
