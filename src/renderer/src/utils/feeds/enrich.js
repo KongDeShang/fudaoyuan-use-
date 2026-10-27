@@ -43,22 +43,24 @@ import { readableIpcError } from '../ipcError'
 
 /** 真实依赖。测试整套换掉（见 tests/feedsEnrich.test.js）—— 这条链上全是 I/O */
 const realDeps = {
-  fetchPage: (payload) => fetchFeedPage(payload),
-  fetchBinary: (payload) => fetchFeedBinary(payload),
-  addFile: (payload) => addPolicyFile(payload),
-  parseDoc: (file) => parseDocumentFile(file),
+  fetchPage: (/** @type {any} */ payload) => fetchFeedPage(payload),
+  fetchBinary: (/** @type {any} */ payload) => fetchFeedBinary(payload),
+  addFile: (/** @type {any} */ payload) => addPolicyFile(payload),
+  parseDoc: (/** @type {any} */ file) => parseDocumentFile(file),
   // File 在渲染层有、在 node 里（vitest 的 node 环境）不一定有。
   // 解析器要的只有 name / size / arrayBuffer 三样，包一层也让测试能塞假的进来。
-  makeFile: (bytes, name) => new File([bytes], name),
+  makeFile: (/** @type {any} */ bytes, /** @type {string} */ name) => new File([bytes], name),
   // 「从 HTML 里认正文」要真的 DOMParser，而 vitest 跑在 node 环境里，
   // 仓库里也没有 jsdom（见 tests/feedsExtract.test.js 那段说明）。所以它也是
   // 可注入的：调度这一层的单测把它换掉（那一层才是"哪一步失败写成哪句话"
   // 的地方），而它自己的三种判据由真应用里的探针拿真页面验。
-  extractArticle: (html, url) => extractArticle(html, url),
+  extractArticle: (/** @type {any} */ html, /** @type {any} */ url) => extractArticle(html, url),
   now: () => new Date()
 }
 
-/** 一句话说清这次补全拿到了什么（提示条用）。空手而归也要说得出话 */
+/** 一句话说清这次补全拿到了什么（提示条用）。空手而归也要说得出话
+ * @param {any} result
+ */
 export function enrichSummary(result) {
   if (!result) return ''
   const bits = []
@@ -89,8 +91,11 @@ export function enrichSummary(result) {
 export async function enrichPolicyRecord(store, record, item, opts = {}) {
   const { sourceName = '', deps = {} } = opts
   const d = { ...realDeps, ...deps }
+  /** @type {string[]} */
   const notes = []
+  /** @type {string[]} */
   const failed = []
+  /** @type {{ ok: boolean, notes: string[], failed: string[], chars: number, attachment: {name: string, chars: number} | null }} */
   const result = { ok: false, notes, failed, chars: 0, attachment: null }
   if (!store || !record) return result
 
@@ -115,7 +120,7 @@ export async function enrichPolicyRecord(store, record, item, opts = {}) {
   const base = String(record.notes || '').replace(/[；。]+$/, '')
   // 同一个字段里放"出处的出处"：备注是库里**已经会显示**的地方，
   // 而另加一个没人读的结构化字段只会等到没人记得它是什么意思。
-  const finish = (extra) => {
+  const finish = (/** @type {string[]} */ extra) => {
     record.notes = [base, ...extra].filter(Boolean).join('；')
     store.markDirty('policy')
   }
@@ -184,6 +189,7 @@ export async function enrichPolicyRecord(store, record, item, opts = {}) {
           size: Number(saved.size) || 0,
           addedAt: d.now().toISOString()
         }
+        /** @type {any} */
         let parsed
         try {
           parsed = await d.parseDoc(d.makeFile(got.bytes, record.file.name))
@@ -195,7 +201,7 @@ export async function enrichPolicyRecord(store, record, item, opts = {}) {
         // 那就是"存了一份会被悄悄清掉的东西"）。
         const normalized = parsedFromResult(parsed)
         if (normalized) record.parsed = normalized
-        result.attachment = { name: record.file.name, chars: normalized ? normalized.chars : 0 }
+        result.attachment = { name: record.file.name, chars: normalized ? (normalized.chars || 0) : 0 }
         if (normalized && normalized.chars) result.ok = true
         notes.push(normalized && normalized.chars
           ? `附件《${record.file.name}》已存，提取正文 ${normalized.chars} 字`

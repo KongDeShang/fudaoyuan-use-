@@ -32,6 +32,7 @@
  *  算出两个不同的 key，去重就失效了。 */
 export const DATE_FORMATS = ['auto', 'iso', 'cn', 'slash']
 
+/** @type {Record<string, RegExp>} */
 const DATE_PATTERNS = {
   // 年月日之间允许 - / . 和"年月日"
   auto: /(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/,
@@ -46,6 +47,7 @@ const DATE_PATTERNS = {
  * 只认"年月日"三件都齐的写法：只写「10-04」的（很多列表页省略年份）需要从
  * 页面上下文推年份，而这个函数拿不到那个上下文 —— 与其推一个可能错的年份，
  * 不如交回空串让界面如实说"日期没识别出来"。
+ * @param {any} text
  */
 export function parseDateText(text, format = 'auto') {
   const s = String(text == null ? '' : text)
@@ -63,6 +65,7 @@ export function parseDateText(text, format = 'auto') {
 /** 标题里的换行、连续空格、全角空格都压成单个空格；首尾去掉。
  *  JS 的 `\s` 本来就含全角空格 U+3000（以及不换行空格 U+00A0），不需要在
  *  字符类里再写一个字面量的全角空格 —— 那个字面量在源码里也看不出来。 */
+/** @param {any} text */
 export function normalizeTitle(text) {
   return String(text == null ? '' : text)
     .replace(/\s+/g, ' ')
@@ -76,6 +79,7 @@ export function normalizeTitle(text) {
  * 甚至换过一次域名；标题+日期才是"是不是同一件事"的判据。
  * 标题也做一次归一（去掉空白、统一大小写），否则「关于…的通知」与
  * 「关于…的通知 」会被当成两条。
+ * @param {any} item
  */
 export function itemKey(item) {
   const t = normalizeTitle(item && item.title).replace(/\s/g, '').toLowerCase()
@@ -88,6 +92,8 @@ export function itemKey(item) {
  * 列表页里混着 `javascript:void(0)`、`#`、`mailto:` 是常事。这些要变成"没有链接"
  * 的条目（保留标题，链接空着），而不是原样塞进 `href` —— 塞进去点一下什么都不
  * 会发生，而"点了没反应"和"这条本来就没有链接"在用户那边长得一样。
+ * @param {any} href
+ * @param {any} baseUrl
  */
 export function resolveLink(href, baseUrl) {
   const h = String(href == null ? '' : href).trim()
@@ -109,6 +115,7 @@ export function resolveLink(href, baseUrl) {
 /**
  * 规则能不能用。返回 `{ ok, error }` —— 界面与引擎用**同一份**判定，
  * 不各写一套（两套迟早对不上，而"界面放行、引擎不收"是最难查的一种）。
+ * @param {any} rule
  */
 export function validateRule(rule) {
   const r = rule || {}
@@ -130,6 +137,9 @@ export function validateRule(rule) {
   return { ok: true, error: '' }
 }
 
+/**
+ * @returns {{matched: number, kept: number, overflow: number, noTitle: number, noLink: number, noDate: number, miss: {title: number, link: number, date: number}, badSelectors: string[]}}
+ */
 function emptyStats() {
   return { matched: 0, kept: 0, overflow: 0, noTitle: 0, noLink: 0, noDate: 0, miss: { title: 0, link: 0, date: 0 }, badSelectors: [] }
 }
@@ -139,6 +149,8 @@ function emptyStats() {
  *   · 留空        → { el: null, specified: false } —— 调用方走默认，这是正常的
  *   · 填了没匹配到 → { el: null, specified: true, missed: true } —— 要计数并上报
  *   · 语法错      → 同上，另外把那个选择器记进 badSelectors
+ * @param {any} row
+ * @param {any} selector
  */
 function pick(row, selector) {
   const s = String(selector == null ? '' : selector).trim()
@@ -151,6 +163,7 @@ function pick(row, selector) {
   }
 }
 
+/** @param {any} el */
 function isAnchor(el) {
   return !!el && String(el.tagName || '').toLowerCase() === 'a'
 }
@@ -160,6 +173,9 @@ function isAnchor(el) {
  *
  * 返回 `{ ok, items, stats, error, kind }`：
  *   kind: 'rule'（规则没填全）/ 'selector'（条目行选择器语法错）/ 'empty'（一行都没匹配到）
+ * @param {any} html
+ * @param {any} rule
+ * @param {any} baseUrl
  */
 export function extractItems(html, rule, baseUrl) {
   const r = rule || {}
@@ -209,7 +225,7 @@ export function extractItems(html, rule, baseUrl) {
     const l = pick(row, sel.link)
     const d = pick(row, sel.date)
 
-    if (t.missed) { stats.miss[0]; stats.miss.title++; if (t.bad) stats.badSelectors.push(String(sel.title)) }
+    if (t.missed) { stats.miss.title++; if (t.bad) stats.badSelectors.push(String(sel.title)) }
     if (l.missed) { stats.miss.link++; if (l.bad) stats.badSelectors.push(String(sel.link)) }
     if (d.missed) { stats.miss.date++; if (d.bad) stats.badSelectors.push(String(sel.date)) }
 
