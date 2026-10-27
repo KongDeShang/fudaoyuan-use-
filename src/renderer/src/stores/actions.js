@@ -6,6 +6,7 @@ import { removeUnusedCustomFields } from '../utils/studentCustomFields'
 /**
  * 撤销删除 / 撤销导入 / 操作日志（T2-B5 part 4）。
  * 注入 refs、DATA_REFS、markDirty、canonicalPart，不反向依赖 appStore。
+ * @param {Record<string, any>} deps
  */
 export function createActions({
   logs, settings, students, dataRefs, canonicalPart, markDirty, getMutations, getSyncState
@@ -28,7 +29,7 @@ export function createActions({
    * @returns {{ok:boolean, reason?:string}}
    */
   function restoreDeleted(logId) {
-    const log = logs.value.find(l => l && l.id === logId)
+    const log = logs.value.find((/** @type {any} */ l) => l && l.id === logId)
     const u = log && log.undoDelete
     if (!u || !u.collection || !u.record) {
       return { ok: false, reason: '这条日志里没有可恢复的记录' }
@@ -57,7 +58,7 @@ export function createActions({
       return { ok: false, reason: `找不到数据集合 ${u.collection}，无法恢复` }
     }
     // 同 id 已在列表里 → 多半已经恢复过一次，别放两份进去
-    if (u.record.id && target.value.some(r => r && r.id === u.record.id)) {
+    if (u.record.id && target.value.some((/** @type {any} */ r) => r && r.id === u.record.id)) {
       return { ok: false, reason: '这条记录已经在列表里了' }
     }
     const at = Number.isInteger(u.index)
@@ -99,12 +100,12 @@ export function createActions({
    * @returns {{ok:boolean, reason?:string, removed?:number, restored?:number, customFieldsRemoved?:number, customFieldsKept?:number, collections?:string[]}}
    */
   function restoreImport(logId) {
-    const log = logs.value.find(l => l && l.id === logId)
+    const log = logs.value.find((/** @type {any} */ l) => l && l.id === logId)
     if (!log) return { ok: false, reason: '找不到这条导入记录' }
     const batchId = String(log.importBatchId || '')
     const state = typeof getSyncState === 'function' ? getSyncState() : null
     const batch = batchId && Array.isArray(state?.batches)
-      ? state.batches.find(item => item && item.batchId === batchId)
+      ? state.batches.find((/** @type {any} */ item) => item && item.batchId === batchId)
       : null
     const u = log.undoImport || (batch ? {
       kind: batch.kind,
@@ -121,7 +122,7 @@ export function createActions({
   function restoreImportBatch(batchId) {
     const state = typeof getSyncState === 'function' ? getSyncState() : null
     const batch = Array.isArray(state?.batches)
-      ? state.batches.find(item => item && item.batchId === batchId)
+      ? state.batches.find((/** @type {any} */ item) => item && item.batchId === batchId)
       : null
     if (!batch) return { ok: false, reason: '本机找不到这次导入的回退凭据' }
     if (batch.restoredAt) return { ok: false, reason: '这次导入已经撤销过' }
@@ -239,8 +240,9 @@ export function createActions({
    * 撤销一次重复学生合并：把重复档案放回原位置，主档案与关联记录恢复原样。
    * @param {string} logId
    */
+  /** @param {any} logId */
   function restoreMerge(logId) {
-    const log = logs.value.find(l => l && l.id === logId)
+    const log = logs.value.find((/** @type {any} */ l) => l && l.id === logId)
     const u = log && log.mergeUndo
     if (!u || !u.primaryBefore) {
       return { ok: false, reason: '这条日志里没有可撤销的合并台账' }
@@ -254,12 +256,12 @@ export function createActions({
     let restoredStudents = 0
     for (const item of (u.duplicates || [])) {
       if (!item || !item.record || !item.record.id) continue
-      if (list.some(s => s && s.id === item.record.id)) continue
+      if (list.some((/** @type {any} */ s) => s && s.id === item.record.id)) continue
       const at = Number.isInteger(item.index) ? Math.min(Math.max(item.index, 0), list.length) : list.length
       list.splice(at, 0, item.record)
       restoredStudents += 1
     }
-    const primary = list.find(s => s && s.id === u.primaryId)
+    const primary = list.find((/** @type {any} */ s) => s && s.id === u.primaryId)
     if (primary) Object.assign(primary, u.primaryBefore)
     else if (u.primaryBefore) list.push(u.primaryBefore)
     let restoredRecords = 0
@@ -267,7 +269,7 @@ export function createActions({
       const target = dataRefs[canonicalPart(group.collection)]
       if (!target || !Array.isArray(target.value)) continue
       for (const item of (group.records || [])) {
-        const rec = target.value.find(r => r && r.id === item.id)
+        const rec = target.value.find((/** @type {any} */ r) => r && r.id === item.id)
         if (!rec || !item.before) continue
         Object.assign(rec, item.before)
         restoredRecords += 1
@@ -287,8 +289,9 @@ export function createActions({
   }
 
   /** 撤销批量删除：把每条按原位置放回。 */
+  /** @param {any} logId */
   function restoreBatchDelete(logId) {
-    const log = logs.value.find(l => l && l.id === logId)
+    const log = logs.value.find((/** @type {any} */ l) => l && l.id === logId)
     const u = log && log.undoBatchDelete
     if (!u || !u.collection) return { ok: false, reason: '这条日志里没有可撤销的批量删除' }
     const target = dataRefs[canonicalPart(u.collection)]
@@ -297,7 +300,7 @@ export function createActions({
     const list = target.value
     for (const item of (u.records || [])) {
       if (!item || !item.record || !item.record.id) continue
-      if (list.some(r => r && r.id === item.record.id)) continue
+      if (list.some((/** @type {any} */ r) => r && r.id === item.record.id)) continue
       const at = Number.isInteger(item.index) ? Math.min(Math.max(item.index, 0), list.length) : list.length
       list.splice(at, 0, item.record)
       restored += 1
@@ -315,6 +318,10 @@ export function createActions({
     return { ok: true, restored }
   }
 
+  /**
+   * @param {any} entry
+   * @param {any} options
+   */
   function addLog(entry, options = {}) {
     const log = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),

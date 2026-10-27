@@ -32,11 +32,14 @@ import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
 const CANCELED = Symbol('canceled')
 
+/** @param {any} err */
 function isCancel(err) {
   return err === CANCELED || err === 'cancel' || err === 'close'
 }
 
-/** 问一次口令（解密用） */
+/** 问一次口令（解密用）
+ * @param {any} message
+ */
 async function askPassword(message) {
   try {
     const { value } = await ElMessageBox.prompt(message, '备份口令', {
@@ -93,6 +96,7 @@ async function askNewPassword() {
  * 此前首页读的是 settings.backup_schedule——这个键全项目没有任何地方写过，
  * 于是「备份状态」永远显示写死的「手动」。与其删掉这块，不如把真实数据补上：
  * 辅导员确实需要知道"上次备份是什么时候"。
+ * @param {any} store
  */
 function recordExport(store, { encrypted = false } = {}) {
   store.settings = {
@@ -103,7 +107,10 @@ function recordExport(store, { encrypted = false } = {}) {
   store.markDirty('settings')
 }
 
-/** 记一笔导入历史（只保留最近 20 条），同样供首页显示 */
+/** 记一笔导入历史（只保留最近 20 条），同样供首页显示
+ * @param {any} store
+ * @param {any} stats
+ */
 function recordImport(store, stats) {
   const history = Array.isArray(store.settings?.importHistory) ? store.settings.importHistory : []
   store.settings = {
@@ -113,7 +120,10 @@ function recordImport(store, stats) {
   store.markDirty('settings')
 }
 
-/** 触发浏览器下载 */
+/** 触发浏览器下载
+ * @param {any} filename
+ * @param {any} text
+ */
 function download(filename, text) {
   const blob = new Blob([text], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -263,6 +273,8 @@ export async function exportMigrationBackupFlow() {
  * `action` 只改**动作名**（"导入" / "回滚"）。表格里的栏目、计数、缺失判断
  * 一个字都不变 —— 批次六的回滚也用这一份，正是为了不让"这份备份里有什么"
  * 出现第二种算法。
+ * @param {any} store
+ * @param {any} data
  */
 export function buildImportReport(store, data, { action = '导入' } = {}) {
   const info = analyzeBackup(data)
@@ -357,8 +369,8 @@ export async function validateBackupFlow(store) {
       ? '<p><b>版本升级：</b>v' + migrated.fromVersion + ' → 当前版本（' + migrated.steps.length + ' 步）。</p>'
       : ''
     await ElMessageBox.alert(
-      '<p><b>可以恢复。</b>这份备份包含 ' + (incoming.stats.students || 0) + ' 名学生、' + incoming.total + ' 条记录；' +
-      '当前本机是 ' + (current.stats.students || 0) + ' 名学生、' + current.total + ' 条记录。</p>' + steps + missing +
+      '<p><b>可以恢复。</b>这份备份包含 ' + ((/** @type {any} */ (incoming.stats)).students || 0) + ' 名学生、' + incoming.total + ' 条记录；' +
+      '当前本机是 ' + ((/** @type {any} */ (current.stats)).students || 0) + ' 名学生、' + current.total + ' 条记录。</p>' + steps + missing +
       '<p>本次只检查，没有改动任何数据。</p>',
       '备份检查',
       { dangerouslyUseHTMLString: true, confirmButtonText: '知道了' }
@@ -372,6 +384,7 @@ export async function validateBackupFlow(store) {
  * 完整备份（含附件/资料文件）。与 JSON 备份并存：
  *   · JSON = 仅数据，体积小、旧版也能导入；
  *   · ZIP = 数据 + attachments/documents/旧附件目录，换机用这个。
+ * @param {any} store
  */
 export async function exportArchiveFlow(store) {
   if (!isElectron()) {
@@ -413,6 +426,7 @@ export async function exportArchiveFlow(store) {
 /**
  * 从完整 ZIP 恢复：先解到临时目录，确认导入数据成功后才搬文件。
  * 用户取消确认 → 丢弃暂存目录，现有数据一个字节不动。
+ * @param {any} store
  */
 export async function importArchiveFlow(store) {
   if (!isElectron()) {
@@ -461,10 +475,10 @@ export async function importArchiveFlow(store) {
     if (!committed || committed.ok === false) {
       ElMessage.warning('数据已恢复，但材料文件未能全部落位：' + (committed?.error || '请重试'))
     } else {
-      const migratedNote = result.migration?.steps?.length
-        ? `（已从 v${result.migration.fromVersion} 备份升级）`
+      const migratedNote = (/** @type {any} */ (result.migration))?.steps?.length
+        ? `（已从 v${(/** @type {any} */ (result.migration)).fromVersion} 备份升级）`
         : ''
-      ElMessage.success(`完整备份已恢复，共 ${result.stats.students} 名学生${migratedNote}`)
+      ElMessage.success(`完整备份已恢复，共 ${(/** @type {any} */ (result.stats)).students} 名学生${migratedNote}`)
     }
     if (Array.isArray(picked.missing) && picked.missing.length) {
       ElMessage.warning(`有 ${picked.missing.length} 份材料文件不在 ZIP 里，恢复后会显示“文件不在本机”`)
@@ -476,6 +490,7 @@ export async function importArchiveFlow(store) {
   }
 }
 
+/** @param {any} store */
 export async function importBackupFlow(store) {
   try {
     let source
@@ -534,11 +549,11 @@ export async function importBackupFlow(store) {
     // 先记的话这一笔会被覆盖掉。
     recordImport(store, applied.stats)
     // 迁移过的旧备份要说一声，否则用户不会知道"学生档案里那些空白列是怎么好的"。
-    const migratedNote = applied.migration?.steps?.length
-      ? `（已从 v${applied.migration.fromVersion} 备份升级）`
+    const migratedNote = (/** @type {any} */ (applied.migration))?.steps?.length
+      ? `（已从 v${(/** @type {any} */ (applied.migration)).fromVersion} 备份升级）`
       : ''
     ElMessage.success(
-      `导入成功，共恢复 ${applied.stats.students} 名学生${migratedNote}`
+      `导入成功，共恢复 ${(/** @type {any} */ (applied.stats)).students} 名学生${migratedNote}`
     )
   } catch (err) {
     if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))
@@ -558,6 +573,7 @@ export async function importBackupFlow(store) {
  *
  * @returns {Promise<{ ok: boolean, path?: string, dir?: string, skipped?: boolean,
  *   reason?: string, canceled?: boolean, error?: string }>}
+ * @param {any} store
  */
 export async function autoBackupFlow(store) {
   const payload = buildBackupPayload(store)

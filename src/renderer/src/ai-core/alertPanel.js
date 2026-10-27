@@ -56,12 +56,12 @@ export const RULE_DESCRIPTIONS = {
 /**
  * 组装预警规则面板草稿。
  *
- * @param {Object} store
- * @param {Object} opts 可选；settings 覆盖规则阈值
+ * @param {any} store
+ * @param {any} opts 可选；settings 覆盖规则阈值
  */
 export function buildAlertPanel (store, opts = {}) {
   const settings = opts.settings || store.settings || {}
-  const alerts = scanAlerts(store, { settings })
+  const alerts = /** @type {any[]} */ (scanAlerts(store, { settings }))
 
   // 按 ruleId 分组当前命中
   const hitsByRule = new Map()
@@ -71,6 +71,7 @@ export function buildAlertPanel (store, opts = {}) {
     hitsByRule.set(a.ruleId, list)
   }
 
+  /** @type {Record<string, any>} */
   const bySeverity = {}
   for (const r of DEFAULT_RULES) {
     const s = r.severity || 'info'
@@ -81,15 +82,15 @@ export function buildAlertPanel (store, opts = {}) {
 
   const lines = ['预警规则面板 · 本机数据算出']
   lines.push(`共 ${DEFAULT_RULES.length} 条规则，当前触发 ${alerts.length} 条告警（` +
-    `${Object.keys(bySeverity).map(s => `${SEVERITY_LABEL[s] || s} ${(bySeverity[s] || []).reduce((n, r) => n + r.hits.length, 0)}`).join(' / ')}）`)
-  for (const sev of Object.keys(bySeverity).sort((a, b) => SEVERITY_ORDER[a] - SEVERITY_ORDER[b])) {
+    `${Object.keys(bySeverity).map(s => `${(/** @type {Record<string, string>} */ (SEVERITY_LABEL))[s] || s} ${(bySeverity[s] || []).reduce((/** @type {any} */ n, /** @type {any} */ r) => n + r.hits.length, 0)}`).join(' / ')}）`)
+  for (const sev of Object.keys(bySeverity).sort((a, b) => (/** @type {Record<string, number>} */ (SEVERITY_ORDER))[a] - (/** @type {Record<string, number>} */ (SEVERITY_ORDER))[b])) {
     const rules = bySeverity[sev]
-    lines.push(`【${SEVERITY_LABEL[sev] || sev}】`)
+    lines.push(`【${(/** @type {Record<string, string>} */ (SEVERITY_LABEL))[sev] || sev}】`)
     for (const r of rules) {
-      const cat = CATEGORY_LABEL[r.category] || r.category || '其他'
-      const head = `${r.name}（${cat}）：${RULE_DESCRIPTIONS[r.id] || '见规则定义'}`
+      const cat = (/** @type {Record<string, string>} */ (CATEGORY_LABEL))[r.category] || r.category || '其他'
+      const head = `${r.name}（${cat}）：${(/** @type {Record<string, string>} */ (RULE_DESCRIPTIONS))[r.id] || '见规则定义'}`
       lines.push(r.hits.length
-        ? `⚠️ ${head} → 当前命中 ${r.hits.length} 人（${r.hits.slice(0, 4).map(h => `${h.studentName}（${classOf(store, h.studentId)}）`).join('、')}${r.hits.length > 4 ? `，另有 ${r.hits.length - 4} 人` : ''}）`
+        ? `⚠️ ${head} → 当前命中 ${r.hits.length} 人（${r.hits.slice(0, 4).map((/** @type {any} */ h) => `${h.studentName}（${classOf(store, h.studentId)}）`).join('、')}${r.hits.length > 4 ? `，另有 ${r.hits.length - 4} 人` : ''}）`
         : `· ${head}`)
     }
   }
@@ -103,8 +104,11 @@ export function buildAlertPanel (store, opts = {}) {
   }
 }
 
-/** 按 studentId 反查班级（记录里没有班级字段时的兜底） */
+/** 按 studentId 反查班级（记录里没有班级字段时的兜底）
+ * @param {any} store
+ * @param {any} id
+ */
 function classOf (store, id) {
-  const s = (store.students || []).find(x => x.id === id)
+  const s = (/** @type {any[]} */ (store.students) || []).find((/** @type {any} */ x) => x.id === id)
   return s ? s.class : '未分班'
 }

@@ -37,6 +37,7 @@ export const UNKNOWN_CLASS = '未分班'
 /**
  * 班名清单的**兼容读法**：新版是数组，旧版是一根逗号串（`"计科1班,计科2班"`）。
  * 侧边栏那份 `toArr` 是同一件事，但那边在组件里、别的模块取不到。
+ * @param {any} v
  */
 export function toClassNameList(v) {
   if (Array.isArray(v)) return v.map(x => String(x).trim()).filter(Boolean)
@@ -54,9 +55,11 @@ export function toClassNameList(v) {
  * 段类型不一致时（比如 `'1班'` 对 `'计算机1班'`）回落到 localeCompare ——
  * 这种对比在真实数据里不该出现，但**必须给一个确定的结果**：不稳定排序
  * 会让同一个列表每次刷新换个顺序。
+ * @param {any} a
+ * @param {any} b
  */
 export function naturalCompare(a, b) {
-  const seg = (s) => String(s ?? '').match(/\d+|\D+/g) || []
+  const seg = (/** @type {any} */ s) => String(s ?? '').match(/\d+|\D+/g) || []
   const A = seg(a)
   const B = seg(b)
   const n = Math.max(A.length, B.length)
@@ -84,6 +87,7 @@ export function naturalCompare(a, b) {
  *
  * 未分班不是一个班，它是「学生表里 class 没填」的兜底分组。按拼音排它会
  * 插在中间（'未' 在 '计' 前面还是后面要看数据），混在十个真班中间很难看。
+ * @param {any} list
  */
 export function sortClasses(list) {
   return [...list].filter(Boolean).sort(classCompare)
@@ -91,6 +95,8 @@ export function sortClasses(list) {
 
 /**
  * 两个**班名**的先后：自然序，「未分班」垫底。上面 `sortClasses` 用的就是它。
+ * @param {any} a
+ * @param {any} b
  */
 export function classCompare(a, b) {
   const au = a === UNKNOWN_CLASS
@@ -106,6 +112,8 @@ export function classCompare(a, b) {
  * 「计算机10班」排在「计算机2班」前面，而「未分班」按拼音插在十个真班中间。
  * 分组对象是 `{ key, label, count }`，按班名比 —— 取 key 优先（它是分组键，
  * label 只是显示文字）。
+ * @param {any} a
+ * @param {any} b
  */
 export function classGroupSort(a, b) {
   return classCompare(a?.key ?? a?.label, b?.key ?? b?.label)
@@ -118,6 +126,8 @@ export function classGroupSort(a, b) {
  * 同一份数据在不同页面上可能落进不同的组（有的页面还顺手拿记录自带的
  * `className` 兜底，有的不拿）。口径只有一处：学生此刻归哪个班。
  * 与 `useGroupDrill` 的默认 `keyOf`、`warnClue` 的分班方式是同一个。
+ * @param {any} store
+ * @param {any} studentName
  */
 export function classNameOf(store, studentName) {
   return store?.classOf?.(studentName) || UNKNOWN_CLASS
@@ -137,6 +147,7 @@ export function classNameOf(store, studentName) {
  *
  * 用两张 Set 索引而不是每条学生扫一遍 focus/psych：300 名学生 × 几百条记录
  * 是几十万次比较，卡片每次重渲染都要重来。
+ * @param {any} store
  */
 export function classStats(store) {
   const focusIds = new Set()
@@ -180,6 +191,7 @@ export const EMPTY_STATS = Object.freeze({ className: '', total: 0, male: 0, fem
  *     多半是导入名单时带进来的班（比如同事临时托管的），辅导员看到才知道要不要认领。
  * 只取一边都会丢信息：只取登记的那边，导入进来的班整个消失；
  * 只取学生那边，刚建好还没导名单的班不存在。
+ * @param {any} store
  */
 export function managedClasses(store) {
   const stats = classStats(store)
@@ -194,14 +206,21 @@ export function managedClasses(store) {
   }))
 }
 
-/** 某个班的档案（班主任 / 备注 / 标签）；没登记过就返回空对象 */
+/** 某个班的档案（班主任 / 备注 / 标签）；没登记过就返回空对象
+ * @param {any} store
+ * @param {any} className
+ */
 export function classInfoOf(store, className) {
   const all = store?.settings?.classInfo
   if (!all || !className) return {}
   return all[className] || {}
 }
 
-/** 改某个班的档案；`patch` 里值为空串 / null 的键直接删掉，不留空壳 */
+/** 改某个班的档案；`patch` 里值为空串 / null 的键直接删掉，不留空壳
+ * @param {any} store
+ * @param {any} className
+ * @param {any} patch
+ */
 export function classInfoPatch(store, className, patch) {
   if (!className) return store?.settings
   const all = { ...(store.settings?.classInfo || {}) }
@@ -224,13 +243,15 @@ export function classInfoPatch(store, className, patch) {
  * 没有预警时返回空串（**不返回「一切正常」**）——「没查到预警记录」和
  * "这个班确实都好好的"不是一回事，前者更可能是"这学期的摸排还没录"。
  * 要不要把空串显示成「一切正常」，由调用方决定（ClassCard 的 ok 开关）。
+ * @param {any} store
+ * @param {any} className
  */
 export function warnClue(store, className) {
   if (!className) return ''
   // 班级一律从姓名回查学生（与 useGroupDrill 的分组键同一个口径）；查不到才用
   // 记录自带的班级字段兜底 —— 老数据的记录里可能存过 className
-  const classOfRecord = (w) => (store?.classOf?.(w.studentName) || '') || w.className || UNKNOWN_CLASS
-  const list = (store?.warnhelp || []).filter(w => classOfRecord(w) === className)
+  const classOfRecord = (/** @type {any} */ w) => (store?.classOf?.(w.studentName) || '') || w.className || UNKNOWN_CLASS
+  const list = (store?.warnhelp || []).filter((/** @type {any} */ w) => classOfRecord(w) === className)
   if (!list.length) return ''
   const red = list.filter(isRedWarn).length
   return red ? `学业预警 ${list.length} 人（红 ${red}）` : `学业预警 ${list.length} 人`

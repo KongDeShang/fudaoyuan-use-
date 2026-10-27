@@ -30,6 +30,11 @@ import { auditStudentRelations } from '../utils/studentDataHealth'
 import { isStandardGrade, isStandardNation } from '../utils/normalize/dict'
 
 /** 体检一个学生档案字段：缺多少人、前几名名单（带班级） */
+/**
+ * @param {any[]} students
+ * @param {(s: any) => boolean} test
+ * @param {any} label
+ */
 function missingOf (students, test, label) {
   const bad = students.filter(test)
   return {
@@ -45,10 +50,10 @@ const NAME_RE = /\S/
 /**
  * 全量体检。
  *
- * @param {Object} store 纯数据 store（students + 各记录集合）
+ * @param {Record<string, any>} store 纯数据 store（students + 各记录集合）
  * @returns {{
- *   studentIssues: Array<{label,count,names,rest}>,
- *   orphanIssues:  Array<{label,count}>,
+ *   studentIssues: Array<{label: string, count: number, names: string, rest: number}>,
+ *   orphanIssues:  Array<{label: string, count: number}>,
  *   totalStudents: number, totalOrphans: number,
  *   ok: boolean, grade: string,
  *   issueKinds: number, scopeCount: number, ambiguousCount: number
@@ -81,6 +86,7 @@ export function runDataHealth (store) {
   // 工具各说各话（模块 H 合并前这里只看 studentName 是否为空，会漏掉
   // "id 指向已删学生"的失联记录，也会把 store 里驼峰 key 的 compAwards/
   // compWorks 静默漏扫）。
+  /** @type {Record<string, string>} */
   const SCOPE_LABELS = {
     talks: '谈心谈话', scores: '成绩', psych: '心理摸排',
     warnhelp: '学业预警', finance: '家庭困难', honor: '评优榜样',
@@ -94,7 +100,7 @@ export function runDataHealth (store) {
   const orphanIssues = []
   let totalOrphans = 0
   for (const key of Object.keys(SCOPE_LABELS)) {
-    const meta = audit.collections[key]
+    const meta = (/** @type {Record<string, any>} */ (audit.collections))[key]
     if (!meta) continue
     if (meta.orphan) {
       orphanIssues.push({ label: SCOPE_LABELS[key], count: meta.orphan })
@@ -110,7 +116,9 @@ export function runDataHealth (store) {
   return { studentIssues, orphanIssues, totalStudents: total, totalOrphans, ok, grade, issueKinds, scopeCount: Object.keys(SCOPE_LABELS).length, ambiguousCount: audit.ambiguousNames.length }
 }
 
-/** 把体检结果组装成 AI 回答草稿 */
+/** 把体检结果组装成 AI 回答草稿
+ * @param {any} report
+ */
 export function buildDataHealthDraft (report) {
   const lines = ['数据体检 · 本机数据算出']
   lines.push(`体检范围：${report.totalStudents} 名学生、${report.scopeCount || 18} 个记录栏目`)
@@ -149,7 +157,10 @@ export function buildDataHealthDraft (report) {
   }
 }
 
-/** answer.js 用：把纯 store 变成体检草稿 */
+/** answer.js 用：把纯 store 变成体检草稿
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildDataHealth (store, opts) {
   return buildDataHealthDraft(runDataHealth(store))
 }

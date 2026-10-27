@@ -28,7 +28,9 @@
 const defaultFs = require('fs')
 const defaultPath = require('path')
 
-/** 报告目录（诊断导出也读它） */
+/** 报告目录（诊断导出也读它）
+ * @param {any} userDataDir
+ */
 function crashReportsDir(userDataDir) {
   return defaultPath.join(userDataDir, 'crash-reports')
 }
@@ -60,6 +62,7 @@ function formatCrashReport({ kind, error, meta = {}, now = new Date() }) {
   return lines.join('\n')
 }
 
+/** @param {any} d */
 function toIso(d) {
   try {
     return new Date(d).toISOString()
@@ -73,6 +76,7 @@ function toIso(d) {
  * 只会让原始错误消失）。
  *
  * 文件名用时间戳 + 序号：同一毫秒内的两次崩溃（启动即崩的场景）不会互相覆盖。
+ * @param {any} opts
  */
 function writeCrashReport({ dir, text, fs = defaultFs, path = defaultPath, now = new Date(), keep = 20 }) {
   try {
@@ -89,12 +93,14 @@ function writeCrashReport({ dir, text, fs = defaultFs, path = defaultPath, now =
   }
 }
 
-/** 只留最近 keep 份；顺带清掉目录里明显不是报告的东西不管（不是我们写的就不动） */
+/** 只留最近 keep 份；顺带清掉目录里明显不是报告的东西不管（不是我们写的就不动）
+ * @param {any} opts
+ */
 function rotateReports({ dir, fs = defaultFs, path = defaultPath, keep = 20 }) {
   try {
     const files = fs.readdirSync(dir)
-      .filter((f) => f.endsWith('.log'))
-      .map((f) => ({ f, t: safeMtime(fs, path.join(dir, f)), k: reportSortKey(f) }))
+      .filter((/** @type {any} */ f) => f.endsWith('.log'))
+      .map((/** @type {any} */ f) => ({ f, t: safeMtime(fs, path.join(dir, f)), k: reportSortKey(f) }))
       .sort(byNewestFirst)
     for (const { f } of files.slice(keep)) {
       try {
@@ -120,6 +126,7 @@ const REPORT_NAME_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)(?:-(\d+))?
  *
  * 文件名里的时刻是定宽 ISO，字典序即时间序；序号补零后同毫秒内也按先后排。
  * 不是我们命名的文件返回 null，退回按 mtime 比。
+ * @param {any} file
  */
 function reportSortKey(file) {
   const m = REPORT_NAME_RE.exec(file)
@@ -127,12 +134,19 @@ function reportSortKey(file) {
   return `${m[1]}\u0000${String(Number(m[2] || 0)).padStart(9, '0')}`
 }
 
-/** 新的在前：名字认得出来就按名字（确定），认不出来才退回 mtime */
+/** 新的在前：名字认得出来就按名字（确定），认不出来才退回 mtime
+ * @param {any} a
+ * @param {any} b
+ */
 function byNewestFirst(a, b) {
   if (a.k !== null && b.k !== null && a.k !== b.k) return a.k < b.k ? 1 : -1
   return b.t - a.t
 }
 
+/**
+ * @param {any} fs
+ * @param {any} file
+ */
 function safeMtime(fs, file) {
   try {
     return fs.statSync(file).mtimeMs
@@ -141,12 +155,14 @@ function safeMtime(fs, file) {
   }
 }
 
-/** 列出已有报告（新的在前），供诊断导出用 */
+/** 列出已有报告（新的在前），供诊断导出用
+ * @param {any} opts
+ */
 function listCrashReports({ dir, fs = defaultFs, path = defaultPath }) {
   try {
     return fs.readdirSync(dir)
-      .filter((f) => f.endsWith('.log'))
-      .map((f) => {
+      .filter((/** @type {any} */ f) => f.endsWith('.log'))
+      .map((/** @type {any} */ f) => {
         const full = path.join(dir, f)
         let size = 0
         let mtime = 0
@@ -158,7 +174,7 @@ function listCrashReports({ dir, fs = defaultFs, path = defaultPath }) {
         return { file: f, size, mtime, k: reportSortKey(f) }
       })
       .sort(byNewestFirst)
-      .map(({ k, ...rest }) => rest)
+      .map((/** @type {any} */ { k, ...rest }) => rest)
   } catch (_) {
     return []
   }
@@ -166,9 +182,10 @@ function listCrashReports({ dir, fs = defaultFs, path = defaultPath }) {
 
 /**
  * 接上 Electron 的事件。依赖全部注入，测试里用假 app / 假 dialog 就能跑。
+ * @param {any} deps
  */
 function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = defaultPath, now = () => new Date(), keep = 20, log = console }) {
-  const report = (kind, error, extra) => {
+  const report = (/** @type {any} */ kind, /** @type {any} */ error, /** @type {any} */ extra = {}) => {
     const text = formatCrashReport({
       kind,
       error,
@@ -189,7 +206,7 @@ function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = d
     return file
   }
 
-  process.on('uncaughtException', (error) => {
+  process.on('uncaughtException', (/** @type {any} */ error) => {
     const file = report('uncaughtException', error)
     try {
       dialog.showMessageBoxSync({
@@ -203,13 +220,13 @@ function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = d
     app.exit(1)
   })
 
-  process.on('unhandledRejection', (reason) => {
+  process.on('unhandledRejection', (/** @type {any} */ reason) => {
     report('unhandledRejection', reason)
   })
 
   // clean-exit / killed 不是崩溃：正常退出与"被任务管理器结束"都会走到这里
   const BENIGN = new Set(['clean-exit', 'killed', 'launch-failed'])
-  app.on('render-process-gone', (_event, contents, details) => {
+  app.on('render-process-gone', (/** @type {any} */ _event, /** @type {any} */ contents, /** @type {any} */ details) => {
     if (BENIGN.has(details && details.reason)) return
     const file = report('render-process-gone', new Error(`渲染进程退出：${details && details.reason}`), {
       退出码: details && details.exitCode
@@ -229,7 +246,7 @@ function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = d
     if (reload && contents && !contents.isDestroyed()) contents.reload()
   })
 
-  app.on('child-process-gone', (_event, details) => {
+  app.on('child-process-gone', (/** @type {any} */ _event, /** @type {any} */ details) => {
     if (BENIGN.has(details && details.reason)) return
     report('child-process-gone', new Error(`子进程退出：${details && details.type}/${details && details.reason}`), {
       退出码: details && details.exitCode

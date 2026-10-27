@@ -58,7 +58,9 @@ export const STUDENT_FIELD_LABELS = {
  */
 export const SENSITIVE_STUDENT_FIELDS = ['idCard', 'phone', 'homeAddr', 'emergency', 'family']
 
-/** 由出生日期算周岁（格式 YYYY-MM-DD / YYYY-M-D），算不出返回 null */
+/** 由出生日期算周岁（格式 YYYY-MM-DD / YYYY-M-D），算不出返回 null
+ * @param {any} birthday
+ */
 export function calcAge(birthday) {
   const m = String(birthday || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
   if (!m) return null
@@ -77,6 +79,8 @@ export function calcAge(birthday) {
  * 从问题里提取学生姓名：**最长全名优先**（"张伟的处分" 不会先被 "伟的" 截走），
  * 找不到全名时支持「马*」这类模糊写法，返回同姓学生名单。
  * @returns {string | {fuzzy:string,names:string[]} | null}
+ * @param {any} question
+ * @param {any[]} students
  */
 export function extractStudentName(question, students) {
   const q = String(question || '')
@@ -105,6 +109,8 @@ export function extractStudentName(question, students) {
  *     才触发；「哪个同学」「同学们」这种不含姓氏的不会命中。
  *
  * @returns {{fuzzy:string, names:string[]} | null} names 可能是多人（同姓）
+ * @param {any} question
+ * @param {any[]} students
  */
 export function fuzzyStudentMatch(question, students) {
   const q = String(question || '')
@@ -118,16 +124,21 @@ export function fuzzyStudentMatch(question, students) {
   return { fuzzy: m[1], names: same }
 }
 
-/** 按姓名匹配 resolve 出学生记录（支持重名：全部返回） */
+/** 按姓名匹配 resolve 出学生记录（支持重名：全部返回）
+ * @param {any} studentMatch
+ * @param {any} store
+ */
 export function resolveStudentMatches(studentMatch, store) {
-  const students = store.students || []
+  const students = /** @type {any[]} */ (store.students) || []
   if (typeof studentMatch === 'string') {
     return students.filter(s => String(s.name) === studentMatch)
   }
   return students.filter(s => studentMatch.names.includes(String(s.name)))
 }
 
-/** 命中问题的学生档案字段（多个字段词可同时命中，如「电话以及身份证号」） */
+/** 命中问题的学生档案字段（多个字段词可同时命中，如「电话以及身份证号」）
+ * @param {any} question
+ */
 export function matchedStudentFields(question) {
   const q = String(question || '')
   const hits = []
@@ -137,7 +148,10 @@ export function matchedStudentFields(question) {
   return hits
 }
 
-/** 把学生档案某字段渲染成人话（宿舍 / 紧急联系人 / 家庭情况需要拼装） */
+/** 把学生档案某字段渲染成人话（宿舍 / 紧急联系人 / 家庭情况需要拼装）
+ * @param {any} student
+ * @param {any} key
+ */
 export function renderStudentField(student, key) {
   const s = student || {}
   switch (key) {
@@ -150,7 +164,7 @@ export function renderStudentField(student, key) {
     case 'family': {
       const fam = s.family
       if (!fam || !Array.isArray(fam.members) || !fam.members.length) return '未登记'
-      const members = fam.members.map(m => {
+      const members = fam.members.map((/** @type {any} */ m) => {
         const bits = [m.role, m.name, m.job && `（${m.job}）`, m.health && m.health !== '无' ? `身体${m.health}` : '', m.note && m.note !== '无' ? `备注：${m.note}` : ''].filter(Boolean)
         return bits.join(' ')
       })
@@ -170,6 +184,10 @@ export function renderStudentField(student, key) {
 /**
  * 学生档案字段查询。
  * 字段词命中才作答（"张伟的电话"）；force=true 时无字段词也给出常用信息（"张伟"）。
+ * @param {any} question
+ * @param {any} studentMatch
+ * @param {any} store
+ * @param {any} options
  */
 export function buildStudentInfoAnswer(question, studentMatch, store, options = {}) {
   const students = resolveStudentMatches(studentMatch, store)
@@ -183,11 +201,11 @@ export function buildStudentInfoAnswer(question, studentMatch, store, options = 
     lines.push(`${s.name} · ${s.class || ''} · ${s.gender || ''}`)
     if (force) {
       for (const k of ['studentNo', 'phone', 'idCard', 'dorm', 'homeAddr', 'politicalStatus', 'nation', 'birthday', 'emergency', 'family']) {
-        lines.push(`· ${STUDENT_FIELD_LABELS[k]}：${renderStudentField(s, k)}`)
+        lines.push(`· ${(/** @type {Record<string, string>} */ (STUDENT_FIELD_LABELS))[k]}：${renderStudentField(s, k)}`)
       }
     } else {
       for (const k of fields) {
-        lines.push(`· ${STUDENT_FIELD_LABELS[k]}：${renderStudentField(s, k)}`)
+        lines.push(`· ${(/** @type {Record<string, string>} */ (STUDENT_FIELD_LABELS))[k]}：${renderStudentField(s, k)}`)
       }
     }
   }

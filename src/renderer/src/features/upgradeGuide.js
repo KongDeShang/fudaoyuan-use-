@@ -81,7 +81,7 @@ export async function promptUpgrade(key, opts = {}) {
   if (!opts.force && !shouldPrompt(key)) return false
   markPrompted(key)
 
-  const name = (c.flag && c.flag.name) || '这个功能'
+  const name = (c.flag && (/** @type {any} */ (c.flag)).name) || '这个功能'
   const to = c.requiredTierName || '更高的档位'
   const body = c.upgradeHint ? `${name}：${c.upgradeHint}。` : `${name}在${to}里。`
   const title = `升级到${to}`

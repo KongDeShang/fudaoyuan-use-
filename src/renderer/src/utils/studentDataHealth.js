@@ -68,7 +68,10 @@ export const STUDENT_COLLECTIONS = [
  */
 export const NAME_MENTION_COLLECTIONS = ['dorm', 'meeting']
 
-/** 取记录上第一个有值的字段。 */
+/** 取记录上第一个有值的字段。
+ * @param {any} rec
+ * @param {any} keys
+ */
 function pickKey(rec, keys) {
   for (const k of keys) {
     const v = rec?.[k]
@@ -83,6 +86,8 @@ function pickKey(rec, keys) {
  * **必须同时索引往届生**：毕业生从 students 移到 alumni 之后，他们的谈话、
  * 成绩、就业记录仍然合理地指向自己的 studentId/姓名。只索引 students 的话，
  * 这些记录会被整批报成"无主"，体检页会催着辅导员去清理根本没问题的东西。
+ * @param {any} students
+ * @param {any[]} alumni
  */
 function buildIndexes(students, alumni = []) {
   const nameIndex = new Map()
@@ -107,15 +112,17 @@ function buildIndexes(students, alumni = []) {
  *   missingIdTotal: number,   // 缺 studentId 的记录数
  *   orphanTotal: number,      // 既无有效 id 又无法按姓名唯一命中的记录数
  *   collections: Object,      // 每个集合的 { total, missingId, orphan }
- *   orphans: Array,           // 无主记录明细
- *   ambiguousNames: Array,    // 同名学生（串档风险）
+ *   orphans: any[],           // 无主记录明细
+ *   ambiguousNames: any[],    // 同名学生（串档风险）
  *   mentionOnlyCollections: string[] // 有意不纳入统计的集合（见 NAME_MENTION_COLLECTIONS）
  * }}
+ * @param {any} store
  */
 export function auditStudentRelations(store) {
   const students = store.students || []
   const { nameIndex, idSet } = buildIndexes(students, store.alumni)
 
+  /** @type {Record<string, any>} */
   const collections = {}
   const orphans = []
   let missingIdTotal = 0
@@ -171,12 +178,14 @@ export function auditStudentRelations(store) {
  * @returns {{
  *   totalRecords:number, studentCount:number, validTotal:number, missingIdTotal:number,
  *   fixableTotal:number, ambiguousTotal:number, orphanTotal:number,
- *   collections:Object, fixes:Array, ambiguous:Array, orphans:Array
+ *   collections:Object, fixes:any[], ambiguous:any[], orphans:any[]
  * }}
+ * @param {any} store
  */
 export function planStudentIdBackfill(store) {
   const students = store.students || []
   const { nameIndex, idSet } = buildIndexes(students, store.alumni)
+  /** @type {Record<string, any>} */
   const collections = {}
   const fixes = []
   const ambiguous = []
@@ -262,7 +271,7 @@ export function bindStudentIdToRecord(store, { collection, recordId, studentId }
   const c = STUDENT_COLLECTIONS.find(x => x.key === collection)
   if (!c) throw new Error(`未知的学生记录集合：${collection}`)
   const list = store[collection] || []
-  const rec = list.find(r => String(r.id) === String(recordId))
+  const rec = list.find((/** @type {any} */ r) => String(r.id) === String(recordId))
   if (!rec) throw new Error('记录已不在本机，请重新体检')
   const student = [...(store.students || []), ...(store.alumni || [])]
     .find(s => String(s.id) === String(studentId))
@@ -285,6 +294,7 @@ export function bindStudentIdToRecord(store, { collection, recordId, studentId }
  *
  * @returns {{ fixed:number, ambiguousSkipped:number, noName:number, collectionsTouched:string[],
  *   changes: Array<{collection:string, recordId:string, name:string, before:string, after:string}> }}
+ * @param {any} store
  */
 export function backfillStudentIds(store) {
   const students = store.students || []
@@ -330,6 +340,9 @@ export function backfillStudentIds(store) {
  * 归属判定：优先 `studentId` 精确命中；没有 id 时才用旧姓名兜底（覆盖历史脏数据）。
  *
  * @returns {number} 同步了多少条记录
+ * @param {any} store
+ * @param {any} student
+ * @param {any} oldName
  */
 export function syncStudentRename(store, student, oldName) {
   if (!student?.id || !student.name) return 0
@@ -371,7 +384,7 @@ export function syncStudentRename(store, student, oldName) {
       dirty = true
     }
     if (Array.isArray(rec.safety)) {
-      rec.safety.forEach(sr => {
+      rec.safety.forEach((/** @type {any} */ sr) => {
         if (oldName && sr.studentName === oldName) { sr.studentName = student.name; updated++; dirty = true }
       })
     }
@@ -406,6 +419,8 @@ export function syncStudentRename(store, student, oldName) {
  * @returns {{ affected: number, rooms: string[] }}
  *   affected 受影响的记录数（cascade=删除数 / 保留=清 id 数），不含宿舍成员；
  *   rooms    被摘掉成员的宿舍显示名（如 `['3-412']`），没动过则为空数组
+ * @param {any} store
+ * @param {any} student
  */
 export function detachStudent(store, student, { cascade = false } = {}) {
   if (!student?.id) return { affected: 0, rooms: [] }
@@ -416,7 +431,7 @@ export function detachStudent(store, student, { cascade = false } = {}) {
     if (!list.length) continue
     if (cascade) {
       const before = list.length
-      store[c.key] = list.filter((rec) => {
+      store[c.key] = list.filter((/** @type {any} */ rec) => {
         const id = pickKey(rec, c.idKeys)
         const name = pickKey(rec, c.nameKeys)
         return !(id && String(id) === String(student.id)) && String(name) !== String(student.name)
@@ -462,7 +477,7 @@ export function detachStudent(store, student, { cascade = false } = {}) {
     }
     if (Array.isArray(rec.safety)) {
       const before = rec.safety.length
-      rec.safety = rec.safety.filter(sr => sr?.studentName !== student.name)
+      rec.safety = rec.safety.filter((/** @type {any} */ sr) => sr?.studentName !== student.name)
       if (rec.safety.length !== before) dirty = true
     }
     if (dirty) {
