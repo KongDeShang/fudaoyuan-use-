@@ -26,20 +26,21 @@ export const ANSWER_CONTRACT_VERSION = 1
 /* ────────────────────────────── 公共小工具 ────────────────────────────── */
 
 /** 姓名脱敏：保留姓氏，其余打码。单字姓名不处理（打码后无法辨认）。 */
-export function maskName(name) {
+export function maskName(/** @type {any} */ name) {
   const s = String(name || '')
   if (s.length <= 1) return s
   return s[0] + '*'.repeat(s.length - 1)
 }
 
 /** 拼一段人话：把非空项用「、」连起来 */
+/** @param {any} list */
 function joinNames(list) {
   return list.filter(Boolean).join('、')
 }
 
 /** 取前 n 个人名，多出来的用「等 N 人」收尾（隐私开关已删除，一律显示全名） */
-export function nameList(records, getName, opts, max = 5) {
-  const names = records.map(r => String(getName(r) || '')).filter(Boolean)
+export function nameList(/** @type {any} */ records, /** @type {any} */ getName, /** @type {any} */ opts, max = 5) {
+  const names = records.map((/** @type {any} */ r) => String(getName(r) || '')).filter(Boolean)
   if (names.length <= max) return joinNames(names)
   return `${joinNames(names.slice(0, max))} 等 ${names.length} 人`
 }
@@ -55,8 +56,8 @@ export function nameList(records, getName, opts, max = 5) {
  * `narratable = 显式值 !== false && !containsNames` 这条闸门与规则层一字不差。
  * 另起一份装配，就等于在"带姓名的结论不许进叙述层"这条铁律上开一个洞。
  */
-export function assembleAnswer(id, title, draft) {
-  const lines = (draft.lines || []).map(s => String(s || '').trim().replace(/[。；;]+$/, '')).filter(Boolean)
+export function assembleAnswer(/** @type {any} */ id, /** @type {any} */ title, /** @type {any} */ draft) {
+  const lines = (draft.lines || []).map((/** @type {any} */ s) => String(s || '').trim().replace(/[。；;]+$/, '')).filter(Boolean)
   const plain = lines.join('；')
   const containsNames = !!draft.containsNames
   const cards = Array.isArray(draft.cards) ? draft.cards : []
@@ -146,7 +147,7 @@ export function assembleAnswer(id, title, draft) {
  * 而"渲染出点不动的空按钮"正是这条净化本该拦下的故障。判定改成"非空"，
  * 顺手去掉首尾空白（否则按钮文字会莫名其妙地偏一点）。
  */
-export function pickSuggest(list) {
+export function pickSuggest(/** @type {any} */ list) {
   const arr = Array.isArray(list) ? list : []
   return arr
     .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')

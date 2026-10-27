@@ -21,27 +21,29 @@
  */
 
 /** ISO 时间戳 → 本地日期 YYYY-MM-DD */
+/** @param {any} ts */
 function toLocalDate (ts) {
   if (!ts) return ''
   const d = new Date(ts)
   if (Number.isNaN(d.getTime())) return String(ts).slice(0, 10)
-  const p = n => String(n).padStart(2, '0')
+  const p = (/** @type {number} */ n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 /** ISO 时间戳 → 本地 HH:MM */
+/** @param {any} ts */
 function toLocalTime (ts) {
   if (!ts) return ''
   const d = new Date(ts)
   if (Number.isNaN(d.getTime())) return ''
-  const p = n => String(n).padStart(2, '0')
+  const p = (/** @type {number} */ n) => String(n).padStart(2, '0')
   return `${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 /**
  * 组装操作日志草稿。
- * @param {Object} store
- * @param {Object} opts 可选；opts.filters.range 由 answer.js 抽取
+ * @param {any} store
+ * @param {any} opts 可选；opts.filters.range 由 answer.js 抽取
  */
 export function buildLogs (store, opts) {
   const logs = Array.isArray(store.logs) ? store.logs : []
@@ -52,7 +54,7 @@ export function buildLogs (store, opts) {
   const range = (opts && opts.filters && opts.filters.range) || null
   const rangeLabel = (range && range.label) || '最近 10 条'
   const filtered = range
-    ? logs.filter(l => toLocalDate(l.timestamp) >= range.start && toLocalDate(l.timestamp) <= range.end)
+    ? logs.filter((/** @type {any} */ l) => toLocalDate(l.timestamp) >= range.start && toLocalDate(l.timestamp) <= range.end)
     : logs.slice(0, 10)
 
   if (!filtered.length) {
@@ -61,7 +63,7 @@ export function buildLogs (store, opts) {
 
   const lines = ['操作日志 · 本机数据算出']
   lines.push(`${rangeLabel}共 ${filtered.length} 条：`)
-  filtered.forEach((l, i) => {
+  filtered.forEach((/** @type {any} */ l, /** @type {any} */ i) => {
     const time = l.timestamp ? `${toLocalDate(l.timestamp)} ${toLocalTime(l.timestamp)}` : ''
     const act = l.action || '操作'
     const title = l.title || ''
