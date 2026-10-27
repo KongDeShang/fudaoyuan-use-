@@ -31,7 +31,7 @@
  * 与页面上显示的一致**：页面上算作哪一学期，这里就按哪一学期算。
  */
 /** 一行的值：一律按字符串比（表格里 1 与 '1' 是同一回事） */
-const text = (v) => String(v ?? '').trim()
+const text = (/** @type {any} */ v) => String(v ?? '').trim()
 
 /**
  * 一个范围值**印给人看**的写法。
@@ -41,6 +41,11 @@ const text = (v) => String(v ?? '').trim()
  * 三处显示（下拉选项、范围那句话、冲突提示）共用同一个转换，
  * 免得"下拉里写着 2026年10月、报错时却说 2026-10"。
  * 没写 `format` 的表（课表）原样返回，行为与以前逐字相同。
+ */
+/**
+ * @param {any} field
+ * @param {any} v
+ * @param {any} store
  */
 function display (field, v, store) {
   return typeof field?.format === 'function' ? text(field.format(v, store)) : text(v)
@@ -53,6 +58,11 @@ function display (field, v, store) {
  * 不导出这个的话，下拉里排着 `2026-10`、旁边那句话却写着「2026年10月」，
  * 同一个东西两种写法 —— 用户会以为它们不是一回事。
  */
+/**
+ * @param {any} field
+ * @param {any} value
+ * @param {any} store
+ */
 export function scopeLabel (field, value, store) {
   return display(field, value, store)
 }
@@ -61,9 +71,9 @@ export function scopeLabel (field, value, store) {
  * 一条记录在这一栏上的值：自己写了就用自己写的，没写就看声明的回落。
  *
  * @param {{key: string, effective?: Function}} field 范围字段声明
- * @param {Object} record 记录
- * @param {Object} store 数据仓库（回落函数要用 settings）
- * @param {Object} values 本次选的值（回落函数也可能用它）
+ * @param {any} record 记录
+ * @param {any} store 数据仓库（回落函数要用 settings）
+ * @param {any} values 本次选的值（回落函数也可能用它）
  */
 function valueOf (field, record, store, values) {
   const own = text(record?.[field.key])
@@ -73,6 +83,10 @@ function valueOf (field, record, store, values) {
 }
 
 /** 必填的范围栏还没选的行数（返回没选的那几个的 label） */
+/**
+ * @param {any[]} scope
+ * @param {any} values
+ */
 export function scopeMissing (scope, values) {
   return (scope || [])
     .filter(f => f.required && !text(values?.[f.key]))
@@ -80,6 +94,11 @@ export function scopeMissing (scope, values) {
 }
 
 /** 给人看的范围描述：「计算机1班 · 2025-2026学年第一学期」 */
+/**
+ * @param {any[]} scope
+ * @param {any} values
+ * @param {any} store
+ */
 export function scopeSummary (scope, values, store) {
   return (scope || [])
     .map(f => (text(values?.[f.key]) ? display(f, values[f.key], store) : `（未选${f.label || f.key}）`))
@@ -93,6 +112,11 @@ export function scopeSummary (scope, values, store) {
  * "新记录多了一条"（用户删得掉），而不是"把别班的课覆盖了"（用户看不出来）。
  * 对话框本会在范围没选全时挡住下一步，这里是第二道。
  */
+/**
+ * @param {any[]} scope
+ * @param {any} values
+ * @param {any} store
+ */
 export function scopeMatcher (scope, values, store) {
   // scope 的元素可能是**字符串**（只给字段名）也可能是 `{key,label}`（带中文名）——
   // 统一归一成对象再往下用，免得后面每处都判一次（那正是类型检查报出来的形状问题）。
@@ -104,10 +128,16 @@ export function scopeMatcher (scope, values, store) {
     return [spec, text(values?.[spec.key])]
   })
   if (!pairs.length || pairs.some(([, v]) => !v)) return () => false
-  return (record) => pairs.every(([f, v]) => valueOf(f, record, store, values) === v)
+  return (/** @type {any} */ record) => pairs.every(([f, v]) => valueOf(f, record, store, values) === v)
 }
 
 /** 范围内已有的条数 —— 预览里「该学期已有 N 条」那个数 */
+/**
+ * @param {any[]} records
+ * @param {any[]} scope
+ * @param {any} values
+ * @param {any} store
+ */
 export function countInScope (records, scope, values, store) {
   const hit = scopeMatcher(scope, values, store)
   return (records || []).filter(r => hit(r)).length
@@ -122,15 +152,15 @@ export function countInScope (records, scope, values, store) {
  * 若让选择说了算，"混着几个班的文件"会被整份算成 A 班 —— 两种都是静默改数据。
  * 只有把不一致的行点出来，用户才知道该拆成几份文件、还是一份一份导。
  *
- * @param {Object[]} rows 已映射成字段名的行
+ * @param {any[]} rows 已映射成字段名的行
  * @param {number[]} lines 与 rows 一一对应的文件行号
  * @param {{key: string, label?: string}[]} scope 范围声明
- * @param {Object} values 本次选的值
- * @param {Object} [store] 数据仓库（`field.format` 要用 settings 才转得出显示名）
+ * @param {any} values 本次选的值
+ * @param {any} [store] 数据仓库（`field.format` 要用 settings 才转得出显示名）
  * @returns {{rows: Object[], lines: number[], errors: {line: number, reason: string}[]}}
  */
 export function applyScope (rows, lines, scope, values, store) {
-  const out = { rows: [], lines: [], errors: [] }
+  const out = /** @type {{rows: any[], lines: any[], errors: any[]}} */ ({ rows: [], lines: [], errors: [] })
   // scope 的元素可能是**字符串**（只给字段名）也可能是 `{key,label}`（带中文名）——
   // 统一归一成对象再往下用，免得后面每处都判一次（那正是类型检查报出来的形状问题）。
   // 外面那层类型标注是必须的：`[spec, text(…)]` 这种数组字面量会被推成**异构数组**
@@ -170,7 +200,12 @@ export function applyScope (rows, lines, scope, values, store) {
  * 「哪些班级算我的班」与「哪些学期选得出来」各有自己的口径，
  * 抄第二份的下场是导入的范围与页面上的下拉不是同一批值。
  */
+/**
+ * @param {any[]} scope
+ * @param {any} store
+ */
 export function scopeOptions (scope, store) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const f of scope || []) {
     out[f.key] = typeof f.options === 'function' ? f.options(store) || [] : []

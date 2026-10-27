@@ -35,22 +35,32 @@ const TOPIC_RULES = [
 
 const GENERIC_OBJECT_WORDS = /^(那个|这个|上次|之前|刚才|那件|这件事|那件事|那个东西)/
 
+/** @param {any} text */
 function quote(text, max = 24) {
   const s = String(text || '').replace(/\s+/g, ' ').trim()
   if (!s) return ''
   return s.length > max ? `${s.slice(0, max)}…` : s
 }
 
+/** @param {any} store */
 function knownClasses(store) {
-  return [...new Set((store?.students || []).map(s => s && s.class).filter(Boolean))]
+  return [...new Set((/** @type {any[]} */ (store?.students) || []).map((/** @type {any} */ s) => s && s.class).filter(Boolean))]
     .map(String)
     .sort((a, b) => b.length - a.length)
 }
 
+/**
+ * @param {any} question
+ * @param {any} store
+ */
 function findClass(question, store) {
   return knownClasses(store).find(c => question.includes(c)) || ''
 }
 
+/**
+ * @param {any} question
+ * @param {any} store
+ */
 function findMentionedPerson(question, store) {
   const known = extractStudentName(question, store?.students || [])
   if (typeof known === 'string' && known) return known
@@ -63,6 +73,10 @@ function findMentionedPerson(question, store) {
   return name
 }
 
+/**
+ * @param {any} question
+ * @param {any} store
+ */
 export function findUnresolvedClass(question, store) {
   const known = new Set(knownClasses(store))
   const matches = String(question || '').match(
@@ -77,10 +91,16 @@ export function findUnresolvedClass(question, store) {
   return ''
 }
 
+/** @param {any} question */
 function findTopic(question) {
   return TOPIC_RULES.find(rule => rule.re.test(question)) || null
 }
 
+/**
+ * @param {any} question
+ * @param {any} student
+ * @param {any} className
+ */
 function fallbackTopic(question, student, className) {
   let text = String(question || '')
   if (student) text = text.split(student).join('')
@@ -95,6 +115,12 @@ function fallbackTopic(question, student, className) {
   return quote(text, 18)
 }
 
+/**
+ * @param {any} student
+ * @param {any} className
+ * @param {any} topic
+ * @param {any} question
+ */
 function subjectLine(student, className, topic, question) {
   const topicText = topic || fallbackTopic(question, student, className)
   if (student && topicText) return `你问的是${student}的${topicText}。`
@@ -106,7 +132,11 @@ function subjectLine(student, className, topic, question) {
   return raw ? `我没完全接住「${raw}」。` : '我没完全接住这句话。'
 }
 
-function alternativeFor(code, { student, className, topicRule, topic }) {
+/**
+ * @param {any} code
+ * @param {any} options
+ */
+function alternativeFor(code, { student, className, topicRule, topic } = {}) {
   if (code === FAILURE_CODES.studentNotFound) {
     return { line: '先去「学生档案」确认姓名，再回来问会更快。', action: { type: 'route', label: '打开学生档案', route: '/students' } }
   }
@@ -177,7 +207,12 @@ function alternativeFor(code, { student, className, topicRule, topic }) {
   }
 }
 
-function questionFor(code, missing, { student, className, topic }) {
+/**
+ * @param {any} code
+ * @param {any} missing
+ * @param {any} options
+ */
+function questionFor(code, missing, { student, className, topic } = {}) {
   if (code === FAILURE_CODES.missingContext) {
     if (missing === 'student') return '你指的是哪位学生？'
     if (missing === 'class') return '你指的是哪个班？'
@@ -194,7 +229,11 @@ function questionFor(code, missing, { student, className, topic }) {
   return ''
 }
 
-function reasonFor(code, { student, className, topicRule, topic, missing, question }) {
+/**
+ * @param {any} code
+ * @param {any} options
+ */
+function reasonFor(code, { student, className, topicRule, topic, missing, question } = {}) {
   if (code === FAILURE_CODES.studentNotFound) return '学生档案里没有找到这个名字。'
   if (code === FAILURE_CODES.classNotFound) return '在册班级里没有找到这个班级。'
   if (code === FAILURE_CODES.dataEmpty) return `目前还没有${topicRule?.label || topic || '这类'}记录。`
@@ -270,6 +309,7 @@ export function buildFailureGuide(opts = {}) {
 }
 
 /** 供界面/可访问性测试数“这一条最多问了几次”。 */
+/** @param {any} text */
 export function countQuestions(text) {
   return (String(text || '').match(/[？?]/g) || []).length
 }

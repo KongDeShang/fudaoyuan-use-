@@ -325,7 +325,7 @@ export function createMutationService(options) {
     originDeviceId = '', originActor = '', originRole = ''
   }) {
     const base = buildLogEntry({ collection, action, before, after })
-    return redactAudit(/** @type {AuditEntry} */ ({
+    return redactAudit(/** @type {any} */ ({
       ...base,
       operationId,
       collection,

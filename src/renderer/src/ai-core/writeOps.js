@@ -36,15 +36,15 @@ import { resolveStudent } from '../utils/studentRelation'
 
 /**
  * 校验一份写入提案。
- * @param {Object} store appStore
- * @param {Object} plan  { tool, params } —— writeTools.detectWriteIntent 的产物
+ * @param {any} store appStore
+ * @param {any} plan  { tool, params } —— writeTools.detectWriteIntent 的产物
  * 返回写成**带可选字段的单一形状**（理由见 modelQuery.validateQuery：这一版 TS
  * 不对 JSDoc 声明的联合做收窄，调用方 `if (!c.ok) c.reason` 会报错）。
  * @returns {{ok:boolean, reason?:string, field?:string}}
  */
 export function validateWrite(store, plan) {
   if (!plan || !plan.tool) return { ok: false, reason: '没有指定写操作' }
-  const tool = WRITE_TOOLS[plan.tool]
+  const tool = (/** @type {Record<string, any>} */ (WRITE_TOOLS))[plan.tool]
   if (!tool) return { ok: false, reason: `不认识的写操作「${plan.tool}」` }
   if (!collectionWritable(tool.collection)) {
     return { ok: false, reason: `「${tool.title}」要写入的集合没有登记，已拒绝` }
@@ -60,7 +60,7 @@ export function validateWrite(store, plan) {
   }
 
   if (plan.tool === 'updateCourseSetting') {
-    const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
+    const target = (store.courses || []).find((/** @type {any} */ c) => String(c.name) === String(params.courseName || ''))
     if (!target) return { ok: false, reason: `课程「${params.courseName}」不在课程主数据里`, field: 'courseName' }
     if (params.credit !== undefined && (!Number.isFinite(Number(params.credit)) || Number(params.credit) <= 0)) {
       return { ok: false, reason: '课程学分必须大于 0', field: 'credit' }
@@ -96,7 +96,7 @@ export function validateWrite(store, plan) {
     if (!whitelist.has(key)) {
       return { ok: false, reason: `「${key}」不在「${tool.title}」的允许字段里，已拒绝`, field: key }
     }
-    const fd = tool.fields.find(f => f.key === key)
+    const fd = tool.fields.find((/** @type {any} */ f) => f.key === key)
     if (!fd) continue
     // 空字符串 = 没提取到，不算非法（build 有默认值兜底）；只拦**非空但不在选项里**的
     if (fd.type === 'select' && fd.options && value !== '' && value != null && !fd.options.includes(value)) {
@@ -135,8 +135,12 @@ export function validateWrite(store, plan) {
   return { ok: true }
 }
 
+/**
+ * @param {any} tool
+ * @param {any} key
+ */
 function fieldLabelOf(tool, key) {
-  const fd = tool.fields.find(f => f.key === key)
+  const fd = tool.fields.find((/** @type {any} */ f) => f.key === key)
   return fd ? fd.label : key
 }
 
@@ -144,22 +148,22 @@ function fieldLabelOf(tool, key) {
 
 /**
  * 算「这次写入会改什么」—— 确认卡上给用户看的原值→新值。
- * @param {Object} store
- * @param {Object} plan
+ * @param {any} store
+ * @param {any} plan
  * @returns {Array<{ field: string, label: string, old: string, new: string }>}
  */
 export function diffRecord(store, plan) {
-  const tool = WRITE_TOOLS[plan.tool]
+  const tool = (/** @type {Record<string, any>} */ (WRITE_TOOLS))[plan.tool]
   if (!tool) return []
   const params = plan.params || {}
 
   if (tool.collection === 'courses') {
-    const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
+    const target = (store.courses || []).find((/** @type {any} */ c) => String(c.name) === String(params.courseName || ''))
     if (!target) return []
     const patch = tool.build(store, params)
     return Object.entries(patch).map(([k, v]) => ({
       field: k,
-      label: (tool.fields.find(f => f.key === k) || {}).label || k,
+      label: (tool.fields.find((/** @type {any} */ f) => f.key === k) || {}).label || k,
       old: String(target[k] ?? ''),
       new: String(v)
     }))
@@ -172,7 +176,7 @@ export function diffRecord(store, plan) {
       if (key === 'studentName' || key === 'field' || key === 'fieldLabel' || key === 'dorm') continue
       const v = params[key]
       if (v === undefined || v === null || String(v).trim() === '') continue
-      const fd = tool.fields.find(f => f.key === key)
+      const fd = tool.fields.find((/** @type {any} */ f) => f.key === key)
       out.push({ field: key, label: fd ? fd.label : key, old: '', new: String(v) })
     }
     // 学生名永远是第一条
@@ -195,7 +199,7 @@ export function diffRecord(store, plan) {
   const out = []
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined || v === null) continue
-    const fd = tool.fields.find(f => f.key === k)
+    const fd = tool.fields.find((/** @type {any} */ f) => f.key === k)
     const fallback = k === 'dormBuilding' ? '宿舍楼' : k === 'dormRoom' ? '宿舍房号' : (params.fieldLabel || k)
     out.push({
       field: k,
@@ -214,9 +218,11 @@ export function diffRecord(store, plan) {
  * 返回写成带可选字段的单一形状（理由同 validateWrite：这一版 TS 不做联合收窄），
  * undo 是回滚信息（修改类给旧值补丁、新增类给 recordId）。
  * @returns {{ok:boolean, recordId?:string, undo?:Object, summary?:string, reason?:string}}
+ * @param {any} store
+ * @param {any} plan
  */
 export function applyWrite(store, plan) {
-  const tool = WRITE_TOOLS[plan.tool]
+  const tool = (/** @type {Record<string, any>} */ (WRITE_TOOLS))[plan.tool]
   if (!tool) return { ok: false, reason: `不认识的写操作「${plan.tool}」` }
   const params = plan.params || {}
 
@@ -224,10 +230,10 @@ export function applyWrite(store, plan) {
     const mutation = store.mutations
     if (!mutation) return { ok: false, reason: '写入服务尚未就绪' }
     if (tool.collection === 'courses') {
-      const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
+      const target = (store.courses || []).find((/** @type {any} */ c) => String(c.name) === String(params.courseName || ''))
       if (!target) return { ok: false, reason: `课程「${params.courseName}」不在课程主数据里` }
       const patch = tool.build(store, params)
-      const undo = { collection: 'courses', recordId: target.id, patch: {} }
+      const undo = /** @type {{collection: string, recordId: any, patch: Record<string, any>}} */ ({ collection: 'courses', recordId: target.id, patch: {} })
       for (const k of Object.keys(patch)) {
         undo.patch[k] = target[k]
       }
@@ -246,7 +252,7 @@ export function applyWrite(store, plan) {
       if (!resolved.student) return { ok: false, reason: `学生「${params.studentName}」不在档案里，或存在同名需先确认` }
       const target = resolved.student
       const patch = tool.build(store, params)
-      const undo = { collection: 'students', recordId: target.id, patch: {} }
+      const undo = /** @type {{collection: string, recordId: any, patch: Record<string, any>}} */ ({ collection: 'students', recordId: target.id, patch: {} })
       for (const k of Object.keys(patch)) {
         undo.patch[k] = target[k]
       }
@@ -306,6 +312,10 @@ export const AI_WRITE_ACTION = 'AI写入'
  * `action` 不能少：Logs 页拿它渲染那一列徽标、也是"操作类型"筛选的键。
  * 只写 origin 的话，这条日志在页面上是一个**空徽标**，按类型筛也必然被排除掉
  * —— 最该留痕的那一类写入，反而最难在日志里认出来。
+ */
+/**
+ * @param {any} store
+ * @param {any} entry
  */
 export function recordAiWriteLog(store, entry) {
   store.addLog({

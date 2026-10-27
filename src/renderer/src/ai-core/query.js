@@ -41,23 +41,28 @@
  * 支持 'a'、'a.b' 这种路径串 —— 学生姓名在多数集合里是 `studentName`，
  * 但在跨表关联后可能是 `student.name`，写法统一就不必到处写箭头函数。
  */
+/** @param {any} key */
 function accessor(key) {
   if (typeof key === 'function') return key
   if (typeof key === 'string' && key.includes('.')) {
     const parts = key.split('.')
-    return (x) => parts.reduce((acc, p) => (acc == null ? acc : acc[p]), x)
+    return (/** @type {any} */ x) => parts.reduce((/** @type {any} */ acc, /** @type {any} */ p) => (acc == null ? acc : acc[p]), x)
   }
-  return (x) => (x == null ? undefined : x[key])
+  return (/** @type {any} */ x) => (x == null ? undefined : x[key])
 }
 
 /** 数值化：只有真正有限的 number 才算数（'88%' 这种字符串不当数字用） */
+/** @param {any} v */
 function num(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
 /* ────────────────────────────── 数值小工具 ────────────────────────────── */
 
-/** 求和；没有可用的数就返回 null（空集合的和是"没有"，不是 0 —— 0 会被当成"合计为零"） */
+/** 求和；没有可用的数就返回 null（空集合的和是"没有"，不是 0 —— 0 会被当成"合计为零"）
+ * @param {any} collection
+ * @param {any} key
+ */
 export function sumBy(collection, key) {
   const get = accessor(key)
   let sum = 0
@@ -71,7 +76,10 @@ export function sumBy(collection, key) {
   return n ? sum : null
 }
 
-/** 平均；**没有可用的数就返回 null**（见文件头第 1 条约定） */
+/** 平均；**没有可用的数就返回 null**（见文件头第 1 条约定）
+ * @param {any} collection
+ * @param {any} key
+ */
 export function avgBy(collection, key) {
   const get = accessor(key)
   let sum = 0
@@ -88,6 +96,8 @@ export function avgBy(collection, key) {
 /**
  * 占比，返回**百分数**（0~100）而不是小数。
  * 分母为 0 或非法时返回 null —— "0/0" 是"没有数据"，返回 0% 会被念成"完成率为零"。
+ * @param {any} part
+ * @param {any} whole
  */
 export function rate(part, whole) {
   const p = num(part)
@@ -98,7 +108,10 @@ export function rate(part, whole) {
 
 /* ────────────────────────────── 六个原语 ────────────────────────────── */
 
-/** 筛选。predicate 收到 (item, index)。 */
+/** 筛选。predicate 收到 (item, index)。
+ * @param {any} collection
+ * @param {any} predicate
+ */
 export function filterBy(collection, predicate) {
   if (typeof predicate !== 'function') return [...(collection || [])]
   return (collection || []).filter(predicate)
@@ -107,7 +120,7 @@ export function filterBy(collection, predicate) {
 /**
  * 分组计数。返回 `[{ key, items, value }]`，按 key 升序。
  *
- * @param {Array} collection
+ * @param {any[]} collection
  * @param {string|Function} key 分组依据；取不到值时归入 `（未填）` 而不是丢掉 ——
  *   丢掉会让各组之和小于总数，"还有 3 条去哪了"是排查起来最费劲的一类问题
  * @param {Function} [agg] 聚合函数，收到 (items, key)；默认取条数
@@ -148,6 +161,10 @@ const zhCollator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' 
 /** 「没填」那一桶的键名（分组时用它兜底，排序时它固定排最后） */
 const UNFILLED_KEY = '（未填）'
 
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function compareGroupKeys(a, b) {
   const ka = String(a)
   const kb = String(b)
@@ -168,7 +185,7 @@ function compareGroupKeys(a, b) {
 /**
  * 排名：按 key 取值排序后取前 n 条。
  *
- * @param {Array} collection
+ * @param {any[]} collection
  * @param {string|Function} key 参与排序的数值字段
  * @param {number} [n=5]
  * @param {'asc'|'desc'} [dir='desc'] desc = 从大到小（"最高的 5 人"）
@@ -198,6 +215,8 @@ export function topN(collection, key, n = 5, dir = 'desc') {
  *   把"上月没有记录"算成 0 会得出"本月暴涨 100%"，那是编出来的结论。
  *   pct 是**百分数**；b 为 0 时 pct 为 null（"从 0 涨到 5"没有百分比可言，
  *   硬算成 Infinity% 会被念成"增长了无限倍"）。
+ * @param {any} a
+ * @param {any} b
  */
 export function compare(a, b) {
   const x = num(a)
@@ -221,11 +240,11 @@ export function compare(a, b) {
  * 只认姓名时若同一姓名对应多个学生，`student` 记为 null 并把 `ambiguous` 置真
  * —— 宁可不关联，也不能随便挑一个：挑错等于把 A 的记录算到 B 头上。
  *
- * @param {Array} collection 记录集合
- * @param {Array} students 学生档案
+ * @param {any[]} collection 记录集合
+ * @param {any[]} students 学生档案
  * @param {string|Function} [ref] 取学生标识（id 或姓名）的方式；
  *   默认先看 `studentId` 再看 `studentName`
- * @returns {Array<{ item, student, ambiguous }>}
+ * @returns {Array<{ item: any, student: any, ambiguous: boolean }>}
  */
 export function joinStudent(collection, students, ref) {
   const byId = new Map()
@@ -282,7 +301,7 @@ export function joinStudent(collection, students, ref) {
  * 传了 `roster`（学生名册）就回报 `missing`，让调用方能把这句话说出来。
  * 不传就不报 —— 报一个自己都算不准的数比不报更坏。
  *
- * @param {Array} collection 记录集合
+ * @param {any[]} collection 记录集合
  * @param {Object} [opts]
  * @param {string|Function} [opts.key='studentName'] 记录上的学生标识
  * @param {Function} [opts.metric] 对每个学生的记录算一个数 `(rows, name) => number|null`；
@@ -290,9 +309,9 @@ export function joinStudent(collection, students, ref) {
  *   算不出来的人既不能上榜也不能拉低人均）
  * @param {string} [opts.dir='desc'] 排序方向（'desc' 从多到少）
  * @param {number} [opts.limit] 只要前 N 个；不传就是全部
- * @param {Array} [opts.roster] 学生名册（用于回报"有多少人没有任何记录"）
+ * @param {any[]} [opts.roster] 学生名册（用于回报"有多少人没有任何记录"）
  * @param {Function} [opts.classOf] 取某个学生的班级，用于给榜上的名字带班级
- * @returns {{ rows: Array<{name:string, class:string|null, value:number, rows:Array}>,
+ * @returns {{ rows: Array<{name:string, class:string|null, value:number, rows:any[]}>,
  *             count: number, total: number, avg: number|null,
  *             missing: number|null, rosterSize: number|null }}
  *   count = 参与统计的学生数（= rows 的长度，**不含**被 limit 截掉的）；
@@ -302,9 +321,10 @@ export function joinStudent(collection, students, ref) {
 export function queryByStudent(collection, opts = {}) {
   const { key = 'studentName', metric, dir = 'desc', limit = null, roster = null, classOf = null } = opts
   const rows = collection || []
-  const agg = typeof metric === 'function' ? metric : (items) => items.length
+  const agg = typeof metric === 'function' ? metric : (/** @type {any} */ items) => items.length
   const get = accessor(key)
 
+  /** @type {any[]} */
   const per = []
   for (const item of rows) {
     const raw = get(item)
@@ -359,13 +379,13 @@ export function queryByStudent(collection, opts = {}) {
  * **空桶要保留**。手写实现最常见的错就是只统计有记录的桶，于是趋势图/趋势句里
  * 「上个月 0 次」这一段凭空消失，读起来像那个月根本不存在。
  *
- * @param {Array} collection
+ * @param {any[]} collection
  * @param {string|Function} dateKey 日期字段，取 'YYYY-MM-DD'
  * @param {Object} [opts]
  * @param {number} [opts.buckets=6] 返回几个桶（含当前桶，往前数）
  * @param {'day'|'week'|'month'} [opts.unit='month']
  * @param {Date|string} [opts.now] 参照时刻，默认今天（测试用）
- * @returns {Array<{ bucket: string, label: string, count: number, items: Array }>} 由旧到新
+ * @returns {Array<{ bucket: string, label: string, count: number, items: any[] }>} 由旧到新
  */
 export function trend(collection, dateKey, opts = {}) {
   const { buckets = 6, unit = 'month' } = opts
@@ -374,7 +394,7 @@ export function trend(collection, dateKey, opts = {}) {
   const n = Math.max(1, buckets)
 
   // 桶键：日 'YYYY-MM-DD'、月 'YYYY-MM'、周取该周周一的日期
-  const keyOf = (d) => {
+  const keyOf = (/** @type {any} */ d) => {
     const y = d.getFullYear()
     const m = String(d.getMonth() + 1).padStart(2, '0')
     if (unit === 'month') return `${y}-${m}`
@@ -386,7 +406,7 @@ export function trend(collection, dateKey, opts = {}) {
     }
     return `${y}-${m}-${String(d.getDate()).padStart(2, '0')}`
   }
-  const step = (d, k) => {
+  const step = (/** @type {any} */ d, /** @type {any} */ k) => {
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
     // 按月加减一律从「1 号」起算：从 31 号做 setMonth 会溢出到下下个月
     // （3-31 减 1 月 = 3-03），导致分桶缺月、重复月、落在那两个月的记录被丢。
@@ -396,6 +416,7 @@ export function trend(collection, dateKey, opts = {}) {
     return x
   }
 
+  /** @type {any[]} */
   const slots = []
   for (let i = n - 1; i >= 0; i--) {
     const d = step(base, -i)

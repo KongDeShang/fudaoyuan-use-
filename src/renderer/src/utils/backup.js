@@ -70,9 +70,11 @@ export const COLLECTION_LABELS = {
   reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片'
 }
 
-/** 取中文名，表里没有就退回键名 */
+/** 取中文名，表里没有就退回键名
+ * @param {any} key
+ */
 export function labelOf(key) {
-  return COLLECTION_LABELS[key] || key
+  return (/** @type {Record<string, string>} */ (COLLECTION_LABELS))[key] || key
 }
 
 /** 数组型集合字段。顺序即导出顺序，也是导入时的还原顺序。 */
@@ -109,6 +111,7 @@ export const DATA_COLLECTIONS = BACKUP_COLLECTIONS.filter(
  * 入参是一份**数据对象**（store.getSnapshot() 或 buildBackupPayload 的产物），
  * 不是 store 本身 —— 主进程将来的调用方、单元测试都能直接用它，不必造一个 store。
  */
+/** @param {any} data */
 export function hasAnyRows(data) {
   if (!data || typeof data !== 'object') return false
   return DATA_COLLECTIONS.some(k => Array.isArray(data[k]) && data[k].length > 0)
@@ -127,7 +130,7 @@ export function hasAnyRows(data) {
  * 反过来，用户手动导出了一个文件成功，也不代表自动备份写进得去那个目录 ——
  * 那种情况下 lastBackupAt 是手动导出写的，但 lastBackupFailedAt 更晚，依然算失败。
  *
- * @param {Object} settings - store.settings
+ * @param {any} settings - store.settings
  * @returns {{ everSucceeded: boolean, lastBackupAt: string, failing: boolean, lastBackupFailedAt: string, error: string }}
  */
 export function backupStateOf(settings) {
@@ -147,6 +150,10 @@ export function backupStateOf(settings) {
  * 记一次自动备份失败，返回**新的** settings（不改原对象）。
  * 返回新对象而不是就地赋值，是为了在单测里可以直接比对，不用起一个 store。
  */
+/**
+ * @param {any} settings
+ * @param {any} error
+ */
 export function withBackupFailure(settings, error) {
   return {
     ...settings,
@@ -159,6 +166,7 @@ export function withBackupFailure(settings, error) {
  * 自动备份成功后清掉失败痕迹，返回新的 settings。
  * 只由**自动备份自己的成功**调用：手动导出成功不代表那个目录能写。
  */
+/** @param {any} settings */
 export function withoutBackupFailure(settings) {
   if (!settings || (!settings.lastBackupError && !settings.lastBackupFailedAt)) return settings
   const next = { ...settings }
@@ -185,14 +193,14 @@ export function withoutBackupFailure(settings) {
  * （写进 .json 文件、导入时再 parse 回来），JSON 往返不会损失任何会被保存的东西，
  * 而手写递归解包要处理 Map/Set/嵌套代理/循环引用，是给自己挖坑。
  *
- * @param {Object} store - useAppStore() 实例
+ * @param {any} store - useAppStore() 实例
  */
 export function buildBackupPayload(store) {
-  const payload = {
+  const payload = /** @type {Record<string, any>} */ ({
     version: BACKUP_VERSION,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString()
-  }
+  })
   for (const key of BACKUP_COLLECTIONS) {
     payload[key] = store[key] ?? []
   }
@@ -221,6 +229,7 @@ export function buildBackupPayload(store) {
  * 反复踩过的坑，所以宁可把它 export 出去，也不在那边另写一张。
  * 每个 up 必须**幂等**（见 dataMigration.js 的契约②）。
  */
+/** @type {Record<number, (data: any) => any>} */
 export const SCHEMA_MIGRATIONS = {
   1: (data) => {
     const next = { ...data }
@@ -275,7 +284,7 @@ export const SCHEMA_MIGRATIONS = {
     // v8：旧荣誉没有 subjectType，按个人荣誉处理；班级荣誉由 v3 UI 写入。
     const next = { ...data }
     if (Array.isArray(next.honor)) {
-      next.honor = next.honor.map(r => {
+      next.honor = next.honor.map((/** @type {any} */ r) => {
         if (!r || typeof r !== 'object' || r.subjectType) return r
         return { ...r, subjectType: 'personal' }
       })
@@ -290,7 +299,7 @@ export const SCHEMA_MIGRATIONS = {
     if (Array.isArray(next.reviewRounds)) {
       const honor = Array.isArray(next.honor) ? next.honor : []
       const finance = Array.isArray(next.finance) ? next.finance : []
-      next.reviewRounds = next.reviewRounds.map(round => {
+      next.reviewRounds = next.reviewRounds.map((/** @type {any} */ round) => {
         if (!round || typeof round !== 'object') return round
         const reviewType = String(round.reviewType || (round.module === 'finance' ? '资助' : '评优'))
         const participants = Array.isArray(round.participants)
@@ -358,6 +367,7 @@ export function backfillParticipants(roundId, records) {
  *
  * @returns {{data: Object, fromVersion: number, steps: string[]}}
  */
+/** @param {any} data */
 export function migrateBackup(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return { data, fromVersion: 0, steps: [] }
@@ -392,8 +402,10 @@ export function migrateBackup(data) {
  *            photoCount?: number, fromVersion: number, futureVersion: boolean}}
  *   missing 是上面两份拼起来的完整名单（界面要的是「一份名单」，拼接只在这一处做）。
  */
+/** @param {any} data */
 export function analyzeBackup(data) {
   const d = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {}
+  /** @type {Record<string, number>} */
   const stats = {}
   let total = 0
   for (const key of BACKUP_COLLECTIONS) {
@@ -431,6 +443,7 @@ export function analyzeBackup(data) {
  * 单个字段类型不对由 restoreFromSnapshot 逐个兜底成空数组/空对象。
  * @returns {{ok: boolean, error?: string}}
  */
+/** @param {any} data */
 export function validateBackup(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return { ok: false, error: '备份文件内容不是有效的对象' }
@@ -454,6 +467,10 @@ export function validateBackup(data) {
  *
  * @returns {Promise<{ok: boolean, error?: string, stats: Object, migration: Object}>}
  */
+/**
+ * @param {any} store
+ * @param {any} data
+ */
 export async function applyBackup(store, data) {
   // 先对原始文件做一次“是不是备份”的判断。迁移会补 courses=[]，如果只在
   // 迁移后判断，任何带 schemaVersion 的陌生对象都会被这门新课程“救活”。
@@ -470,6 +487,6 @@ export async function applyBackup(store, data) {
   const { stats } = analyzeBackup(migration.data)
   await store.restoreFromSnapshot(migration.data)
   // 界面偏好不在 store 里，必须单独写回；旧备份没有这一段就不动现有偏好。
-  applyLocalPreferences(migration.data.localPreferences)
+  applyLocalPreferences((/** @type {any} */ (migration.data)).localPreferences)
   return { ok: true, stats, migration }
 }
