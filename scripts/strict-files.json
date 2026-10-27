@@ -336,6 +336,7 @@
   "src/renderer/src/utils/schedule.js",
   "src/renderer/src/utils/scheduleGrid.js",
   "src/renderer/src/utils/scheduleNode.js",
+  "src/renderer/src/utils/scoreBoard.js",
   "src/renderer/src/utils/scoreIndex.js",
   "src/renderer/src/utils/scoreStats.js",
   "src/renderer/src/utils/semesterTrend.js",

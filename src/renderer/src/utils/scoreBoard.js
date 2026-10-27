@@ -29,8 +29,8 @@ import { computeScoreStats, examOrder, isPassing, isRecordPassed, aggregateRates
 import { scoreRecsOf, zongceRecsOf } from './scoreIndex'
 import { termsInUse } from './term'
 
-const round1 = (n) => Math.round(n * 10) / 10
-const round2 = (n) => Math.round(n * 100) / 100
+const round1 = (/** @type {any} */ n) => Math.round(n * 10) / 10
+const round2 = (/** @type {any} */ n) => Math.round(n * 100) / 100
 
 /* ─────────────────────── 下拉选项 ─────────────────────── */
 
@@ -43,11 +43,13 @@ const round2 = (n) => Math.round(n * 100) / 100
  * examName 抠的那一版会漏掉"考试名称没写学期"的那批，用户在页面上选不到它们
  * 所属的学期（那些成绩就永远只能混在「全部」里看）。
  */
+/** @param {any} scores */
 export function buildSemesterList(scores) {
   return termsInUse('scores', scores)
 }
 
 /** 综测学期下拉（综测的 term 就是学期本名，不用推断） */
+/** @param {any} zongce */
 export function buildZongceTermList(zongce) {
   return termsInUse('zongce', zongce)
 }
@@ -63,29 +65,37 @@ export function buildZongceTermList(zongce) {
  * scoreStats 的 fullScoreOf 一样，但**没填分数的记录算成 0 分**参与平均，
  * 一条「重修中」就能把一个学生的排名分拽下来。现在整段走 aggregateRates。
  */
+/**
+ * @param {any} index
+ * @param {any} creditOptions
+ */
 export function makeScoreMetrics(index, creditOptions) {
-  const recs = (name, sem) => scoreRecsOf(index, name, sem)
+  const recs = (/** @type {any} */ name, /** @type {any} */ sem) => scoreRecsOf(index, name, sem)
   // 兼容旧调用（单个 resolver）；新调用传
   // { courseCreditResolver, creditResolver }，让课程主数据优先。
   const options = typeof creditOptions === 'function'
     ? { creditResolver: creditOptions }
     : (creditOptions || {})
 
+  /** @param {any} name @param {any} sem */
   function pct(name, sem) {
     const list = recs(name, sem)
     if (!list.length) return null
     const { avgRate } = aggregateRates(list)
     return avgRate === null ? null : round1(avgRate)
   }
+  /** @param {any} name @param {any} sem */
   function avg(name, sem) {
     const list = recs(name, sem)
     if (!list.length) return null
     const v = computeScoreStats(list, options).avg
     return v === null ? null : round1(v)
   }
+  /** @param {any} name @param {any} sem */
   function failCount(name, sem) {
-    return recs(name, sem).filter(r => isPassing(r) === false).length
+    return recs(name, sem).filter((/** @type {any} */ r) => isPassing(r) === false).length
   }
+  /** @param {any} name @param {any} sem */
   function gpa(name, sem) {
     const list = recs(name, sem)
     if (!list.length) return null
@@ -95,20 +105,25 @@ export function makeScoreMetrics(index, creditOptions) {
 }
 
 /** 综测的单人取数：历年平均总分 / 最新学期等级 / 指定学期总分与等级 */
+/** @param {any} index */
 export function makeZongceMetrics(index) {
+  /** @type {(name: any, term?: any) => any[]} */
   const recs = (name, term) => zongceRecsOf(index, name, term)
 
+  /** @param {any} name */
   function avgTotal(name) {
     const list = recs(name)
     if (!list.length) return null
-    return round1(list.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / list.length)
+    return round1(list.reduce((/** @type {any} */ a, /** @type {any} */ z) => a + (parseFloat(z.total) || 0), 0) / list.length)
   }
+  /** @param {any} name */
   function latestGrade(name) {
     const list = recs(name)
     if (!list.length) return ''
-    const sorted = [...list].sort((a, b) => (a.term || '').localeCompare(b.term || ''))
+    const sorted = [...list].sort((/** @type {any} */ a, /** @type {any} */ b) => (a.term || '').localeCompare(b.term || ''))
     return sorted[sorted.length - 1].grade || ''
   }
+  /** @param {any} name @param {any} term */
   function totalFor(name, term) {
     if (term) {
       // 原来这里是 `store.zongce.find(...)`：一条 term 条件下的查询要把整张表
@@ -118,6 +133,7 @@ export function makeZongceMetrics(index) {
     }
     return avgTotal(name)
   }
+  /** @param {any} name @param {any} term */
   function gradeOf(name, term) {
     if (term) return recs(name, term)[0]?.grade || ''
     return latestGrade(name)
@@ -133,6 +149,7 @@ export function makeZongceMetrics(index) {
  * 三处班级卡片原来是各写一遍同样的 8 行 Map 累积。分组口径（同一份
  * `store.students`、保持表内顺序、按 className 成组）只该有一处。
  */
+/** @param {any[]} students */
 export function groupNamesByClass(students) {
   const map = new Map()
   for (const s of students || []) {
@@ -157,16 +174,21 @@ export function buildRanks(names, valueOf, extraOf) {
   const scored = (names || [])
     .map(name => ({ name, extra: extraOf ? extraOf(name) : {}, v: valueOf(name) }))
     .filter(r => r.v != null)
-    .sort((a, b) => b.v - a.v)
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => b.v - a.v)
   return scored.map((r, i) => ({ name: r.name, ...r.extra, rank: i + 1 }))
 }
 
 /* ─────────────────────── 学业 ─────────────────────── */
 
 /** 学业总览：覆盖人数 / 加权均分 / 及格率 / 优秀率（按学期筛选） */
+/**
+ * @param {any} scores
+ * @param {any} metrics
+ * @param {any} sem
+ */
 export function buildAcademicStats(scores, metrics, sem) {
-  const recs = (scores || []).filter(r => !sem || (r.examName || '').includes(sem))
-  const names = new Set(recs.map(r => r.studentName))
+  const recs = (scores || []).filter((/** @type {any} */ r) => !sem || (r.examName || '').includes(sem))
+  const names = new Set(recs.map((/** @type {any} */ r) => r.studentName))
   if (!recs.length || !names.size) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
   const avgs = [...names].map(n => metrics.avg(n, sem)).filter(a => a != null)
   const avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : 0
@@ -180,14 +202,20 @@ export function buildAcademicStats(scores, metrics, sem) {
 }
 
 /** 学业班级卡片（不及格人次 + 班级加权均分 + 班级及格率） */
+/**
+ * @param {any} students
+ * @param {any} metrics
+ * @param {any} sem
+ */
 export function buildAcademicClassCards(students, metrics, sem) {
   return groupNamesByClass(students).map(g => {
     // 班级的及格率是**把全班记录汇总后**算的一个比例，不是"各班及格率再平均"。
     // 用 aggregateRates 汇总是同一个函数，但注意它的入参是记录数组而不是
     // 每人一个率 —— 按人次算，与卡片上「不及格 N 人次」的措辞一致。
+    /** @type {any[]} */
     const all = []
     let hasScore = 0
-    g.names.forEach(name => {
+    g.names.forEach((/** @type {any} */ name) => {
       const recs = metrics.recs(name, sem)
       if (!recs.length) return
       hasScore++
@@ -195,24 +223,30 @@ export function buildAcademicClassCards(students, metrics, sem) {
     })
     if (!hasScore) return null
     const rates = aggregateRates(all)
-    const avgs = g.names.map(n => metrics.avg(n, sem)).filter(a => a != null)
+    const avgs = g.names.map((/** @type {any} */ n) => metrics.avg(n, sem)).filter((/** @type {any} */ a) => a != null)
     return {
       className: g.className,
       count: hasScore,
       totalCount: g.names.length,
       failTimes: rates.failed,
-      avgScore: avgs.length ? round1(avgs.reduce((a, b) => a + b, 0) / avgs.length) : '-',
+      avgScore: avgs.length ? round1(avgs.reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b, 0) / avgs.length) : '-',
       passRate: rates.passRate === null ? '-' : rates.passRate,
       label: sem || '总成绩'
     }
-  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+  }).filter(Boolean).sort((/** @type {any} */ a, /** @type {any} */ b) => a.className.localeCompare(b.className, 'zh'))
 }
 
 /** 班级学业统计（当前班：人次不及格 + 加权平均分 + 及格率） */
+/**
+ * @param {any} names
+ * @param {any} metrics
+ * @param {any} sem
+ */
 export function buildClassAcademicStats(names, metrics, sem) {
+  /** @type {any[]} */
   const all = []
   let hasScore = 0
-  ;(names || []).forEach(name => {
+  ;(names || []).forEach((/** @type {any} */ name) => {
     const recs = metrics.recs(name, sem)
     if (!recs.length) return
     hasScore++
@@ -220,11 +254,11 @@ export function buildClassAcademicStats(names, metrics, sem) {
   })
   if (!hasScore) return { count: 0, failTimes: 0, avgScore: '-', passRate: '-' }
   const rates = aggregateRates(all)
-  const avgs = names.map(n => metrics.avg(n, sem)).filter(a => a != null)
+  const avgs = names.map((/** @type {any} */ n) => metrics.avg(n, sem)).filter((/** @type {any} */ a) => a != null)
   return {
     count: hasScore,
     failTimes: rates.failed,
-    avgScore: avgs.length ? round1(avgs.reduce((a, b) => a + b, 0) / avgs.length) : '-',
+    avgScore: avgs.length ? round1(avgs.reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b, 0) / avgs.length) : '-',
     passRate: rates.passRate === null ? '-' : rates.passRate
   }
 }
@@ -232,23 +266,33 @@ export function buildClassAcademicStats(names, metrics, sem) {
 /* ─────────────────────── 绩点 ─────────────────────── */
 
 /** 绩点班级卡片（满绩点 4.0） */
+/**
+ * @param {any} students
+ * @param {any} metrics
+ * @param {any} sem
+ */
 export function buildGpaClassCards(students, metrics, sem) {
   return groupNamesByClass(students).map(g => {
-    const rows = g.names.map(name => ({ gpa: metrics.gpa(name, sem) })).filter(r => r.gpa != null)
+    const rows = g.names.map((/** @type {any} */ name) => ({ gpa: metrics.gpa(name, sem) })).filter((/** @type {any} */ r) => r.gpa != null)
     if (!rows.length) return null
     return {
       className: g.className,
       count: rows.length,
       totalCount: g.names.length,
-      avgGpa: round2(rows.reduce((a, b) => a + b.gpa, 0) / rows.length),
-      bestGpa: Math.max(...rows.map(r => r.gpa))
+      avgGpa: round2(rows.reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b.gpa, 0) / rows.length),
+      bestGpa: Math.max(...rows.map((/** @type {any} */ r) => r.gpa))
     }
-  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+  }).filter(Boolean).sort((/** @type {any} */ a, /** @type {any} */ b) => a.className.localeCompare(b.className, 'zh'))
 }
 
 /** 绩点总览：覆盖人数 / 平均绩点 / 最高绩点 */
+/**
+ * @param {any} scores
+ * @param {any} metrics
+ * @param {any} sem
+ */
 export function buildGpaStats(scores, metrics, sem) {
-  const names = new Set((scores || []).filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
+  const names = new Set((scores || []).filter((/** @type {any} */ r) => !sem || (r.examName || '').includes(sem)).map((/** @type {any} */ r) => r.studentName))
   const gpas = [...names].map(n => metrics.gpa(n, sem)).filter(g => g != null)
   if (!gpas.length) return { count: 0, avg: '-', max: '-' }
   const avg = gpas.reduce((a, b) => a + b, 0) / gpas.length
@@ -258,8 +302,13 @@ export function buildGpaStats(scores, metrics, sem) {
 /* ─────────────────────── 综测 ─────────────────────── */
 
 /** 综测总览（按选中学期，满分 100） */
+/**
+ * @param {any} zongce
+ * @param {any} zMetrics
+ * @param {any} term
+ */
 export function buildZongceCardStats(zongce, zMetrics, term) {
-  const names = new Set((zongce || []).filter(z => !term || z.term === term).map(z => z.studentName))
+  const names = new Set((zongce || []).filter((/** @type {any} */ z) => !term || z.term === term).map((/** @type {any} */ z) => z.studentName))
   const totals = [...names].map(n => zMetrics.totalFor(n, term)).filter(t => t != null)
   if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
   return {
@@ -270,27 +319,37 @@ export function buildZongceCardStats(zongce, zMetrics, term) {
 }
 
 /** 综测班级卡片 */
+/**
+ * @param {any} students
+ * @param {any} zMetrics
+ * @param {any} term
+ */
 export function buildZongceClassCards(students, zMetrics, term) {
   return groupNamesByClass(students).map(g => {
-    const rows = g.names.map(name => ({ total: zMetrics.totalFor(name, term) })).filter(r => r.total != null)
+    const rows = g.names.map((/** @type {any} */ name) => ({ total: zMetrics.totalFor(name, term) })).filter((/** @type {any} */ r) => r.total != null)
     if (!rows.length) return null
     return {
       className: g.className,
       count: rows.length,
       totalCount: g.names.length,
-      avgTotal: round1(rows.reduce((a, b) => a + b.total, 0) / rows.length),
-      bestTotal: Math.max(...rows.map(r => r.total))
+      avgTotal: round1(rows.reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b.total, 0) / rows.length),
+      bestTotal: Math.max(...rows.map((/** @type {any} */ r) => r.total))
     }
-  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+  }).filter(Boolean).sort((/** @type {any} */ a, /** @type {any} */ b) => a.className.localeCompare(b.className, 'zh'))
 }
 
 /** 综测班级统计（当前班：平均分 + 最高分） */
+/**
+ * @param {any} names
+ * @param {any} zMetrics
+ * @param {any} term
+ */
 export function buildClassZongceStats(names, zMetrics, term) {
-  const totals = (names || []).map(n => zMetrics.totalFor(n, term)).filter(t => t != null)
+  const totals = (names || []).map((/** @type {any} */ n) => zMetrics.totalFor(n, term)).filter((/** @type {any} */ t) => t != null)
   if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
   return {
     count: totals.length,
-    avgTotal: round1(totals.reduce((a, b) => a + b, 0) / totals.length),
+    avgTotal: round1(totals.reduce((/** @type {any} */ a, /** @type {any} */ b) => a + b, 0) / totals.length),
     maxTotal: Math.max(...totals)
   }
 }
@@ -304,7 +363,9 @@ export function buildClassZongceStats(names, zMetrics, term) {
  * utils/scoreStats.js —— "取最新成绩"那边也要用它，抄两份的话排序与取最新
  * 迟早会分叉。
  */
+/** @param {any[]} recs */
 export function buildCourseGroups(recs) {
+  /** @type {Record<string, any>} */
   const map = {}
   ;(recs || []).forEach(r => { (map[r.subject] ||= []).push(r) })
   return Object.values(map)
@@ -325,6 +386,7 @@ export function buildCourseGroups(recs) {
  * 从来不写 status，于是自己录的每一科不论多少分一律显示「不及格」（95 分也一样），
  * 与旁边按分数算的平均分/及格率自相矛盾。判定收到 scoreStats 里，两边共用一套。
  */
+/** @param {any[]} recs */
 export function courseState(recs) {
   const list = recs || []
   const last = list[list.length - 1]
@@ -348,11 +410,13 @@ export function courseState(recs) {
 }
 
 /** 挂科门数（最新状态为不及格/补考不及格/重修中的科目数） */
+/** @param {any[]} groups */
 export function countFailedCourses(groups) {
   return (groups || []).filter(g => ['failed', 'makeupFail', 'retaking'].includes(courseState(g.recs).key)).length
 }
 
 /** 科目当前绩点（最新已出成绩换算；一条有分数的都没有时是 `-`） */
+/** @param {any[]} recs */
 export function courseGpa(recs) {
   const scored = [...(recs || [])].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
   if (!scored) return '-'
@@ -360,6 +424,7 @@ export function courseGpa(recs) {
 }
 
 /** 时间线圆点：及格绿 / 不及格红 / 未出成绩中性灰 */
+/** @param {any} r */
 export function tlDotClass(r) {
   const pass = isPassing(r)
   if (pass === null) return 'tl-dot--none'
