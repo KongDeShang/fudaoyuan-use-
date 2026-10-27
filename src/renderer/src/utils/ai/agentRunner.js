@@ -93,17 +93,17 @@ const TIER_STEPS = { plus: 5, strong: 8 }
 const TIER_OBSERVATION_CHARS = { plus: DEFAULT_OBSERVATION_BUDGET, strong: 6000 }
 
 /** 这一档跑几轮。0 = 这一档不做 Agent。 */
-export function maxStepsFor(tier) {
-  return TIER_STEPS[String(tier || '')] || 0
+export function maxStepsFor(/** @type {any} */ tier) {
+  return (/** @type {any} */ (TIER_STEPS))[String(tier || '')] || 0
 }
 
 /** 这一档累计允许多少字的工具观察（认不出的档位退回默认预算，不放大） */
-export function observationBudgetFor(tier) {
-  return TIER_OBSERVATION_CHARS[String(tier || '')] || DEFAULT_OBSERVATION_BUDGET
+export function observationBudgetFor(/** @type {any} */ tier) {
+  return (/** @type {any} */ (TIER_OBSERVATION_CHARS))[String(tier || '')] || DEFAULT_OBSERVATION_BUDGET
 }
 
 /** 这一档支不支持 Agent（界面据此决定要不要显示入口） */
-export function agentTierSupported(tier) {
+export function agentTierSupported(/** @type {any} */ tier) {
   return maxStepsFor(tier) > 0
 }
 
@@ -114,7 +114,7 @@ export function agentTierSupported(tier) {
  * 4B 的推理质量与思考模式明显强于旧 3B（Qwen2.5-3B 无思考、2K 上下文），
  * 纯 CPU 上 3 轮代价可接受，且自动 agent 让"模型自主读库"成为默认路径。
  */
-export function agentAutoTier(tier) {
+export function agentAutoTier(/** @type {any} */ tier) {
   const id = String(tier || '')
   return id === 'plus' || id === 'strong'
 }
@@ -126,7 +126,7 @@ export function agentAutoTier(tier) {
  * 而模型进程挂了/被用户中止是**不该重试**的 —— 抛出去让循环按 step-failed 立刻收口。
  */
 export function createModelStep({ generate = llmGenerate } = {}) {
-  return async ({ prompt }) => {
+  return async (/** @type {any} */ { prompt }) => {
     const r = await generate(prompt, { mode: AGENT_MODE })
     if (r && r.aborted) throw new Error('已停止')
     if (!r || !r.ok || !r.text) throw new Error((r && r.error) || '本地模型没有返回内容')
@@ -138,13 +138,13 @@ export function createModelStep({ generate = llmGenerate } = {}) {
  * 跑一次 Agent。任何「跑不起来」的情况都返回**具名 reason**，不抛：
  * tier-unsupported（这一档不做）/ browser（网页预览）/ idle|failed|loading（引擎状态）。
  *
- * @param {{question?:string, store?:object, tier?:string, candidates?:Array, maxSteps?:number,
+ * @param {{question?:string, store?:object, tier?:string, candidates?:Array<any>, maxSteps?:number,
  *   step?:Function, onEvent?:Function, replanLimit?:number}} [o]
  *   tier 是当前档位（effectiveTier，默认 basic）；candidates 是候选工具（不传按问题走两级路由）；
  *   maxSteps 覆盖档位默认轮数（测试用）；step 覆盖模型那一脚（测试用）；onEvent 供推理过程面板用；
  *   replanLimit 是允许的重规划次数（默认 1）。
  * @returns {Promise<{ok:boolean, reason:string, text?:string, error?:string,
- *   transcript?:Array, actions?:Array, steps?:number, replanned?:boolean, firstReason?:string}>}
+ *   transcript?:Array<any>, actions?:Array<any>, steps?:number, replanned?:boolean, firstReason?:string}>}
  *   跑不起来时 ok=false 且 reason 具名（tier-unsupported / browser / 引擎状态），
  *   失败路径上的 error 是可选的 —— 调用方取值时要自己兜底。
  */

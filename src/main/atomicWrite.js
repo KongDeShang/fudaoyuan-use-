@@ -39,6 +39,7 @@ const path = require('path')
 /** 同一毫秒内连续两次写入也不能撞临时文件名 */
 let seq = 0
 
+/** @param {string} file */
 function tempPathFor(file) {
   seq += 1
   return path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${seq}.tmp`)
@@ -76,6 +77,7 @@ function writeFileAtomic(file, data, options = {}) {
 }
 
 /** `writeFileAtomic` 的 JSON 版本：备份文件全是 `JSON.stringify(payload, null, 2)` */
+/** @param {string} file @param {any} payload */
 function writeJsonAtomic(file, payload, options = {}) {
   return writeFileAtomic(file, JSON.stringify(payload, null, 2), options)
 }
@@ -85,6 +87,7 @@ function writeJsonAtomic(file, payload, options = {}) {
  * —— 线程池干活，主进程在 await 之间让路。备份可到几十 MB，同步版每写一次就把
  * IPC/窗口/模型流整条冻住。临时文件清理与错误语义与同步版一致。
  */
+/** @param {string} file @param {any} data @param {{fs?:any, encoding?:string}} [options] */
 async function writeFileAtomicAsync(file, data, options = {}) {
   const fs = options.fs && options.fs.promises ? options.fs.promises : fsPromises
   const tmp = tempPathFor(file)
@@ -107,6 +110,7 @@ async function writeFileAtomicAsync(file, data, options = {}) {
 }
 
 /** `writeFileAtomicAsync` 的 JSON 版本 */
+/** @param {string} file @param {any} payload */
 async function writeJsonAtomicAsync(file, payload, options = {}) {
   return writeFileAtomicAsync(file, JSON.stringify(payload, null, 2), options)
 }

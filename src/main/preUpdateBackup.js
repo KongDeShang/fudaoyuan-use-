@@ -50,6 +50,7 @@ const PRUNE_AFTER_DAYS = 7
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** 更新前备份所在的目录（**不是**设置页里那个可配置的备份目录，理由见文件头） */
+/** @param {any} userDataDir */
 function preUpdateDir(userDataDir) {
   return nodePath.join(userDataDir, PRE_UPDATE_DIRNAME)
 }
@@ -62,6 +63,7 @@ function preUpdateDir(userDataDir) {
  * 一个**子目录**或非法名 —— 写不进去，而且报错信息不会提到版本号。
  * 清不干净的（清完是空串）如实写 unknown，不猜。
  */
+/** @param {any} version */
 function sanitizeVersion(version) {
   const cleaned = String(version == null ? '' : version).replace(/[^0-9A-Za-z._-]/g, '')
   return cleaned || 'unknown'
@@ -73,6 +75,7 @@ function sanitizeVersion(version) {
  * 不用 toISOString()：它走 UTC，东八区 00:00–08:00 之间算出来是**前一天**，
  * 于是"今天更新前的那一份"会看起来像昨天写的。backupIpc 的 todayStr 同理。
  */
+/** @param {any} d */
 function localDateStamp(d) {
   return (
     String(d.getFullYear()) +
@@ -81,6 +84,7 @@ function localDateStamp(d) {
   )
 }
 
+/** @param {any} version */
 function preUpdateFileName(version, d = new Date()) {
   return `${PRE_UPDATE_PREFIX}${sanitizeVersion(version)}-${localDateStamp(d)}${PRE_UPDATE_EXT}`
 }
@@ -97,6 +101,7 @@ function preUpdateFileName(version, d = new Date()) {
  * 轻则该清的永远不清，重则把**刚更新完、最需要它的那一份**当成旧版本清掉。
  * 见 tests/preUpdateBackup.test.js 里那三条按名字反解的用例。
  */
+/** @param {any} name */
 function parsePreUpdateName(name) {
   const m = new RegExp(
     `^${PRE_UPDATE_PREFIX}(.+)-(\\d{8})\\${PRE_UPDATE_EXT}$`
@@ -111,6 +116,7 @@ function parsePreUpdateName(name) {
  * 目录不存在、读不了一律返回空数组：这不是错误，"还没有过更新"本来就是常态，
  * 让调用方去区分"目录不存在"和"目录空"只会多一处分支。
  */
+/** @param {any} userDataDir */
 function listPreUpdateBackups(userDataDir, { fs = nodeFs } = {}) {
   const dir = preUpdateDir(userDataDir)
   let names
@@ -142,6 +148,7 @@ function listPreUpdateBackups(userDataDir, { fs = nodeFs } = {}) {
 }
 
 /** 只保留最近 keep 份；返回被删掉的文件名 */
+/** @param {any} userDataDir */
 function rotatePreUpdateBackups(userDataDir, { fs = nodeFs, keep = KEEP_MAX } = {}) {
   const items = listPreUpdateBackups(userDataDir, { fs })
   const removed = []
@@ -217,7 +224,7 @@ function writePreUpdateBackup({
   version,
   now = new Date(),
   fs = nodeFs,
-  translateError = (e, dir) => `${(e && e.message) || e}（${dir}）`
+  translateError = (/** @type {any} */ e, /** @type {any} */ dir) => `${(e && e.message) || e}（${dir}）`
 } = {}) {
   const dir = preUpdateDir(userDataDir)
   const name = preUpdateFileName(version, now)
@@ -257,7 +264,7 @@ function createPreUpdateGuard({ currentVersion = () => '' } = {}) {
   let at = ''
   return {
     /** 备份成功写盘后调用（由 backupIpc 的 handler 调） */
-    mark(version) {
+    mark(/** @type {any} */ version) {
       forVersion = sanitizeVersion(version)
       at = new Date().toISOString()
     },

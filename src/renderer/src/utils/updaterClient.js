@@ -65,6 +65,7 @@ export function updateAvailable() {
   )
 }
 
+/** @param {any} snapshot */
 function apply(snapshot) {
   if (!snapshot || typeof snapshot !== 'object') return
   // 浅合并 + 兜底：主进程在"还没有任何状态"时也可能推一条，缺的键回落到默认值。
@@ -87,7 +88,7 @@ function apply(snapshot) {
  * 桥没有 / 通道名写错 / 主进程抛错，三种都收敛成 `{ ok:false, error }`：
  * 调用方永远拿到一个能显示的失败，而不是 undefined 或者一个未捕获的 rejection。
  */
-async function call(name, ...args) {
+async function call(/** @type {any} */ name, /** @type {any[]} */ ...args) {
   if (!updateAvailable() || typeof window.electronAPI.update[name] !== 'function') {
     return { ok: false, reason: 'no-electron', error: '浏览器模式下没有自动更新' }
   }
@@ -103,6 +104,7 @@ async function call(name, ...args) {
 
 // ── 订阅只挂一次 ────────────────────────────────────────────────────
 let watching = false
+/** @type {(() => void) | null} */
 let unsubscribe = null
 
 /**
@@ -146,9 +148,9 @@ export const downloadUpdate = () => call('download')
 /** 重启并安装（只在 status === 'downloaded' 时主进程才放行） */
 export const installUpdate = () => call('install')
 /** 三档策略：auto / notify / off */
-export const setUpdateStrategy = (strategy) => call('setStrategy', strategy)
+export const setUpdateStrategy = (/** @type {any} */ strategy) => call('setStrategy', strategy)
 /** 跳过某个版本 */
-export const skipUpdateVersion = (version) => call('skipVersion', version)
+export const skipUpdateVersion = (/** @type {any} */ version) => call('skipVersion', version)
 
 // ── 给界面用的派生信息（文案只在这里定义一次）──────────────────────
 
@@ -163,7 +165,7 @@ export const skipUpdateVersion = (version) => call('skipVersion', version)
  * 那条路（autoInstallOnAppQuit）已经关掉 —— 安装必须由用户在弹窗里点一次触发，
  * 好在那一步里把更新前的备份做掉。所以这里照实说"点重启安装后生效"。
  */
-export function updateStatusText(s) {
+export function updateStatusText(/** @type {any} */ s) {
   const st = (s && s.status) || 'idle'
   switch (st) {
     case 'disabled': return '自动更新已关闭'
@@ -179,7 +181,7 @@ export function updateStatusText(s) {
 }
 
 /** 状态 → el-tag 的类型（一眼看出好坏，不用读文字） */
-export function updateStatusType(s) {
+export function updateStatusType(/** @type {any} */ s) {
   const st = (s && s.status) || 'idle'
   if (st === 'error') return 'danger'
   if (st === 'available' || st === 'downloaded') return 'success'
@@ -188,7 +190,7 @@ export function updateStatusType(s) {
 }
 
 /** 能不能点「检查更新」。没源 / 关了 / 正在查，三种都不该让按钮亮着。 */
-export function canCheckNow(s) {
+export function canCheckNow(/** @type {any} */ s) {
   const st = (s && s.status) || 'idle'
   if (!updateAvailable()) return false
   if (st === 'checking' || st === 'downloading') return false

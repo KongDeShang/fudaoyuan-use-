@@ -38,10 +38,10 @@ import { readableIpcError } from './ipcError'
 import { installUpdate } from './updaterClient'
 
 /** HTML 里要插值的东西一律先转义（错误信息里可能带着路径，路径里可能有 & 或 <） */
-function esc(s) {
+function esc(/** @type {any} */ s) {
   return String(s == null ? '' : s).replace(
     /[&<>"]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])
+    (/** @type {any} */ c) => (/** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }))[c]
   )
 }
 
@@ -58,7 +58,7 @@ function esc(s) {
  *
  * @returns {Promise<{ok:boolean, path?:string, dir?:string, name?:string, error?:string}>}
  */
-export async function makePreUpdateBackup(store) {
+export async function makePreUpdateBackup(/** @type {any} */ store) {
   try {
     await store.saveNow()
   } catch (e) {
@@ -92,7 +92,7 @@ export async function makePreUpdateBackup(store) {
  * 那就不能在没有备份的情况下把程序换掉，否则那句话就是假的。用户仍然可以
  * 「稍后重启」再试一次，或者先手动「导出全部数据」。
  */
-export async function installUpdateWithBackup(store) {
+export async function installUpdateWithBackup(/** @type {any} */ store) {
   const backup = await makePreUpdateBackup(store)
   if (!backup.ok) {
     return { ok: false, reason: 'backup-failed', error: backup.error || '未知原因', backup }
@@ -118,6 +118,7 @@ export async function listPreUpdateBackups() {
 }
 
 /** 读一份更新前备份的内容（只在回滚流程里用；读的是文件名，不是路径） */
+/** @param {any} name */
 async function readPreUpdate(name) {
   try {
     const r = await readPreUpdateNative(name)
@@ -139,7 +140,7 @@ async function readPreUpdate(name) {
  * （人家的数据可能真的已经坏了，这时拦着不给救是最糟的），
  * 但**必须让用户知道"这一步没成，回滚后找不回来"**，再问一次。
  */
-export async function rollbackFromPreUpdate(store, name) {
+export async function rollbackFromPreUpdate(/** @type {any} */ store, /** @type {any} */ name) {
   const read = await readPreUpdate(name)
   if (!read.ok) {
     ElMessage.error(`读取更新前备份失败：${read.error}`)
@@ -185,7 +186,7 @@ export async function rollbackFromPreUpdate(store, name) {
     }
   }
 
-  const applied = await applyBackup(store, read.data)
+  const applied = /** @type {any} */ (await applyBackup(store, read.data))
   if (!applied.ok) {
     ElMessage.error(`回滚失败：${applied.error}`)
     return { ok: false, error: applied.error }
