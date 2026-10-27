@@ -30,20 +30,33 @@
 
 import { ETHNICITIES } from '../utils/constants/dict'
 
-const pad = (n) => String(n).padStart(2, '0')
-const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`
+const pad = (/** @type {any} */ n) => String(n).padStart(2, '0')
+const ymd = (/** @type {any} */ y, /** @type {any} */ m, /** @type {any} */ d) => `${y}-${pad(m)}-${pad(d)}`
 
-/** 某年某月的天数（m 是 1–12） */
+/**
+ * 某年某月的天数（m 是 1–12）
+ * @param {any} y
+ * @param {any} m
+ */
 function daysInMonth(y, m) {
   return new Date(y, m, 0).getDate()
 }
 
-/** 整月范围（m 是 1–12） */
+/**
+ * 整月范围（m 是 1–12）
+ * @param {any} y
+ * @param {any} m
+ */
 function monthRange(y, m) {
   return { start: ymd(y, m, 1), end: ymd(y, m, daysInMonth(y, m)) }
 }
 
-/** 把 Date 加减 n 个月，返回 {y, m}。用 Date 自身的月末回绕，避免手写进位 */
+/**
+ * 把 Date 加减 n 个月，返回 {y, m}。用 Date 自身的月末回绕，避免手写进位
+ * @param {any} y
+ * @param {any} m
+ * @param {any} delta
+ */
 function shiftMonth(y, m, delta) {
   const d = new Date(y, m - 1 + delta, 1)
   return { y: d.getFullYear(), m: d.getMonth() + 1 }
@@ -51,9 +64,13 @@ function shiftMonth(y, m, delta) {
 
 // 「两」也是二：中文口语里「近两周」「近两天」「两个月」用的是两，不是二。
 // 少了它，这些问法连数字都抽不出来（阶段 3 撞出来的第二个同类缺口）。
+/** @type {Record<string, number>} */
 const CN_DIGITS = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
 
-/** 中文数字转阿拉伯数字，只覆盖 1–12（月份够用） */
+/**
+ * 中文数字转阿拉伯数字，只覆盖 1–12（月份够用）
+ * @param {any} s
+ */
 function cnNum(s) {
   if (!s) return null
   if (s === '十') return 10
@@ -91,10 +108,10 @@ export function parseTimeRange(question, now = new Date()) {
   const M = now.getMonth() + 1
   const D = now.getDate()
 
-  const mk = (key, label, start, end, raw) => ({ key, label, start, end, raw })
+  const mk = (/** @type {any} */ key, /** @type {any} */ label, /** @type {any} */ start, /** @type {any} */ end, /** @type {any} */ raw) => ({ key, label, start, end, raw })
 
   /** 年份词 → 相对今年的偏移。整年分支与「年 + 月」分支共用，免得两处各写一份再走偏 */
-  const yearDelta = (w) => (w === '今年' || w === '本年' ? 0
+  const yearDelta = (/** @type {any} */ w) => (w === '今年' || w === '本年' ? 0
     : w === '去年' || w === '上一年' ? -1
       : w === '前年' ? -2 : 1)
 
@@ -121,7 +138,7 @@ export function parseTimeRange(question, now = new Date()) {
    * 日期一旦被放大就**不可恢复**（后面没有任何一步知道原话里还有"30 日"）,
    * 所以只能在这里先认最具体的那一种说法。
    */
-  const dayHit = (y, mm, dd, raw) => {
+  const dayHit = (/** @type {any} */ y, /** @type {any} */ mm, /** @type {any} */ dd, /** @type {any} */ raw) => {
     if (!(mm >= 1 && mm <= 12) || !(dd >= 1 && dd <= 31)) return null
     const d = ymd(y, mm, dd)
     // 回验"这一天真的存在"：2026-02-30 / 2026-9-31 这类写法不该被静默收下
@@ -202,7 +219,7 @@ export function parseTimeRange(question, now = new Date()) {
   m = q.match(/(?:最近|近)\s*(\d+|[一二两三四五六七八九十]{1,3})\s*(天|日|周|个?月|星期)/)
   if (m) {
     const n = /^\d+$/.test(m[1]) ? Number(m[1]) : cnNum(m[1])
-    if (n > 0) {
+    if (n !== null && n > 0) {
       const unit = m[2]
       if (unit === '天' || unit === '日') {
         const d0 = new Date(Y, M - 1, D - (n - 1))
@@ -250,7 +267,7 @@ export function parseTimeRange(question, now = new Date()) {
     // 「春季学期 B(ay) = 2/1/(ay+1) ~ 8/31/(ay+1)」在后。
     // 把第 n 个学期编成序号 k，上/下个学期就只是 k∓1，不用再分支讨论
     // "现在是几月、该往哪边跨年"—— 那种分支正是这类代码最容易写错的地方。
-    const rangeOfK = (k) => {
+    const rangeOfK = (/** @type {any} */ k) => {
       if (k % 2 === 0) {
         const ay = k / 2
         return { key: `term:${ay}A`, label: `${ay} 年秋季学期`, start: ymd(ay, 9, 1), end: ymd(ay + 1, 1, 31) }
@@ -309,6 +326,10 @@ export function parseTimeRange(question, now = new Date()) {
  *
  * @returns {Array<{value:string, raw:string, index:number}>}
  */
+/**
+ * @param {any} question
+ * @param {any[]} students
+ */
 export function classTokens(question, students = []) {
   const q = String(question || '')
   if (!q) return []
@@ -347,7 +368,9 @@ export function classTokens(question, students = []) {
   }
 
   cands.sort((a, b) => (a.index - b.index) || (b.len - a.len))
+  /** @type {any[]} */
   const taken = []
+  /** @type {any[]} */
   const out = []
   const seen = new Set()
   for (const c of cands) {
@@ -366,6 +389,10 @@ export function classTokens(question, students = []) {
  * 只有在 `classTokens` 一个都没抽出来时才有意义 —— 说清了就用不着问。
  *
  * @returns {{raw:string, options:string[]}|null}
+ */
+/**
+ * @param {any} question
+ * @param {any[]} students
  */
 export function ambiguousClassToken(question, students = []) {
   const q = String(question || '')
@@ -404,6 +431,10 @@ export function ambiguousClassToken(question, students = []) {
  *
  * @returns {{value?:string, ambiguous?:string[], raw?:string}|null}
  */
+/**
+ * @param {any} question
+ * @param {any[]} students
+ */
 export function extractClassFilter(question, students = []) {
   const tokens = classTokens(question, students)
   if (tokens.length) return { value: tokens[0].value, raw: tokens[0].raw }
@@ -412,6 +443,7 @@ export function extractClassFilter(question, students = []) {
 }
 
 /** 性别筛选。只认「男生/女生」这种明确说法，不收单独的「男」「女」（会误伤「男女比例」这类问法） */
+/** @param {any} question */
 export function extractGender(question) {
   const q = String(question || '')
   if (/男生|男同学/.test(q)) return { value: '男', raw: '男生' }
@@ -445,6 +477,7 @@ const ROLE_WORDS = ['班长','团支书','副班长','副团支书','学习委�
  *
  * @returns {{places:Set<string>, nations:Set<string>, politics:Set<string>, dorms:Set<string>}}
  */
+/** @param {any[]} students */
 function collectStudentAttrVocab(students = []) {
   const places = new Set()
   const nations = new Set()
@@ -476,6 +509,10 @@ function collectStudentAttrVocab(students = []) {
 }
 
 /** 问句里某个值前是不是带否定（不是/非/除了/排除…）—— 取该值前 3 个字符判断 */
+/**
+ * @param {any} question
+ * @param {any} value
+ */
 export function negated(question, value) {
   const q = String(question || '')
   const idx = q.indexOf(String(value || ''))
@@ -486,6 +523,10 @@ export function negated(question, value) {
 }
 
 /** 问句里命中的**最长**词（词表里多个词都可能出现时取最长的那个，更具体） */
+/**
+ * @param {any} question
+ * @param {any[]} words
+ */
 function longestHit(question, words) {
   let best = ''
   for (const w of words) {
@@ -501,7 +542,7 @@ function longestHit(question, words) {
  * 抽出来的每一项都能回显（describeFilters 里能看到"按哪个词理解"）。
  *
  * @param {string} question
- * @param {Array} [students] 在册学生（用于收集可筛的属性词表）
+ * @param {Array<any>} [students] 在册学生（用于收集可筛的属性词表）
  * @returns {{nativePlace?:string, nation?:string, political?:string, dorm?:string,
  *            focusLevel?:{value?:string, any?:boolean},
  *            poverty?:{value?:string, any?:boolean}, role?:string, raw:string[]}|null}
@@ -511,6 +552,7 @@ export function extractStudentFilters(question, students = []) {
   if (!q) return null
   const vocab = collectStudentAttrVocab(students)
   const raw = []
+  /** @type {Record<string, any>} */
   const out = {}
 
   // ── 籍贯：数据里的地名（如「云南」「昆明」「云南·昆明」）──
@@ -569,7 +611,7 @@ export function extractStudentFilters(question, students = []) {
   return { ...out, raw }
 }
 
-/** 有没有抽出任何学生属性条件 */
+/** @param {any} f */
 export function hasAnyStudentFilter(f) {
   const stu = f && f.student
   if (!stu) return false
@@ -584,14 +626,14 @@ export function hasAnyStudentFilter(f) {
  * focus / finance / org 集合里查 —— 查不到记录一律不匹配（筛选是缩小范围的动作，
  * 把"没登记过的人"放进来等于把范围放大回全量）。
  *
- * @param {Object} s 学生档案记录
- * @param {Object} filters extractQueryFilters 的产物
- * @param {Object} [store] 含 focus/finance/org 集合，用于按姓名查等级/职务
+ * @param {any} s 学生档案记录
+ * @param {any} filters extractQueryFilters 的产物
+ * @param {any} [store] 含 focus/finance/org 集合，用于按姓名查等级/职务
  */
 export function studentMatches(s, filters, store = {}) {
   if (!s) return false
   const f = filters || {}
-  const ng = (k) => !!(f.negations && f.negations[k])
+  const ng = (/** @type {any} */ k) => !!(f.negations && f.negations[k])
   if (f.class) {
     const hit = String(s.class || '') === String(f.class)
     if (hit === ng('class')) return false
@@ -620,17 +662,17 @@ export function studentMatches(s, filters, store = {}) {
     if (hit === ng('dorm')) return false
   }
   if (stu.focusLevel) {
-    const rec = (store.focus || []).find(r => r && r.studentName === s.name && r.level)
+    const rec = (store.focus || []).find((/** @type {any} */ r) => r && r.studentName === s.name && r.level)
     if (!rec) return false
     if (stu.focusLevel.value && !String(rec.level).toUpperCase().includes(stu.focusLevel.value)) return false
   }
   if (stu.poverty) {
-    const rec = (store.finance || []).find(r => r && r.studentName === s.name && (r.level || r.status))
+    const rec = (store.finance || []).find((/** @type {any} */ r) => r && r.studentName === s.name && (r.level || r.status))
     if (!rec) return false
     if (stu.poverty.value && !String(rec.level || rec.status || '').includes(stu.poverty.value)) return false
   }
   if (stu.role) {
-    const rec = (store.org || []).find(r => r && r.studentName === s.name && r.role)
+    const rec = (store.org || []).find((/** @type {any} */ r) => r && r.studentName === s.name && r.role)
     if (!rec) return false
     if (!String(rec.role).includes(stu.role)) return false
   }
@@ -642,8 +684,8 @@ export function studentMatches(s, filters, store = {}) {
  * 汇总：一次把三类筛选都抽出来。
  *
  * @param {string} question
- * @param {{students?:Array, now?:Date}} [ctx]
- * @returns {{range, class, gender, ambiguousClass, raw:string[]}}
+ * @param {{students?:Array<any>, now?:Date}} [ctx]
+ * @returns {any}
  *   四个字段各自可能为 null。`raw` 是命中的原话，用于回显时说明"是按哪个词理解的"。
  */
 export function extractQueryFilters(question, ctx = {}) {
@@ -651,6 +693,7 @@ export function extractQueryFilters(question, ctx = {}) {
   const cls = extractClassFilter(question, ctx.students || [])
   const gender = extractGender(question)
   const student = extractStudentFilters(question, ctx.students || [])
+  /** @type {Record<string, any>} */
   const out = {
     range,
     class: cls && cls.value ? cls.value : null,
@@ -662,12 +705,13 @@ export function extractQueryFilters(question, ctx = {}) {
   }
   // 否定条件：「不是云南籍的女生」「非计算机1班的学生」→ 反向筛。
   // 只在**抽到了值**时才记否定，否则"没抽到"与"反向抽到"分不清。
+  /** @type {Record<string, any>} */
   const negations = {}
   if (cls && cls.value && negated(question, cls.raw)) negations.class = true
   if (gender && negated(question, gender.raw)) negations.gender = true
   if (student) {
     for (const k of ['nativePlace', 'nation', 'political', 'dorm']) {
-      if (student[k] && negated(question, student[k])) negations[k] = true
+      if ((/** @type {any} */ (student))[k] && negated(question, (/** @type {any} */ (student))[k])) negations[k] = true
     }
   }
   if (Object.keys(negations).length) out.negations = negations
@@ -678,7 +722,7 @@ export function extractQueryFilters(question, ctx = {}) {
   return out
 }
 
-/** 有没有抽出任何可用条件（只有明确条件才算，含糊的班级不算） */
+/** @param {any} f */
 export function hasAnyFilter(f) {
   return !!(f && (f.range || f.class || f.gender || f.status || hasAnyStudentFilter(f)))
 }
@@ -689,10 +733,11 @@ export function hasAnyFilter(f) {
  * 回显是这一层的一半价值：用户说"九月份"，看到的必须是
  * "2026-09-01 ~ 2026-09-30"，否则他没法判断 AI 是不是听成了别的月份。
  */
+/** @param {any} f */
 export function describeFilters(f) {
   if (!f) return ''
   const parts = []
-  const ng = (k) => (f.negations && f.negations[k] ? '非' : '')
+  const ng = (/** @type {any} */ k) => (f.negations && f.negations[k] ? '非' : '')
   if (f.class) parts.push(`班级 ${ng('class')}${f.class}`)
   if (f.gender) parts.push(`性别 ${ng('gender')}${f.gender}`)
   if (f.status && f.status.label) parts.push(`状态 ${f.status.label}`)
@@ -720,6 +765,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}/
  * 日期比不出来（空值、乱格式）一律算**不匹配** —— 筛选是缩小范围的动作，
  * 把读不懂的日期放进来就等于把范围放大了，用户看到的是"筛了跟没筛一样"。
  */
+/**
+ * @param {any} value
+ * @param {any} range
+ */
 export function inRange(value, range) {
   if (!range) return true
   const s = String(value || '')
@@ -743,14 +792,14 @@ export function inRange(value, range) {
  * 所以这里不做任何"更聪明"的处理（比如重名时取交集、或按 id 去重）：
  * 一旦比 store 那边多一层判断，两边就会开始分叉。
  *
- * @param {{students?:Array, alumni?:Array}} storeLike
+ * @param {{students?:Array<any>, alumni?:Array<any>}} storeLike
  */
 export function studentLookup(storeLike) {
   const map = new Map()
   const src = storeLike || {}
   for (const s of src.students || []) if (s && s.name && !map.has(s.name)) map.set(String(s.name), s)
   for (const s of src.alumni || []) if (s && s.name && !map.has(String(s.name))) map.set(String(s.name), s)
-  return (name) => {
+  return (/** @type {any} */ name) => {
     const k = String(name || '')
     return k && map.has(k) ? map.get(k) : null
   }
@@ -789,15 +838,15 @@ export function extractStatusFilter(question, words) {
 /**
  * 一条记录是否满足筛条件.
  *
- * @param {Object} row 记录
+ * @param {any} row 记录
  * @param {{class?:string, gender?:string, range?:Object, status?:{value?:string},
  *   negations?:Record<string, boolean>}} filters **只应包含该域支持的维度**
  *   —— 哪些域支持哪些维度是"策略"，由调用方按能力表裁好再传进来（见
  *   answerFilters.js 的 FILTER_SPECS）。这里只做"能不能匹配"的机械判断。
- * @param {{nameField?:string, classField?:string, dateField?:string,
- *   statusMatch?:Function}} spec 该域的字段位置。statusMatch 是各域自己的状态/等级判定
+ * @param {any} spec 该域的字段位置。statusMatch 是各域自己的状态/等级判定
  *   （answerFilters.js 的 FILTER_SPECS 里给），语义值由 STATUS_WORDS 词表给出。
- * @param {(name:string)=>Object|null} lookup studentLookup 的结果
+ * @param {any} lookup studentLookup 的结果
+ * @param {any} ctx
  *
  * ── 判不出来的记录一律**不匹配** ──
  * 筛选是把范围**缩小**的动作。遇到读不懂的值就放行，等于把范围放大回全量，
@@ -811,7 +860,7 @@ export function rowMatches(row, filters, spec, lookup, ctx) {
   const needStudent = !!(filters.class || filters.gender)
   const stu = needStudent && sp.nameField ? (lookup || (() => null))(r[sp.nameField]) : null
 
-  const ng = (k) => !!(filters.negations && filters.negations[k])
+  const ng = (/** @type {any} */ k) => !!(filters.negations && filters.negations[k])
   if (filters.class) {
     // 记录自带班级字段的（例：班会记录有 class）优先用记录自己的，
     // 否则去学生档案里查。两者都没有 → 不匹配。
@@ -840,6 +889,13 @@ export function rowMatches(row, filters, spec, lookup, ctx) {
 /**
  * 按条件筛一批记录（`rowMatches` 的数组版）。
  * 条件为空时**原样返回同一个数组引用**，不做无谓的复制。
+ */
+/**
+ * @param {any} rows
+ * @param {any} filters
+ * @param {any} spec
+ * @param {any} lookup
+ * @param {any} ctx
  */
 export function applyRowFilters(rows, filters, spec, lookup, ctx) {
   const list = Array.isArray(rows) ? rows : []
