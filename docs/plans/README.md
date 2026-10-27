@@ -15,6 +15,8 @@
 - [项目稳定化与双产品底座计划](active/2026Q4-project-stabilization-and-dual-product-foundation-plan.md)
 - [班委端协作链路收口计划](active/2026Q4-cadre-collaboration-closure-plan.md)
 - [辅导员端体验与性能批次计划](active/2026Q4-counselor-ux-performance-plan.md)
+- [双端优化总计划（审计后收口）](active/2026Q4-dual-edition-optimization-plan.md)
+- [演示数据全覆盖计划（双端）](active/2026Q4-demo-data-coverage-plan.md)
 
 已完成的计划（工程加固数据底座、班委边界收口、M3 验收、预警引擎深度增强、Phase 0/T1/T2/T3 执行记录等）已移入 [archive/](archive/README.md)。
 
