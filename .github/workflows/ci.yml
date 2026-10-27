@@ -75,6 +75,10 @@ jobs:
         continue-on-error: true
         run: npm run ai:eval
 
+      - name: AI 多轮路由硬门禁（A-6：收尾语/代词/上下文）
+        # 单轮 100%、失败原因 100%、多轮 ≥99%；不达标直接红。
+        run: npm run check:ai-counselor
+
       - name: 构建（确认产物能出来）
         run: npm run build
 

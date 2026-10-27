@@ -19,10 +19,11 @@
  */
 
 import { detectComplexity } from './complexity'
-import { analyzeRoles, roleClarificationFor } from './roleResolver'
+import { analyzeRoles, roleClarificationFor, previousObject } from './roleResolver'
 import { extractStudentName } from './studentQuery'
 import { detectWriteIntent } from './writeTools'
 import { emotionalReplyFor, fixedReplyFor } from './persona'
+import { resolveQuestionContext } from './contextResolution'
 
 /** 目标路由。 */
 export const ROUTES = Object.freeze({
@@ -46,8 +47,8 @@ const BUDGETS = Object.freeze({
 })
 
 const GREETING_RE = /^(你好|您好|在吗|嗨|哈喽|hello|hi|早上好|上午好|下午好|晚上好)[！!。.,，?？\s]*$/i
-const THANKS_RE = /^(谢谢|感谢|辛苦了|多谢)[！!。.,，\s]*$/
-const CLOSE_RE = /^(先这样|再见|回头聊|没事了|好的，先这样)[！!。.,，\s]*$/
+const THANKS_RE = /^(?:(?:好的|好|行|可以|嗯)[，,。\s]*)?(谢谢|感谢|辛苦了|多谢)[！!。.,，?？\s]*$/
+const CLOSE_RE = /^(?:(?:好的|好|行|可以|嗯)[，,。\s]*)?(先这样|先这样吧|就这样|就这样吧|先不用了|不用了|没事了|再见|回头聊)[！!。.,，?？\s]*$/
 const IDENTITY_RE = /^(你是谁|你是什么|介绍一下你自己)/
 const CAPABILITY_RE = /你现在能(?:帮我)?做什么|你能干什么|你会什么|你能帮我做什么|你可以做什么|你可以干什么|你都可以干什么|你能做什么|你能查到?哪些(?:东西|信息)?|你都能查什么|你都能做什么|你(?:们)?能查.{0,8}吗/
 const USAGE_RE = /这个软件怎么用|怎么用这个系统|我该从哪开始|怎么开始用/
@@ -153,17 +154,26 @@ function looksComplex(q) {
  */
 export function routeQuestion(question, opts = {}) {
   const q = String(question == null ? '' : question).trim()
-  const routeText = stripTail(stripLead(q))
-  const intentText = routeText && !/^[呢吗？?。.\s]*$/.test(routeText) ? routeText : q
-  const store = opts.store || {}
   /** @type {Record<string, any>} */
   const context = opts.context || {}
+  const store = opts.store || {}
   const history = Array.isArray(opts.history) ? opts.history : []
+  // A-5：上下文没有学生时，用会话里最近提到的学生承接代词（他/她）。
+  let ctxStudent = String(context.studentName || '')
+  if (!ctxStudent && /(?<!其)他(?!人|们)|(?<!其)她(?!人|们)/.test(q)) {
+    const prev = previousObject(history, store, 'student')
+    if (prev && prev.value) ctxStudent = String(prev.value)
+  }
+  // A-5：上下文消解（代词→学生、该生→学生、本班→班级）后再决定走哪条路。
+  const resolved = resolveQuestionContext(q, { ...context, studentName: ctxStudent })
+  const ctxText = (resolved && typeof resolved.question === 'string' && resolved.question.trim()) ? resolved.question : q
+  const routeText = stripTail(stripLead(ctxText))
+  const intentText = routeText && !/^[呢吗？?。.\s]*$/.test(routeText) ? routeText : ctxText
   const objects = {
-    student: findStudent(q, store) || String(context.studentName || ''),
-    className: findClass(q, store) || String(context.className || ''),
+    student: findStudent(ctxText, store) || ctxStudent,
+    className: findClass(ctxText, store) || String(context.className || ''),
     semester: String(context.semesterLabel || ''),
-    timeRange: timeRangeOf(q)
+    timeRange: timeRangeOf(ctxText)
   }
   const base = {
     objects,
@@ -186,7 +196,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const fixed = fixedIntent(intentText)
+  const fixed = fixedIntent(intentText) || fixedIntent(ctxText)
   if (fixed) {
     return {
       ...base,

@@ -98,7 +98,9 @@ export function runCounselorEval1000() {
   for (const script of COUNSELOR_SCRIPTS_100) {
     for (const turn of script.turns) {
       scriptTurns += 1
-      const r = routeQuestion(turn.question, { store, context: turn.context || script.context || {} })
+      // A-5：与生产链路一致——把本脚本此前的用户话术作为 history 传入，代词才能承接。
+      const history = script.turns.slice(0, turn.turnIndex).map(t => ({ role: 'user', content: t.question }))
+      const r = routeQuestion(turn.question, { store, context: turn.context || script.context || {}, history })
       if (r.route === turn.expectedRoute) scriptMatches += 1
       else scriptMisses.push({
         script: script.id,

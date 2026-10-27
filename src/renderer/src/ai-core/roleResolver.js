@@ -91,7 +91,7 @@ function messageText(message) {
  * @param {any} store
  * @param {any} kind
  */
-function previousObject(history, store, kind) {
+export function previousObject(history, store, kind) {
   const values = kind === 'class' ? knownClasses(store) : knownStudents(store)
   if (!values.length) return { value: '', message: null }
   for (let i = history.length - 1; i >= 0; i -= 1) {

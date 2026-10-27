@@ -59,7 +59,8 @@
     "typecheck:strict:update": "node scripts/strict-ratchet.mjs --update",
     "typecheck:strict:all": "tsc -p tsconfig.strict.json",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "bench:data": "vite-node scripts/bench-storage.mjs"
+    "bench:data": "vite-node scripts/bench-storage.mjs",
+    "check:ai-counselor": "vite-node scripts/ai-counselor-gate.mjs"
   },
   "lint-staged": {
     "*.{js,ts,vue}": "eslint --fix"
