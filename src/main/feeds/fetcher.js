@@ -115,6 +115,7 @@ const MAX_INTERSTITIAL_CHARS = 40000
 const ENCODINGS = new Set(['auto', 'utf-8', 'gbk', 'gb18030', 'big5', 'latin1'])
 
 /** 只走这两个协议。file:/data:/chrome: 之类既不是"采集公开列表页"，也不能碰 */
+/** @param {any} raw */
 function isFetchableUrl(raw) {
   try {
     const u = new URL(String(raw))
@@ -153,6 +154,7 @@ function isFetchableUrl(raw) {
 const LOCAL_HOST_MESSAGE = '这个地址指向本机（127.0.0.1 / localhost），采集通道不访问本机上的服务 —— 请填学校网站上的公开页面地址'
 const LINK_LOCAL_MESSAGE = '这个地址是链路本地地址（169.254.x.x），既不是学校网站的公开页面，也和本机上的服务是同一类目标 —— 采集通道不抓它'
 
+/** @param {any} raw */
 function hostBlockReason(raw) {
   let host
   try {
@@ -194,6 +196,7 @@ function hostBlockReason(raw) {
  * 这两条**必须成对出现在同一个函数里** —— 复核散成两句之后，以后加第三条限制
  * 就会只加在其中一个入口上（fetchRaw 的唯一一次调用点也是唯一的复核点）。
  */
+/** @param {any} raw */
 function fetchGateReason(raw) {
   if (!isFetchableUrl(raw)) {
     return `只支持 http/https 地址（现在这个：${String(raw).slice(0, 120)}）`
@@ -207,6 +210,10 @@ function fetchGateReason(raw) {
  * 于是界面上出现一堆"锟斤拷"标题，看着像学校网站坏了）。
  *
  * 顺序：响应头 charset → 前 2KB 里的 <meta charset> / http-equiv → utf-8。
+ */
+/**
+ * @param {any} headers
+ * @param {any} bytes
  */
 function detectCharset(headers, bytes) {
   const ct = (headers && (headers['content-type'] || headers['Content-Type'])) || ''
@@ -236,6 +243,11 @@ function detectCharset(headers, bytes) {
  *
  * @returns {{bytes: Buffer|null, tooLarge?: boolean}} tooLarge 时 bytes 为 null ——
  *   调用方必须把它当成一次**说得出的失败**，不许当成"抓到了但内容怪"
+ */
+/**
+ * @param {any} bytes
+ * @param {any} headers
+ * @param {any} maxBytes
  */
 function uncompress(bytes, headers, maxBytes = 0) {
   const enc = String((headers && (headers['content-encoding'] || headers['Content-Encoding'])) || '').toLowerCase().trim()
@@ -286,6 +298,11 @@ const UNCOMPRESS_MAX_INTERSTITIAL = 2 * 1024 * 1024
 const MAX_INTERSTITIAL_BYTES = MAX_INTERSTITIAL_CHARS * 4
 
 /** 把响应头 + 字节解成文本。编码认不出来时退回 utf-8，不抛 */
+/**
+ * @param {any} bytes
+ * @param {any} headers
+ * @param {any} requested
+ */
 function decodeBody(bytes, headers, requested) {
   const name = (!requested || requested === 'auto') ? detectCharset(headers, bytes) : String(requested).toLowerCase()
   try {
@@ -312,19 +329,24 @@ function decodeBody(bytes, headers, requested) {
  * 所以 `truncated`（我们自己到量了）保留原语义，`aborted`（对方断了/网络出错）
  * 单独带原因浮上来，由 fetchRaw 翻成一条说得出的失败。
  */
+/**
+ * @param {any} res
+ * @param {any} maxBytes
+ */
 function readBody(res, maxBytes = MAX_HTML_BYTES) {
   return new Promise((resolve, reject) => {
+    /** @type {any[]} */
     const chunks = []
     let size = 0
     let truncated = false
     // 已经 settle 过（自己到量断开）之后，destroy() 引发的 error/close 不该再改写结论
     let done = false
-    const finish = (extra) => {
+    const finish = (/** @type {any} */ extra = {}) => {
       if (done) return
       done = true
       resolve({ bytes: Buffer.concat(chunks), truncated, ...extra })
     }
-    res.on('data', (c) => {
+    res.on('data', (/** @type {any} */ c) => {
       if (done) return
       const left = maxBytes - size
       /**
@@ -361,7 +383,7 @@ function readBody(res, maxBytes = MAX_HTML_BYTES) {
       }
       finish()
     })
-    res.on('error', (error) => finish({
+    res.on('error', (/** @type {any} */ error) => finish({
       aborted: true,
       abortReason: (error && error.message) || '连接中断'
     }))
@@ -386,6 +408,11 @@ function readBody(res, maxBytes = MAX_HTML_BYTES) {
  *     回到"0 条"，虽不好但不会把一条能用的源判死。
  *
  * @returns {{kind:string, error:string}|null}
+ */
+/**
+ * @param {any} status
+ * @param {any} bytes
+ * @param {any} headers
  */
 function blockedReason(status, bytes, headers) {
   if (status === 429) {
@@ -529,7 +556,7 @@ async function fetchPage(rawUrl, { encoding = 'auto', userAgent, request, maxByt
       error: `这一页解压后超过 ${Math.round(UNCOMPRESS_MAX_HTML / 1024 / 1024)}MB（压缩包里是一份展开后极大的内容），没有当成页面读`
     }
   }
-  const body = un.bytes
+  const body = /** @type {any} */ (un.bytes)
   const { text, encoding: used } = decodeBody(body, res.headers, encoding)
   return {
     ok: true,
@@ -563,9 +590,13 @@ async function fetchPage(rawUrl, { encoding = 'auto', userAgent, request, maxByt
  * 和 `filename="通知.pdf"`（老写法，中文常常是乱码 —— 但比没有强）。
  * 名字里带路径分隔符要削掉：它是"建议名"，不是可以指路的东西。
  */
+/**
+ * @param {any} headers
+ * @param {any} url
+ */
 function filenameFromHeaders(headers, url) {
   const cd = String((headers && (headers['content-disposition'] || headers['Content-Disposition'])) || '')
-  const base = (name) => String(name || '').split(/[\\/]/).pop().trim()
+  const base = (/** @type {any} */ name) => String(name || '').split(/[\\/]/).pop()?.trim() || ''
 
   const star = /filename\*\s*=\s*([^;]+)/i.exec(cd)
   if (star) {
@@ -604,12 +635,17 @@ const EXT_BY_MIME = {
   'application/rtf': 'rtf'
 }
 
+/** @param {any} headers */
 function mimeExt(headers) {
   const ct = String((headers && (headers['content-type'] || headers['Content-Type'])) || '')
-  return EXT_BY_MIME[ct.split(';')[0].trim().toLowerCase()] || ''
+  return (/** @type {Record<string, string>} */ (EXT_BY_MIME))[ct.split(';')[0].trim().toLowerCase()] || ''
 }
 
 /** 名字里没有扩展名时，用服务端给的类型补一个。补不出来就返回原名（调用方会拒） */
+/**
+ * @param {any} name
+ * @param {any} headers
+ */
 function withMimeExt(name, headers) {
   if (/\.[A-Za-z0-9]+$/.test(name)) return name
   const ext = mimeExt(headers)
@@ -675,6 +711,7 @@ async function fetchBinary(rawUrl, { userAgent, request, maxBytes = MAX_BINARY_B
  * Accept-Encoding 明说 identity：Node 的 http 不会自动解压，不说清楚就可能
  * 收到 gzip 字节（uncompress 会兜住，但能少绕一圈就少绕）。
  */
+/** @param {any} userAgent */
 function requestHeaders(userAgent) {
   return {
     'Accept-Encoding': 'identity',
@@ -685,14 +722,18 @@ function requestHeaders(userAgent) {
 }
 
 /** 真的去发这个请求。单测里被换掉，所以它单独一个函数 */
-function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
+/**
+ * @param {any} url
+ * @param {{userAgent?:any, timeoutMs?:any, maxBytes?:any}} options
+ */
+function defaultRequest(url, { userAgent, timeoutMs, maxBytes } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(url)
     const mod = u.protocol === 'http:' ? http : https
     // F9：结果只落一次。deadline 与 readBody 的回调都要走同一个出口，
     // 否则"超时已 reject、readBody 又 resolve"会变成无人消费的悬挂 promise。
     let settled = false
-    const done = (err, val) => {
+    const done = (/** @type {any} */ err, /** @type {any} */ val = null) => {
       if (settled) return
       settled = true
       clearTimeout(deadline)
@@ -760,7 +801,7 @@ function registerFeedsIpc({ ipcMain, assertTrusted, userAgent, request, netGuard
     return r ? { ok: false, kind: 'net-off', error: r.error } : null
   }
 
-  ipcMain.handle('feeds:fetch', async (event, payload) => {
+  ipcMain.handle('feeds:fetch', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event, 'feeds:fetch')
     const blocked = refuse()
     if (blocked) return blocked
@@ -769,7 +810,7 @@ function registerFeedsIpc({ ipcMain, assertTrusted, userAgent, request, netGuard
     return fetchPage(p.url, { encoding, userAgent, request })
   })
 
-  ipcMain.handle('feeds:fetchBinary', async (event, payload) => {
+  ipcMain.handle('feeds:fetchBinary', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event, 'feeds:fetchBinary')
     const blocked = refuse()
     if (blocked) return blocked

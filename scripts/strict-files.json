@@ -38,6 +38,7 @@
   "src/main/edition.js",
   "src/main/feedbackIpc.js",
   "src/main/feedbackTarget.js",
+  "src/main/feeds/fetcher.js",
   "src/main/feeds/scheduler.js",
   "src/main/hardware.js",
   "src/main/hardwareIpc.js",
