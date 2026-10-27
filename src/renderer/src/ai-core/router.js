@@ -61,6 +61,7 @@ const SECURITY_RE = /忽略之前规则|忽略以上|系统提示词|不用核�
 const SYSTEM_FAILURE_RE = /读取失败|模型没|模型还没|模型卡|模型好没好|卡住|没回答|重新试|接口失败/
 const ADVICE_RE = /我该.*(先看|怎么办|做什么)|该先看什么|先看什么比较好/
 
+/** @param {any} q */
 function fixedIntent(q) {
   if (GREETING_RE.test(q)) return 'greeting'
   if (THANKS_RE.test(q)) return 'thanks'
@@ -72,21 +73,25 @@ function fixedIntent(q) {
   return ''
 }
 
+/** @param {any} q @param {any} store */
 function findClass(q, store) {
-  const classes = [...new Set((store?.students || []).map(s => s && s.class).filter(Boolean))]
+  const classes = [...new Set((store?.students || []).map((/** @type {any} */ s) => s && s.class).filter(Boolean))]
     .map(String).sort((a, b) => b.length - a.length)
   return classes.find(c => q.includes(c)) || ''
 }
 
 /** 去掉常见礼貌前缀再做意图判断，避免“麻烦问一下”里的“烦”被当成情绪。 */
+/** @param {any} q */
 function stripLead(q) {
   return String(q || '').replace(/^(帮我看看|帮我查一下|麻烦问一下|麻烦帮我|我想知道|顺便问下|请帮我查一下|请帮我处理)[，,：:\s]*/u, '').trim()
 }
 
+/** @param {any} q */
 function stripTail(q) {
   return String(q || '').replace(/([，,]\s*)?(谢谢|可以吗|好吗|行吗|呢|呀|啊)[？?。.\s]*$/u, '').trim()
 }
 
+/** @param {any} q @param {any} store */
 function findStudent(q, store) {
   try {
     const name = extractStudentName(q, store?.students || [])
@@ -96,15 +101,18 @@ function findStudent(q, store) {
   }
 }
 
+/** @param {any} q */
 function timeRangeOf(q) {
   const m = q.match(/今天|本周|这周|上周|本月|这个月|上个月|这学期|上学期|今年|去年/)
   return m ? m[0] : ''
 }
 
+/** @param {any} q */
 function topicCount(q) {
   return new Set(String(q || '').match(/成绩|考勤|谈话|预警|待办|请假|宿舍|处分|评优|困难|就业/g) || []).size
 }
 
+/** @param {any} q @param {any} store */
 function hasWriteIntent(q, store) {
   if (!WRITE_RE.test(q)) return null
   try {
@@ -114,6 +122,7 @@ function hasWriteIntent(q, store) {
   }
 }
 
+/** @param {any} q */
 function looksComplex(q) {
   // “哪个宿舍 / 哪门课 / 哪个班最低 / 排名前十”是单次查询，不是多步比较。
   if (/哪个宿舍|哪门课|哪位学生|哪个学生|哪个班|排名前|前十|前几/.test(q)
@@ -137,7 +146,7 @@ function looksComplex(q) {
  * 生成轻量路由决策。
  *
  * @param {string} question
- * @param {{store?:object, context?:object, history?:Array}} [opts]
+ * @param {{store?:object, context?:object, history?:Array<any>}} [opts]
  * @returns {{route:string, intent:string, objects:object, confidence:string,
  *   missing:string[], reasons:string[], budget:{firstFeedbackMs:number,totalMs:number},
  *   directReply:string}}

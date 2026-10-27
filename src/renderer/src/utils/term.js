@@ -39,7 +39,7 @@ import { termOfDate } from './dates'
 const TERM_RE = /(20\d{2})\s*[-–—~～至]\s*(20\d{2})\s*学年\s*第\s*([一二12])\s*学期/
 
 /** 把各种写法归一到官方写法；认不出返回 '' */
-export function matchTerm (text) {
+export function matchTerm (/** @type {any} */ text) {
   const m = TERM_RE.exec(String(text || ''))
   if (!m) return ''
   return `${m[1]}-${m[2]}学年第${m[3] === '2' || m[3] === '二' ? '二' : '一'}学期`
@@ -49,14 +49,14 @@ export function matchTerm (text) {
  * 学期的次序（越新越大），排序用。认不出的返回 -1（倒序时自然排到最后，
  * 也就是"不知道是哪学期的"不会冒充最新的那一学期）。
  */
-export function termRank (label) {
+export function termRank (/** @type {any} */ label) {
   const m = /^(20\d{2})-\d{4}学年第([一二])学期$/.exec(String(label || ''))
   if (!m) return -1
   return Number(m[1]) * 2 + (m[2] === '二' ? 1 : 0)
 }
 
 /** 学期的显示名（认不出就原样返回，不编一个出来） */
-export function termLabel (label) {
+export function termLabel (/** @type {any} */ label) {
   const t = matchTerm(label)
   return t || String(label || '')
 }
@@ -68,7 +68,7 @@ export function termLabel (label) {
  * 表外再按「8 月开学、2 月开学」推 —— 只差几天，但**永远不会返回空**。
  * （原先只有表内能算，2027-08-30 之后整站就没有学期了。）
  */
-export function termForDate (dateStr) {
+export function termForDate (/** @type {any} */ dateStr) {
   const d = String(dateStr || '').slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return ''
   const exact = termOfDate(d)
@@ -109,8 +109,8 @@ const TERM_SOURCES = {
  * @returns {string} 学期名（官方写法），认不出返回 '' 或 fallback
  */
 export function termOf (collection, record, fallback = '') {
-  const r = record || {}
-  const spec = TERM_SOURCES[collection] || { own: 'term', text: [], date: ['date'] }
+  const r = /** @type {any} */ (record || {})
+  const spec = /** @type {any} */ ((/** @type {any} */ (TERM_SOURCES))[collection] || { own: 'term', text: [], date: ['date'] })
   const own = matchTerm(r[spec.own]) || (typeof r[spec.own] === 'string' ? r[spec.own].trim() : '')
   if (own) return own
   for (const k of spec.text) {
@@ -125,6 +125,7 @@ export function termOf (collection, record, fallback = '') {
 }
 
 /** 现在这个时刻所属学年的起始年份（8 月为界） */
+/** @param {any} now */
 function anchorYear (now) {
   const y = now.getFullYear()
   const m = now.getMonth() + 1
@@ -140,6 +141,7 @@ function anchorYear (now) {
  * 2027-08-30 之后它给的选项全部落在过去，用户**选不到本学期**，而且没有任何报错。
  * 现算的列表在任何一年都包含当年，不会过期。
  */
+/** @param {{extra?:string[], now?:Date, back?:number, ahead?:number}} [o] */
 export function termOptions ({ extra = [], now = new Date(), back = 2, ahead = 1 } = {}) {
   const base = anchorYear(now)
   const out = new Set()
@@ -156,7 +158,7 @@ export function termOptions ({ extra = [], now = new Date(), back = 2, ahead = 1
 }
 
 /** 数据里已经出现过的学期（给 `termOptions` 的 `extra` 用），新的在前 */
-export function termsInUse (collection, records) {
+export function termsInUse (/** @type {any} */ collection, /** @type {any} */ records) {
   const out = new Set()
   for (const r of records || []) {
     const t = termOf(collection, r)
