@@ -31,33 +31,36 @@ import {
 
 /** 标准花名册列。所有值都以字符串写入，避免学号被当成数字。 */
 export const STANDARD_COLUMNS = [
-  { key: 'studentNo', label: '学号', value: s => s.studentNo },
-  { key: 'name', label: '姓名', value: s => s.name },
-  { key: 'gender', label: '性别', value: s => s.gender },
-  { key: 'class', label: '班级', value: s => s.class },
-  { key: 'major', label: '专业', value: s => s.major },
-  { key: 'grade', label: '年级', value: s => s.grade },
-  { key: 'politicalStatus', label: '政治面貌', value: s => s.politicalStatus },
-  { key: 'nation', label: '民族', value: s => s.nation },
-  { key: 'birthday', label: '出生日期', value: s => s.birthday },
-  { key: 'phone', label: '手机号', value: s => s.phone },
-  { key: 'email', label: '邮箱', value: s => s.email },
-  { key: 'dormBuilding', label: '宿舍楼', value: s => s.dormBuilding },
-  { key: 'dormRoom', label: '宿舍号', value: s => s.dormRoom },
-  { key: 'status', label: '学籍状态', value: s => s.status }
+  { key: 'studentNo', label: '学号', value: (/** @type {any} */ s) => s.studentNo },
+  { key: 'name', label: '姓名', value: (/** @type {any} */ s) => s.name },
+  { key: 'gender', label: '性别', value: (/** @type {any} */ s) => s.gender },
+  { key: 'class', label: '班级', value: (/** @type {any} */ s) => s.class },
+  { key: 'major', label: '专业', value: (/** @type {any} */ s) => s.major },
+  { key: 'grade', label: '年级', value: (/** @type {any} */ s) => s.grade },
+  { key: 'politicalStatus', label: '政治面貌', value: (/** @type {any} */ s) => s.politicalStatus },
+  { key: 'nation', label: '民族', value: (/** @type {any} */ s) => s.nation },
+  { key: 'birthday', label: '出生日期', value: (/** @type {any} */ s) => s.birthday },
+  { key: 'phone', label: '手机号', value: (/** @type {any} */ s) => s.phone },
+  { key: 'email', label: '邮箱', value: (/** @type {any} */ s) => s.email },
+  { key: 'dormBuilding', label: '宿舍楼', value: (/** @type {any} */ s) => s.dormBuilding },
+  { key: 'dormRoom', label: '宿舍号', value: (/** @type {any} */ s) => s.dormRoom },
+  { key: 'status', label: '学籍状态', value: (/** @type {any} */ s) => s.status }
 ]
 
 /** 只有明确勾选才进入花名册的敏感列。 */
 export const SENSITIVE_COLUMNS = [
-  { key: 'idCard', label: '身份证号', value: s => s.idCard || s.id_card },
-  { key: 'homeAddr', label: '家庭住址', value: s => s.homeAddr || s.home_addr },
-  { key: 'parentName', label: '家长姓名', value: s => s.parentName },
-  { key: 'parentPhone', label: '家长电话', value: s => s.parentPhone },
-  { key: 'emergencyContact', label: '紧急联系人', value: s => s.emergencyContact },
-  { key: 'emergencyPhone', label: '紧急联系电话', value: s => s.emergencyPhone }
+  { key: 'idCard', label: '身份证号', value: (/** @type {any} */ s) => s.idCard || s.id_card },
+  { key: 'homeAddr', label: '家庭住址', value: (/** @type {any} */ s) => s.homeAddr || s.home_addr },
+  { key: 'parentName', label: '家长姓名', value: (/** @type {any} */ s) => s.parentName },
+  { key: 'parentPhone', label: '家长电话', value: (/** @type {any} */ s) => s.parentPhone },
+  { key: 'emergencyContact', label: '紧急联系人', value: (/** @type {any} */ s) => s.emergencyContact },
+  { key: 'emergencyPhone', label: '紧急联系电话', value: (/** @type {any} */ s) => s.emergencyPhone }
 ]
 
-/** 从演示/真实 data URL 解出可写进 ZIP 的字节。 */
+/**
+ * 从演示/真实 data URL 解出可写进 ZIP 的字节。
+ * @param {any} dataUrl
+ */
 export function parsePhotoDataUrl(dataUrl) {
   const raw = String(dataUrl || '').trim()
   if (!raw) return { ok: false, error: '没有照片数据' }
@@ -92,7 +95,10 @@ export function parsePhotoDataUrl(dataUrl) {
   return { ok: true, bytes, ext, mime }
 }
 
-/** 重点关注口径：focus 有记录，或 psych 为危机。与班级卡片/统计保持一致。 */
+/**
+ * 重点关注口径：focus 有记录，或 psych 为危机。与班级卡片/统计保持一致。
+ * @param {any} store
+ */
 export function buildFocusKeySet(store) {
   const ids = new Set()
   const names = new Set()
@@ -108,6 +114,10 @@ export function buildFocusKeySet(store) {
   return { ids, names }
 }
 
+/**
+ * @param {any} student
+ * @param {any} focusKeys
+ */
 function isFocusStudent(student, focusKeys) {
   return !!(student && (
     (student.id && focusKeys.ids.has(String(student.id))) ||
@@ -115,6 +125,11 @@ function isFocusStudent(student, focusKeys) {
   ))
 }
 
+/**
+ * @param {any} used
+ * @param {any} base
+ * @param {any} ext
+ */
 function uniqueEntryName(used, base, ext) {
   let name = `${base}.${ext}`
   let i = 2
@@ -126,7 +141,7 @@ function uniqueEntryName(used, base, ext) {
 /**
  * 收集照片。返回按学生 id 索引的状态，供花名册“有/无/坏照片”列使用。
  *
- * @param {Object[]} students
+ * @param {any[]} students
  * @param {{getPhoto?:Function, demoMode?:boolean, onProgress?:(percent:number, stage:string)=>void}} [opts]
  */
 export function collectArchivePhotos(students, {
@@ -134,9 +149,12 @@ export function collectArchivePhotos(students, {
   demoMode = false,
   onProgress = () => {}
 } = {}) {
+  /** @type {any[]} */
   const entries = []
   const statusById = new Map()
+  /** @type {any[]} */
   const safeNames = []
+  /** @type {any[]} */
   const badNames = []
   const used = new Set()
   const list = Array.isArray(students) ? students : []
@@ -182,10 +200,15 @@ export function collectArchivePhotos(students, {
   return { entries, statusById, safeNames, badNames }
 }
 
+/** @param {any} v */
 function cellText(v) {
   return String(v == null ? '' : v)
 }
 
+/**
+ * @param {any[]} students
+ * @param {{includeSensitive:any, focusKeys:any, photoStatus:any}} opts
+ */
 function rosterRows(students, {
   includeSensitive,
   focusKeys,
@@ -207,6 +230,10 @@ function rosterRows(students, {
   return rows
 }
 
+/**
+ * @param {{className:any, students:any[], settings:any, classInfo:any, photoStatus:any,
+ *   focusKeys:any, includeSensitive:any, demoMode:any, now:any, appVersion:any}} o
+ */
 function statsRows({ className, students, settings, classInfo, photoStatus, focusKeys, includeSensitive, demoMode, now, appVersion }) {
   const photos = [...photoStatus.values()]
   const withPhoto = photos.filter(v => v === '有').length
@@ -233,6 +260,10 @@ function statsRows({ className, students, settings, classInfo, photoStatus, focu
   ]
 }
 
+/**
+ * @param {{className:any, students:any[], photoResult:any, includeSensitive:any,
+ *   demoMode:any, now:any, appVersion:any, settings:any, recordResult:any}} o
+ */
 function buildManifest({
   className, students, photoResult, includeSensitive, demoMode, now, appVersion, settings, recordResult
 }) {
@@ -277,7 +308,7 @@ function buildManifest({
     lines.push('- 未选择记录集合')
   }
   if (recordResult?.notSelectedKeys?.length) {
-    const names = recordResult.notSelectedKeys.map(key => optionByKey.get(key)?.label || key)
+    const names = recordResult.notSelectedKeys.map((/** @type {any} */ key) => optionByKey.get(key)?.label || key)
     lines.push(`未选择的记录：${names.join('、')}`)
   }
   if (recordResult?.stats) {
@@ -292,6 +323,11 @@ function buildManifest({
   return lines.join('\r\n')
 }
 
+/**
+ * @param {any} module
+ * @param {any[]} rows
+ * @param {any} stats
+ */
 function makeWorkbook(module, rows, stats) {
   const XLSX = module?.utils ? module : module?.default
   if (!XLSX?.utils) throw new Error('表格组件没有加载成功')
@@ -306,7 +342,7 @@ function makeWorkbook(module, rows, stats) {
     cell.v = String(cell.v)
     delete cell.f
   }
-  roster['!cols'] = rows[0].map((label) => ({ wch: Math.max(10, String(label).length * 2 + 2) }))
+  roster['!cols'] = rows[0].map((/** @type {any} */ label) => ({ wch: Math.max(10, String(label).length * 2 + 2) }))
   XLSX.utils.book_append_sheet(wb, roster, '花名册')
 
   const statSheet = XLSX.utils.aoa_to_sheet(stats)
@@ -346,8 +382,8 @@ export async function buildClassArchive({
   const name = String(className || '').trim()
   if (!name) return { ok: false, error: '请选择班级' }
   const students = (store?.students || [])
-    .filter(s => s && s.class === name)
-    .sort((a, b) => String(a.studentNo || '').localeCompare(String(b.studentNo || ''), 'zh-CN', { numeric: true }))
+    .filter((/** @type {any} */ s) => s && s.class === name)
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => String(a.studentNo || '').localeCompare(String(b.studentNo || ''), 'zh-CN', { numeric: true }))
   if (!students.length) return { ok: false, error: '该班暂无学生' }
 
   const demoMode = demoModeOn(store?.settings)
