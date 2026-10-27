@@ -20,7 +20,7 @@ import { h } from 'vue'
  */
 export default {
   name: 'TransitionExpand',
-  setup(_, { slots }) {
+  setup(/** @type {any} */ _, /** @type {any} */ { slots }) {
     return () =>
       h(
         'TransitionGroup',
@@ -28,12 +28,12 @@ export default {
           name: 'expand',
           tag: 'div',
           css: false,
-          onBeforeEnter(el) {
+          onBeforeEnter(/** @type {any} */ el) {
             el.style.height = '0'
             el.style.opacity = '0'
             el.style.overflow = 'hidden'
           },
-          onEnter(el, done) {
+          onEnter(/** @type {any} */ el, /** @type {any} */ done) {
             el.style.transition = 'height 0.2s cubic-bezier(.32,.72,0,1), opacity 0.16s ease'
             requestAnimationFrame(() => {
               el.style.height = el.scrollHeight + 'px'
@@ -41,11 +41,11 @@ export default {
             })
             setTimeout(done, 200)
           },
-          onAfterEnter(el) {
+          onAfterEnter(/** @type {any} */ el) {
             el.style.height = ''
             el.style.overflow = ''
           },
-          onLeave(el, done) {
+          onLeave(/** @type {any} */ el, /** @type {any} */ done) {
             el.style.height = el.scrollHeight + 'px'
             el.style.overflow = 'hidden'
             el.style.transition = 'height 0.18s cubic-bezier(.4,0,.2,1), opacity 0.14s ease'
@@ -55,7 +55,7 @@ export default {
             })
             setTimeout(done, 180)
           },
-          onAfterLeave(el) {
+          onAfterLeave(/** @type {any} */ el) {
             el.style.height = ''
             el.style.overflow = ''
           }

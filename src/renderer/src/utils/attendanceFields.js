@@ -68,13 +68,13 @@ export const ATT_TYPES = ATTENDANCE_TYPES
  * 所以 '到校' 不会出现在新数据里，这里也不需要特殊处理 —— 它既不是
  * '缺勤' 也不是 '请假'/'迟到'，天然落进"其他"。
  */
-export function attType(r) {
+export function attType(/** @type {any} */ r) {
   if (!r) return ''
   return r.type || r.status || ''
 }
 
 /** 起始日期：新记录 `startDate`，旧记录 `date` */
-export function attStartDate(r) {
+export function attStartDate(/** @type {any} */ r) {
   if (!r) return ''
   return r.startDate || r.date || ''
 }
@@ -83,20 +83,20 @@ export function attStartDate(r) {
  * 结束日期：新记录 `endDate`；只写了开始日期（单日）时退回它；
  * 旧记录退回 `date`。跨天请假的区间靠它闭合。
  */
-export function attEndDate(r) {
+export function attEndDate(/** @type {any} */ r) {
   if (!r) return ''
   return r.endDate || r.startDate || r.date || ''
 }
 
 /** 起始节次：新记录 `startPeriod`，旧记录 `period`。返回数字或 null */
-export function attStartPeriod(r) {
+export function attStartPeriod(/** @type {any} */ r) {
   if (!r) return null
   const v = r.startPeriod ?? r.period
   return v == null || v === '' ? null : Number(v)
 }
 
 /** 结束节次；缺省退回起始节次（单节课） */
-export function attEndPeriod(r) {
+export function attEndPeriod(/** @type {any} */ r) {
   if (!r) return null
   const v = r.endPeriod ?? r.startPeriod ?? r.period
   return v == null || v === '' ? null : Number(v)
@@ -109,7 +109,7 @@ export function attEndPeriod(r) {
  * 每次对**全表** attendance 做 find，一屏 7×N 个格子就是数百次全表扫描。
  * 抽成纯函数之后，区间闭合与「缺省节次」这两个最容易写错的边界能被单测钉住。
  */
-export function attCovers(r, dateStr, period) {
+export function attCovers(/** @type {any} */ r, /** @type {any} */ dateStr, /** @type {any} */ period) {
   if (!r) return false
   return attStartDate(r) <= dateStr && dateStr <= attEndDate(r) &&
     (attStartPeriod(r) ?? -1) <= period && period <= (attEndPeriod(r) ?? 999)
@@ -120,19 +120,19 @@ export function attCovers(r, dateStr, period) {
  * 把每个格子的代价从「全表」降到「这个人的记录数」。
  * studentId 为空时返回空数组（没选中学生就没有格子记录可显示）。
  */
-export function attRecordsOf(records, studentId) {
+export function attRecordsOf(/** @type {any} */ records, /** @type {any} */ studentId) {
   if (!studentId) return []
   return (Array.isArray(records) ? records : []).filter(a => a && a.studentId === studentId)
 }
 
 /** 说明：新记录 `reason`，旧记录 `notes` */
-export function attReason(r) {
+export function attReason(/** @type {any} */ r) {
   if (!r) return ''
   return r.reason || r.notes || ''
 }
 
 /** 是否缺勤。**所有地方都该用这个**，别各写各的 `=== '缺勤'` */
-export function isAbsent(r) {
+export function isAbsent(/** @type {any} */ r) {
   return attType(r) === '缺勤'
 }
 

@@ -21,8 +21,9 @@ const { activateLicense, licenseStatus } = require('./license')
 const { writeTrial } = require('./trial')
 const { deviceIdentity, sameDevice } = require('./deviceId')
 
+/** @param {{ipcMain:any, assertTrusted:any, userDataDir:any, nowIso:any, product:any}} o */
 function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso, product }) {
-  ipcMain.handle('license:status', (event) => {
+  ipcMain.handle('license:status', (/** @type {any} */ event) => {
     assertTrusted(event)
     try {
       return licenseStatus(userDataDir(), { product })
@@ -31,7 +32,7 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso, produ
     }
   })
 
-  ipcMain.handle('license:activate', (event, code) => {
+  ipcMain.handle('license:activate', (/** @type {any} */ event, /** @type {any} */ code) => {
     assertTrusted(event)
     // 激活码来自粘贴框：只去空白（base64url 的 '-' 是载荷合法字符，不能删），
     // 长度上限防超大载荷拖慢验签
@@ -45,7 +46,7 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso, produ
     }
   })
 
-  ipcMain.handle('license:device', (event, anchorParts) => {
+  ipcMain.handle('license:device', (/** @type {any} */ event, /** @type {any} */ anchorParts) => {
     assertTrusted(event)
     try {
       // 现场采集设备指纹（不落盘）：试用记录用它防换机继承。
@@ -63,7 +64,7 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso, produ
   })
 
   // 渲染层把试用记录同步到主进程，供模型下载闸门判断试用是否仍然有效。
-  ipcMain.handle('license:syncTrial', (event, payload) => {
+  ipcMain.handle('license:syncTrial', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     try {
       return writeTrial(userDataDir(), payload)

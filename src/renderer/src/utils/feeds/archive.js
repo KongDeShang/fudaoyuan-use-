@@ -59,19 +59,19 @@ export const POLICY_UNCLASSIFIED_TO = { path: '/policy', query: { category: CATE
  * 而它旁边那句"这条不能归档"就成了永远不该出现的死代码。判据留在这一处，
  * 真被拒的时候由 archiveFeedItem 的 reason 说话。
  */
-export function canArchive(item) {
+export function canArchive(/** @type {any} */ item) {
   return !!String((item && item.title) || '').trim()
 }
 
 /** 这条条目的归档去向（那条政策记录），没有就返回 null */
-export function archivedPolicyOf(store, item) {
+export function archivedPolicyOf(/** @type {any} */ store, /** @type {any} */ item) {
   const id = item && item.policyId
   if (!id) return null
-  return (store && Array.isArray(store.policy) ? store.policy : []).find((p) => p && p.id === id) || null
+  return (store && Array.isArray(store.policy) ? store.policy : []).find((/** @type {any} */ p) => p && p.id === id) || null
 }
 
 /** 来源那一句人话。「来源已删除」与 Feeds 页上那一列用的是同一个说法 */
-function sourceText(item, sourceName) {
+function sourceText(/** @type {any} */ item, /** @type {any} */ sourceName) {
   return String(sourceName || (item && item.sourceName) || '').trim() || '（来源已删除）'
 }
 
@@ -82,7 +82,7 @@ function sourceText(item, sourceName) {
  *
  * 不抛：调用方是按钮，按钮的失败也得说得出话。返回 { ok:false, reason }。
  */
-export function archiveFeedItem(store, item, { sourceName = '' } = {}) {
+export function archiveFeedItem(/** @type {any} */ store, /** @type {any} */ item, { sourceName = '' } = {}) {
   if (!store || !item) return { ok: false, reason: '没有可归档的条目' }
   if (!Array.isArray(store.policy) || !Array.isArray(store.feedItems)) {
     return { ok: false, reason: '数据还没准备好，稍后再试' }
@@ -120,7 +120,7 @@ export function archiveFeedItem(store, item, { sourceName = '' } = {}) {
     createdAt: day
   }
   // 采集条目那一侧：状态改成已归档，并记下落在库里的是哪一条。
-  const feedItem = (store.feedItems || []).find((x) => x && x.id === item.id)
+  const feedItem = (store.feedItems || []).find((/** @type {any} */ x) => x && x.id === item.id)
   const mutation = getMutationService(store)
   /** @type {Array<Record<string, any>>} */
   const operations = [{ type: 'create', collection: 'policy', record }]
@@ -172,9 +172,9 @@ export function archiveFeedItem(store, item, { sourceName = '' } = {}) {
  * 已经见过的 key 下次不会再被算成新条目。状态管的是**界面怎么呈现**：
  * 它不再是「待处理」，也就不再计入上面那句「还有 N 条没处理」。
  */
-export function ignoreFeedItem(store, item) {
+export function ignoreFeedItem(/** @type {any} */ store, /** @type {any} */ item) {
   if (!store || !item || !Array.isArray(store.feedItems)) return false
-  const feedItem = store.feedItems.find((x) => x && x.id === item.id) || item
+  const feedItem = store.feedItems.find((/** @type {any} */ x) => x && x.id === item.id) || item
   feedItem.status = 'ignored'
   item.status = 'ignored'
   store.markDirty('feedItems')

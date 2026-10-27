@@ -70,11 +70,13 @@ function errorValue(input) {
   return { name: 'Error', message: String(input == null ? '' : input), stack: '', status: 0, server_message: '' }
 }
 
+/** @param {any} value */
 function safeStatus(value) {
   const status = Number(value)
   return Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0
 }
 
+/** @param {any} value */
 function safeStack(value) {
   return String(value || '')
     .split(/\r?\n/)
@@ -85,6 +87,7 @@ function safeStack(value) {
 }
 
 /** 错误链（cause）最多 3 层：再深的信息量很低，反而把报告撑长 */
+/** @param {any} input */
 function safeCauses(input) {
   const causes = []
   let current = input && typeof input === 'object' ? input.cause : null
@@ -195,12 +198,15 @@ function normalizeReport(input) {
  * 为什么按指纹而不是 report_id：一次模板报错会连刷几十条，同一个 id 不会重复，
  * 但指纹相同。合并窗口取 8 秒（比一次渲染抖动长、比用户重试短）。
  */
+/** @param {any} options */
 function createRegistry(options) {
   const opts = options || {}
   const max = Math.max(1, Number(opts.max) || 20)
   const dedupeMs = Math.max(0, Number(opts.dedupeMs) || 8000)
+  /** @type {any[]} */
   let recent = []
 
+  /** @param {any} report */
   function record(report) {
     const now = Date.now()
     const index = recent.findIndex((item) => {
