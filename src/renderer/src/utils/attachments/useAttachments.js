@@ -29,18 +29,23 @@ import { readableIpcError } from '../ipcError'
  *   · 记录删除/撤销时，附件元数据不受影响；
  *   · 真正的文件删除只在清理任务里发生。
  */
+/**
+ * @param {any} store
+ * @param {any} ownerType
+ * @param {any} ownerId
+ */
 export function useAttachments(store, ownerType, ownerId) {
   const ownerKey = computed(() => String(ownerType || ''))
   const idKey = computed(() => String(ownerId || ''))
 
   const all = computed(() => {
     const list = Array.isArray(store.attachments) ? store.attachments : []
-    return list.filter(a => a && a.ownerType === ownerKey.value && a.ownerId === idKey.value)
+    return list.filter((/** @type {any} */ a) => a && a.ownerType === ownerKey.value && a.ownerId === idKey.value)
   })
   const items = computed(() => all.value
-    .filter(a => !a.deletedAt)
-    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)))
-  const deletedItems = computed(() => all.value.filter(a => a.deletedAt))
+    .filter((/** @type {any} */ a) => !a.deletedAt)
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)))
+  const deletedItems = computed(() => all.value.filter((/** @type {any} */ a) => a.deletedAt))
   const policy = computed(() => policyFor(ownerKey.value))
   const missing = computed(() => missingCategories(ownerKey.value, items.value))
   const complete = computed(() => missing.value.length === 0)
@@ -63,6 +68,7 @@ export function useAttachments(store, ownerType, ownerId) {
   }
 
   /** 文件是否还在本机；Electron 未返回清单时一律当作在，避免误报。 */
+  /** @param {any} item */
   function isPresent(item) {
     if (!item || !presentKnown.value) return true
     return present.value.has(item.storedName)
@@ -72,6 +78,12 @@ export function useAttachments(store, ownerType, ownerId) {
     store.markDirty('attachments')
   }
 
+  /**
+   * @param {any} action
+   * @param {any} before
+   * @param {any} after
+   * @param {any} detail
+   */
   function log(action, before, after, detail) {
     try {
       logChangeTo(store, { collection: 'attachments', action, before, after, detail })
@@ -87,7 +99,7 @@ export function useAttachments(store, ownerType, ownerId) {
     error.value = ''
     const failed = []
     let added = 0
-    let sort = items.value.reduce((m, a) => Math.max(m, Number(a.sort) || 0), 0)
+    let sort = items.value.reduce((/** @type {any} */ m, /** @type {any} */ a) => Math.max(m, Number(a.sort) || 0), 0)
     for (const file of list) {
       try {
         const buffer = new Uint8Array(await file.arrayBuffer())
@@ -130,6 +142,7 @@ export function useAttachments(store, ownerType, ownerId) {
   }
 
   /** 软删除：只改元数据；文件留在原目录，30 天清理时再删。 */
+  /** @param {any} item */
   async function remove(item) {
     if (!item) return
     const before = { ...item }
@@ -138,6 +151,7 @@ export function useAttachments(store, ownerType, ownerId) {
     log('删除', before, { ...item }, `删除材料：${item.name}`)
   }
 
+  /** @param {any} item */
   async function restore(item) {
     if (!item) return
     const before = { ...item }
@@ -147,6 +161,10 @@ export function useAttachments(store, ownerType, ownerId) {
     await refreshPresent()
   }
 
+  /**
+   * @param {any} item
+   * @param {any} value
+   */
   function setSensitive(item, value) {
     if (!item) return
     const before = { sensitive: !!item.sensitive }
@@ -155,6 +173,7 @@ export function useAttachments(store, ownerType, ownerId) {
     log('编辑', before, { sensitive: !!item.sensitive }, `材料隐私标记：${item.name}`)
   }
 
+  /** @param {any} item */
   async function open(item) {
     if (!item) return
     try {
@@ -165,6 +184,7 @@ export function useAttachments(store, ownerType, ownerId) {
     }
   }
 
+  /** @param {any} item */
   async function reveal(item) {
     if (!item) return
     try {
@@ -175,6 +195,7 @@ export function useAttachments(store, ownerType, ownerId) {
     }
   }
 
+  /** @param {any} item */
   async function read(item) {
     if (!item) return null
     try {
@@ -187,6 +208,7 @@ export function useAttachments(store, ownerType, ownerId) {
     }
   }
 
+  /** @param {any} item */
   async function permanentDelete(item) {
     if (!item) return false
     try {

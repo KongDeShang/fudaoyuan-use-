@@ -98,6 +98,7 @@ const MAX_ATTACHMENTS = 5
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/** @param {any} payload */
 function validate(payload = {}) {
   const to = String(payload.to || '').trim()
   const subject = String(payload.subject || '').trim()
@@ -108,6 +109,7 @@ function validate(payload = {}) {
   return { ok: true, to, subject, body }
 }
 
+/** @param {any} v */
 function isEmail(v) {
   return EMAIL_RE.test(String(v || '').trim())
 }
@@ -122,10 +124,7 @@ function isEmail(v) {
  * @param {Function} [o.getNetGuard]   取主进程网络开关（**延迟取**：它在 registerIpc 里
  *                                     造得比这里晚，所以传进来的是取值函数而不是对象）
  * @param {Function} [o.sendMail]      注入发信实现（单测用；默认真实的 SMTP 直发）
- * @param {{ load: ()=>import('./mailSender').SmtpCfg|null,
- *           save: (raw:any)=>{ok:boolean, error?:string, status?:any},
- *           status: ()=>{configured:boolean, host?:string, port?:number, secure?:boolean, user?:string}
- *         }} [o.smtpStore]          注入 SMTP 配置仓（单测用；默认按 userDataDir 建）
+ * @param {any} [o.smtpStore]    注入 SMTP 配置仓（单测用；默认按 userDataDir 建）
  */
 function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard, sendMail = defaultSendMail, smtpStore = null }) {
   const store = smtpStore || (userDataDir ? createSmtpStore({ userDataDir }) : null)
@@ -140,6 +139,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
   const cooldownAt = new Map()         // 邮箱 -> 上次发送时间戳
   const verifiedAt = new Map()         // 邮箱 -> 验证通过的时刻
   const codeSends = new Map()          // 邮箱 -> { count, windowStart }（每小时条数）
+  /** @type {any[]} */
   const sendStamps = []                // 全局发信时间戳（只留一小时内）
 
   const readUserData = () => {
@@ -154,6 +154,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
    * 「发验证码 → 收信 → 验证 → 发正文」，几秒内连发两封是**正常操作**，
    * 卡在这里只会让用户以为坏了。验证码那条另有 60 秒冷却兜着。
    */
+  /** @param {any} now */
   function allowSend(now) {
     while (sendStamps.length && now - sendStamps[0] > HOUR) sendStamps.shift()
     if (sendStamps.length >= SEND_MAX_PER_HOUR) {
@@ -163,6 +164,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
   }
 
   /** 清掉过期条目。四个表都只在「有人用」时才长大，不清就是一条缓慢的内存泄漏。 */
+  /** @param {any} now */
   function dropStale(now) {
     for (const [email, rec] of pendingCodes) if (!(rec.expiresAt > now)) pendingCodes.delete(email)
     for (const [email, t] of cooldownAt) if (now - t > CODE_COOLDOWN) cooldownAt.delete(email)
@@ -171,6 +173,10 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
   }
 
   /** 同一邮箱每小时的验证码条数（防止把"重发"当成枚举通道） */
+  /**
+   * @param {any} email
+   * @param {any} now
+   */
   function allowCodeSendFor(email, now) {
     const rec = codeSends.get(email)
     if (!rec || now - rec.windowStart > HOUR) return { ok: true }
@@ -180,6 +186,10 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
     return { ok: true }
   }
 
+  /**
+   * @param {any} email
+   * @param {any} now
+   */
   function noteCodeSend(email, now) {
     const rec = codeSends.get(email)
     if (!rec || now - rec.windowStart > HOUR) codeSends.set(email, { count: 1, windowStart: now })
@@ -200,6 +210,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
    *   · 扩展名在名单里 —— 目录里也可能躺着别的东西；
    *   · 条数不超上限。
    */
+  /** @param {any} list */
   function checkAttachments(list) {
     if (list == null) return { ok: true, files: [] }
     if (!Array.isArray(list)) return { ok: false, error: '附件格式不正确' }
@@ -227,20 +238,20 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
   }
 
   /* 查询发件 SMTP 配置状态（掩码，不含授权码）；渲染层据此决定要不要弹设置卡 */
-  ipcMain.handle('feedback:getSmtpStatus', async (event) => {
+  ipcMain.handle('feedback:getSmtpStatus', async (/** @type {any} */ event) => {
     assertTrusted(event)
     return store ? store.status() : { configured: false }
   })
 
   /* 保存用户自备的 SMTP 配置（首次发反馈前必须配一次；存在本机，渲染层拿不回授权码） */
-  ipcMain.handle('feedback:saveSmtp', async (event, payload = {}) => {
+  ipcMain.handle('feedback:saveSmtp', async (/** @type {any} */ event, /** @type {any} */ payload = {}) => {
     assertTrusted(event)
     if (!store) return { ok: false, error: '应用数据目录不可用，无法保存发件邮箱设置' }
     return store.save(payload)
   })
 
   /* 给用户邮箱发验证码（用用户自己的 SMTP 发给自己 —— 同时是配置连通性测试） */
-  ipcMain.handle('feedback:sendCode', async (event, payload = {}) => {
+  ipcMain.handle('feedback:sendCode', async (/** @type {any} */ event, /** @type {any} */ payload = {}) => {
     assertTrusted(event)
     const refused = refuseNet()
     if (refused) return refused
@@ -293,7 +304,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
   })
 
   /* 校验用户填的验证码（一次性）；通过就记下这个邮箱，供 feedback:send 认人 */
-  ipcMain.handle('feedback:verifyCode', async (event, payload = {}) => {
+  ipcMain.handle('feedback:verifyCode', async (/** @type {any} */ event, /** @type {any} */ payload = {}) => {
     assertTrusted(event)
     // 大小写归一：sendCode 那边存的是 lower case，这里不归一就会出现「明明收到了却说过期」
     const email = String(payload.email || '').trim().toLowerCase()
@@ -326,7 +337,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
   })
 
   /* 用用户自备 SMTP 发送反馈（收件人在主进程侧定死为 feedbackTarget；回信地址=用户已验证邮箱） */
-  ipcMain.handle('feedback:send', async (event, payload) => {
+  ipcMain.handle('feedback:send', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const refused = refuseNet()
     if (refused) return refused

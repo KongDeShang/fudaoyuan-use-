@@ -40,10 +40,12 @@ const SAFE_PATH_SEGMENTS = new Set([
   'logout', 'account', 'support', 'feedback', 'diagnostics', 'manifest', 'workspace'
 ])
 
+/** @param {any} value */
 function text(value) {
   return String(value == null ? '' : value).trim()
 }
 
+/** @param {any} length */
 function randomHex(length) {
   const bytes = new Uint8Array(Math.max(4, Number(length) || 8))
   if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
@@ -54,10 +56,12 @@ function randomHex(length) {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')
 }
 
+/** @param {any} [prefix] */
 function createRequestId(prefix) {
   return `${text(prefix) || 'req'}_${Date.now().toString(36)}_${randomHex(8)}`.slice(0, 96)
 }
 
+/** @param {any} value */
 function hashText(value) {
   let hash = 2166136261
   for (const character of text(value)) {
@@ -68,6 +72,7 @@ function hashText(value) {
 }
 
 /** 外部传进来的 request_id 不信任：只接受自家前缀，其余散列成 external_xxxxxxxx */
+/** @param {any} value */
 function sanitizeRequestId(value) {
   const raw = text(value)
   if (!raw) return createRequestId()
@@ -75,14 +80,17 @@ function sanitizeRequestId(value) {
   return `external_${hashText(raw)}`
 }
 
+/** @param {any} value */
 function sanitizeOperation(value) {
   return (text(value) || 'network.request').replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 80)
 }
 
+/** @param {any} value */
 function sanitizeComponent(value) {
   return (text(value) || 'client').replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 40)
 }
 
+/** @param {any} value */
 function safePathSegment(value) {
   let decoded = text(value)
   try {
@@ -99,6 +107,7 @@ function safePathSegment(value) {
   return ':segment'
 }
 
+/** @param {any} value */
 function sanitizeUrl(value) {
   const raw = text(value)
   if (!raw) return ''
@@ -128,9 +137,10 @@ const GENERIC_ERROR_CODES = {
   ABORTERROR: 'NETWORK_TIMEOUT'
 }
 
+/** @param {any} value */
 function sanitizeErrorCode(value) {
   const raw = text(value && typeof value === 'object' ? value.code || value.name : value).toUpperCase()
-  if (GENERIC_ERROR_CODES[raw]) return GENERIC_ERROR_CODES[raw]
+  if ((/** @type {Record<string, string>} */ (GENERIC_ERROR_CODES))[raw]) return (/** @type {Record<string, string>} */ (GENERIC_ERROR_CODES))[raw]
   if (/^[A-Z][A-Z0-9_]{2,80}$/.test(raw)) return raw
   const detail = text(value && typeof value === 'object' ? value.message : value).toUpperCase()
   if (/ABORT|TIMEOUT|TIMED OUT/.test(detail)) return 'NETWORK_TIMEOUT'
@@ -139,6 +149,11 @@ function sanitizeErrorCode(value) {
   return 'NETWORK_REQUEST_FAILED'
 }
 
+/**
+ * @param {any} value
+ * @param {any} min
+ * @param {any} max
+ */
 function finiteNumber(value, min, max) {
   const number = Number(value)
   if (!Number.isFinite(number) || number < min || number > max) return null
@@ -148,18 +163,19 @@ function finiteNumber(value, min, max) {
 /**
  * 任意一条网络事件 → 可落盘的白名单形状。
  * 不在白名单里的字段一律丢弃（渲染层不可信）。
+ * @param {any} input
  */
 function sanitizeEvent(input) {
   const value = input && typeof input === 'object' ? input : {}
   const phase = PHASES.has(text(value.phase)) ? text(value.phase) : 'failed'
-  const event = {
+  const event = /** @type {Record<string, any>} */ ({
     timestamp: text(value.timestamp) || new Date().toISOString(),
     request_id: sanitizeRequestId(value.request_id),
     operation: sanitizeOperation(value.operation),
     transport: sanitizeComponent(value.transport || 'fetch'),
     endpoint: sanitizeUrl(value.endpoint || value.url || value.path),
     phase
-  }
+  })
   const status = finiteNumber(value.status_code, 100, 599)
   const duration = finiteNumber(value.duration_ms, 0, 24 * 60 * 60 * 1000)
   const requestBytes = finiteNumber(value.request_bytes, 0, 1024 * 1024 * 1024)
@@ -188,6 +204,7 @@ function createNetworkLog(options) {
   })
   const maxEntries = Math.max(20, Math.min(1000, Number(opts.maxEntries) || DEFAULT_MAX_ENTRIES))
 
+  /** @param {any} input */
   function record(input) {
     const event = sanitizeEvent(input)
     log.append(event)

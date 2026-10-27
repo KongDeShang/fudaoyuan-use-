@@ -122,6 +122,7 @@ export function matchColumn(header) {
  * 这里只负责定位行边界，不去解引号转义（"" 的还原交给 parseCsvLine）：
  * 遇到引号就翻转 inQuotes，所以成对的 "" 翻转两次、状态不变，正好。
  */
+/** @param {any} text */
 function splitCsvRows(text) {
   const rows = []
   let row = ''
@@ -168,6 +169,7 @@ function splitCsvRows(text) {
 /**
  * 解析 CSV 行（处理引号）
  */
+/** @param {any} line */
 function parseCsvLine(line) {
   const result = []
   let current = ''
@@ -213,7 +215,9 @@ function parseCsvLine(line) {
  * 所以行号不能按数组下标算 —— 而"第 3 行那个学号错了"正是用户要照着回文件改的
  * 那句话，报一个错位的行号比不报还糟。
  */
+/** @param {any} text */
 export function parseCsvTable(text) {
+  /** @type {any[]} */
   const kept = []
   splitCsvRows(String(text ?? '')).forEach((line, i) => {
     if (line.trim()) kept.push({ text: line, no: i + 1 })
@@ -243,9 +247,12 @@ export function parseCsvTable(text) {
  *   rows 只保留至少有一列的行（一列都没有的行走不进业务层，那不是"多了几条空记录"）
  */
 export function mapRows(fields, table) {
+  /** @type {any[]} */
   const rows = []
+  /** @type {any[]} */
   const lines = []
   ;(table.rows || []).forEach((values, i) => {
+    /** @type {Record<string, any>} */
     const row = {}
     fields.forEach((field, idx) => {
       if (!field) return
@@ -287,10 +294,11 @@ export function mapTable(aliases, table) {
   const { rows, lines } = mapRows(fields, table)
 
   const matched = {}
+  /** @type {any[]} */
   const unmatched = []
   fields.forEach((field, idx) => {
     if (!field) { unmatched.push(String(headers[idx] ?? '')); return }
-    if (!(field in matched)) matched[field] = String(headers[idx] ?? '')
+    if (!(field in matched)) (/** @type {Record<string, string>} */ (matched))[field] = String(headers[idx] ?? '')
   })
 
   return { rows, fields, matched, unmatched, lines }
@@ -310,6 +318,7 @@ export function parseCsv(text) {
  * 其余原样返回（空则空串）。日期用本地字段拼 —— 本应用面向国内（UTC+8），
  * SheetJS 还原的日期在本地时区下日期位正确。
  */
+/** @param {any} v */
 function cellValue(v) {
   if (v instanceof Date && !Number.isNaN(v.getTime())) {
     const y = v.getFullYear()
@@ -335,7 +344,7 @@ export async function parseExcelTable(buffer) {
     const data = XLSX.utils.sheet_to_json(sheet, { header: 1 })
     if (data.length < 2) return { headers: [], rows: [], lines: [] }
 
-    const headers = data[0].map(h => String(h ?? ''))
+    const headers = data[0].map((/** @type {any} */ h) => String(h ?? ''))
     const rows = []
     const lines = []
     for (let i = 1; i < data.length; i++) {
@@ -365,6 +374,7 @@ export async function parseExcel(buffer) {
  * 读出数据」，而文件本身完全正常，用户无从下手。这里按 BOM 优先，其余先按
  * UTF-8 试解、见到替换字符就回退 GB18030（兼容 GBK/GB2312）。
  */
+/** @param {any} bytes */
 export function decodeBytes(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || [])
   if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return new TextDecoder('utf-8').decode(b)
@@ -378,6 +388,7 @@ export function decodeBytes(bytes) {
 }
 
 /** 读文件为文本：真实 File 走字节嗅探，测试替身/旧调用方没有 arrayBuffer 时退回 text() */
+/** @param {any} file */
 async function readText(file) {
   if (typeof file.arrayBuffer === 'function') {
     return decodeBytes(new Uint8Array(await file.arrayBuffer()))
@@ -395,7 +406,7 @@ async function readText(file) {
  * @returns {Promise<{headers: string[], rows: any[][], objects?: Object[]}>}
  */
 export async function readTable(file) {
-  const ext = String(file.name || '').split('.').pop().toLowerCase()
+  const ext = String(file.name || '').split('.').pop()?.toLowerCase() || ''
   if (ext === 'csv') return parseCsvTable(await readText(file))
   if (ext === 'xlsx' || ext === 'xls') return parseExcelTable(await file.arrayBuffer())
   if (ext === 'json') {
@@ -438,7 +449,7 @@ export function generateTemplate(includeSensitive = false) {
 
 /**
  * 导出学生数据为 CSV
- * @param {Object[]} students - 学生数组
+ * @param {any[]} students - 学生数组
  * @param {boolean} includeSensitive - 是否包含敏感字段
  * @returns {string} CSV 文本
  */

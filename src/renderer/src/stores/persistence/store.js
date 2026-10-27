@@ -14,6 +14,7 @@ import {
 /**
  * 三级降级持久化（T2-B4 part 2）：IndexedDB → localStorage → 内存。
  * 通过 createPersistence 注入 getSnapshot / setStorageDegraded，避免反向依赖 appStore。
+ * @param {any} deps
  */
 export function createPersistence({ getSnapshot, setStorageDegraded }) {
 const STORAGE_KEY = 'edu-workbench:data'
@@ -49,6 +50,7 @@ let _newestKnownAt = 0
  * loadFromStorage 装载时建立，saveToStorage 每次把合并结果记回来，恢复出厂清掉。
  * 影子不在时（装载前/被清后）回落到原来的"两级存储里挑较新"路径，语义不变。
  */
+/** @type {any} */
 let _shadowData = null
 /** 影子库是否可用：只有**本次装载**（loadFromStorage）或一次成功落盘后才为真。
  *  恢复出厂清掉；两份存储都读不出来时它保持假 —— 那时正确的做法仍是拒绝写入。 */
@@ -58,7 +60,9 @@ let _shadowReady = false
  * _dek 是解锁后在内存里的数据加密密钥。两者配合：开启/解锁后落盘才加密，
  * 锁定态（vault 在、_dek 不在）拒绝写敏感集合，也不返回敏感明文。
  */
+/** @type {any} */
 let _vault = null
+/** @type {any} */
 let _dek = null
 
 /**
@@ -238,11 +242,11 @@ function save(parts, { base = null, forceLs = false } = {}) {
     if (gen !== _generation) return
 
     const lsAt = fromLs ? (Number(fromLs._savedAt) || 0) : -1
-    let data = base || (lsAt > idbAt ? fromLs : (fromIdb || {}))
+    let data = /** @type {any} */ (base || (lsAt > idbAt ? fromLs : (fromIdb || {})))
     if (!base && data === fromLs) console.warn('[持久化] 主库落后于降级副本，合并底稿改用副本')
 
     // 合并变更的部分（直接从 store 读取最新值，不依赖快照）
-    const store = { getSnapshot, set storageDegraded(v) { setStorageDegraded(v) } }
+    const store = { getSnapshot, set storageDegraded(/** @type {any} */ v) { setStorageDegraded(v) } }
     const snapshot = store.getSnapshot()
     // 深度净化：嵌套进 reactive 的值（如 settings.customHolidays 数组）在
     // getSnapshot 的 toRaw 下仍是 Proxy，IndexedDB 的 structuredClone 会抛
@@ -256,6 +260,7 @@ function save(parts, { base = null, forceLs = false } = {}) {
     // 为什么是 JSON 往返而不是 structuredClone：嵌套进 reactive 的值（如
     // settings.customHolidays 数组）在 toRaw 之后**仍是 Proxy**，structuredClone
     // 会抛 DataCloneError —— 原注释记的就是这个坑。
+    /** @type {Record<string, any>} */
     const clean = {}
     const unknown = []
     for (const part of parts) {
