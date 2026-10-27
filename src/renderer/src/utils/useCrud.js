@@ -67,11 +67,11 @@ export function useCrud(store, {
   onAfterUpdate,
   onAfterDelete
 }) {
-  const editorRef = ref(null)
+  const editorRef = /** @type {any} */ (ref(null))
   const editingId = ref(null)
 
   const makeDefaults = () => (typeof defaults === 'function' ? defaults() : { ...defaults })
-  const list = () => store[collection] || []
+  const list = () => /** @type {any[]} */ (store[collection] || [])
   const mutation = getMutationService(store)
 
   const formData = reactive(makeDefaults())
@@ -79,7 +79,9 @@ export function useCrud(store, {
   // 默认「取表单值」= 按 defaults 的键走一遍。
   // 标准型与紧凑型的 openEdit 列的就是同一批键，因此行为与原代码一致；
   // 学生档案那种要兜下划线旧字段名的，传自己的 pick。
+  /** @param {any} record */
   const defaultPick = (record) => {
+    /** @type {Record<string, any>} */
     const out = {}
     for (const key of Object.keys(makeDefaults())) out[key] = record[key]
     return out
@@ -99,12 +101,14 @@ export function useCrud(store, {
    * 照样从解构里取了 `openAddFor`，拿到的是 undefined，学生抽屉里那个「新增」
    * 按钮一点就 TypeError。（Pcontact.vue / Talks.vue 因为各写了一份本地实现才没出事。）
    */
+  /** @param {any} studentName */
   function openAddFor(studentName) {
     editingId.value = null
     Object.assign(formData, makeDefaults(), { studentName })
     editorRef.value?.open()
   }
 
+  /** @param {any} record */
   function openEdit(record) {
     editingId.value = record.id
     Object.assign(formData, (pick || defaultPick)(record))
@@ -133,7 +137,9 @@ export function useCrud(store, {
    * 各有语义，一刀切会动到不该动的地方。学生档案走 mapCreate →
    * normalizeStudent，那边本来就 trim，这里再过一遍是幂等的。
    */
+  /** @param {any} data */
   function trimStrings(data) {
+    /** @type {Record<string, any>} */
     const out = {}
     for (const [key, value] of Object.entries(data)) {
       out[key] = typeof value === 'string' ? value.trim() : value
@@ -141,6 +147,7 @@ export function useCrud(store, {
     return out
   }
 
+  /** @param {any} raw */
   function onSubmit(raw) {
     if (!Array.isArray(store[collection])) {
       // 集合名写错时，以前新增分支会直接 `.push` 一个 undefined 上崩掉，
@@ -192,6 +199,7 @@ export function useCrud(store, {
   }
 
   /** 这条记录在确认框里叫什么（「3号楼 202」）。推不出来就返回空串，不编。 */
+  /** @param {any} record */
   function nameOf(record) {
     if (typeof describe === 'function') {
       const v = describe(record)
@@ -209,6 +217,7 @@ export function useCrud(store, {
   const UNDO_HINT = '误删可以在「操作日志」里撤销（日志按保留天数保存）。'
 
   /** 补上撤销提示；已经有（自己写全了）就不重复加。 */
+  /** @param {any} text */
   function withUndoHint(text) {
     const t = String(text == null ? '' : text)
     if (!t) return t
@@ -225,12 +234,14 @@ export function useCrud(store, {
    * 写成**一整句**、不带换行：确认框的内容是按 HTML 渲染的，`\n` 只会塌成
    * 一个空格（Policy.vue 那边早先就踩过这个坑，注释里写着）。
    */
+  /** @param {any} record */
   function defaultConfirmText(record) {
     const name = nameOf(record)
     const who = name ? `${subject}「${name}」` : `这条${subject}`
     return `将删除${who}。删除后它会从列表与各项统计里一起消失；${UNDO_HINT}`
   }
 
+  /** @param {any} record */
   async function confirmDelete(record) {
     // 只有"等用户点确认"这一段该被 catch 住。
     // 以前删库、级联回调、成功提示全包在同一个 try 里，于是

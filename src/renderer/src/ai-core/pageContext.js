@@ -207,6 +207,7 @@ export const QUICK_ASK_LIMIT = 4
  * 子路由（如 `/students/123`）**不**向父级回退：学生详情页想知道的是"这个人怎么样"，
  * 而那类问法要靠姓名指代，属于查询层还没做的部分（第 3 刀），这里给通用清单比给一份
  * 指向别的页面的问法更诚实。
+ * @param {any} route
  */
 export function normalizeRoute(route) {
   let s = String(route == null ? '' : route)
@@ -231,6 +232,7 @@ export function normalizeRoute(route) {
  *   · 信号之间**按具体程度排序**（学期节点 > 月初 > 周一）：9 月 1 日既是开学初
  *     又可能正好是周一，只有一条能上，要留最有信息量的那条。
  */
+/** @type {Array<{key: string, when: (d: any) => boolean, label: string, text: string, requires?: string, requiresAny?: string[], reason: string}>} */
 const TIME_SIGNALS = [
   { key: 'termStart', when: d => [2, 8].includes(d.getMonth()) && d.getDate() <= 10,
     label: '开学摸底', text: '班里的成绩情况怎么样', requires: 'scores',
@@ -265,10 +267,10 @@ const TIME_SIGNALS = [
  *   （目前只有时间信号写）：页面问法摆在自己页面里，再写一句"你在成绩页"是废话
  */
 export function quickAsksFor(route, max = QUICK_ASK_LIMIT, ctx = {}) {
-  const { store = null, now = null } = ctx || {}
+  const { store = null, now = null } = /** @type {{ store?: any, now?: any }} */ (ctx || {})
   // store 没传 = 不知道有没有数据 → 一律放行（老调用方逐字不变）
-  const has = (key) => (store ? Array.isArray(store[key]) && store[key].length > 0 : true)
-  const usable = (q) => {
+  const has = (/** @type {string} */ key) => (store ? Array.isArray(store[key]) && store[key].length > 0 : true)
+  const usable = (/** @type {any} */ q) => {
     if (q.requires) {
       const need = Array.isArray(q.requires) ? q.requires : [q.requires]
       if (!need.every(has)) return false
@@ -277,9 +279,10 @@ export function quickAsksFor(route, max = QUICK_ASK_LIMIT, ctx = {}) {
     return true
   }
 
+  /** @type {Array<{label: string, text: string, reason: string|null}>} */
   const out = []
   const seen = new Set()
-  const push = (q) => {
+  const push = (/** @type {any} */ q) => {
     if (!q || !q.text || seen.has(q.text) || !usable(q)) return
     seen.add(q.text)
     out.push({ label: q.label, text: q.text, reason: q.reason || null })
@@ -288,7 +291,7 @@ export function quickAsksFor(route, max = QUICK_ASK_LIMIT, ctx = {}) {
   const time = now ? TIME_SIGNALS.find(sig => sig.when(now) && usable(sig)) : null
   if (time) push(time)
 
-  const page = PAGE_ASKS[normalizeRoute(route)] || []
+  const page = (/** @type {any} */ (PAGE_ASKS))[normalizeRoute(route)] || []
   for (const q of [...page, ...DEFAULT_QUICK_ASKS]) {
     if (out.length >= max) break
     push(q)
@@ -296,7 +299,9 @@ export function quickAsksFor(route, max = QUICK_ASK_LIMIT, ctx = {}) {
   return out
 }
 
-/** 某条路由有没有贴身问法（没有就给通用清单）。给测试和界面提示用。 */
+/** 某条路由有没有贴身问法（没有就给通用清单）。给测试和界面提示用。
+ * @param {any} route
+ */
 export function hasPageAsks(route) {
-  return !!PAGE_ASKS[normalizeRoute(route)]
+  return !!(/** @type {any} */ (PAGE_ASKS))[normalizeRoute(route)]
 }
