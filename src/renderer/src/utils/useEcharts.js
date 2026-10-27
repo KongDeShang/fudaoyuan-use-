@@ -37,10 +37,11 @@
  */
 import { nextTick, onMounted, onUnmounted, shallowRef } from 'vue'
 
-export function useEcharts(elRef, buildOption, initOptions = {}) {
-  const chart = shallowRef(null)
+export function useEcharts(/** @type {any} */ elRef, /** @type {any} */ buildOption, initOptions = /** @type {any} */ ({})) {
+  const chart = /** @type {import('vue').ShallowRef<any>} */ (shallowRef(null))
   // 过期令牌：每次初始化 / 卸载都 +1，用来判断"这次异步 init 还算不算数"
   let seq = 0
+  /** @type {any} */
   let observer = null
 
   async function render() {

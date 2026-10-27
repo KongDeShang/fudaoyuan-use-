@@ -88,6 +88,7 @@ function trimStopResidue(text, trigger = STOP_TRIGGER) {
  * 抽成纯函数放在这里（而非 llmEngine 内联）：llmEngine 顶层 require 了 electron，
  * 单测里 import 不动它；这一份没有 electron 依赖，可以直接钉住。
  */
+/** @param {any} contextSize @param {any} promptLength */
 function qaMaxTokens(contextSize, promptLength, { reserve = 256, cap = 4096, floor = 512 } = {}) {
   const ctx = Number(contextSize) || 2048
   const promptTokens = Math.ceil((Number(promptLength) || 0) * 0.8)
@@ -124,11 +125,17 @@ function splitThinking(full) {
 
 class ModelSession {
   constructor() {
+    /** @type {any} */
     this.llama = null       // node-llama-cpp Llama 实例（进程级共享）
+    /** @type {any} */
     this.tier = null        // 当前档位元数据（ModelRegistry TIERS 条目）
+    /** @type {any} */
     this.tierId = null      // 当前档位 id
+    /** @type {any} */
     this.model = null
+    /** @type {any} */
     this.context = null
+    /** @type {any} */
     this.completion = null
   }
 
@@ -152,7 +159,7 @@ class ModelSession {
    * @returns {Promise<{ok: true, tierId: string}>}
    */
   async load(tier, filePath) {
-    if (this.loaded && this.tierId === tier.id) return { ok: true, tierId: tier.id }
+    if (this.loaded && this.tierId === tier.id) return { ok: true, tierId: /** @type {string} */ (tier.id) }
 
     if (!filePath || !fs.existsSync(filePath)) {
       throw new Error(
@@ -183,7 +190,7 @@ class ModelSession {
     }
     this.tier = tier
     this.tierId = tier.id
-    return { ok: true, tierId: tier.id }
+    return { ok: true, tierId: /** @type {string} */ (tier.id) }
   }
 
   /**
@@ -242,7 +249,7 @@ class ModelSession {
       temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
       topP: 0.9,
       customStopTriggers: [STOP_TRIGGER],
-      onTextChunk: (text) => {
+      onTextChunk: (/** @type {any} */ text) => {
         if (mode === 'thinking') {
           thinkingBuf += text
           const idx = thinkingBuf.indexOf(THINKING_END)

@@ -46,9 +46,9 @@ export function useAiSelection() {
   /** 浮层左上角（fixed 定位，单位 px） */
   const pos = ref({ left: 0, top: 0 })
   /** 选中了什么、能做什么（selectionActions 的结果） */
-  const hit = ref(null)
+  const hit = /** @type {any} */ (ref(null))
   /** 浮层自己的 DOM，用来判"这一下是不是点在浮层上" */
-  const barEl = ref(null)
+  const barEl = /** @type {any} */ (ref(null))
 
   function hide() {
     visible.value = false
@@ -57,6 +57,7 @@ export function useAiSelection() {
   }
 
   /** 把浮层夹在视口里；下方放不下就翻到选区上方 */
+  /** @param {any} rect @param {any} size */
   function place(rect, size) {
     const vw = window.innerWidth
     const vh = window.innerHeight
@@ -87,7 +88,7 @@ export function useAiSelection() {
     return { text, rect }
   }
 
-  async function onMouseUp(e) {
+  async function onMouseUp(/** @type {any} */ e) {
     // 这一下是浮层自己收的，别重新判定（否则点完按钮浮层又弹回来一次）
     if (barEl.value && e.target && barEl.value.contains(e.target)) return
     const found = selectionRect()
@@ -114,15 +115,15 @@ export function useAiSelection() {
   }
 
   function onScroll() { if (visible.value) hide() }
-  function onKeydown(e) { if (e.key === 'Escape' && visible.value) hide() }
-  function onMouseDown(e) {
+  function onKeydown(/** @type {any} */ e) { if (e.key === 'Escape' && visible.value) hide() }
+  function onMouseDown(/** @type {any} */ e) {
     if (!visible.value) return
     if (barEl.value && e.target && barEl.value.contains(e.target)) return
     hide()
   }
 
   /** 点浮层上的动作 */
-  async function run(action) {
+  async function run(/** @type {any} */ action) {
     if (!action) return
     hide()
     // 主动清掉选区：不清的话浏览器会一直高亮那段字，而我们已经把问题发出去了，
