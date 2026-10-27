@@ -47,6 +47,7 @@ const fs = require('fs')
 const os = require('os')
 
 /** 档位定义（顺序 = 由低到高，见文件头说明） */
+/** @type {Array<any>} */
 const TIERS = [
   {
     id: 'plus',
@@ -86,9 +87,10 @@ const TIERS = [
 const LEGACY_MODEL_TIER_ALIAS = Object.freeze({ light: 'plus' })
 
 /** 把旧档位 id 归一化为当前档位 id；认不出的原样返回，由调用方决定是否采纳。 */
+/** @param {any} id */
 function normalizeModelTierId(id) {
   const raw = String(id || '')
-  return LEGACY_MODEL_TIER_ALIAS[raw] || raw
+  return (/** @type {any} */ (LEGACY_MODEL_TIER_ALIAS))[raw] || raw
 }
 
 /**
@@ -113,7 +115,7 @@ const MEMORY_SLACK_GB = 0.5
 
 /**
  * 档位是否满足内存门槛。
- * @param {Object} tier 档位定义（含 minMemoryGB）
+ * @param {any} tier 档位定义（含 minMemoryGB）
  * @param {number} [totalGB] 系统内存，省略则现取（批量判断时传入以免重复取）
  * @returns {boolean}
  */
@@ -184,7 +186,7 @@ function scanTiers(searchDirs) {
  * 也会把"删掉下载副本后随包那份还在、档位依然可用"误判成"档位消失"（当前档位被错误改掉）。
  * 删除功能的两类错误（删不掉 / 删了还在）都出在这个短路语义上。
  *
- * @param {Object} tier TIERS 中的档位定义
+ * @param {any} tier TIERS 中的档位定义
  * @param {string[]} searchDirs 搜索根，顺序即优先级（靠前的先被加载）
  * @returns {{ effective: string|null, roots: Array<{dir:string, path:string|null}> }}
  */
@@ -208,6 +210,7 @@ function locateTier(tier, searchDirs) {
  * 保留这个函数而不是就地写 tier.id，是为了让"目录名从哪来"始终只有这一个出口 ——
  * 删除、扫描、定位三处都走它。
  */
+/** @param {any} tierId */
 function tierDirNames(tierId) {
   return [tierId]
 }
@@ -219,8 +222,8 @@ function tierDirNames(tierId) {
  * 兜底之所以要"最低"而不是"light"：写死 id 意味着日后删档、改名时这里会返回一个
  * 不存在的档位，而"最低"在任何档位表下都成立。
  *
- * @param {Object[]} scannedTiers
- * @returns {Object|null} 已安装的最低档位；一个都没装时 null
+ * @param {Array<any>} scannedTiers
+ * @returns {any|null} 已安装的最低档位；一个都没装时 null
  */
 function lowestInstalledTier(scannedTiers) {
   return scannedTiers.find(t => t.installed) || null
@@ -246,7 +249,7 @@ function lowestInstalledTier(scannedTiers) {
  *   3) 已安装档里最低的一档；
  *   4) 名义最低档（加载时会如实报"模型文件不存在"）。
  *
- * @param {Object[]} scannedTiers scanTiers 的结果
+ * @param {Array<any>} scannedTiers scanTiers 的结果
  * @param {object}   [opts]
  * @param {string}   [opts.recommendedTierId] 硬件推荐档（hardware.computeRecommendation 产出）
  * @returns {string|null}
@@ -273,7 +276,7 @@ function autoSelectTier(scannedTiers, opts = {}) {
 
 /**
  * 获取档位元数据（不含安装状态）
- * @param {string} id
+ * @param {any} id
  * @returns {Object|null}
  */
 function getTierMeta(id) {
@@ -293,8 +296,8 @@ function getTierMeta(id) {
  *   （让调用方走到"模型文件不存在"那条可执行的报错上，而不是在这里静默成功）。
  *
  * @param {string|null} preferredId 期望档位 id（可能为 null / 已失效）
- * @param {Object[]} [scannedTiers] scanTiers 的结果；不传则跳过"已装档"这一级
- * @returns {Object|null} TIERS 中的一项
+ * @param {Array<any>|null} [scannedTiers] scanTiers 的结果；不传则跳过"已装档"这一级
+ * @returns {any|null} TIERS 中的一项
  */
 function resolveTier(preferredId, scannedTiers = null) {
   const preferred = getTierMeta(preferredId)

@@ -28,8 +28,11 @@ const MAX_BATCH = 64
 /** 单条文本截断长度，防止异常长文本拖慢 CPU。 */
 const MAX_TEXT_CHARS = 2000
 
+/** @type {any} */
 let _llama = null
+/** @type {any} */
 let _model = null
+/** @type {any} */
 let _context = null
 let _busy = false
 
@@ -42,6 +45,7 @@ function bundledEmbeddingsDir() {
 }
 
 /** 在指定目录里找第一个 .gguf；找不到返回 null。抽成纯函数便于测试。 */
+/** @param {any} dir @param {any} [deps] */
 function findModelFileIn(dir, deps = {}) {
   const read = deps.readdirSync || fs.readdirSync
   const exists = deps.existsSync || fs.existsSync
@@ -55,6 +59,7 @@ function findModelFileIn(dir, deps = {}) {
 }
 
 /** L2 归一化：bge 要求余弦前先归一化，否则长度项污染相似度。 */
+/** @param {any} vec */
 function l2Normalize(vec) {
   let sum = 0
   for (const v of vec) sum += v * v
@@ -64,6 +69,7 @@ function l2Normalize(vec) {
 }
 
 /** 入参清洗：只收字符串数组，逐条去空白、限长、去空。 */
+/** @param {any} input */
 function sanitizeTexts(input) {
   if (!Array.isArray(input)) return []
   const out = []
@@ -143,8 +149,8 @@ function registerEmbeddingIpc({ ipcMain, assertTrusted }) {
   if (typeof assertTrusted !== 'function') {
     throw new Error('registerEmbeddingIpc 必须传入 assertTrusted（来源校验不可省）')
   }
-  ipcMain.handle('embedding:status', (event) => { assertTrusted(event); return getStatus() })
-  ipcMain.handle('embedding:embed', async (event, payload) => {
+  ipcMain.handle('embedding:status', (/** @type {any} */ event) => { assertTrusted(event); return getStatus() })
+  ipcMain.handle('embedding:embed', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const texts = Array.isArray(payload && payload.texts) ? payload.texts : []
     return embedTexts(texts)
