@@ -70,6 +70,7 @@ const PREF_FILE = 'update-pref.json'
  * 只看 electron-builder 生成的那个文件在不在 —— 不猜、不读环境变量、不内置
  * 任何默认地址（写死一个别人的服务器，等于把全校的安装包指向一个不受控的地址）。
  */
+/** @param {any} o */
 function detectSource({ fs = defaultFs, path = defaultPath, resourcesPath, isPackaged }) {
   if (!isPackaged) {
     return { ok: false, reason: 'dev', detail: '开发模式（未打包）不检查更新' }
@@ -113,6 +114,7 @@ function detectSource({ fs = defaultFs, path = defaultPath, resourcesPath, isPac
  * 这里只做两件不撒谎的事：把数组拼起来、把标签去掉。去不干净也不假装，
  * 界面上那一段本来就是等宽显示 + 可滚动，用户能看出它是什么。
  */
+/** @param {any} raw */
 function toPlainNotes(raw) {
   if (raw == null) return ''
   if (Array.isArray(raw)) {
@@ -124,6 +126,10 @@ function toPlainNotes(raw) {
   return String(raw).replace(/<[^>]*>/g, '').trim()
 }
 
+/**
+ * @param {any} file
+ * @param {any} fs
+ */
 function readPref(file, fs) {
   try {
     const raw = fs.readFileSync(file, 'utf8')
@@ -134,6 +140,11 @@ function readPref(file, fs) {
   }
 }
 
+/**
+ * @param {any} file
+ * @param {any} pref
+ * @param {any} fs
+ */
 function writePref(file, pref, fs) {
   try {
     fs.writeFileSync(file, JSON.stringify(pref, null, 2), 'utf8')
@@ -156,11 +167,11 @@ function writePref(file, pref, fs) {
  * ⚠️ `netGuard` 那条说明**不以「开头**：带方括号的参数名之后紧跟全角左括号会报
  * TS1127（本期第四次遇到这条规则）。
  *
- * @param {{updater?:Record<string, any>, currentVersion?:string, userDataDir?:string,
+ * @param {{updater?:Record<string, any>|null, currentVersion?:string, userDataDir?:string,
  *   emit?:Function, isPackaged?:boolean,
  *   preUpdateBackup?:{mark:(version:string) => void, ready:() => boolean, state:() => any,
  *     reset:() => void}|null,
- *   resourcesPath?:string, setTimeout?:Function, clearTimeout?:Function, now?:Function,
+ *   resourcesPath?:string|null, setTimeout?:Function, clearTimeout?:Function, now?:Function,
  *   log?:Function, fs?:typeof import('fs'), path?:typeof import('path'),
  *   netGuard?:{refuseIfOff:(kind:string) => any}|null, env?:Record<string, any>}} [o]
  *   updater 是 electron-updater 的 autoUpdater（或测试里的假件）；currentVersion 是 app.getVersion()；
@@ -198,6 +209,7 @@ function createUpdateController({
   let skipVersion = typeof pref.skipVersion === 'string' ? pref.skipVersion : ''
   let history = Array.isArray(pref.history) ? pref.history.slice(0, HISTORY_MAX) : []
   let lastAutoCheckAt = typeof pref.lastAutoCheckAt === 'string' ? pref.lastAutoCheckAt : ''
+  /** @type {any} */
   let timer = null
 
   /**
@@ -209,9 +221,9 @@ function createUpdateController({
    */
   const override = readUpdateSourceOverride({ fs, path, userDataDir, env })
   const builtinSource = detectSource({ fs, path, resourcesPath, isPackaged })
-  const source = override.ok
+  const source = /** @type {any} */ (override.ok
     ? { ok: true, file: builtinSource.file, url: override.url, origin: override.origin }
-    : builtinSource
+    : builtinSource)
 
   /**
    * 配了自建源但**写错**时，不能悄悄退回内置源（审计 L6）。
@@ -240,7 +252,7 @@ function createUpdateController({
     }
   }
 
-  const state = {
+  const state = /** @type {any} */ ({
     status: 'idle',
     strategy,
     currentVersion,
@@ -264,7 +276,7 @@ function createUpdateController({
         }
       : { ok: false, reason: source.reason, detail: source.detail, ignoredOverride },
     skipVersion
-  }
+  })
 
   // 没有更新源 / 策略是 off —— 两种都停在"不可能有更新"的状态上，
   // 但话说得不一样：一个是"没配"（source.reason / detail 里写着是开发模式还是
@@ -280,7 +292,7 @@ function createUpdateController({
       available: state.available ? { ...state.available } : null,
       progress: state.progress ? { ...state.progress } : null,
       source: { ...state.source },
-      history: history.map(h => ({ ...h }))
+      history: history.map((/** @type {any} */ h) => ({ ...h }))
     }
   }
 
@@ -297,11 +309,15 @@ function createUpdateController({
     writePref(prefFile, { strategy, skipVersion, history, lastAutoCheckAt }, fs)
   }
 
+  /**
+   * @param {any} action
+   * @param {any} [version]
+   */
   function remember(action, version) {
     // version 只在**这次动作真的关于某个版本**时才带上。以前统一回落成
     // currentVersion，于是"策略改为 notify"这类条目后面也挂着一个 v1.0.0，
     // 历史列表看着像是升过一次级。
-    const entry = { at: now().toISOString(), action }
+    const entry = /** @type {Record<string, any>} */ ({ at: now().toISOString(), action })
     if (version) entry.version = version
     history = [entry, ...history].slice(0, HISTORY_MAX)
     persistPref()
@@ -333,7 +349,7 @@ function createUpdateController({
       state.error = ''
       publish()
     })
-    updater.on('update-available', (info) => {
+    updater.on('update-available', (/** @type {any} */ info) => {
       const version = String((info && info.version) || '')
       state.available = {
         version,
@@ -375,7 +391,7 @@ function createUpdateController({
       remember('检查：已是最新')
       publish()
     })
-    updater.on('download-progress', (p) => {
+    updater.on('download-progress', (/** @type {any} */ p) => {
       const percent = Number(p && p.percent) || 0
       state.status = 'downloading'
       state.progress = {
@@ -386,14 +402,14 @@ function createUpdateController({
       }
       publish()
     })
-    updater.on('update-downloaded', (info) => {
+    updater.on('update-downloaded', (/** @type {any} */ info) => {
       state.status = 'downloaded'
       state.progress = state.progress ? { ...state.progress, percent: 100 } : null
       const version = String((info && info.version) || (state.available && state.available.version) || '')
       remember('下载完成，等待安装', version)
       publish()
     })
-    updater.on('error', (err) => {
+    updater.on('error', (/** @type {any} */ err) => {
       state.status = 'error'
       // 原样带着（去掉可能很长/带堆栈的部分）：断网是 ECONNRESET、源上没有
       // 对应平台的包是 404，用户拿这句去问人或者自己判断都够用。
@@ -403,6 +419,7 @@ function createUpdateController({
     })
   }
 
+  /** @param {any} next */
   function setStrategy(next) {
     if (!STRATEGIES.includes(next)) return { ok: false, error: `不认识的更新策略：${next}` }
     strategy = next
@@ -426,6 +443,7 @@ function createUpdateController({
     return { ok: true, state: snapshot() }
   }
 
+  /** @param {any} version */
   function setSkipVersion(version) {
     skipVersion = String(version || '')
     state.skipVersion = skipVersion
@@ -559,7 +577,7 @@ function createUpdateController({
       }
     }
     try {
-      updater.quitAndInstall(false, true)
+      (/** @type {any} */ (updater)).quitAndInstall(false, true)
       return { ok: true, state: snapshot() }
     } catch (e) {
       const message = String((e && e.message) || e)

@@ -41,22 +41,32 @@ import { dayLabel } from '../utils/schedule'
 import { normalizeCourseName } from '../utils/courseModel'
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail } from '../utils/courseIndex'
 
-/** 数字给人看的写法：算不出来时是「—」，不是 0（0 会被当成「真的是 0」） */
+/** 数字给人看的写法：算不出来时是「—」，不是 0（0 会被当成「真的是 0」）
+ * @param {any} n
+ */
 function fmt(n, digits = 1) {
   if (!Number.isFinite(Number(n))) return '—'
   const v = Number(n)
   return Number.isInteger(v) ? String(v) : v.toFixed(digits)
 }
 
+/**
+ * @param {any} store
+ * @param {any} className
+ */
 function studentsOfClass(store, className) {
   const name = String(className || '').trim()
   if (!name) return []
-  return (store && store.students ? store.students : []).filter(s => s && s.class === name)
+  return (/** @type {any[]} */ (store && store.students ? store.students : [])).filter((/** @type {any} */ s) => s && s.class === name)
 }
 
 /** 这个班的学生姓名集合（考勤/谈话/成绩都按姓名关联） */
+/**
+ * @param {any} store
+ * @param {any} className
+ */
 function namesOfClass(store, className) {
-  return new Set(studentsOfClass(store, className).map(s => s && s.name).filter(Boolean))
+  return new Set(studentsOfClass(store, className).map((/** @type {any} */ s) => s && s.name).filter(Boolean))
 }
 
 export const READ_TOOLS = [
@@ -139,14 +149,15 @@ export const READ_TOOLS = [
         || rows.find(c => normalizeCourseName(c.name).includes(q) || normalizeCourseName(c.code).includes(q))
       if (!hit) return fail('course.summary', `没有找到课程「${name}」`, { hint: '课程名要和课程视图里一致' })
       const detail = buildCourseDetail(workspace, hit)
+      const stats = /** @type {any} */ (detail.stats)
       return ok('course.summary', {
-        text: `${hit.name}：${hit.credit || '学分未确认'} 学分，${hit.assessmentMethod || '考核方式未设置'}；覆盖 ${detail.stats.students} 人，均分 ${detail.stats.avg ?? '—'}，及格率 ${detail.stats.passRate == null ? '—' : `${detail.stats.passRate}%`}，不及格 ${detail.stats.failCount} 人，待补分 ${detail.stats.missing} 人`,
+        text: `${hit.name}：${hit.credit || '学分未确认'} 学分，${hit.assessmentMethod || '考核方式未设置'}；覆盖 ${stats.students} 人，均分 ${stats.avg ?? '—'}，及格率 ${stats.passRate == null ? '—' : `${stats.passRate}%`}，不及格 ${stats.failCount} 人，待补分 ${stats.missing} 人`,
         numbers: [
           { value: Number(hit.credit) || 0, unit: '学分', label: '课程学分' },
-          { value: detail.stats.avg, unit: '分', label: '平均分' },
-          { value: detail.stats.passRate, unit: '%', label: '及格率' },
-          { value: detail.stats.failCount, unit: '人', label: '不及格' },
-          { value: detail.stats.missing, unit: '人', label: '待补分' }
+          { value: stats.avg, unit: '分', label: '平均分' },
+          { value: stats.passRate, unit: '%', label: '及格率' },
+          { value: stats.failCount, unit: '人', label: '不及格' },
+          { value: stats.missing, unit: '人', label: '待补分' }
         ],
         entities: [hit.name]
       })
@@ -203,14 +214,14 @@ export const READ_TOOLS = [
     /** @param {ToolStore} store @param {{className?:string, term?:string}} [args] */
     run(store, { className, term } = {}) {
       const cls = String(className || '').trim()
-      const targetTerm = String(term || store.settings?.semesterLabel || '').trim()
+      const targetTerm = String(term || (/** @type {any} */ (store.settings))?.semesterLabel || '').trim()
       const workspace = buildCourseWorkspace({
         courses: store.courses || [],
         scores: store.scores || [],
         students: store.students || []
       })
       const rows = buildCourseRows(workspace, { term: targetTerm, className: cls })
-        .filter(c => c.status === 'active')
+        .filter((/** @type {any} */ c) => c.status === 'active')
       if (!rows.length) return ok('course.credits', { text: '当前范围内没有课程', entities: cls ? [cls] : [] })
       const total = Math.round(rows.reduce((sum, c) => sum + (Number(c.credit) || 0), 0) * 10) / 10
       return ok('course.credits', {
@@ -289,7 +300,7 @@ export const READ_TOOLS = [
     /** @param {ToolStore} store @param {{className?:string}} [args] 模型给的结构化参数 */
     run(store, { className } = {}) {
       const cls = String(className || '').trim()
-      let alerts = scanAlerts(store || {}, {})
+      let alerts = /** @type {any[]} */ (scanAlerts(store || {}, {}))
       if (cls) {
         const names = namesOfClass(store, cls)
         if (!names.size) return fail('alert.scan', '名册里没有「' + cls + '」的学生', { hint: '班级名要和名册里一致' })
@@ -319,7 +330,7 @@ export const READ_TOOLS = [
     desc: '工作任务总览：总数、待办、进行中、已完成、完成率、逾期（含高优先级逾期）',
     params: [],
     keywords: ['任务', '待办', '事项', '逾期', '完成率'],
-    run(store) {
+    run(/** @type {any} */ store) {
       const o = taskOverview((store && store.tasks) || [])
       const rate = o.total ? Math.round(o.done / o.total * 100) : null
       return ok('task.summary', {
@@ -441,13 +452,14 @@ export const READ_TOOLS = [
 /**
  * 读工具能看到的 store 切面 —— 只列这一层真正会读的集合，不是整个 appStore。
  * 写窄一点有好处：哪天某个工具偷偷去读 `store.domestic`，类型检查会当场拦下。
- * @typedef {{students?:Array, courses?:Array, scores?:Array, attendance?:Array, talks?:Array, tasks?:Array,
- *   timetable?:Array, settings?:Object, classList?:Array}} ToolStore
+ * @typedef {{students?:any[], courses?:any[], scores?:any[], attendance?:any[], talks?:any[], tasks?:any[],
+ *   timetable?:any[], settings?:any, classList?:any[]}} ToolStore
  */
 
 const BY_ID = new Map(READ_TOOLS.map(t => [t.id, t]))
 
 /** 按 id 取工具；不认识的返回 null（调用方必须处理，不许静默当成没有） */
+/** @param {any} id */
 export function findTool(id) {
   return BY_ID.get(String(id || '')) || null
 }
@@ -489,6 +501,11 @@ export function candidatesFor(question, { max = 5, complex = false } = {}) {
 /**
  * 统一执行入口。**永不抛**：不认识的工具与工具内部异常都变成 fail 结果，
  * 交回循环当 Observation（模型看到「这条路走不通」，可以换一条）。
+ */
+/**
+ * @param {any} id
+ * @param {any} store
+ * @param {any} args
  */
 export function runTool(id, store, args) {
   const tool = findTool(id)
