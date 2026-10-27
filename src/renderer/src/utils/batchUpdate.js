@@ -33,7 +33,7 @@ import { logChangeTo, diffObjects } from './operationLog'
 import { getMutationService } from '../stores/mutation'
 
 /** 台账快照：深拷贝（同 useCrud 的删除快照 / importRows 的 snapshot） */
-function snapshot(record) {
+function snapshot(/** @type {any} */ record) {
   try {
     return JSON.parse(JSON.stringify(record))
   } catch (_) {
@@ -42,10 +42,11 @@ function snapshot(record) {
 }
 
 /** 一批改动在日志里怎么念（导出给调用方复用，避免各页各写一句话） */
+/** @param {{label:any, count:any, patch:any, fieldLabel:any}} o */
 export function batchUpdateDetail({ label, count, patch, fieldLabel }) {
-  const labelOf = typeof fieldLabel === 'function' ? fieldLabel : (k) => k
+  const labelOf = typeof fieldLabel === 'function' ? fieldLabel : (/** @type {any} */ k) => k
   const changed = Object.keys(patch || {})
-    .map(k => `${labelOf(k)}改为「${patch[k]}」`)
+    .map((/** @type {any} */ k) => `${labelOf(k)}改为「${patch[k]}」`)
     .join('、')
   return `批量修改 ${count} 条${label ? label : ''}记录：${changed}`
 }
@@ -76,7 +77,7 @@ export function applyBatchUpdate(store, { collection, ids, patch, label, fieldLa
   const keys = Object.keys(patch || {})
   if (!keys.length) throw new Error('applyBatchUpdate：patch 是空的（没有要改的字段）')
 
-  const target = store && store[collection]
+  const target = store && store[/** @type {string} */ (collection)]
   if (!Array.isArray(target)) {
     throw new Error(`applyBatchUpdate：数据集合 ${collection} 不存在`)
   }
@@ -113,12 +114,14 @@ export function applyBatchUpdate(store, { collection, ids, patch, label, fieldLa
   // 一行日志只能给一个代表值 —— 那句话本身已经说了"共 N 条"。
   // 只收真的变过的字段：把 patch 里那些"本来就等于目标值"的键也写进去，
   // 日志会多出一行「从空改成 X」的假改动。
+  /** @type {Record<string, any>} */
   const before = {}
   for (const { diff } of plan) {
     for (const d of diff) if (!(d.field in before)) before[d.field] = d.old
   }
+  /** @type {Record<string, any>} */
   const after = {}
-  for (const field of Object.keys(before)) after[field] = patch[field]
+  for (const field of Object.keys(before)) after[field] = /** @type {any} */ (patch)[field]
 
   // 台账：把每条改前的样子原样记下来，`undoImportMerge` 认这个形状
   // （`addedIds` 留空 = 这次没有新增，只把被覆盖的字段还原回去）。
@@ -139,7 +142,7 @@ export function applyBatchUpdate(store, { collection, ids, patch, label, fieldLa
     { notifyAudit: false, reason: 'batch-update' }
   )
   if (!applied.ok) throw new Error(applied.conflict?.message || '批量修改失败')
-  const records = applied.results.map(item => item.record)
+  const records = applied.results.map((/** @type {any} */ item) => item.record)
 
   const text = detail || batchUpdateDetail({
     label, count: plan.length, patch, fieldLabel

@@ -31,7 +31,7 @@
  */
 import { DAYS, PERIODS, dayValue, periodValue } from './schedule'
 
-const text = (v) => String(v ?? '').trim()
+const text = (/** @type {any} */ v) => String(v ?? '').trim()
 
 /** 一格里的分段符号。半角竖线：课程名里不会出现它，全角「｜」也认 */
 const CELL_SEP = /[|｜]/
@@ -82,7 +82,7 @@ export function asScheduleGrid (table) {
     const h = text(headers[i])
     if (h && !dayValue(h)) return null
   }
-  if (headers.slice(1).every(h => !text(h))) return null
+  if (headers.slice(1).every((/** @type {any} */ h) => !text(h))) return null
 
   return { headers, rows, lines, note }
 }
@@ -103,6 +103,7 @@ export function asScheduleGrid (table) {
  * @returns {{rows: Object[], lines: number[], errors: {line: number, reason: string}[]}}
  */
 export function parseScheduleGrid (grid, scope = {}) {
+  /** @type {{rows:any[], lines:any[], errors:any[]}} */
   const out = { rows: [], lines: [], errors: [] }
   const { className = '', term = '' } = scope || {}
   const headers = grid.headers || []
@@ -133,6 +134,7 @@ export function parseScheduleGrid (grid, scope = {}) {
       if (isBlank(cell)) continue
       const [course, teacher, location, weeks, credit] = cell.split(CELL_SEP).map(s => text(s))
       if (!course) continue
+      /** @type {any} */
       const row = { className, term, dayOfWeek: day, period, course }
       // 只把写了的段带上：没写老师的那一格不该把已有的老师抹掉
       if (teacher) row.teacher = teacher
@@ -148,7 +150,7 @@ export function parseScheduleGrid (grid, scope = {}) {
 }
 
 /** 把（可能存在的）说明行摘掉，返回真正的表头与数据行 */
-function takeNote (table) {
+function takeNote (/** @type {any} */ table) {
   const headers = table.headers || []
   const rows = table.rows || []
   const lines = table.lines || []
@@ -164,7 +166,7 @@ function takeNote (table) {
 }
 
 /** 格子当没填的几种写法：空串、纯破折号/斜杠、单个「无」 */
-function isBlank (v) {
+function isBlank (/** @type {any} */ v) {
   const s = text(v)
   if (!s) return true
   return /^[-—－~/／]+$/.test(s) || s === '无'
