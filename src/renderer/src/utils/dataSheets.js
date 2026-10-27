@@ -202,7 +202,9 @@ const SCORE_ALIASES = {
  * 转不动（'优秀'、'缺考'）就**原样留在字符串里**，再由 validate 把整行拦下来 ——
  * 静默转成 0 分是这类导入最伤人的一种"成功"。
  */
+/** @param {any} raw */
 function normalizeScore(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) {
     out[k] = typeof v === 'string' ? v.trim() : v
@@ -219,6 +221,7 @@ function normalizeScore(raw) {
 }
 
 /** 成绩这一行是不是能用：分数必须有且是数字（满分/学分可以不填） */
+/** @param {any} rec */
 function validateScore(rec) {
   const hasComponents = typeof rec.usualScore === 'number' && typeof rec.finalScore === 'number'
   if ((rec.score === '' || rec.score == null) && !hasComponents) return '没有分数，也没有完整的平时/期末成绩'
@@ -244,7 +247,9 @@ const COURSE_ALIASES = {
   notes: ['备注', '说明', 'notes']
 }
 
+/** @param {any} raw */
 function normalizeCourseRow(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) out[k] = typeof v === 'string' ? v.trim() : v
   out.classNames = Array.isArray(out.classNames)
@@ -274,6 +279,7 @@ function normalizeCourseRow(raw) {
   }
 }
 
+/** @param {any} rec */
 function validateCourseImport(rec) {
   if (!rec.name) return '没有课程名称'
   if (!rec.term) return '没有学期'
@@ -317,7 +323,9 @@ const LESSON_COLUMNS = [
  * 两种都归一成值（`utils/schedule.js` 的 `dayValue` / `periodValue`），
  * 认不出的留着原样、由 validate 拦下来 —— 静默落到第 1 节是这类导入最伤人的一种。
  */
+/** @param {any} raw */
 function normalizeLesson(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) {
     out[k] = typeof v === 'string' ? v.trim() : v
@@ -339,6 +347,7 @@ function normalizeLesson(raw) {
 }
 
 /** 这一行能不能排进课表：课程名 + 说得清的星期与节次 */
+/** @param {any} rec */
 function validateLesson(rec) {
   if (!String(rec.course ?? '').trim()) return '没有课程名称'
   if (!dayValue(rec.dayOfWeek)) return `星期「${rec.dayOfWeek}」认不出来（写「周一」或 1~7）`
@@ -347,6 +356,10 @@ function validateLesson(rec) {
 }
 
 /** 课表的非致命提示：学分写坏了不阻断整节课，只丢掉这一格学分。 */
+/**
+ * @param {any} rec
+ * @param {any} raw
+ */
 function warnLesson(rec, raw) {
   const rawCredit = String(raw?.credit ?? '').trim()
   if (!rawCredit) return ''
@@ -432,7 +445,7 @@ const PSYCH_ROSTER = {
    * 期次**决定。放在声明里而不是页面里，是因为页头那个按钮与导入对话框里那个按钮
    * 出的必须是同一份文件（两处各算一份，迟早"导出的名单"和"要导入的名单"不是一份）。
    */
-  payload: (store, values) => {
+  payload: (/** @type {any} */ store, /** @type {any} */ values) => {
     const g = psychGranularity(store?.settings)
     const key = String(values?.period ?? '').trim()
     return {
@@ -452,7 +465,9 @@ const PSYCH_ROSTER = {
  *     它唯一的用处是给"文件里没写日期"的行定一个日期：这一期的第一天。
  *     有自己日期的行以文件为准 —— 那是辅导员/班干部真写下来的信息。
  */
+/** @param {any} raw */
 function normalizePsych(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) {
     out[k] = typeof v === 'string' ? v.trim() : v
@@ -473,6 +488,7 @@ function normalizePsych(raw) {
 }
 
 /** 这一行能不能落库。只挑一处：得分得是个数（回收表上写「85分」是常事） */
+/** @param {any} rec */
 function validatePsych(rec) {
   const s = String(rec.score ?? '').trim()
   if (s && Number.isNaN(Number(s))) return `得分「${s}」不是数字（写 85 就行）`
@@ -514,8 +530,9 @@ const TALK_COLUMNS = [
  * （与成绩一样：谁 + 哪一列），认完再由 importRows 的 prepareRow 删掉。
  * 所以这里包一层，只把学号接进来，不把它写进任何一条谈话记录。
  */
+/** @param {any} raw */
 function normalizeTalkImport(raw) {
-  const rec = normalizeTalk(raw)
+  const rec = /** @type {any} */ (normalizeTalk(raw))
   rec.studentNo = String(raw?.studentNo ?? '').trim()
   return rec
 }
@@ -543,7 +560,9 @@ const ATTENDANCE_COLUMNS = [
   { key: 'reason', label: '理由', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeAttendance(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) out[k] = typeof v === 'string' ? v.trim() : v
   out.endDate = out.endDate || out.startDate
@@ -560,12 +579,17 @@ function normalizeAttendance(raw) {
 }
 
 /** 节次：空 → 缺省值；纯数字 → 转数字；其余原文保留（validate 报原话） */
+/**
+ * @param {any} value
+ * @param {any} fallback
+ */
 function normalizePeriod(value, fallback) {
   const s = String(value ?? '').trim()
   if (!s) return fallback
   return /^\d+$/.test(s) ? Number(s) : s
 }
 
+/** @param {any} rec */
 function validateAttendance(rec) {
   if (!rec.startDate) return '没有开始日期'
   for (const [k, label] of [['startPeriod', '开始节次'], ['endPeriod', '结束节次']]) {
@@ -580,6 +604,7 @@ function validateAttendance(rec) {
 }
 
 /** 谈话这一行能不能用：主题列入身份，不能空（空主题的谈话在"导出→导入"时会认不出自己） */
+/** @param {any} rec */
 function validateTalk(rec) {
   if (!String(rec.topic || '').trim()) return '没有主题'
   return null
@@ -610,7 +635,9 @@ const DISCIPLINE_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeDiscipline(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) out[k] = typeof v === 'string' ? v.trim() : v
   out.type = out.type || '警告'
@@ -620,6 +647,7 @@ function normalizeDiscipline(raw) {
   out.createdAt = out.createdAt || today()
   return out
 }
+/** @param {any} rec */
 function validateDiscipline(rec) {
   if (!String(rec.date || '').trim()) return '没有日期'
   return null
@@ -630,7 +658,9 @@ const STUDENT_LINK_ALIASES = {
   studentName: ['姓名', '学生姓名', '学生']
 }
 
+/** @param {any} raw */
 function normalizeStringRecord(raw) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) {
     out[k] = typeof v === 'string' ? v.trim() : v
@@ -638,6 +668,10 @@ function normalizeStringRecord(raw) {
   return out
 }
 
+/**
+ * @param {any} out
+ * @param {any} key
+ */
 function numericField(out, key) {
   if (!(key in out)) return
   const raw = String(out[key] ?? '').trim()
@@ -645,6 +679,7 @@ function numericField(out, key) {
   out[key] = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw
 }
 
+/** @param {any} value */
 function validDateString(value) {
   const s = String(value || '').trim()
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
@@ -679,6 +714,7 @@ const ZONGCE_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeZongce(raw) {
   const out = normalizeStringRecord(raw)
   for (const key of ['total', 'rank', ...ZONGCE_DIMENSIONS.map(d => d.key)]) numericField(out, key)
@@ -687,6 +723,7 @@ function normalizeZongce(raw) {
   return out
 }
 
+/** @param {any} rec */
 function validateZongce(rec) {
   if (!String(rec.term || '').trim()) return '没有学期'
   if (rec.total === '' || rec.total == null) return '没有总分'
@@ -730,6 +767,7 @@ const FINANCE_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeFinance(raw) {
   const out = normalizeStringRecord(raw)
   numericField(out, 'amount')
@@ -739,6 +777,7 @@ function normalizeFinance(raw) {
   return out
 }
 
+/** @param {any} rec */
 function validateFinance(rec) {
   if (!String(rec.date || '').trim()) return '没有日期'
   if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
@@ -775,6 +814,7 @@ const HONOR_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeHonor(raw) {
   const out = normalizeStringRecord(raw)
   out.id = out.id || uid('hon')
@@ -782,6 +822,7 @@ function normalizeHonor(raw) {
   return out
 }
 
+/** @param {any} rec */
 function validateHonor(rec) {
   if (!String(rec.title || '').trim()) return '没有荣誉名称'
   if (!String(rec.date || '').trim()) return '没有获奖日期'
@@ -816,6 +857,7 @@ const COMP_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeComp(raw) {
   const out = normalizeStringRecord(raw)
   out.level = out.level || '校级'
@@ -825,6 +867,7 @@ function normalizeComp(raw) {
   return out
 }
 
+/** @param {any} rec */
 function validateComp(rec) {
   if (!String(rec.name || '').trim()) return '没有赛事名称'
   if (!String(rec.date || '').trim()) return '没有赛事日期'
@@ -858,6 +901,7 @@ const COMP_AWARD_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeCompAward(raw) {
   const out = normalizeStringRecord(raw)
   out.awardLevel = out.awardLevel || '校级'
@@ -866,6 +910,7 @@ function normalizeCompAward(raw) {
   return out
 }
 
+/** @param {any} rec */
 function validateCompAward(rec) {
   if (!String(rec.compName || '').trim()) return '没有赛事名称'
   if (!String(rec.date || '').trim()) return '没有获奖日期'
@@ -897,6 +942,7 @@ const COMP_WORK_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 
+/** @param {any} raw */
 function normalizeCompWork(raw) {
   const out = normalizeStringRecord(raw)
   out.type = out.type || '论文'
@@ -906,6 +952,7 @@ function normalizeCompWork(raw) {
   return out
 }
 
+/** @param {any} rec */
 function validateCompWork(rec) {
   if (!String(rec.title || '').trim()) return '没有成果名称'
   if (!String(rec.date || '').trim()) return '没有成果日期'
@@ -1056,7 +1103,7 @@ export const DATA_SHEETS = {
     keyAll: true,
     normalize: normalizeScore,
     validate: validateScore,
-    prepare: (rows, { store }) => prepareScoreCourseLinks(rows, store),
+    prepare: (/** @type {any} */ rows, /** @type {any} */ { store }) => prepareScoreCourseLinks(rows, store),
     idPrefix: 'score',
     template: [
       { key: 'studentNo', label: '学号', example: '2024001', required: true },
@@ -1143,25 +1190,25 @@ export const DATA_SHEETS = {
         label: '班级',
         required: true,
         // 班委端单班工作区：候选只有绑定班（与页面下拉同一份口径 utils/workspaceContext）
-        options: (store) => classScopeOptions(store),
+        options: (/** @type {any} */ store) => classScopeOptions(store),
         // 单班锁定：值由工作区上下文给，导入界面不提供班级选择。
         // 辅导员端没有 cadreWorkspace 设置，返回空串 —— 照旧手选。
-        lockedTo: (store) => cadreWorkspaceClassName(store.settings)
+        lockedTo: (/** @type {any} */ store) => cadreWorkspaceClassName(store.settings)
       },
       {
         key: 'term',
         label: '学期',
         required: true,
-        options: (store) => termOptions({
+        options: (/** @type {any} */ store) => termOptions({
           extra: [...termsInUse('timetable', store.timetable), store.settings?.semesterLabel]
         }),
         // 打开对话框先填上设置里的当前学期：覆盖范围那句话就摆在旁边，选错了看得见；
         // 不预填的话，每导一次都要在下拉里翻一遍"本学期是哪一个"。
-        default: (store) => store.settings?.semesterLabel || '',
+        default: (/** @type {any} */ store) => store.settings?.semesterLabel || '',
         // 老课表没有 term：设置里填了当前学期就跟着它，没填就跟着这次选的那学期走。
         // 口径与页面上显示的一致（utils/term.js 的 currentTermOf）——
         // 页面上算作哪一学期，这里就按哪一学期圈进范围。
-        effective: (record, store, values) => store.settings?.semesterLabel || values?.term || ''
+        effective: (/** @type {any} */ record, /** @type {any} */ store, /** @type {any} */ values) => store.settings?.semesterLabel || values?.term || ''
       }
     ],
     /**
@@ -1209,7 +1256,7 @@ export const DATA_SHEETS = {
      * 那不是错误 —— 数进"跳过 N 行"会让用户以为文件坏了（见 utils/importRows.js）。
      * 判据只看要人填的那几列：预填的学号/姓名/班级/日期不算内容。
      */
-    isBlank: (raw) => PSYCH_ROSTER.content.every(k => !String(raw?.[k] ?? '').trim()),
+    isBlank: (/** @type {any} */ raw) => PSYCH_ROSTER.content.every((/** @type {any} */ k) => !String(raw?.[k] ?? '').trim()),
     emptyHint: '这份名单里一行摸排内容都没填（名单上预填的学号/姓名/班级/日期不算）。'
       + '一份都没收上来的话就不用导入了 —— 名单随时可以再导一份。',
     /**
@@ -1224,15 +1271,15 @@ export const DATA_SHEETS = {
         // 值是期次的**键**（'2026-10'），显示时转成名（「2026年10月」）：
         // 与课表的学期同一个路子（值机器用、显示转一道），
         // 转的那一下由 `format` 声明，三处（下拉、范围那句话、冲突提示）共用。
-        options: (store) => periodKeys(store.settings, (store.psych || []).map(r => r.date)),
+        options: (/** @type {any} */ store) => periodKeys(store.settings, (store.psych || []).map((/** @type {any} */ r) => r.date)),
         // 默认值必须是**键**（与 options 里的值同一套），显示才走 format：
         // 这里要是给显示名，「2026年10月」在下拉里根本不是一个选项，默认等于没选。
-        default: (store) => currentPeriod(store.settings),
+        default: (/** @type {any} */ store) => currentPeriod(store.settings),
         // 老记录没有期次这一栏：由**摸排日期**算出来，与页面上显示的逐字一致
         // （utils/psychPeriod.js 的 periodKeyOf）—— 返回的是键，不是显示名，
         // 否则 scopeMatcher 拿显示名去比键，一条老记录都圈不进来。
-        effective: (record, store) => periodKeyOf(record, store?.settings),
-        format: (v, store) => periodLabel(v, psychGranularity(store?.settings))
+        effective: (/** @type {any} */ record, /** @type {any} */ store) => periodKeyOf(record, store?.settings),
+        format: (/** @type {any} */ v, /** @type {any} */ store) => periodLabel(v, psychGranularity(store?.settings))
       }
     ],
     // 这两句是**给用户看的话**，会原样印在对话框里：不要写 Markdown 记号
@@ -1349,6 +1396,7 @@ export const DATA_SHEETS = {
 }
 
 /** 按集合名取声明；没有声明返回 null（调用方据此说"这个栏目还不支持导入"） */
+/** @param {any} collection */
 export function getSheet(collection) {
   return Object.values(DATA_SHEETS).find(s => s.collection === collection) || null
 }
@@ -1369,11 +1417,13 @@ export function getSheet(collection) {
  * 命中 `credit` 与 `credits`，取哪个就取决于字典的书写顺序了 —— 那正是
  * matchIn 用"最长同义词"想避免的那类不确定。
  */
+/** @param {any} sheet */
 export function sheetAliases(sheet) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, list] of Object.entries(sheet.aliases || {})) out[k] = [...list]
 
-  const add = (key, label) => {
+  const add = (/** @type {any} */ key, /** @type {any} */ label) => {
     if (!key || !label) return
     out[key] = [...new Set([...(out[key] || []), stripMark(label)])]
   }
@@ -1387,6 +1437,7 @@ export function sheetAliases(sheet) {
  * （qq、nation、birthday… 用户看不懂）。这里给它们统一补中文标签。
  * 只补「没有其它地方给中文名」的键；有 template/export label 的不需要。
  */
+/** @type {Record<string, string>} */
 const FIELD_LABELS = {
   birthday: '出生日期',
   nation: '民族',
@@ -1413,9 +1464,11 @@ const FIELD_LABELS = {
  * 同义词表里那些没在模板/导出里露过面的键（`qq`、`nation`…）也要留着：
  * 教务系统导出的名单里确实会带「民族」，认不出来的话只能整列丢掉。
  */
+/** @param {any} sheet */
 export function sheetFieldOptions(sheet) {
+  /** @type {Record<string, string>} */
   const labels = {}
-  const put = (key, label) => { if (key && !labels[key]) labels[key] = stripMark(label || key) }
+  const put = (/** @type {any} */ key, /** @type {any} */ label) => { if (key && !labels[key]) labels[key] = stripMark(label || key) }
   for (const f of sheet.fields || []) put(f.key, f.label)
   for (const f of sheet.template || []) put(f.key, f.label)
   for (const f of sheet.export || []) put(f.key, f.label)
@@ -1428,6 +1481,7 @@ export function sheetFieldOptions(sheet) {
 }
 
 /** 「身份证号【敏感】」→「身份证号」：表头里的方括号是给我们自己看的提示，不是列名的一部分 */
+/** @param {any} label */
 function stripMark(label) {
   return String(label).replace(/【[^】]*】/g, '').trim()
 }
@@ -1442,6 +1496,10 @@ function stripMark(label) {
  * 课表那张是例外：它的模板是**整块网格**（`gridTemplate`，见 utils/scheduleGrid.js），
  * 由那个模块自己生成 —— 这里只认这个函数引用，不在两处各拼一遍表头。
  */
+/**
+ * @param {any} sheet
+ * @param {any} includeSensitive
+ */
 export function buildTemplate(sheet, includeSensitive = false) {
   if (typeof sheet.gridTemplate === 'function') return sheet.gridTemplate()
   const extra = includeSensitive ? (sheet.templateSensitive || []) : []
@@ -1452,11 +1510,17 @@ export function buildTemplate(sheet, includeSensitive = false) {
 }
 
 /** 导出为 CSV。引号规则与原 exportStudentsCsv 一致：含逗号/引号/换行才加引号 */
+/**
+ * @param {any} sheet
+ * @param {any} records
+ * @param {any} includeSensitive
+ * @param {any[]} extraColumns
+ */
 export function buildExport(sheet, records, includeSensitive = false, extraColumns = []) {
   const extra = includeSensitive ? (sheet.exportSensitive || []) : []
   const fields = [...(sheet.export || []), ...(extraColumns || []), ...extra]
   const header = fields.map(f => f.label).join(',')
-  const rows = (records || []).map(r => fields.map(f => csvCell(r[f.key])).join(','))
+  const rows = (records || []).map((/** @type {any} */ r) => fields.map(f => csvCell(r[f.key])).join(','))
   return '﻿' + header + '\n' + rows.join('\n')
 }
 
@@ -1472,15 +1536,15 @@ export function buildExport(sheet, records, includeSensitive = false, extraColum
  * 那几列**，不带任何其它敏感列 —— 电话、身份证号、家庭情况一概不出现。
  * 一份会发到学生手上的表，多一列就是把学生的隐私多交出去一份。
  *
- * @param {Object} sheet 声明（必须有 `roster`）
- * @param {Object[]} students 预填的那批学生
+ * @param {any} sheet 声明（必须有 `roster`）
+ * @param {any[]} students 预填的那批学生
  * @param {{dateValue?: string}} [options] 日期列预填的值（这一期的第一天）
  */
 export function buildRoster(sheet, students, { dateValue = '' } = {}) {
   const roster = sheet?.roster
   if (!roster) return ''
-  const header = roster.columns.map(c => csvCell(c.label)).join(',')
-  const rows = (students || []).map(s => roster.columns.map(c => {
+  const header = roster.columns.map((/** @type {any} */ c) => csvCell(c.label)).join(',')
+  const rows = (students || []).map((/** @type {any} */ s) => roster.columns.map((/** @type {any} */ c) => {
     const prop = roster.fromStudent?.[c.key]
     const value = prop ? s?.[prop] : (c.key === roster.dateKey ? dateValue : '')
     return csvCell(value)
@@ -1496,6 +1560,7 @@ export function buildRoster(sheet, students, { dateValue = '' } = {}) {
  * 与 exportSheets.js 的 csvEscape 是同一条规矩 —— 那边是"导出表格"，
  * 这边是"下载模板 / 名单"，两条路都会产出被 Excel 打开的文件。
  */
+/** @param {any} v */
 function csvCell(v) {
   const raw = String(v ?? '')
   const dangerous = /^[=+\-@]/.test(raw.trimStart())

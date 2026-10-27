@@ -265,6 +265,7 @@
   "src/renderer/src/utils/dataHealthAutomation.js",
   "src/renderer/src/utils/dataMigration.js",
   "src/renderer/src/utils/dataQuality.js",
+  "src/renderer/src/utils/dataSheets.js",
   "src/renderer/src/utils/dates.js",
   "src/renderer/src/utils/demo.js",
   "src/renderer/src/utils/demoState.js",
