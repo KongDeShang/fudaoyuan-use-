@@ -42,7 +42,9 @@ const BASIC_GPU_RE = /Microsoft Basic Render|Virtual|Remote Display|RDP|Citrix/i
  */
 const INTEGRATED_GPU_RE = /Intel.*(HD|UHD|Iris|Arc|Graphics)|Radeon.*(Graphics|Vega)|Apple M\d|Adreno|Mali|Qualcomm/i
 
-/** 是把 GPU 名字分成独显 / 集显 / 没有三类（纯函数，可单测） */
+/** 是把 GPU 名字分成独显 / 集显 / 没有三类（纯函数，可单测）
+ * @param {any} gpus
+ */
 function classifyGpus(gpus) {
   const list = (Array.isArray(gpus) ? gpus : []).map(g => String(g || '').trim()).filter(Boolean)
   const real = list.filter(g => !BASIC_GPU_RE.test(g))
@@ -74,6 +76,8 @@ const CMD_MAX_BUFFER = 1024 * 1024
  * 失败一律 reject（和 `execFileSync` 一样抛），由各自的调用方决定降级成什么 ——
  * 这里不做"查不到就返回空串"，那会把"命令没跑起来"和"跑了但没有输出"
  * 混成同一件事。
+ * @param {any} file
+ * @param {any} args
  */
 function runCommand(file, args, { timeout = CMD_TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
@@ -104,6 +108,7 @@ function runCommand(file, args, { timeout = CMD_TIMEOUT_MS } = {}) {
 async function collectHardware({ run = runCommand, platform = process.platform } = {}) {
   const cpus = os.cpus() || []
   const model = (cpus[0] && cpus[0].model) || '未知 CPU'
+  /** @type {Record<string, any>} */
   const hw = {
     cpuModel: model,
     cores: cpus.length || 0,
@@ -143,12 +148,15 @@ async function collectHardware({ run = runCommand, platform = process.platform }
  * `C:12.5` —— 一个真实命令永远不会产出的字符串，于是这条解析从未接触过现实，
  * 一路绿灯（tests/hardwareProbe.test.js 现在两种格式都测）。
  */
-/** 盘符归一成 `C:`（`C::`/`c:` 都是同一个盘；冒号个数只是格式残留，不是信息） */
+/** 盘符归一成 `C:`（`C::`/`c:` 都是同一个盘；冒号个数只是格式残留，不是信息）
+ * @param {any} s
+ */
 function normDrive(s) {
   const m = String(s || '').trim().match(/^([A-Za-z]):*/)
   return m ? m[1].toUpperCase() + ':' : ''
 }
 
+/** @param {any} line */
 function parseDiskLine(line) {
   const s = String(line == null ? '' : line).trim()
   if (!s) return null
@@ -174,7 +182,7 @@ async function queryFreeDiskGB({ run = runCommand } = {}) {
       '-NoProfile', '-NonInteractive', '-Command',
       'Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object { "$($_.DeviceID)|$([math]::Round($_.FreeSpace/1GB,1))" }'
     ], { timeout: CMD_TIMEOUT_MS })
-    const parsed = String(out).split('\n').map(parseDiskLine).filter(Boolean)
+    const parsed = /** @type {any[]} */ (String(out).split('\n').map(parseDiskLine).filter(Boolean))
     // 先看 C:（软件装在 C:）
     const onC = parsed.find(p => /^C:/i.test(p.drive))
     if (onC && onC.gb > 0) return onC.gb
@@ -221,7 +229,9 @@ async function queryGpus({ run = runCommand } = {}) {
  * @param {Record<string, any>} hw collectHardware() 的结果（字段随采集项增删）
  * @returns {{tierId:string|null, unsupported:boolean, score:number, reasons:string[]}}
  */
-/** 档位序号（TIERS 由低到高），认不出返回 -1 */
+/** 档位序号（TIERS 由低到高），认不出返回 -1
+ * @param {string} id
+ */
 function rankOfTier(id) {
   return TIERS.findIndex(t => t.id === id)
 }
@@ -239,7 +249,7 @@ function rankOfTier(id) {
  * 就会出现"界面说达标、推荐却没过"这种自相矛盾。
  *
  * @param {number} memGB
- * @returns {Object|null} TIERS 中的一项；内存不足以跑最低档时 null
+ * @returns {Record<string, any> | null} TIERS 中的一项；内存不足以跑最低档时 null
  */
 function memoryCeiling(memGB) {
   let best = null
@@ -247,6 +257,7 @@ function memoryCeiling(memGB) {
   return best
 }
 
+/** @param {Record<string, any>} hw */
 function computeRecommendation(hw = {}) {
   const mem = Number(hw.totalMemGB) || 0
   const disk = Math.max(0, Number(hw.freeDiskGB) || 0)

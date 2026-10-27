@@ -18,6 +18,7 @@ import { createActions } from './actions'
 import { createMutationService } from './mutation'
 import { useTierStore } from '../features/tierStore'
 
+/** @type {any} */
 let persistenceRef = null
 
 /**
@@ -39,9 +40,10 @@ export const useAppStore = defineStore('app', () => {
     dbReady, dbError, saveError, storageDegraded, cryptoLocked, migrationResult, loading, dataRevision
   } = createSystemSlice()
 
-  const migrationError = computed(() =>
-    migrationResult.value && migrationResult.value.ok === false ? migrationResult.value.error || '' : ''
-  )
+  const migrationError = computed(() => {
+    const r = /** @type {any} */ (migrationResult.value)
+    return r && r.ok === false ? r.error || '' : ''
+  })
 
   const SNAPSHOT_REFS = {
     students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
@@ -53,16 +55,17 @@ export const useAppStore = defineStore('app', () => {
     reviewRounds, partyMeetings
   }
 
+  /** @type {any} */
   let lifecycle = null
   const { getSnapshot, restoreFromSnapshot } = createSnapshot({
     refs: SNAPSHOT_REFS,
-    flushNow: (...args) => lifecycle.flushNow(...args),
-    markRestored: (parts) => lifecycle.markRestored(parts)
+    flushNow: (/** @type {any[]} */ ...args) => lifecycle.flushNow(...args),
+    markRestored: (/** @type {any} */ parts) => lifecycle.markRestored(parts)
   })
 
   const persistence = createPersistence({
     getSnapshot,
-    setStorageDegraded: (v) => { storageDegraded.value = v }
+    setStorageDegraded: (/** @type {any} */ v) => { storageDegraded.value = v }
   })
   persistenceRef = persistence
 
@@ -80,8 +83,9 @@ export const useAppStore = defineStore('app', () => {
   const studentSlice = createStudentSlice({ students, alumni, markDirty })
   const { studentNames, classList } = studentSlice
 
-  const DATA_REFS = SNAPSHOT_REFS
+  const DATA_REFS = /** @type {Record<string, any>} */ (SNAPSHOT_REFS)
 
+  /** @type {any} */
   let mutations = null
   const {
     restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, addLog
@@ -144,9 +148,10 @@ export const useAppStore = defineStore('app', () => {
     /**
      * 跨页面打开学生档案：其他模块点击学生姓名时调用，
      * 学生档案页 watch 到 profileRequest 后自动打开对应档案抽屉。
+     * @param {any} studentId
      */
     requestProfile(studentId) {
-      profileRequest.value = { id: studentId, at: Date.now() }
+      profileRequest.value = /** @type {any} */ ({ id: studentId, at: Date.now() })
     },
     /**
      * 跨页请求「看这个班的学生」（首页「我的班级」卡片）。
@@ -154,9 +159,10 @@ export const useAppStore = defineStore('app', () => {
      * 发完信号自己 push('/students') 是调用方的事 —— store 不认识路由。
      * `at` 不是给消费方用的，是让**同一个班连点两次**也能触发 watch
      * （对象换了引用），否则第二次点等于没反应。
+     * @param {any} className
      */
     requestClassFocus(className) {
-      classFocus.value = className ? { className, at: Date.now() } : null
+      classFocus.value = /** @type {any} */ (className ? { className, at: Date.now() } : null)
     },
     /**
      * 全局档案请求：由 App.vue 顶层 watch 消费并打开全局全息档案抽屉。

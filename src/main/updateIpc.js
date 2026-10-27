@@ -24,9 +24,11 @@
  * 没有更新源、策略是 off、网络不通 —— 全都做成 `{ ok:false, reason, error }`
  * 返回给界面，而不是抛异常或者静默返回 {}。界面据此说人话；静默的话，
  * 用户看到的就是"点了检查更新，什么也没发生"。
+ * @param {{ipcMain: any, assertTrusted: any, controller: any, getWindow?: () => any}} deps
  */
 function registerUpdateIpc({ ipcMain, assertTrusted, controller, getWindow = () => null }) {
   /** 状态变化 → 推给渲染层。窗口没了（正在退出）就跳过，不报错。 */
+  /** @param {any} state */
   function push(state) {
     const win = getWindow()
     if (!win) return
@@ -42,29 +44,29 @@ function registerUpdateIpc({ ipcMain, assertTrusted, controller, getWindow = () 
     }
   }
 
-  ipcMain.handle('update:getState', (event) => {
+  ipcMain.handle('update:getState', (/** @type {any} */ event) => {
     assertTrusted(event)
     return { ok: true, state: controller.getState() }
   })
 
-  ipcMain.handle('update:check', async (event) => {
+  ipcMain.handle('update:check', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const r = await controller.check({ manual: true })
     return { ...r, state: controller.getState() }
   })
 
-  ipcMain.handle('update:download', async (event) => {
+  ipcMain.handle('update:download', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const r = await controller.download()
     return { ...r, state: controller.getState() }
   })
 
-  ipcMain.handle('update:install', (event) => {
+  ipcMain.handle('update:install', (/** @type {any} */ event) => {
     assertTrusted(event)
     return { ...controller.install(), state: controller.getState() }
   })
 
-  ipcMain.handle('update:setStrategy', (event, strategy) => {
+  ipcMain.handle('update:setStrategy', (/** @type {any} */ event, /** @type {any} */ strategy) => {
     assertTrusted(event)
     // 用户在设置页把它改回 auto/notify 时，顺手把启动检查也重新挂上 ——
     // 否则"这次开机我没查过"，而用户刚说完"要自动更新"。
@@ -73,7 +75,7 @@ function registerUpdateIpc({ ipcMain, assertTrusted, controller, getWindow = () 
     return { ...r, state: controller.getState() }
   })
 
-  ipcMain.handle('update:skipVersion', (event, version) => {
+  ipcMain.handle('update:skipVersion', (/** @type {any} */ event, /** @type {any} */ version) => {
     assertTrusted(event)
     return { ...controller.setSkipVersion(version), state: controller.getState() }
   })

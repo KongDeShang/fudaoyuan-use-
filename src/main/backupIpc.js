@@ -84,6 +84,8 @@ function todayStr() {
  * 空 = 默认 `userData/backups`（与原行为一致）；相对路径一律拒绝 ——
  * 相对路径的基准是进程的工作目录，打包后那是安装目录或用户桌面，
  * 同一个设置在开发机和用户机上会指向两个完全不同的地方。
+ * @param {any} input
+ * @param {any} defaultRoot
  */
 function resolveBackupDir(input, defaultRoot) {
   const raw = String(input || '').trim()
@@ -109,6 +111,7 @@ function resolveBackupDir(input, defaultRoot) {
  * U 盘的根目录）。以前这里筛的是 `f.endsWith('.json')`，在旧行为下没问题
  * （目录是应用自己建的，只有自己写的东西），目录一可配置就变成了"删用户的文件"。
  * `最新备份.json` 也因此不会被自己轮转掉。
+ * @param {string} dir
  */
 async function rotateBackups(dir) {
   let names
@@ -134,7 +137,9 @@ async function rotateBackups(dir) {
   }
 }
 
-/** 读"用户亲手选过的备份目录"；没有就是空串（不是错误 —— 首次运行必然如此） */
+/** 读"用户亲手选过的备份目录"；没有就是空串（不是错误 —— 首次运行必然如此）
+ * @param {any} userDataDir
+ */
 function readTrustedDir(userDataDir) {
   try {
     const raw = fs.readFileSync(path.join(userDataDir, TRUSTED_DIR_FILE), 'utf-8')
@@ -145,7 +150,10 @@ function readTrustedDir(userDataDir) {
   }
 }
 
-/** 记下用户亲手选过的目录（只由 backup:chooseDir 调用） */
+/** 记下用户亲手选过的目录（只由 backup:chooseDir 调用）
+ * @param {any} userDataDir
+ * @param {any} dir
+ */
 function writeTrustedDir(userDataDir, dir) {
   try {
     fs.mkdirSync(userDataDir, { recursive: true })
@@ -159,7 +167,9 @@ function writeTrustedDir(userDataDir, dir) {
   }
 }
 
-/** 这个目录里有没有我们自己写过的备份？用于升级迁移时判断"此前确实用过" */
+/** 这个目录里有没有我们自己写过的备份？用于升级迁移时判断"此前确实用过"
+ * @param {any} dir
+ */
 function hasOurBackups(dir) {
   try {
     return fs.readdirSync(dir).some(
@@ -176,7 +186,7 @@ function hasOurBackups(dir) {
  * @param {(event: any) => void} deps.assertTrusted 来源校验（由 index.js 传入）
  * @param {() => import('electron').BrowserWindow|undefined} deps.getWindow 对话框父窗口
  * @param {() => string} deps.userDataDir 取 userData 目录（探针可指向临时目录）
- * @param {Object} [deps.dialogApi] 文件对话框，默认 electron 的 dialog。
+ * @param {any} [deps.dialogApi] 文件对话框，默认 electron 的 dialog。
  * @param {{mark:(version:string)=>void}|null} [deps.preUpdateBackup] 更新前备份的守卫
  *   （`mark` 用来给安装放行；不传就没有这条通道）。
  *   必须在注释里声明：不写的话 `deps.preUpdateBackup` 会被当成"不存在的属性"。
@@ -192,7 +202,7 @@ function registerBackupIpc({
   ipcMain, assertTrusted, getWindow, userDataDir, dialogApi, currentVersion = () => '',
   preUpdateBackup = null
 }) {
-  const resolveDir = (input) => resolveBackupDir(input, userDataDir())
+  const resolveDir = (/** @type {any} */ input) => resolveBackupDir(input, userDataDir())
   const dlg = dialogApi || dialog
 
   ipcMain.handle('backup:export', async (event, payload, options) => {
@@ -235,7 +245,7 @@ function registerBackupIpc({
     const root = userDataDir()
     const picked = resolveDir(options?.dir)
     if (!picked.ok) return { ok: false, error: picked.error }
-    const dir = picked.dir
+    const dir = /** @type {string} */ (picked.dir)
 
     // 落点闸门：只往"用户亲手选过"的目录写（详见 TRUSTED_DIR_FILE 的注释）。
     // 空 dir = 默认 userData/backups，是应用自己算出来的，直接放行。
@@ -356,7 +366,7 @@ function registerBackupIpc({
   // 渲染层既传不进目录、也传不进路径 —— 只有一个主进程发出去的 token。
   // 详见 recoverScan.js 的文件头（包含"为什么不是自动导入"）。
   registerRecoverIpc({
-    ipcMain,
+    ipcMain: /** @type {any} */ (ipcMain),
     assertTrusted,
     userDataDir,
     dirs: () => recoverDirs(userDataDir()),
@@ -375,6 +385,7 @@ function registerBackupIpc({
  * 而这条通道读到的内容会被解析、会被展示成"可以从这里恢复"。
  * 用户手动导出的文件仍在「导入数据」里选 —— 那条路有系统文件对话框，
  * 是用户本人点的，与这里的自动扫描不是一回事。
+ * @param {any} userDataDir
  */
 function recoverDirs(userDataDir) {
   const dirs = [preUpdateDir(userDataDir)]

@@ -30,8 +30,11 @@ import { subscribeErrors } from '../rendererErrors'
 const RING_MAX = 50
 const SESSION_ID = `ses_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 
+/** @type {any[]} */
 let ring = []
+/** @type {{ getRoute: (() => string) | null, getVersion: (() => string) | null }} */
 let contextProvider = { getRoute: null, getVersion: null }
+/** @type {(() => void) | null} */
 let unsubscribe = null
 let installed = false
 
@@ -55,7 +58,7 @@ function detectPlatform() {
  * @param {Record<string, any>} [overrides]
  */
 export function captureContext(overrides) {
-  const nav = typeof navigator !== 'undefined' ? navigator : {}
+  const nav = /** @type {any} */ (typeof navigator !== 'undefined' ? navigator : {})
   const screenValue = typeof screen !== 'undefined' ? screen : null
   const timezone = (() => {
     try {
@@ -130,7 +133,9 @@ export async function recordDiagnosticError(entry, extra) {
   }
 }
 
-/** 记一条非错误事件（慢保存、降级、重试…） */
+/** 记一条非错误事件（慢保存、降级、重试…）
+ * @param {any} event
+ */
 export async function recordDiagnosticEvent(event) {
   const value = event && typeof event === 'object' ? event : {}
   const api = bridge()
@@ -156,7 +161,7 @@ export function installDiagnostics(options) {
   }
   if (installed) return () => {}
   installed = true
-  unsubscribe = subscribeErrors((entry) => {
+  unsubscribe = subscribeErrors((/** @type {any} */ entry) => {
     recordDiagnosticError(entry)
       .then((result) => {
         if (result && typeof opts.onReport === 'function') {
