@@ -25,14 +25,15 @@ import { maskDeepForDemo, withDemoNote, maskNameForDemo } from './demoMask'
  * 导出这一层读到的两个形状（只列它真正会读的字段）。
  * @typedef {{name?:string, studentNo?:string, class?:string, major?:string, gender?:string,
  *   status?:string, phone?:string, idCard?:string, homeAddr?:string, notes?:string}} ExportStudent
- * @typedef {{basics?:Array, household?:Array, contact?:Array,
- *   family?:{count?:string, members?:Array},
+ * @typedef {{basics?:any[], household?:any[], contact?:any[],
+ *   family?:{count?:string, members?:any[]},
  *   academics?:{summary?:{avg?:number|null, passRate?:number, gpa?:number|null, failingCount?:number},
- *     scores?:Array, zongce?:Array},
- *   records?:Object, counts?:Object}} StudentProfileExport
+ *     scores?:any[], zongce?:any[]},
+ *   records?:any, counts?:any}} StudentProfileExport
  * @typedef {{demo?:boolean}} ExportOpts demo=true 时先整棵打码（演示模式）
  */
 
+/** @type {Record<string, any>} */
 const RECORD_LABELS = {}
 for (const s of RECORD_SECTIONS) RECORD_LABELS[s.key] = s.label
 
@@ -47,6 +48,7 @@ for (const s of RECORD_SECTIONS) RECORD_LABELS[s.key] = s.label
 const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|\u0000-\u001f]/g
 
 /** 把任意文本洗成一段能当文件名用的字符串。 */
+/** @param {any} raw */
 export function safeFilename(raw, fallback = 'student') {
   const cleaned = String(raw ?? '')
     .replace(ILLEGAL_FILENAME_CHARS, '_')
@@ -59,6 +61,11 @@ export function safeFilename(raw, fallback = 'student') {
 }
 
 /** 下载一个文件到本地。 */
+/**
+ * @param {any} filename
+ * @param {any} content
+ * @param {any} mime
+ */
 export function downloadFile(filename, content, mime = 'text/plain') {
   const blob = new Blob([content], { type: `${mime};charset=utf-8` })
   const url = URL.createObjectURL(blob)
@@ -85,14 +92,14 @@ export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
     profile = maskDeepForDemo(profile)
   }
   const lines = []
-  const section = (title) => { lines.push('', `## ${title}`, '') }
+  const section = (/** @type {any} */ title) => { lines.push('', `## ${title}`, '') }
 
   lines.push(`# 学生档案 · ${student.name || ''}`)
   lines.push('')
   lines.push(`> 生成时间：${new Date().toLocaleString('zh-CN')}`)
   lines.push('')
 
-  const kv = (pairs) => pairs.forEach(p => {
+  const kv = (/** @type {any} */ pairs) => pairs.forEach((/** @type {any} */ p) => {
     if (p && p.value !== '') lines.push(`- **${p.label}**：${p.value}`)
   })
 
@@ -106,7 +113,7 @@ export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
   section('联系方式')
   kv(profile.contact)
 
-  const fam = profile.family || { count: '', members: [] }
+  const fam = /** @type {any} */ (profile.family || { count: '', members: [] })
   if (fam.count || fam.members.length) {
     section('家庭情况')
     if (fam.count) lines.push(`- 家庭人数（含本人）：${fam.count}`)
@@ -121,7 +128,7 @@ export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
     }
   }
 
-  const ac = profile.academics
+  const ac = /** @type {any} */ (profile.academics)
   section('成绩分析')
   lines.push(`- 平均分：${ac.summary.avg == null ? '-' : ac.summary.avg.toFixed(1)}`)
   lines.push(`- 及格率：${ac.summary.passRate}%`)
@@ -140,10 +147,10 @@ export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
   if (ac.zongce && ac.zongce.length) {
     lines.push('**综测成绩**', '')
     for (const z of ac.zongce) {
-      const dims = [
+      const dims = /** @type {any[]} */ ([
         ['思想品德', z.moral], ['学业水平', z.academic], ['体育健康', z.physical],
         ['美育素养', z.aesthetic], ['劳动实践', z.labor], ['创新实践', z.innovation]
-      ].filter(([, v]) => v !== undefined && v !== null && v !== '')
+      ].filter((/** @type {any[]} */ [, v]) => v !== undefined && v !== null && v !== ''))
       const dimText = dims.length ? `（${dims.map(([l, v]) => `${l} ${v}`).join('、')}）` : ''
       lines.push(`- **${z.term || '（未填学期）'}**：总分 ${z.total ?? '-'}${z.grade ? `，${z.grade}` : ''}${z.rank ? `，班级第 ${z.rank} 名` : ''}${dimText}`)
     }
@@ -151,8 +158,9 @@ export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
   }
 
   // 各记录域
-  for (const key of Object.keys(profile.records)) {
-    const list = profile.records[key]
+  const records = /** @type {any} */ (profile.records || {})
+  for (const key of Object.keys(records)) {
+    const list = records[key]
     const label = RECORD_LABELS[key] || key
     section(`${label}（${list.length} 条）`)
     if (!list.length) { lines.push('_无记录_'); continue }
@@ -167,7 +175,10 @@ export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
   return demo ? withDemoNote(lines.join('\n')) : lines.join('\n')
 }
 
-/** 结构化全量 JSON（demo=true 时整棵打码）。 */
+/** 结构化全量 JSON（demo=true 时整棵打码）。
+ * @param {any} student
+ * @param {any} profile
+ */
 export function buildStudentJson(student, profile, { demo = false } = {}) {
   if (demo) {
     student = maskDeepForDemo(student)
@@ -187,7 +198,10 @@ export function buildStudentJson(student, profile, { demo = false } = {}) {
   }, null, 2)
 }
 
-/** 一次性导出该学生（Markdown + JSON 两个文件）。 */
+/** 一次性导出该学生（Markdown + JSON 两个文件）。
+ * @param {any} student
+ * @param {any} profile
+ */
 export function exportStudentArchive(student, profile, { demo = false } = {}) {
   // 姓名可能含 / \ : * ? " < > | 或换行，洗一遍再拼文件名，否则下载失败或被
   // 静默替换成别的名字。学生编号兜底，再不行用 student。

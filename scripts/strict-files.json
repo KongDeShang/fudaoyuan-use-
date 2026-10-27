@@ -325,6 +325,7 @@
   "src/renderer/src/utils/staticCrypto.js",
   "src/renderer/src/utils/studentCustomFields.js",
   "src/renderer/src/utils/studentDataHealth.js",
+  "src/renderer/src/utils/studentExport.js",
   "src/renderer/src/utils/studentIdMigrationPrompt.js",
   "src/renderer/src/utils/studentImport.js",
   "src/renderer/src/utils/studentIndex.js",
