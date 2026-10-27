@@ -70,11 +70,14 @@ const FIELD_ROLE = {
   groupBy: ['select', 'input', 'date', 'switch']
 }
 
-/** 取字段定义；未登记返回 null */
+/** 取字段定义；未登记返回 null
+ * @param {any} collection
+ * @param {any} field
+ */
 function fieldDef(collection, field) {
   const fields = fieldsOf(collection)
   if (!fields) return null
-  return fields.find(f => f.key === field) || null
+  return fields.find((/** @type {any} */ f) => f.key === field) || null
 }
 
 /* ────────────────────────────── ② schema 校验 ────────────────────────────── */
@@ -90,11 +93,12 @@ function fieldDef(collection, field) {
  *
  * @returns {{ok:boolean, reason?:string}}
  */
+/** @param {any} query */
 export function validateQuery(query) {
   if (!query || typeof query !== 'object' || Array.isArray(query)) {
     return { ok: false, reason: '不是一条查询对象' }
   }
-  const spec = OPS[query.op]
+  const spec = (/** @type {Record<string, any>} */ (OPS))[query.op]
   if (!spec) {
     return { ok: false, reason: `不支持的操作「${String(query.op)}」（只认 ${Object.keys(OPS).join('/')}）` }
   }
@@ -117,7 +121,7 @@ export function validateQuery(query) {
       return { ok: false, reason: `缺少参数 ${key}` }
     }
     // 角色与字段类型必须匹配（"对姓名列求平均"这类要在这一步拦掉）
-    const allowedTypes = FIELD_ROLE[key]
+    const allowedTypes = (/** @type {Record<string, string[]>} */ (FIELD_ROLE))[key]
     if (allowedTypes) {
       const fd = fieldDef(query.collection, v)
       if (!fd) return { ok: false, reason: `「${def.label}」没有字段「${v}」` }
@@ -161,6 +165,7 @@ export function validateQuery(query) {
  * 容忍 ```json 围栏与前后废话（小模型很爱加"好的，这是查询：…"），
  * 但**只取第一个 JSON 对象**，取不到就是取不到，不做模糊修补。
  */
+/** @param {any} raw */
 export function parseQuery(raw) {
   const text = String(raw || '')
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
@@ -181,7 +186,9 @@ export function parseQuery(raw) {
 
 /* ────────────────────────────── ③ 结果自检 ────────────────────────────── */
 
-/** 有限数值且在合理量级内 */
+/** 有限数值且在合理量级内
+ * @param {any} v
+ */
 function saneNumber(v) {
   return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_SANE_VALUE
 }
@@ -189,6 +196,10 @@ function saneNumber(v) {
 /**
  * 结构自检：不变量被破坏说明算错了（或数据被改了），宁可说"算不出来"。
  * @returns {{ok:boolean, reason?:string}} 单一形状，理由同上
+ */
+/**
+ * @param {any} query
+ * @param {any} result
  */
 export function selfCheck(query, result) {
   const rows = result.rows
@@ -205,17 +216,17 @@ export function selfCheck(query, result) {
   }
 
   if (query.op === 'groupCount') {
-    const sum = result.groups.reduce((a, g) => a + g.count, 0)
+    const sum = result.groups.reduce((/** @type {any} */ a, /** @type {any} */ g) => a + g.count, 0)
     // 分组不丢记录是这个原语的硬约定；对不上就说明中间丢了一批
     if (sum !== n) return { ok: false, reason: `分组之和 ${sum} 与记录总数 ${n} 对不上` }
-    if (result.groups.some(g => !g.key)) return { ok: false, reason: '存在空的分组名' }
+    if (result.groups.some((/** @type {any} */ g) => !g.key)) return { ok: false, reason: '存在空的分组名' }
   }
 
   if (query.op === 'topN') {
     if (result.items.length > (query.limit || 5)) {
       return { ok: false, reason: '返回条数超过了 limit' }
     }
-    if (result.items.some(it => !saneNumber(it.value))) {
+    if (result.items.some((/** @type {any} */ it) => !saneNumber(it.value))) {
       return { ok: false, reason: '排名里出现了非数值或荒谬的数值' }
     }
   }
@@ -228,7 +239,7 @@ export function selfCheck(query, result) {
   }
 
   if (query.op === 'trend') {
-    const sum = result.slots.reduce((a, s) => a + s.count, 0)
+    const sum = result.slots.reduce((/** @type {any} */ a, /** @type {any} */ s) => a + s.count, 0)
     if (sum > n) return { ok: false, reason: `趋势计数之和 ${sum} 超过记录总数 ${n}` }
   }
 
@@ -237,9 +248,10 @@ export function selfCheck(query, result) {
 
 /* ────────────────────────────── 执行 ────────────────────────────── */
 
+/** @param {any} collection */
 function refsOf(collection) {
-  const route = DOMAINS[collection] && DOMAINS[collection].route
-  const label = COLLECTIONS[collection] && COLLECTIONS[collection].label
+  const route = (/** @type {Record<string, any>} */ (DOMAINS))[collection] && (/** @type {Record<string, any>} */ (DOMAINS))[collection].route
+  const label = (/** @type {Record<string, any>} */ (COLLECTIONS))[collection] && (/** @type {Record<string, any>} */ (COLLECTIONS))[collection].label
   return route ? [{ label: label || collection, route }] : []
 }
 
@@ -250,8 +262,13 @@ function refsOf(collection) {
  * （分组之和是否等于记录总数、计数有没有超过记录数）。少了它自检就没法做，
  * 而"没有自检的查询"正是这一层要防的东西。
  *
- * @returns {{ok:boolean, rows?:Array, lines?:string[], refs?:Array, narratable?:boolean,
+ * @returns {{ok:boolean, rows?:any[], lines?:string[], refs?:any[], narratable?:boolean,
  *   containsNames?:boolean, isEmpty?:boolean, reason?:string}}
+ */
+/**
+ * @param {any} query
+ * @param {any} store
+ * @param {any} opts
  */
 export function executeQuery(query, store, opts = {}) {
   const rows = (store || {})[query.collection] || []
@@ -261,6 +278,11 @@ export function executeQuery(query, store, opts = {}) {
 }
 
 /** 真正的执行体；`rows` 由外层给（外层还要把它一并返回给自检） */
+/**
+ * @param {any} query
+ * @param {any} rows
+ * @param {any} opts
+ */
 function execBody(query, rows, opts = {}) {
   const label = COLLECTIONS[query.collection].label
   const refs = refsOf(query.collection)
@@ -274,7 +296,7 @@ function execBody(query, rows, opts = {}) {
 
   const namesInOutput = query.groupBy === 'studentName'
   /** 姓名一律按同一口径处理：要显示就脱敏，显示了就标记 containsNames */
-  const showName = (n) => String(n || '')  // 隐私开关已删除：一律显示全名
+  const showName = (/** @type {any} */ n) => String(n || '')  // 隐私开关已删除：一律显示全名
 
   if (query.op === 'count') {
     return {
@@ -314,13 +336,13 @@ function execBody(query, rows, opts = {}) {
     // 名次后面会带出学生姓名（这是排名的重点），所以**有没有姓名要看记录**，
     // 而不是看 valueField 是不是姓名列 —— 排名列必然是数值列。
     // 早先按 valueField 判，结果是"排学生"也判成没姓名，于是既写全名又标了可叙述。
-    const namesShown = ranked.some(r => r.item && r.item.studentName)
-    const items = ranked.map(r => ({
+    const namesShown = ranked.some((/** @type {any} */ r) => r.item && (/** @type {any} */ (r.item)).studentName)
+    const items = ranked.map((/** @type {any} */ r) => ({
       value: r.value,
-      label: r.item && r.item.studentName ? showName(r.item.studentName) : ''
+      label: r.item && (/** @type {any} */ (r.item)).studentName ? showName((/** @type {any} */ (r.item)).studentName) : ''
     }))
-    const shown = ranked.map((r, i) => {
-      const who = r.item && r.item.studentName ? `（${showName(r.item.studentName)}）` : ''
+    const shown = ranked.map((/** @type {any} */ r, i) => {
+      const who = r.item && (/** @type {any} */ (r.item)).studentName ? `（${showName((/** @type {any} */ (r.item)).studentName)}）` : ''
       return `${i + 1}. ${r.value}${who}`
     })
     const draft = {
@@ -381,9 +403,9 @@ function execBody(query, rows, opts = {}) {
     const asked = String(query.studentName || '').trim()
     if (!asked) return { ok: false, reason: '缺少要查询的学生姓名' }
 
-    const namesInRows = [...new Set(rows.map(r => String(r.studentName || r.name || '').trim()).filter(Boolean))]
+    const namesInRows = [...new Set(rows.map((/** @type {any} */ r) => String(r.studentName || r.name || '').trim()).filter(Boolean))]
     const rosterNames = [...new Set((((opts.store || {}).students) || [])
-      .map(s => String((s && s.name) || '').trim()).filter(Boolean))]
+      .map((/** @type {any} */ s) => String((s && s.name) || '').trim()).filter(Boolean))]
     const known = [...new Set([...rosterNames, ...namesInRows])]
 
     let picked = known.find(n => n === asked) || ''
@@ -410,7 +432,7 @@ function execBody(query, rows, opts = {}) {
       }
     }
 
-    const mine = rows.filter(r => String(r.studentName || r.name || '').trim() === picked)
+    const mine = rows.filter((/** @type {any} */ r) => String(r.studentName || r.name || '').trim() === picked)
     if (!mine.length) {
       return {
         ok: true, lines: [`${label}中没有「${picked}」的记录`], refs,
@@ -420,7 +442,7 @@ function execBody(query, rows, opts = {}) {
     // 结论里的名字用**名册里的那个**（用户说"张伟"、名册是"张伟杰"时，
     // 结论要写目录里的名字，否则用户核对不上）
     const name = picked
-    const shown = mine.map(r => {
+    const shown = mine.map((/** @type {any} */ r) => {
       const t = String(r.date || r.startDate || r.time || '')
       const note = String(r.title || r.content || r.notes || r.summary || '')
       const brief = note.length > 40 ? note.slice(0, 40) + '…' : note
@@ -450,6 +472,11 @@ function execBody(query, rows, opts = {}) {
  * @returns {{ok:boolean, stage?:string, reason?:string, rows?:any[], lines?:string[],
  *   refs?:any[], narratable?:boolean, containsNames?:boolean, isEmpty?:boolean, query?:any}}
  */
+/**
+ * @param {any} raw
+ * @param {any} store
+ * @param {any} opts
+ */
 export function runModelQuery(raw, store, opts = {}) {
   const parsed = parseQuery(raw)
   if (!parsed.ok) return { ok: false, stage: 'parse', reason: parsed.reason }
@@ -463,7 +490,7 @@ export function runModelQuery(raw, store, opts = {}) {
   const check = selfCheck(parsed.query, exec)
   if (!check.ok) return { ok: false, stage: 'selfcheck', reason: check.reason }
 
-  return { ok: true, query: parsed.query, ...exec }
+  return { ...exec, query: parsed.query, ok: true }
 }
 
 /* ────────────────────────────── 给模型的提示词 ────────────────────────────── */
@@ -478,6 +505,10 @@ export function runModelQuery(raw, store, opts = {}) {
  * 小模型上下文只有 1024，所以只列**字段名与类型**，不列中文标签、
  * 不列枚举值，尽量短。
  */
+/**
+ * @param {any} question
+ * @param {any[]} history
+ */
 export function buildQueryPrompt(question, history = []) {
   const lines = []
   lines.push('你是数据查询助手。把用户问题转成一条 JSON 查询，只输出 JSON，不要解释。')
@@ -489,7 +520,7 @@ export function buildQueryPrompt(question, history = []) {
   lines.push(`可用集合与字段（字段后是类型）：`)
   for (const [key, def] of Object.entries(COLLECTIONS)) {
     if (def.derived || !Array.isArray(def.fields) || !def.fields.length) continue
-    const fs = def.fields.filter(f => !f.sensitive).map(f => `${f.key}:${f.type}`)
+    const fs = def.fields.filter((/** @type {any} */ f) => !f.sensitive).map((/** @type {any} */ f) => `${f.key}:${f.type}`)
     lines.push(`- ${key}: ${fs.join(' ')}`)
   }
   lines.push('规则：valueField 只能用 number 型；dateField 只能用 date 型；'

@@ -97,6 +97,7 @@
   "src/renderer/src/ai-core/logsPanel.js",
   "src/renderer/src/ai-core/memory.js",
   "src/renderer/src/ai-core/memoryExtract.js",
+  "src/renderer/src/ai-core/modelQuery.js",
   "src/renderer/src/ai-core/moduleExport.js",
   "src/renderer/src/ai-core/narrateValidators.ts",
   "src/renderer/src/ai-core/numberAssertions.ts",
