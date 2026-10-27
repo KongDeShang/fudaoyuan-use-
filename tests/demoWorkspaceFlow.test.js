@@ -64,6 +64,23 @@ describe('generateDemoWorkspace：确认、备份、动态生成', () => {
     expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('已先备份'))
   })
 
+  it('班委端单班 profile：确认文案点明本班，生成器收到 1 个班 + 工作区班级名', async () => {
+    autoBackupFlow.mockResolvedValue({ ok: false, skipped: true, reason: 'empty' })
+    const store = { students: [], settings: {} }
+
+    const result = await generateDemoWorkspace(store, {
+      studentCount: 40, classCount: 1, classNames: ['机械2401班']
+    })
+
+    expect(result.ok).toBe(true)
+    expect(generateDemoData).toHaveBeenCalledWith(store, {
+      studentCount: 40, classCount: 1, classNames: ['机械2401班']
+    })
+    expect(ElMessageBox.confirm.mock.calls[0][0]).toContain('机械2401班')
+    expect(ElMessageBox.confirm.mock.calls[0][0]).toContain('40 名')
+    expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('本班'))
+  })
+
   it('空库自动备份被跳过时，仍继续生成，但不声称已经备份', async () => {
     autoBackupFlow.mockResolvedValue({ ok: false, skipped: true, reason: 'empty' })
     const store = { students: [], settings: {} }

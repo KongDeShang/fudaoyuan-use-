@@ -25,12 +25,22 @@ const DEMO_STUDENT_COUNT = 240
 /**
  * @returns {Promise<boolean>}
  */
-async function confirmReplace() {
+/**
+ * 生成规模文案：辅导员端「240 人 / 8 班」，班委端「本班 40 人」。
+ * @param {{studentCount?:number, classNames?:string[], classCount?:number}} [profile]
+ */
+function describeScale({ studentCount = DEMO_STUDENT_COUNT, classNames = [], classCount = 8 } = {}) {
+  const name = Array.isArray(classNames) && classNames[0] ? String(classNames[0]) : ''
+  if (name) return `为本班「${name}」生成 ${studentCount} 名学生的演示数据。`
+  return `生成 ${studentCount} 名学生、${classCount} 个班级的演示数据。`
+}
+
+async function confirmReplace(profile = {}) {
   const backupLine = isElectron()
     ? '正式桌面版会先自动备份当前数据，备份成功后才会替换。'
     : '当前是浏览器预览环境，不会自动触发备份下载；安装桌面版后生成前会自动备份。'
   const message =
-    '将整体替换当前业务数据，生成 240 名学生、8 个班级的演示数据。\n' +
+    `将整体替换当前业务数据，${describeScale(profile)}\n` +
     '主题等个人偏好会保留；学期事项模板会换成内置 13 项。\n' +
     backupLine
   try {
@@ -73,10 +83,17 @@ async function confirmContinueAfterBackupFailure(backup) {
  * 生成演示数据。
  *
  * @param {any} store Pinia store
+ * @param {{studentCount?:number, classCount?:number, classNames?:string[]}} [options]
+ *   默认（不传）= 辅导员端 240 人 / 8 班；班委端传 40 人 / 1 班 + 工作区班级名。
  * @returns {Promise<{ok:boolean, canceled?:boolean, stage?:string, result?:any, backup?:BackupResult|null, error?:string}>}
  */
-export async function generateDemoWorkspace(store) {
-  if (!await confirmReplace()) {
+export async function generateDemoWorkspace(store, options = {}) {
+  const profile = {
+    studentCount: Number(options.studentCount) > 0 ? Number(options.studentCount) : DEMO_STUDENT_COUNT,
+    classCount: Number(options.classCount) > 0 ? Number(options.classCount) : 8,
+    classNames: Array.isArray(options.classNames) ? options.classNames : []
+  }
+  if (!await confirmReplace(profile)) {
     return { ok: false, canceled: true, stage: 'confirm' }
   }
 
@@ -100,11 +117,17 @@ export async function generateDemoWorkspace(store) {
     // 先让按钮 loading 画出来；生成器内部是同步重计算，直接调用会阻塞一帧。
     await new Promise(resolve => setTimeout(resolve, 0))
     const { generateDemoData } = await import('./demo.js')
+    // 默认路径保持只传 studentCount（与旧调用形状一致），只有单班 profile 才带上额外参数
+    /** @type {{studentCount:number, classCount?:number, classNames?:string[]}} */
+    const generateOptions = { studentCount: profile.studentCount }
+    if (profile.classCount !== 8) generateOptions.classCount = profile.classCount
+    if (profile.classNames.length) generateOptions.classNames = profile.classNames
     /** @type {any} */
-    const result = generateDemoData(store, { studentCount: DEMO_STUDENT_COUNT })
+    const result = generateDemoData(store, generateOptions)
     const validation = result.validation || {}
     const stats = validation.stats || {}
-    const base = `已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`
+    const classText = profile.classNames[0] ? '本班' : `${profile.classCount} 个班级`
+    const base = `已生成 ${result.students} 名学生（${classText}）、${result.scores} 条成绩`
 
     let suffix = ''
     if (backup?.ok) {

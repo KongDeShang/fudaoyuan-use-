@@ -6,7 +6,12 @@
 
 <template>
   <slot v-if="!isCadre" />
-  <CadreWorkspaceSetup v-else-if="!hasWorkspace" :create="createWorkspace" />
+  <CadreWorkspaceSetup
+    v-else-if="!hasWorkspace"
+    :create="createWorkspace"
+    :seed-demo="seedDemo"
+    :rollback="rollbackWorkspace"
+  />
   <div v-else class="cadre-bound">
     <div class="cadre-bound__bar">
       <span class="cadre-bound__name">{{ workspace.name }}</span>
@@ -38,6 +43,24 @@ onMounted(() => {
   // 旧版工作区只有班名；在进入任何页面之前补一次稳定主键。
   ensureClassId()
 })
+
+/**
+ * 演示班级的数据灌入：一个班、40 人、班级名沿用工作区名。
+ * 生成器与备份流程按需动态加载，真实班级的首次使用不背演示数据那 1700 行。
+ */
+async function seedDemo(workspaceValue) {
+  const { generateDemoWorkspace } = await import('../../utils/demoWorkspaceFlow')
+  return generateDemoWorkspace(store, {
+    studentCount: 40,
+    classCount: 1,
+    classNames: [workspaceValue?.name || '']
+  })
+}
+
+/** 演示数据没建成时撤销刚建的工作区，避免留下「有班无数据」 */
+function rollbackWorkspace() {
+  clearWorkspace()
+}
 
 async function confirmLeave() {
   try {

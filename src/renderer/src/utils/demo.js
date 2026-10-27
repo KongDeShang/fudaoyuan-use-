@@ -420,22 +420,32 @@ function generateTalk(students) {
  * 生成完整演示数据（增强版）
  * 生成逼真的数据，让仪表盘和预警引擎产生有趣的结果
  * @param {any} store - appStore 实例
- * @param {{studentCount?:number, seed?:number}} [options]
+ * @param {{studentCount?:number, seed?:number, classCount?:number, classNames?:string[]}} [options]
  *   studentCount：学生数量（默认 240）；
- *   seed：随机种子，不传就用 DEMO_SEED（每次都生成同一份数据）
+ *   seed：随机种子，不传就用 DEMO_SEED（每次都生成同一份数据）；
+ *   classCount：班级数量（默认 8，上限 8）。班委端单班演示传 1；
+ *   classNames：覆盖班级名（按顺序取前 N 个），班委端传工作区班级名。
+ *   默认参数下的输出与旧版逐字节一致 —— 随机序列的消费顺序没有改动。
  */
 export function generateDemoData(store, options = {}) {
-  const { studentCount = 240, seed = DEMO_SEED } = options
+  const { studentCount = 240, seed = DEMO_SEED, classCount = 8, classNames: customClassNames = [] } = options
   rand = mulberry32(seed)
   counter = 0
   usedNames.clear()
 
   // 默认演示规模：240 人 · 8 个班级（前 4 学院 × 2 班，每班 30 人）
-  const classCombos = DEPT_MAJORS
+  // 先按旧口径构建全表再截取：默认 classCount=8 时随机序列与旧版完全一致。
+  const comboTable = DEPT_MAJORS
     .flatMap(([dept, majors]) => (
       CLASSES.map(c => ({ dept, major: pick(majors), cls: `24${/** @type {any} */ (DEPT_SHORT)[dept]}${c}` }))
     ))
-    .slice(0, 8)
+  const requestedCount = Math.max(1, Math.min(comboTable.length, Math.floor(Number(classCount) || 1)))
+  const nameOverrides = (Array.isArray(customClassNames) ? customClassNames : [])
+    .map(n => String(n || '').trim())
+    .filter(Boolean)
+  const classCombos = comboTable
+    .slice(0, requestedCount)
+    .map((combo, i) => (nameOverrides[i] ? { ...combo, cls: nameOverrides[i] } : combo))
   const students = Array.from({ length: studentCount }, (_, i) => generateStudent(classCombos[i % classCombos.length]))
   store.students = students
   const classNames = [...new Set(students.map(s => s.class))]

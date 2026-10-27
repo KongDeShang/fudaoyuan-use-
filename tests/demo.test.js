@@ -122,6 +122,47 @@ describe('generateDemoData —— 生成前先清干净', () => {
   })
 })
 
+describe('演示数据 profile（DM-1）：多班默认 / 单班班委', () => {
+  const generate = (options) => {
+    const store = { markDirty: vi.fn() }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try { generateDemoData(store, options) } finally { vi.restoreAllMocks() }
+    return store
+  }
+
+  it('默认 profile 仍是 8 个班、240 人（老路径不变）', () => {
+    const store = generate({})
+    expect(store.students).toHaveLength(240)
+    expect(new Set(store.students.map(s => s.class)).size).toBe(8)
+  })
+
+  it('单班 profile：40 人、班级名用工作区名，课表/考勤/班委/会议都只落这一个班', () => {
+    const NAME = '机械2401班'
+    const store = generate({ studentCount: 40, classCount: 1, classNames: [NAME] })
+
+    expect(store.students).toHaveLength(40)
+    expect([...new Set(store.students.map(s => s.class))]).toEqual([NAME])
+
+    const nameOf = new Map(store.students.map(s => [s.name, s.class]))
+    expect([...new Set(store.timetable.map(t => t.className))]).toEqual([NAME])
+    expect(store.attendance.every(a => a.className === NAME)).toBe(true)
+    expect(store.meeting.every(m => m.class === NAME)).toBe(true)
+    expect(store.org.every(o => nameOf.get(o.studentName) === NAME)).toBe(true)
+
+    for (const coll of ['talks', 'scores', 'dorm', 'leave', 'tasks', 'pcontact']) {
+      expect(store[coll].length, `${coll} 不该为空`).toBeGreaterThan(0)
+    }
+  })
+
+  it('同一 seed 与参数重复生成，结果一致（单班也确定）', () => {
+    const opts = { studentCount: 40, classCount: 1, classNames: ['机械2401班'], seed: 20261028 }
+    const a = generate(opts)
+    const b = generate(opts)
+    expect(JSON.stringify(b.students)).toBe(JSON.stringify(a.students))
+    expect(JSON.stringify(b.timetable)).toBe(JSON.stringify(a.timetable))
+  })
+})
+
 describe('生成清单的完整性（防止以后新增集合又被漏掉）', () => {
   const { generatedCollections, clearedCollections, generatedObjects, clearedObjects } =
     DEMO_COLLECTION_PARTITION

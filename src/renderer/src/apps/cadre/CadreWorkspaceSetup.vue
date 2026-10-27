@@ -28,7 +28,7 @@
         <span class="cadre-setup__monitor-hint">班长是班内同步的权威节点，冲突以班长为准；一个班只应有一台班长节点。</span>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" :disabled="!name.trim()" @click="submit">创建工作区</el-button>
+        <el-button type="primary" :disabled="!name.trim()" :loading="busy" @click="submit">创建工作区</el-button>
         <el-button @click="joinPlaceholder">加入已有班级</el-button>
       </el-form-item>
     </el-form>
@@ -48,7 +48,13 @@ import { ElMessage } from 'element-plus'
 import { CADRE_POSITIONS } from '../../utils/constants/status'
 
 const emit = defineEmits(['created'])
-const props = defineProps({ create: { type: Function, required: true } })
+const props = defineProps({
+  create: { type: Function, required: true },
+  /** 演示班级：建好工作区后灌入单班演示数据（由外层注入，内部按需动态加载生成器） */
+  seedDemo: { type: Function, default: null },
+  /** 演示数据生成失败/取消时撤销工作区，不留「有班无数据」的半成品 */
+  rollback: { type: Function, default: null }
+})
 
 const name = ref('')
 const selfName = ref('')
@@ -56,8 +62,10 @@ const studentNo = ref('')
 const position = ref('')
 const isMonitor = ref(false)
 const source = ref('real')
+const busy = ref(false)
 
-function submit() {
+async function submit() {
+  if (busy.value) return
   const result = props.create({
     name: name.value,
     source: source.value,
@@ -68,7 +76,28 @@ function submit() {
     ElMessage.warning(result.reason)
     return
   }
-  ElMessage.success('班级工作区已创建')
+
+  // 演示班级：先建工作区再灌数据；生成器按工作区班级名生成单班 40 人。
+  if (source.value === 'demo' && props.seedDemo) {
+    busy.value = true
+    try {
+      const seeded = await props.seedDemo(result.workspace)
+      if (!seeded || seeded.ok !== true) {
+        props.rollback?.()
+        if (seeded && seeded.canceled) {
+          ElMessage.info('已取消生成演示数据，工作区未创建')
+        } else {
+          ElMessage.error('演示数据生成失败，已撤销工作区：' + (seeded?.error || '未知原因'))
+        }
+        return
+      }
+      ElMessage.success('演示班级已创建，数据已就绪')
+    } finally {
+      busy.value = false
+    }
+  } else {
+    ElMessage.success('班级工作区已创建')
+  }
   emit('created', result.workspace)
 }
 
