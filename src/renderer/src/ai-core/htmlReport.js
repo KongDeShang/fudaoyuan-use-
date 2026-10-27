@@ -44,29 +44,42 @@ import { applyExpressionPolicy } from '../utils/ai/expressionDensity'
  * 万一某条记录里出现 "<img onerror=…>" 这种内容，报告页不能被它变成注入点）。
  */
 
+/** @type {Record<string, string>} */
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
+/** @param {any} s */
 export function escHtml (s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ESC_MAP[c])
 }
 
-/** 一条回答值不值得开报告页：正文够长（≥6 行）或带了结构化卡片 */
+/**
+ * 一条回答值不值得开报告页：正文够长（≥6 行）或带了结构化卡片
+ * @param {any} msg
+ */
 export function wantsReport (msg) {
   if (!msg || !msg.authority) return false
   const lines = String(msg.authority).split('\n').filter(l => l.trim())
   return lines.length >= 6 || (Array.isArray(msg.cards) && msg.cards.length > 0)
 }
 
-/** 与 AiChatPanel 相同的柱子规则：从 0 起算、最小 3%、0 不给柱 */
+/**
+ * 与 AiChatPanel 相同的柱子规则：从 0 起算、最小 3%、0 不给柱
+ * @param {any[]} list
+ */
 function maxValue (list) {
   const nums = (list || []).map(x => x.value).filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
   return nums.length ? Math.max(...nums) : 0
 }
+/**
+ * @param {any[]} rows
+ * @param {any} value
+ */
 function barWidth (rows, value) {
   const max = maxValue(rows)
   if (!max || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0%'
   return Math.max(3, Math.min(100, Math.round(value / max * 100))) + '%'
 }
+/** @param {any} label */
 function shortLabel (label) {
   const s = String(label || '')
   let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
@@ -76,8 +89,12 @@ function shortLabel (label) {
   return s.length > 6 ? s.slice(-6) : s
 }
 
-/** 卡片 KPI 概览：合计 / 最高 / 项数（只对数值型 rows/points 现算，不编造） */
+/**
+ * 卡片 KPI 概览：合计 / 最高 / 项数（只对数值型 rows/points 现算，不编造）
+ * @param {any} c
+ */
 function kpiOf (c) {
+  /** @type {any[]} */
   const rows = c.kind === 'bars' ? (c.rows || []) : (c.points || [])
   const nums = rows.map(x => x.value).filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
   if (!rows.length) return null
@@ -86,8 +103,13 @@ function kpiOf (c) {
   return { count: rows.length, total, max }
 }
 
-/** bars：横向渐变条 + 最高项徽标 */
+/**
+ * bars：横向渐变条 + 最高项徽标
+ * @param {any} c
+ * @param {any} i
+ */
 function renderBars (c, i) {
+  /** @type {any[]} */
   const rows = c.rows || []
   const maxRow = maxValue(rows)
   const bars = rows.map(r => {
@@ -111,6 +133,10 @@ function renderBars (c, i) {
   </div>`
 }
 
+/**
+ * @param {any} c
+ * @param {any} i
+ */
 function kpiRow (c, i) {
   const k = kpiOf(c)
   if (!k) return ''
@@ -123,7 +149,13 @@ function kpiRow (c, i) {
 }
 
 /** trend：SVG 折线 + 渐变面积 + 数值圆点 + 底部刻度（同一批 points 数据） */
+/**
+ * @param {any} c
+ * @param {any} i
+ * @param {any} [opts]
+ */
 function renderTrend (c, i, opts = {}) {
+  /** @type {any[]} */
   const pts = c.points || []
   if (!pts.length) return ''
   const W = 560
@@ -135,7 +167,7 @@ function renderTrend (c, i, opts = {}) {
   const innerW = W - PAD.l - PAD.r
   const innerH = H - PAD.t - PAD.b
   const stepX = pts.length > 1 ? innerW / (pts.length - 1) : 0
-  const yOf = v => vMax ? PAD.t + innerH - (Math.max(0, Number(v) || 0) / vMax) * innerH : PAD.t + innerH / 2
+  const yOf = (/** @type {any} */ v) => vMax ? PAD.t + innerH - (Math.max(0, Number(v) || 0) / vMax) * innerH : PAD.t + innerH / 2
   const coords = pts.map((p, j) => [PAD.l + stepX * j, yOf(p.value)])
   const linePts = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
   const areaPts = `${PAD.l},${PAD.t + innerH} ${linePts} ${(PAD.l + innerW).toFixed(1)},${PAD.t + innerH}`
@@ -179,6 +211,10 @@ function renderTrend (c, i, opts = {}) {
  * 什么时候不写：点少于 3 个（两点之间没有"峰"可言）、或最高最低一样（那不是峰谷，
  * 是一条平线）。写在图上的字符串取 `p.text`，与正文里那一行逐字相同。
  */
+/**
+ * @param {any[]} pts
+ * @param {any[]} coords
+ */
 function peakValleyMarks (pts, coords) {
   const nums = pts.map(p => (typeof p.value === 'number' && Number.isFinite(p.value) ? p.value : null))
   const valid = nums.filter(v => v !== null)
@@ -186,8 +222,8 @@ function peakValleyMarks (pts, coords) {
   const hi = Math.max(...valid)
   const lo = Math.min(...valid)
   if (hi === lo) return ''
-  const at = (v) => nums.indexOf(v)
-  const mark = (idx, dy) => {
+  const at = (/** @type {any} */ v) => nums.indexOf(v)
+  const mark = (/** @type {any} */ idx, /** @type {any} */ dy) => {
     if (idx < 0) return ''
     const [x, y] = coords[idx]
     // 贴着左右边缘的点，文字往中间收一点，免得被 viewBox 裁掉半截
@@ -206,6 +242,7 @@ function peakValleyMarks (pts, coords) {
  * 形状不认的卡片会被静默丢掉（见 renderCard 的兜底），而屏幕上什么都看不出来，
  * 那正是"内容见报告页"这句话变成假话的方式。
  */
+/** @param {any} c */
 function renderText (c) {
   const text = String(c.text || '')
   if (!text) return ''
@@ -256,7 +293,12 @@ export function matchShape (answer = {}) {
   return null
 }
 
-/** 版式卡片的外壳：标题 + 右侧 KPI + 内容 */
+/**
+ * 版式卡片的外壳：标题 + 右侧 KPI + 内容
+ * @param {any} c
+ * @param {any} i
+ * @param {any} body
+ */
 function shapeCard (c, i, body) {
   if (!body) return ''
   return `
@@ -275,7 +317,7 @@ function shapeCard (c, i, body) {
  * 数字**逐字**取自行内现成的 `text`（"88.5 分""3 条"），这里既不重算也不重新
  * 格式化 —— 报告页上一个和正文对不上的数字，比画得难看坏得多。
  *
- * @param {Array} rows 卡片行 `{label, text, value}`
+ * @param {Array<any>} rows 卡片行 `{label, text, value}`
  * @param {{min?:number, max?:number, medal?:boolean}} [opts]
  *   `medal` 给前三名戴上名次牌（排名版式用）；对比版式不用它
  */
@@ -327,6 +369,7 @@ function renderTable (rows, cols, opts = {}) {
  * 做成 `<a>` 就是一个点了没反应的按钮 —— 那正是这个项目里最不该有的东西
  * （宁可没有这个按钮）。名字做了加粗放大，在同一页里能一眼扫到；要跳转得回工作台。
  */
+/** @param {any[]} rows */
 function renderRankingBody (rows) {
   if (!rows.length) return ''
   const top = rows.slice(0, 3)
@@ -349,16 +392,18 @@ function renderRankingBody (rows) {
  * 两侧只有两行时**不再画一遍表格**（`compare+table` 那条）：同一批数字上下摆两遍，
  * 报告页会显得像忘了删草稿。多侧对比（将来的事）才走表格。
  */
+/** @param {any} card */
 function renderCompareBody (card) {
+  /** @type {any[]} */
   const rows = (card && card.rows) || []
   if (rows.length < 2) return renderMetricCards(rows, { min: 1, max: 2 })
   const [a, b] = rows
-  const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const num = (/** @type {any} */ v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
   const av = num(a.value)
   const bv = num(b.value)
   const dir = av === null || bv === null ? null : av > bv ? 'up' : av < bv ? 'down' : 'flat'
   const arrow = dir === 'up' ? '↑' : dir === 'down' ? '↓' : dir === 'flat' ? '=' : ''
-  const side = (r, best) => `
+  const side = (/** @type {any} */ r, /** @type {any} */ best) => `
     <div class="cmp-side${best ? ' is-top' : ''}">
       <span class="cmp-label" title="${escHtml(r.label)}">${escHtml(r.label)}</span>
       <span class="cmp-value">${escHtml(r.text)}</span>
@@ -381,6 +426,7 @@ function renderCompareBody (card) {
  * 分类少时摆成一排大数字（一眼看全），多了就退回表格 —— 十几张大卡片排下来
  * 反而看不出分布，那正是比例条要解决的问题。
  */
+/** @param {any[]} rows */
 function renderCategoryCards (rows) {
   if (!rows.length) return ''
   if (rows.length <= 6) return renderMetricCards(rows, { min: 1, max: 6 })
@@ -394,6 +440,7 @@ function renderCategoryCards (rows) {
  * 在折线上只能靠悬停才看得到 —— 报告是要打印的，纸上没有悬停。所以同一批点
  * 再摆一遍，把 `text` 明明白白写在轴上。两处用的是同一批 points，不会各说各话。
  */
+/** @param {any} points */
 function renderTimelineBody (points) {
   const list = (Array.isArray(points) ? points : []).filter(p => p && typeof p.text === 'string')
   if (!list.length) return ''
@@ -421,13 +468,14 @@ const EMPTY_HINT = {
   distribution: '没有可以分组的记录。回工作台先看看这个栏目页里有没有数据。'
 }
 
+/** @param {any} shape */
 function renderEmpty (shape) {
   return `
   <div class="card card--empty">
     <div class="card-head">
       <h3 class="card-title">这一页没有可以画出来的数据</h3>
     </div>
-    <p class="empty-tip">${escHtml(EMPTY_HINT[shape] || '这条问题没有可用的数据。回工作台换一个问法再试一次。')}</p>
+    <p class="empty-tip">${escHtml(/** @type {any} */ (EMPTY_HINT)[shape] || '这条问题没有可用的数据。回工作台换一个问法再试一次。')}</p>
   </div>`
 }
 
@@ -438,10 +486,14 @@ function renderEmpty (shape) {
  * 模块导出的完整 CSV 与"这次问题是什么形态"无关，被版式顺手吞掉的话，
  * 正文里那句"完整内容见报告页"就又变成假话了。
  */
+/**
+ * @param {any} shape
+ * @param {any[]} cards
+ */
 function renderShapeBlock (shape, cards) {
   const out = []
   const used = new Set()
-  const take = (kind) => {
+  const take = (/** @type {any} */ kind) => {
     const c = cards.find(x => x.kind === kind && !used.has(x))
     if (c) used.add(c)
     return c
@@ -482,6 +534,10 @@ function renderShapeBlock (shape, cards) {
  * 有形态时先按形态摆，没形态时逐张画 —— 后者是这一批之前的行为，逐字不变。
  * `shapeMode` 存在但一张结构化卡片都没有时给空态卡（见 renderEmpty 那段说明）。
  */
+/**
+ * @param {any} cards
+ * @param {any} shape
+ */
 function renderCards (cards, shape) {
   const list = (Array.isArray(cards) ? cards : []).filter(Boolean)
   if (!shape) return list.map((c, i) => renderCard(c, i)).join('\n')
@@ -509,6 +565,10 @@ function renderCards (cards, shape) {
  * 量不出 points 就返回空串 —— **静默少一块**。现在改成明说一句，因为
  * "报告页少了一块而页面上看不出来"正是这个文件头一直在防的那件事。
  */
+/**
+ * @param {any} c
+ * @param {any} i
+ */
 function renderCard (c, i) {
   if (!c) return ''
   if (c.kind === 'bars') return renderBars(c, i)
@@ -527,8 +587,8 @@ function renderCard (c, i) {
  * @param {Object} o
  * @param {string} [o.title] 页面/浏览器标签标题；缺省取正文第一行
  * @param {string} [o.authority] 权威结论正文（多行，以换行分段）
- * @param {Array}  [o.cards]   answerShape 产出的卡片
- * @param {Array}  [o.refs]   页面入口 [{label, route}]
+ * @param {Array<any>}  [o.cards]   answerShape 产出的卡片
+ * @param {Array<any>}  [o.refs]   页面入口 [{label, route}]
  * @param {string} [o.time]   消息时间（显示在页头）
  * @param {string} [o.question] 用户原问（显示在页头，便于报告归档）
  * @param {string} [o.shapeMode] 引擎抽到的视角（answer.shapeMode）—— 决定按哪种版式摆
@@ -545,7 +605,7 @@ export function buildHtmlReport (o = {}) {
    * ——「张伟挂科 2 门」这句话里没有叫 name 的字段。
    */
   const demoNames = Array.isArray(o.demoNames) ? o.demoNames : []
-  const maskText = (s) => (demoNames.length ? maskTextForDemo(s, demoNames) : String(s == null ? '' : s))
+  const maskText = (/** @type {any} */ s) => (demoNames.length ? maskTextForDemo(s, demoNames) : String(s == null ? '' : s))
   const maskedCards = demoNames.length ? maskStringsForDemo(o.cards, demoNames) : o.cards
   const authority = maskText(applyExpressionPolicy(o.authority || '', { density: 'off' }))
   const question = maskText(o.question || '')
