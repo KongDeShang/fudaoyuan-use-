@@ -322,6 +322,7 @@
   "src/renderer/src/utils/rendererErrors.js",
   "src/renderer/src/utils/review/commands.js",
   "src/renderer/src/utils/review/reviewPackage.js",
+  "src/renderer/src/utils/riskRadar.js",
   "src/renderer/src/utils/safeUrl.js",
   "src/renderer/src/utils/schedule.js",
   "src/renderer/src/utils/scheduleGrid.js",

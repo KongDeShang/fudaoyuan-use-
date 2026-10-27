@@ -53,6 +53,7 @@ export const RISK_DIMENSIONS = [
   { key: 'finance', label: '经济风险', hint: '困难认定等级（A等=特别困难）' }
 ]
 
+/** @type {Record<string, any>} */
 const DIM_BY_KEY = {}
 for (const d of RISK_DIMENSIONS) DIM_BY_KEY[d.key] = d
 
@@ -93,6 +94,7 @@ export const ABSENT_BANDS = [
  * `通报批评` —— 它不在页面的下拉里，但 `ai/writeTools.js` 的词表会写出这个值
  * （`DISCIPLINE_WORDS`），也就是用户通过 AI 记的那条处分真的可能长这样。
  */
+/** @type {Record<string, number>} */
 export const DISCIPLINE_SCORES = {
   通报批评: 2,
   警告: 3,
@@ -120,6 +122,7 @@ export const DISCIPLINE_UNKNOWN_TYPE = 3
  * `riskLevel`（高危/中危/低危/正常），导入的旧备份写 `level`（危机/关注）。
  * 两套都在这张表里，旧备份进来不会因为"认不出来"被算成 1 分。
  */
+/** @type {Record<string, number>} */
 export const PSYCH_LEVEL_SCORES = {
   高危: 5,
   危机: 5,
@@ -133,6 +136,7 @@ export const PSYCH_LEVEL_SCORES = {
 export const PSYCH_RELIEVED_CAP = 2
 
 /** 重点学生名单里的心理关注（L1/L2/L3）→ 分。 */
+/** @type {Record<string, number>} */
 export const FOCUS_PSYCH_SCORES = { L1: 5, L2: 3, L3: 2 }
 
 /**
@@ -155,6 +159,7 @@ export const PSYCH_KEYWORD_FLOOR = 4
  * 只认**能读出困难程度**的取值：助学金档位（国家励志 / A类助学金…）是"给了什么"，
  * 不是"有多困难"，不进这张表。
  */
+/** @type {Record<string, number>} */
 export const FINANCE_LEVEL_SCORES = {
   特别困难: 5,
   A等: 5,
@@ -196,7 +201,11 @@ export const PSYCH_FOCUS_CATEGORIES = ['心理', '心理危机', 'psych']
 
 // ===== 小工具 =====
 
-/** 从高到低扫档位表，取第一个命中的。表本身必须降序（测试会钉）。 */
+/**
+ * 从高到低扫档位表，取第一个命中的。表本身必须降序（测试会钉）。
+ * @param {any[]} bands
+ * @param {any} value
+ */
 function bandScore (bands, value) {
   const v = Number(value)
   if (!Number.isFinite(v)) return 1
@@ -206,7 +215,13 @@ function bandScore (bands, value) {
   return 1
 }
 
-/** 组装一维的结果。label 从维度表取，保证与雷达轴上的字一致。 */
+/**
+ * 组装一维的结果。label 从维度表取，保证与雷达轴上的字一致。
+ * @param {any} key
+ * @param {any} score
+ * @param {any} known
+ * @param {any} reason
+ */
 function dim (key, score, known, reason) {
   const meta = DIM_BY_KEY[key] || { key, label: key, hint: '' }
   const s = Math.max(1, Math.min(5, Math.round(score)))
@@ -220,6 +235,7 @@ function dim (key, score, known, reason) {
  * 那个入口必须把学业/出勤/纪律几段逻辑抄第二遍，而**抄第二遍的后果就是漂**。
  * 代价是这一下是 O(学生数 × 记录数) —— 调用方（档案抽屉）把结果按 id 缓存成
  * Map 传进来，别每个维度现算一次。
+ * @param {any} store
  */
 export function buildRiskContextIndex (store) {
   try {
@@ -233,6 +249,12 @@ export function buildRiskContextIndex (store) {
 
 // ===== 五个维度 =====
 
+/**
+ * @param {any} store
+ * @param {any} student
+ * @param {any} ctx
+ * @param {any} creditOptions
+ */
 function academicDim (store, student, ctx, creditOptions) {
   const scores = collectByStudent(store.scores, student)
   if (!scores.length) return dim('academic', 1, false, '没有成绩记录')
@@ -256,6 +278,11 @@ function academicDim (store, student, ctx, creditOptions) {
   return dim('academic', score, true, parts.join(' · '))
 }
 
+/**
+ * @param {any} store
+ * @param {any} student
+ * @param {any} ctx
+ */
 function attendanceDim (store, student, ctx) {
   const records = collectByStudent(store.attendance, student)
   if (!records.length) return dim('attendance', 1, false, '没有考勤记录')
@@ -281,6 +308,11 @@ function attendanceDim (store, student, ctx) {
   return dim('attendance', score, true, parts.join(' · '))
 }
 
+/**
+ * @param {any} store
+ * @param {any} student
+ * @param {any} ctx
+ */
 function psychDim (store, student, ctx) {
   const records = collectByStudent(store.psych, student)
   const focusPsych = collectByStudent(store.focus, student)
@@ -299,11 +331,12 @@ function psychDim (store, student, ctx) {
   // 一条「正常」的摸排分数就是 1（基准分），只写 ">" 的话它永远进不来，
   // reason 会变成空串 —— 明明是"摸过、正常"，界面上却一个字都没有。
   let best = { score: 1, text: '' }
-  const consider = (s, text) => {
+  const consider = (/** @type {any} */ s, /** @type {any} */ text) => {
     if (s > best.score || (s === best.score && !best.text)) best = { score: s, text }
   }
 
   for (const r of records) {
+    /** @type {string} */
     const label = psychLevelLabel(r)
     let s = PSYCH_LEVEL_SCORES[label] ?? 1
     if (r.relieved === true) s = Math.min(s, PSYCH_RELIEVED_CAP)
@@ -311,7 +344,7 @@ function psychDim (store, student, ctx) {
   }
 
   for (const f of focusPsych) {
-    consider(FOCUS_PSYCH_SCORES[f.level] ?? 0, `重点学生名单中的心理关注（${f.level}）`)
+    consider(FOCUS_PSYCH_SCORES[/** @type {string} */ (f.level)] ?? 0, `重点学生名单中的心理关注（${f.level}）`)
   }
 
   const keywordText = `近期谈话出现心理关键词：${ctx.matchedKeywords || '已命中'}`
@@ -332,6 +365,7 @@ function psychDim (store, student, ctx) {
  * 同一个级别** —— 卡片上写着「记过」、雷达那一轴却是按「警告」算的，
  * 是这一版最容易犯又最难发现的那类错。
  *
+ * @param {any[]} records
  * @returns {{ score:number, type:string, known:boolean }}
  */
 function worstActiveDiscipline (records) {
@@ -345,6 +379,10 @@ function worstActiveDiscipline (records) {
   return best
 }
 
+/**
+ * @param {any} store
+ * @param {any} student
+ */
 function disciplineDim (store, student) {
   const records = collectByStudent(store.discipline, student)
   // 只算「生效中」：已撤销 / 已到期的处分不构成**当下**的风险。
@@ -367,6 +405,10 @@ function disciplineDim (store, student) {
   return dim('discipline', worst.score, true, parts.join(' · '))
 }
 
+/**
+ * @param {any} store
+ * @param {any} student
+ */
 function financeDim (store, student) {
   const records = collectByStudent(store.finance, student)
   if (!records.length) return dim('finance', 1, false, '没有资助记录（未认定困难）')
@@ -392,9 +434,9 @@ function financeDim (store, student) {
 /**
  * 算一名学生的五维风险 + 综合等级。
  *
- * @param {Object} student 学生记录
- * @param {Object} store   Pinia store（或任何带这些集合的对象）
- * @param {Object} [ctx]   可选的 P2 上下文（见 `buildRiskContextIndex`）
+ * @param {any} student 学生记录
+ * @param {any} store   Pinia store（或任何带这些集合的对象）
+ * @param {any} [ctx]   可选的 P2 上下文（见 `buildRiskContextIndex`）
  * @returns {{ dimensions: Object[], overall: Object, coverage: Object }}
  */
 export function buildRiskRadar (student, store, ctx = null) {
@@ -456,7 +498,11 @@ export function buildRiskRadar (student, store, ctx = null) {
   }
 }
 
-/** 分数 → 色档（界面用）。1 平稳 / 2-3 留意 / 4-5 风险 / 无依据 另算。 */
+/**
+ * 分数 → 色档（界面用）。1 平稳 / 2-3 留意 / 4-5 风险 / 无依据 另算。
+ * @param {any} score
+ * @param {any} known
+ */
 export function riskTone (score, known = true) {
   if (!known || score == null) return 'none'
   if (score >= 4) return 'risk'
@@ -477,7 +523,7 @@ export function riskTone (score, known = true) {
  * 换来的是"抽屉打开时容器宽度还没定下来"这类只在真机上出现的空图。
  * 报告页的趋势线当初也是这么决定的（见 utils/ai/htmlReport.js）。
  *
- * @param {Object[]} dimensions 五维（score 1~5）
+ * @param {any[]} dimensions 五维（score 1~5）
  * @param {{size?:number, radius?:number, labelPad?:number, fontSize?:number,
  *   padX?:number, padY?:number}} [opts] 尺寸与排版参数，都可缺省
  */
@@ -493,7 +539,7 @@ export function buildRadarShape (dimensions, opts = {}) {
   const n = list.length || 1
 
   /** 第 i 个轴上、离圆心 radius×fraction 处的点。第一个轴朝正上方。 */
-  const at = (i, fraction, r) => {
+  const at = (/** @type {any} */ i, /** @type {any} */ fraction, /** @type {any} */ r) => {
     const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n
     return {
       angle,
@@ -501,7 +547,7 @@ export function buildRadarShape (dimensions, opts = {}) {
       y: round1(cy + Math.sin(angle) * r * fraction)
     }
   }
-  const pointsOf = (pts) => pts.map(p => `${p.x},${p.y}`).join(' ')
+  const pointsOf = (/** @type {any[]} */ pts) => pts.map((/** @type {any} */ p) => `${p.x},${p.y}`).join(' ')
 
   const axes = list.map((d, i) => {
     const outer = at(i, 1, radius)
@@ -591,6 +637,8 @@ export function buildRadarShape (dimensions, opts = {}) {
  *
  * 只是个估算 —— 但"估算 vs 不估"的区别是"留够边 vs 切掉半个字"，
  * 差那几像素不影响结论。真正的字体度量要等排版引擎，纯函数里拿不到。
+ * @param {any} text
+ * @param {any} fontSize
  */
 function textWidth (text, fontSize) {
   let w = 0
@@ -601,13 +649,17 @@ function textWidth (text, fontSize) {
   return w
 }
 
-/** 分数 → 半径比例，夹在 0.2~1 之间：0 分会缩成一个点在圆心，看不出是哪个轴。 */
+/**
+ * 分数 → 半径比例，夹在 0.2~1 之间：0 分会缩成一个点在圆心，看不出是哪个轴。
+ * @param {any} score
+ */
 function fractionOf (score) {
   const s = Number(score)
   if (!Number.isFinite(s)) return 0.2
   return Math.max(0.2, Math.min(1, s / 5))
 }
 
+/** @param {any} v */
 function round1 (v) {
   return Math.round(v * 10) / 10
 }
@@ -617,9 +669,9 @@ function round1 (v) {
 /**
  * 画像页顶部那六张指标卡。
  *
- * @param {Object} student
- * @param {Object} store
- * @param {Object} [opts] `{ profile, ctx }` —— 调用方已经算过就传进来，别重算
+ * @param {any} student
+ * @param {any} store
+ * @param {any} [opts] `{ profile, ctx }` —— 调用方已经算过就传进来，别重算
  * @returns {Object[]} `{ key, label, value, unit, note, tone }`
  */
 export function buildProfileMetrics (student, store, opts = {}) {
@@ -629,8 +681,8 @@ export function buildProfileMetrics (student, store, opts = {}) {
 
   const ctx = opts.ctx || buildRiskContextIndex(src).get(student.id) || {}
   const radar = opts.radar || buildRiskRadar(student, src, ctx)
-  const toneOf = (key) => {
-    const d = radar.dimensions.find(x => x.key === key)
+  const toneOf = (/** @type {any} */ key) => {
+    const d = radar.dimensions.find((/** @type {any} */ x) => x.key === key)
     return d ? riskTone(d.score, d.known) : 'none'
   }
 
@@ -639,7 +691,7 @@ export function buildProfileMetrics (student, store, opts = {}) {
   const honors = profile.records?.honor || []
   const psychs = profile.records?.psych || []
   const disciplines = (profile.records?.discipline || []).filter(
-    d => d.status !== '已撤销' && d.status !== '已到期'
+    (/** @type {any} */ d) => d.status !== '已撤销' && d.status !== '已到期'
   )
 
   const rate = Number(ctx.monthAbsenceRate)
@@ -647,7 +699,7 @@ export function buildProfileMetrics (student, store, opts = {}) {
 
   // 单位只在真有数的时候才挂上去。没数的时候值是 '—'，再接一个单位就成了
   // 「—— 分」「—— %」，看着像渲染坏了而不是"没数据"。
-  const unitIf = (has, unit) => (has ? unit : '')
+  const unitIf = (/** @type {any} */ has, /** @type {any} */ unit) => (has ? unit : '')
 
   // 心理：取最近一条的记录等级（profile 已按日期倒序）。
   // 用 psychLevelLabel 而不是自己读 riskLevel/level —— 两套 schema 的判定只该有一处。
