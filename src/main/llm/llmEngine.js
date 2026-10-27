@@ -80,7 +80,7 @@ function resolveCurrentTierId() {
   const scanned = scanTiers(modelRoots())
   const rawPref = readPref().tierId
   const pref = normalizeModelTierId(rawPref)
-  if (pref && scanned.find(t => t.id === pref && t.installed)) {
+  if (pref && scanned.find((/** @type {any} */ t) => t.id === pref && t.installed)) {
     if (pref !== rawPref) writePref(pref)
     return pref
   }
@@ -97,9 +97,13 @@ function resolveCurrentTierId() {
  * existsSync/statSync），userData 在网络盘上时更明显。改成在 registerLlmIpc
  * 入口解析：所有读它的地方都在 IPC handler 里，那时必然已完成初始化。
  */
+/** @type {any} */
 let currentTierId = null
 
-/** 按档位解析模型文件绝对路径；找不到返回 null */
+/**
+ * 按档位解析模型文件绝对路径；找不到返回 null
+ * @param {any} tier
+ */
 function resolveModelFile(tier) {
   for (const root of modelRoots()) {
     const p = path.join(root, tier.id, tier.file)
@@ -128,10 +132,12 @@ function resolveModelFile(tier) {
  * controller 摘掉（不摘的话第二次 cancel 会谎报成功，见 cancel 注释），
  * 而那时这次生成其实还在收尾。
  */
+/** @type {any} */
 let activeRun = null // { controller, settled }
 
 let state = 'idle' // idle | loading | ready | generating | failed
 let loadError = ''
+/** @type {any} */
 let modelInfo = null
 
 /**
@@ -145,6 +151,7 @@ let modelInfo = null
  * 且数字校验、形状校验全过。prompt 层拦不住全部，但这是成本最低的一道。
  */
 /** 当前产品形态（模块内缓存一次：运行期不会在辅导员/班委之间切换）。 */
+/** @type {any} */
 let _persona = null
 function currentPersona() {
   if (!_persona) _persona = aiPersonaFor(resolveEdition())
@@ -183,7 +190,11 @@ function structuredPrompt(persona) {
   return `你是${persona.platformName}的内置本地助手。请严格按照用户给出的指令输出，不要额外发挥，不要重复指令本身。`
 }
 
-/** 生成模式 → 系统提示。'narrate' 是历史默认，未显式指定的调用方沿用旧行为。 */
+/**
+ * 生成模式 → 系统提示。'narrate' 是历史默认，未显式指定的调用方沿用旧行为。
+ * @param {any} mode
+ * @param {any} persona
+ */
 function modePrompt(mode, persona) {
   return mode === 'structured' ? structuredPrompt(persona) : narratePrompt(persona)
 }
@@ -276,7 +287,7 @@ async function ensureLoaded() {
 /**
  * 生成文字（流式回调 onChunk / onThinking）
  * @param {string} prompt
- * @param {(text: string) => void} onChunk 回答段增量
+ * @param {any} onChunk 回答段增量
  * @param {AbortSignal} signal
  * @param {'narrate'|'structured'|'qa'} [mode] 决定用哪套系统提示；缺省 narrate（历史行为）
  * @param {(text: string) => void} [onThinking] 思考段增量（Qwen3 双段输出，v2.4）
@@ -425,6 +436,7 @@ function listModels() {
  */
 let switchChain = Promise.resolve()
 
+/** @param {any} id */
 function switchModel(id) {
   const queued = switchChain.then(() => doSwitchModel(id), () => doSwitchModel(id))
   // 链本身只记"上一次跑完了"，不携带结果，也不因为失败而断链
@@ -432,7 +444,9 @@ function switchModel(id) {
   return queued
 }
 
+/** @param {any} id */
 async function doSwitchModel(id) {
+  /** @type {any} */
   const tier = getTierMeta(id)
   if (!tier) return { ok: false, error: `未知档位：${id}` }
 
@@ -464,7 +478,7 @@ async function doSwitchModel(id) {
 
   // 前置校验：目标档的模型文件必须真的在。此步没有任何副作用，
   // 失败时直接返回、保持当前档位原样（这是"别让用户丢掉可用模型"的第一道保障）。
-  const target = scanTiers(modelRoots()).find(t => t.id === id)
+  const target = /** @type {any} */ (scanTiers(modelRoots()).find((/** @type {any} */ t) => t.id === id))
   if (!target || !target.installed) {
     return {
       ok: false,
@@ -519,6 +533,7 @@ async function doSwitchModel(id) {
  * assertTrusted 由调用方传入，本文件**不再自己复制一份**：来源校验的规则只有一处定义，
  * 复制一份就多一处会漂移的地方（徐工那份副本就是这么产生的）。忘传时启动即失败，
  * 而不是静默地跑一个没有来源校验的引擎。
+ * @param {{ipcMain: any, assertTrusted: any}} deps
  */
 function registerLlmIpc({ ipcMain, assertTrusted }) {
   if (typeof assertTrusted !== 'function') {
@@ -527,15 +542,15 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
   // F5：档位解析从模块加载期推迟到这里（whenReady 之后），启动关键路径不再付这笔磁盘 IO
   currentTierId = resolveCurrentTierId()
 
-  ipcMain.handle('llm:status', (event) => { assertTrusted(event); return getStatus() })
+  ipcMain.handle('llm:status', (/** @type {any} */ event) => { assertTrusted(event); return getStatus() })
 
-  ipcMain.handle('llm:load', async (event) => {
+  ipcMain.handle('llm:load', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const r = await ensureLoaded()
     return { ok: r.ok, error: r.error || '', info: modelInfo, state }
   })
 
-  ipcMain.handle('llm:generate', async (event, payload) => {
+  ipcMain.handle('llm:generate', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
 
     /**
@@ -580,6 +595,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     }
 
     const controller = new AbortController()
+    /** @type {any} */
     let settle
     const settled = new Promise(resolve => { settle = resolve })
     activeRun = { controller, settled }
@@ -591,8 +607,9 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     // v2.4：思考段走独立的 `llm:thinking` 通道（Qwen3 双段输出），同样聚合，
     // 与回答段分开推 —— 渲染层才能"先出思考、再出结论"。
     const FLUSH_MS = 40
-    const makeSender = (channel) => {
+    const makeSender = (/** @type {any} */ channel) => {
       let buf = ''
+      /** @type {any} */
       let timer = null
       const flush = () => {
         if (timer) { clearTimeout(timer); timer = null }
@@ -604,7 +621,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
         }
       }
       return {
-        push(chunk) {
+        push(/** @type {any} */ chunk) {
           buf += chunk
           if (!timer) timer = setTimeout(flush, FLUSH_MS)
         },
@@ -613,8 +630,8 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     }
     const progress = makeSender('llm:progress')
     const thinking = makeSender('llm:thinking')
-    const send = (chunk) => progress.push(chunk)
-    const sendThinking = (chunk) => thinking.push(chunk)
+    const send = (/** @type {any} */ chunk) => progress.push(chunk)
+    const sendThinking = (/** @type {any} */ chunk) => thinking.push(chunk)
     let r
     try {
       // mode 是 IPC 载荷里来的字符串；`generate` 声明的是三个字面量的联合。
@@ -639,11 +656,11 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
 
   // 注意是 async：cancel 要等这次生成真的收尾（见 abortActiveGeneration），
   // 渲染端 await 完这一条就能立刻重发，不会撞上并发守卫。
-  ipcMain.handle('llm:cancel', async (event) => { assertTrusted(event); return { ok: await cancel() } })
+  ipcMain.handle('llm:cancel', async (/** @type {any} */ event) => { assertTrusted(event); return { ok: await cancel() } })
 
-  ipcMain.handle('llm:listModels', (event) => { assertTrusted(event); return listModels() })
+  ipcMain.handle('llm:listModels', (/** @type {any} */ event) => { assertTrusted(event); return listModels() })
 
-  ipcMain.handle('llm:switchModel', async (event, payload) => {
+  ipcMain.handle('llm:switchModel', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     /**
      * 兼容两种入参形状：`{ id }` 与裸字符串 `'plus'`。
@@ -670,6 +687,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
  * 开发机 node_modules 完整、永远复现不了打包缺失。
  */
 async function runSelfVerify() {
+  /** @type {Record<string, any>} */
   const result = {
     at: new Date().toISOString(),
     state: 'pending',
@@ -692,7 +710,7 @@ async function runSelfVerify() {
       // 教育域样例：同时压数字不变量（42/6/2/4/15/3/76.4/88）与姓名/班级保真（计算机1班）
       const conclusion = '【计算机1班】共 42 人，重点关注 6 人（一级 2 人、二级 4 人），本月谈话 15 人次，逾期任务 3 项，上学期平均得分率 76.4%，及格率 88%。'
       const tg = Date.now()
-      const r = await generate(buildNarrateTestPrompt(conclusion), null, new AbortController().signal)
+      const r = /** @type {any} */ (await generate(buildNarrateTestPrompt(conclusion), null, new AbortController().signal))
       result.generateMs = Date.now() - tg
       if (!r.ok) {
         result.state = 'failed'
@@ -726,6 +744,7 @@ async function runSelfVerify() {
   return result
 }
 
+/** @param {any} conclusion */
 function buildNarrateTestPrompt(conclusion) {
   const persona = currentPersona()
   return [
@@ -739,6 +758,7 @@ function buildNarrateTestPrompt(conclusion) {
 }
 
 /** 与渲染进程 narrateValidators.normalizeNarrated 一致：剥 prompt 复读、序号与循环，压缩空白 */
+/** @param {any} text */
 function normalizeNarrated(text) {
   const s = String(text || '')
   const echoIdx = s.lastIndexOf('改写结果')
@@ -754,6 +774,7 @@ function normalizeNarrated(text) {
 }
 
 /** 压缩小模型常见的循环重复输出：找到首个长句的第二次出现位置并截断 */
+/** @param {any} text */
 function dedupeLoop(text) {
   const t = String(text || '').trim()
   if (t.length <= 60) return t
@@ -842,7 +863,7 @@ async function releaseTierForRemoval(id, { willRemain = false } = {}) {
     //   · 不能直接用 scanTiers(modelRoots()) 的结果 —— 此刻文件还在磁盘上，被删的档位仍报 installed；
     //   · 不能把过滤后的数组原样交给 autoSelectTier —— 它在"一个都没装"时也会返回一个
     //     档位 id（见 ModelRegistry 注释），于是指针又回到刚被删掉的档位上。
-    const remaining = scanTiers(modelRoots()).filter(t => t.installed && t.id !== id)
+    const remaining = scanTiers(modelRoots()).filter((/** @type {any} */ t) => t.installed && t.id !== id)
     current = remaining.length ? autoSelectTier(remaining) : null
     currentTierId = current
     state = 'idle'
