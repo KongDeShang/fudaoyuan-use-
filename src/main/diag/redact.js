@@ -27,11 +27,11 @@ const { maskText } = require('../desensitize')
 const MAX_TEXT = 1200
 const MAX_STACK_LINES = 12
 
-function text(value) {
+function text(/** @type {any} */ value) {
   return String(value == null ? '' : value).trim()
 }
 
-function bounded(value, limit) {
+function bounded(/** @type {any} */ value, /** @type {any} */ limit) {
   return text(value).slice(0, Math.max(0, Number(limit) || MAX_TEXT))
 }
 
@@ -78,7 +78,7 @@ const TEXT_RULES = [
  * @param {number} [limit] 截断长度，默认 1200
  * @returns {string}
  */
-function redactText(value, limit) {
+function redactText(/** @type {any} */ value, limit) {
   let out = bounded(value, Math.max(MAX_TEXT, Number(limit) || MAX_TEXT))
   for (const [re, replacement] of TEXT_RULES) out = out.replace(re, replacement)
   out = maskText(out)
@@ -86,33 +86,33 @@ function redactText(value, limit) {
 }
 
 /** 错误码白名单：只允许大写标识符，避免把描述句当码写进聚合键 */
-function safeCode(value) {
+function safeCode(/** @type {any} */ value) {
   const candidate = bounded(value, 96).toUpperCase()
   return /^[A-Z0-9][A-Z0-9_.:-]*$/.test(candidate) ? candidate : ''
 }
 
 /** 标识符（feature / operation / route / request_id…）：只留 ASCII 安全字符 */
-function safeLabel(value, limit) {
+function safeLabel(/** @type {any} */ value, /** @type {any} */ limit) {
   const candidate = bounded(value, limit || 96)
   return /^[A-Za-z0-9._:/-]+$/.test(candidate) ? candidate : ''
 }
 
-function safeId(value, prefix) {
+function safeId(/** @type {any} */ value, /** @type {any} */ prefix) {
   const candidate = bounded(value, 128)
   if (/^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$/.test(candidate)) return candidate
   return `${prefix || 'id'}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-function safePlatform(value) {
+function safePlatform(/** @type {any} */ value) {
   const candidate = bounded(value, 24).toLowerCase()
   return /^(win32|darwin|linux|android|ios|browser|web)$/.test(candidate) ? candidate : 'unknown'
 }
 
-function safeVersion(value) {
+function safeVersion(/** @type {any} */ value) {
   return bounded(value, 48).replace(/[^A-Za-z0-9._+-]/g, '') || 'unknown'
 }
 
-function safeViewport(value) {
+function safeViewport(/** @type {any} */ value) {
   const candidate = String(value || '')
   return /^\d{2,5}x\d{2,5}$/.test(candidate) ? candidate : ''
 }
@@ -145,7 +145,7 @@ function extractCode(error) {
  * 不用 crypto：这里只需要"同签名同值"，不需要抗碰撞；FNV-1a 同步、无依赖，
  * 崩溃路径里也能用。输入里的消息先脱敏 —— 否则同一错误因为路径不同被拆成两组。
  */
-function fingerprint(code, context, message) {
+function fingerprint(/** @type {any} */ code, /** @type {any} */ context, /** @type {any} */ message) {
   const source = `${code}|${(context && context.feature) || ''}|${(context && context.operation) || ''}|${(context && context.route) || ''}|${redactText(message, 600)}`
   let hash = 2166136261
   for (let index = 0; index < source.length; index += 1) {

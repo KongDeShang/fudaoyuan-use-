@@ -41,11 +41,11 @@ const COURSE_STATUS_VALUES = new Set(Object.values(COURSE_STATUS))
 
 const SEP = '\u0001'
 
-function text(value) {
+function text(/** @type {any} */ value) {
   return String(value ?? '').trim()
 }
 
-function positiveNumber(value) {
+function positiveNumber(/** @type {any} */ value) {
   if (value === '' || value == null) return ''
   const n = Number(value)
   return Number.isFinite(n) && n > 0 ? n : ''
@@ -55,7 +55,7 @@ function positiveNumber(value) {
  * 课程名归一。只处理"看起来是同一门课"的差异，不做同义词替换：
  * 「高数」不会自动等于「高等数学」，那属于需要用户确认的合并。
  */
-export function normalizeCourseName(value) {
+export function normalizeCourseName(/** @type {any} */ value) {
   return text(value)
     .replace(/[\u3000\s]+/g, '')
     .replace(/（/g, '(')
@@ -64,12 +64,12 @@ export function normalizeCourseName(value) {
     .toLowerCase()
 }
 
-export function normalizeCourseCode(value) {
+export function normalizeCourseCode(/** @type {any} */ value) {
   return text(value).replace(/[\u3000\s]+/g, '').toUpperCase()
 }
 
 /** 课程自然身份：有代码时按代码，没有代码时按学期 + 归一化名称。 */
-export function courseIdentityKey(course) {
+export function courseIdentityKey(/** @type {any} */ course) {
   const term = matchTerm(course?.term) || text(course?.term)
   const code = normalizeCourseCode(course?.code)
   if (code) return `code${SEP}${term}${SEP}${code}`
@@ -77,7 +77,7 @@ export function courseIdentityKey(course) {
 }
 
 /** 迁移用的稳定 id：同一门课重复迁移得到同一个 id，避免每跑一次多一批课程。 */
-export function courseIdFor(course) {
+export function courseIdFor(/** @type {any} */ course) {
   const key = courseIdentityKey(course)
   let h = 2166136261
   for (let i = 0; i < key.length; i++) {
@@ -87,7 +87,7 @@ export function courseIdFor(course) {
   return `course_${(h >>> 0).toString(36)}`
 }
 
-function uniqueClasses(value) {
+function uniqueClasses(/** @type {any} */ value) {
   const list = Array.isArray(value) ? value : (value == null ? [] : String(value).split(/[,，、;；]/))
   return [...new Set(list.map(text).filter(Boolean))]
 }
@@ -133,7 +133,7 @@ export function normalizeCourse(raw = {}) {
 }
 
 /** 权重问题；返回空数组表示可用于分项制。 */
-export function courseWeightErrors(course) {
+export function courseWeightErrors(/** @type {any} */ course) {
   if (course?.gradeMode !== COURSE_GRADE_MODE.COMPONENTS) return []
   const usual = Number(course.usualWeight)
   const final = Number(course.finalWeight)
@@ -145,20 +145,20 @@ export function courseWeightErrors(course) {
 }
 
 /** 只填一侧时补齐另一侧；非法输入原样返回空串，由调用方提示。 */
-export function complementWeight(value) {
+export function complementWeight(/** @type {any} */ value) {
   if (value === '' || value == null) return ''
   const n = Number(value)
   if (!Number.isFinite(n) || n < 0 || n > 100) return ''
   return Math.round((100 - n) * 10) / 10
 }
 
-function scoreNumber(value) {
+function scoreNumber(/** @type {any} */ value) {
   if (value === '' || value == null) return null
   const n = Number(value)
   return Number.isFinite(n) ? n : null
 }
 
-export function roundScore1(value) {
+export function roundScore1(/** @type {any} */ value) {
   const n = Number(value)
   return Number.isFinite(n) ? Math.round((n + Number.EPSILON) * 10) / 10 : null
 }
@@ -181,7 +181,7 @@ export function computeCourseTotal({ usualScore, finalScore, usualWeight, finalW
 }
 
 /** 课程索引：id、代码、学期+名称三路查找；按学期+名称可能有多条。 */
-export function buildCourseIndex(courses) {
+export function buildCourseIndex(/** @type {any} */ courses) {
   const byId = new Map()
   const byCode = new Map()
   const byName = new Map()
@@ -210,7 +210,7 @@ export function buildCourseIndex(courses) {
  * 成绩 → 课程。优先 courseId；没有关联时只接受"学期 + 名称/代码"唯一匹配。
  * 同一键命中多门课程时返回 null，交给待审核，不随机挑一门。
  */
-export function findCourseForScore(index, score) {
+export function findCourseForScore(/** @type {any} */ index, /** @type {any} */ score) {
   if (!index || !score) return null
   const byId = score.courseId && index.byId.get(String(score.courseId))
   if (byId) return byId
