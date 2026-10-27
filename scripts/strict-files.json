@@ -72,6 +72,7 @@
   "src/main/updateSource.js",
   "src/main/wordExport.js",
   "src/main/zip.js",
+  "src/renderer/src/ai-core/agentLoop.js",
   "src/renderer/src/ai-core/agentTrace.ts",
   "src/renderer/src/ai-core/aiTelemetry.js",
   "src/renderer/src/ai-core/alertPanel.js",

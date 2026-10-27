@@ -50,6 +50,10 @@ export const DEFAULT_OBSERVATION_BUDGET = 2000
  *   调工具  {"thought":"…","action":{"tool":"class.score","args":{"className":"计算机1班"}}}
  *   给答案  {"thought":"…","final":"回答正文"}
  */
+/**
+ * @param {any} question
+ * @param {{transcript?: any[], candidates?: any[]}} [options]
+ */
 export function buildAgentStepPrompt(question, { transcript = [], candidates = [] } = {}) {
   const lines = []
   lines.push(`你是${editionPersona().platformName}的助手。为了回答用户的问题，你可以分几步调用下面这些工具；`)
@@ -57,7 +61,7 @@ export function buildAgentStepPrompt(question, { transcript = [], candidates = [
   lines.push('')
   lines.push('可用工具：')
   for (const t of candidates) {
-    const params = (t.params || []).map(p => p.name + (p.required ? '' : '(可选)')).join(', ')
+    const params = (t.params || []).map((/** @type {any} */ p) => p.name + (p.required ? '' : '(可选)')).join(', ')
     lines.push('- ' + t.id + '（' + t.label + '）' + t.desc + '；参数：' + (params || '无'))
   }
   lines.push('')
@@ -84,6 +88,7 @@ export function buildAgentStepPrompt(question, { transcript = [], candidates = [
  * 解析一步输出。容忍 ```json 围栏与前后废话；**不做模糊修补**（补出来的东西等于我们替模型编）。
  * @returns {{ok:true, step:object}|{ok:false, reason:string}}
  */
+/** @param {any} raw */
 export function parseAgentStep(raw) {
   const text = String(raw || '')
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
@@ -110,6 +115,11 @@ export function parseAgentStep(raw) {
   return { ok: false, reason: '既没有 final，也没有 action.tool' }
 }
 
+/**
+ * @param {any} ok
+ * @param {any} reason
+ * @returns {any}
+ */
 function result(ok, reason, extra = {}) {
   return { ok, reason, text: '', transcript: [], actions: [], steps: 0, ...extra }
 }
@@ -120,12 +130,12 @@ function result(ok, reason, extra = {}) {
  * 参数写成「可缺省」是与实现对上的：签名里是 `= {}`，没给 step 会如实返回 no-step，
  * 不会抛（见下面那个 typeof 判断）。
  *
- * @param {{question?:string, store?:object, step?:Function, candidates?:Array,
+ * @param {{question?:string, store?:object, step?:Function, candidates?:any[],
  *   maxSteps?:number, maxObservationChars?:number, onEvent?:Function}} [o]
  *   step 形如 async ({prompt, stepIndex, transcript, candidates}) => string；
  *   candidates 是候选工具（默认按问题走两级路由）；
  *   onEvent 供推理过程面板用：{type:'tool'|'invalid'|'final', ...}
- * @returns {Promise<{ok:boolean, reason:string, text:string, transcript:Array, actions:Array, steps:number}>}
+ * @returns {Promise<{ok:boolean, reason:string, text:string, transcript:any[], actions:any[], steps:number}>}
  */
 export async function runAgentLoop({
   question, store, step, candidates, maxSteps = DEFAULT_MAX_STEPS,
@@ -134,13 +144,15 @@ export async function runAgentLoop({
   if (typeof step !== 'function') {
     return result(false, 'no-step', { error: 'runAgentLoop 需要一个 step 函数（模型那一脚）' })
   }
-  const tools = (Array.isArray(candidates) && candidates.length) ? candidates : candidatesFor(question)
+  const tools = (Array.isArray(candidates) && candidates.length) ? candidates : candidatesFor(String(question || ''))
+  /** @type {any[]} */
   const transcript = []
+  /** @type {any[]} */
   const actions = []
   let observationChars = 0
   const seenActions = new Set()
 
-  const done = (ok, reason, extra = {}) => {
+  const done = (/** @type {any} */ ok, /** @type {any} */ reason, extra = {}) => {
     const out = result(ok, reason, extra)
     out.transcript = transcript
     out.actions = actions
@@ -164,7 +176,7 @@ export async function runAgentLoop({
       onEvent({ type: 'invalid', reason: parsed.reason, stepIndex: i })
       continue
     }
-    const s = parsed.step
+    const s = /** @type {any} */ (parsed.step)
     if (s.kind === 'final') {
       onEvent({ type: 'final', text: s.text, stepIndex: i })
       return done(true, 'final', { text: s.text, thought: s.thought })
@@ -187,7 +199,7 @@ export async function runAgentLoop({
     // 实体也带进观察条目：第 3 期收尾要用它做实体核对（模型不能提工具没查过的人）
     transcript.push({
       role: 'observation', toolId: s.toolId, text: observation,
-      entities: toolResult.entities || [],
+      entities: (/** @type {any} */ (toolResult)).entities || [],
       // 成败也记下来：推理过程面板要按这个上色，而从文案里找「失败」两个字是猜
       ok: toolResult.ok === true
     })
