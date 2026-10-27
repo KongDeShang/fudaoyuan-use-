@@ -76,7 +76,7 @@ export const WRITE_TOOLS = {
     id: 'createTalk',
     collection: 'talks',
     title: '新建谈话记录',
-    summary: (params) => `为 ${params.studentName} 新建一条谈话记录${params.topic ? `（主题：${params.topic}）` : ''}`,
+    summary: (/** @type {any} */ params) => `为 ${params.studentName} 新建一条谈话记录${params.topic ? `（主题：${params.topic}）` : ''}`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
@@ -85,7 +85,7 @@ export const WRITE_TOOLS = {
       { key: 'content', label: '内容', type: 'textarea' }
     ],
     required: ['studentName', 'content'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         date: params.date || today(),
         way: params.way || '面谈',
@@ -102,14 +102,14 @@ export const WRITE_TOOLS = {
     id: 'createTask',
     collection: 'tasks',
     title: '新建待办任务',
-    summary: (params) => `新建待办任务「${params.title}」${params.dueDate ? `，截止 ${params.dueDate}` : ''}`,
+    summary: (/** @type {any} */ params) => `新建待办任务「${params.title}」${params.dueDate ? `，截止 ${params.dueDate}` : ''}`,
     fields: [
       { key: 'title', label: '标题', type: 'input' },
       { key: 'dueDate', label: '截止日期', type: 'date' },
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['title'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         title: params.title,
         dueDate: params.dueDate || today(),
@@ -126,7 +126,7 @@ export const WRITE_TOOLS = {
     id: 'createAttendance',
     collection: 'attendance',
     title: '记录考勤',
-    summary: (params) => `${params.studentName} ${params.type}（${params.date}${params.course ? ` · ${params.course}` : ''}）`,
+    summary: (/** @type {any} */ params) => `${params.studentName} ${params.type}（${params.date}${params.course ? ` · ${params.course}` : ''}）`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'type', label: '类型', type: 'select', options: ATTENDANCE_TYPES },
@@ -135,7 +135,7 @@ export const WRITE_TOOLS = {
       { key: 'reason', label: '理由', type: 'textarea' }
     ],
     required: ['studentName', 'type', 'date'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         type: params.type,
         startDate: params.date,
@@ -151,10 +151,10 @@ export const WRITE_TOOLS = {
     id: 'updateStudentField',
     collection: 'students',
     title: '修改学生档案',
-    summary: (params) => `把 ${params.studentName} 的${params.fieldLabel}改为「${params.value}」`,
+    summary: (/** @type {any} */ params) => `把 ${params.studentName} 的${params.fieldLabel}改为「${params.value}」`,
     fields: STUDENT_WRITE_FIELDS,
     required: ['studentName'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       if (params.dorm) {
         // 用户只说了一半（「把张伟的宿舍改成 202」）时，**只写这一半**，另一半保持原样。
         // 原实现无条件返回两个键，没提到的那半是空串，于是改房号会顺手把楼号清空；
@@ -176,7 +176,7 @@ export const WRITE_TOOLS = {
     id: 'updateCourseSetting',
     collection: 'courses',
     title: '修改课程设置',
-    summary: (params) => `修改课程「${params.courseName}」的${Object.keys(params).filter(k => k !== 'courseName' && k !== 'impact').map(courseFieldLabel).join('、')}`,
+    summary: (/** @type {any} */ params) => `修改课程「${params.courseName}」的${Object.keys(params).filter(k => k !== 'courseName' && k !== 'impact').map(courseFieldLabel).join('、')}`,
     fields: [
       { key: 'courseName', label: '课程', type: 'input' },
       { key: 'credit', label: '学分', type: 'number' },
@@ -185,7 +185,7 @@ export const WRITE_TOOLS = {
       { key: 'finalWeight', label: '期末占比', type: 'number' }
     ],
     required: ['courseName'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       const patch = {}
       if (params.credit !== '' && params.credit != null) patch.credit = Number(params.credit)
       if (params.assessmentMethod) patch.assessmentMethod = params.assessmentMethod
@@ -199,7 +199,7 @@ export const WRITE_TOOLS = {
     id: 'createHonor',
     collection: 'honor',
     title: '记录荣誉奖励',
-    summary: (params) => `为 ${params.studentName} 记录荣誉「${params.title}」${params.level ? `（${params.level}）` : ''}`,
+    summary: (/** @type {any} */ params) => `为 ${params.studentName} 记录荣誉「${params.title}」${params.level ? `（${params.level}）` : ''}`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
@@ -210,7 +210,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'title'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         title: params.title,
         type: params.type || params.title,
@@ -226,7 +226,7 @@ export const WRITE_TOOLS = {
     id: 'createDiscipline',
     collection: 'discipline',
     title: '记录处分',
-    summary: (params) => `记录 ${params.studentName} 处分（${params.type}${params.reason ? ` · 原因：${params.reason}` : ''}）`,
+    summary: (/** @type {any} */ params) => `记录 ${params.studentName} 处分（${params.type}${params.reason ? ` · 原因：${params.reason}` : ''}）`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
@@ -238,7 +238,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'type'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         type: params.type,
         date: params.date || today(),
@@ -255,7 +255,7 @@ export const WRITE_TOOLS = {
     id: 'createFinance',
     collection: 'finance',
     title: '记录资助帮扶',
-    summary: (params) => `为 ${params.studentName} 记录${params.type}（${params.level}${params.amount ? ` · 金额 ${params.amount}` : ''}）`,
+    summary: (/** @type {any} */ params) => `为 ${params.studentName} 记录${params.type}（${params.level}${params.amount ? ` · 金额 ${params.amount}` : ''}）`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
@@ -270,7 +270,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'level'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         type: params.type || '贫困认定',
         level: params.level,
@@ -287,7 +287,7 @@ export const WRITE_TOOLS = {
     id: 'createLeave',
     collection: 'leave',
     title: '记录假期动向',
-    summary: (params) => `${params.studentName} 假期${params.status}${params.destination ? `，去向 ${params.destination}` : ''}${params.stayReason ? `（${params.stayReason}）` : ''}`,
+    summary: (/** @type {any} */ params) => `${params.studentName} 假期${params.status}${params.destination ? `，去向 ${params.destination}` : ''}${params.stayReason ? `（${params.stayReason}）` : ''}`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'holiday', label: '假期', type: 'input' },
@@ -303,7 +303,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'status'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         holiday: params.holiday || '',
         status: params.status,
@@ -325,7 +325,7 @@ export const WRITE_TOOLS = {
     id: 'createStay',
     collection: 'stay',
     title: '记录校外住宿',
-    summary: (params) => `${params.studentName} 校外住宿（${params.address}${params.reason ? ` · ${params.reason}` : ''}）`,
+    summary: (/** @type {any} */ params) => `${params.studentName} 校外住宿（${params.address}${params.reason ? ` · ${params.reason}` : ''}）`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'startDate', label: '开始日期', type: 'date' },
@@ -334,7 +334,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'address'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         address: params.address,
         startDate: params.startDate || today(),
@@ -351,7 +351,7 @@ export const WRITE_TOOLS = {
     id: 'createPcontact',
     collection: 'pcontact',
     title: '记录家长联系',
-    summary: (params) => `${params.studentName} 家长联系${params.way ? `（${params.way}）` : ''}${params.topic ? ` · ${params.topic}` : ''}`,
+    summary: (/** @type {any} */ params) => `${params.studentName} 家长联系${params.way ? `（${params.way}）` : ''}${params.topic ? ` · ${params.topic}` : ''}`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
@@ -363,7 +363,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'content'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         way: params.way || '电话',
         topic: params.topic || '',
@@ -379,7 +379,7 @@ export const WRITE_TOOLS = {
     id: 'createFocus',
     collection: 'focus',
     title: '记录重点关注',
-    summary: (params) => `${params.studentName} 列入重点关注（${params.level}${params.category ? ` · ${params.category}` : ''}）`,
+    summary: (/** @type {any} */ params) => `${params.studentName} 列入重点关注（${params.level}${params.category ? ` · ${params.category}` : ''}）`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
@@ -392,7 +392,7 @@ export const WRITE_TOOLS = {
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'level'],
-    build(store, params) {
+    build(/** @type {any} */ store, /** @type {any} */ params) {
       return {
         level: params.level,
         category: params.category || '',
@@ -408,14 +408,15 @@ export const WRITE_TOOLS = {
   }
 }
 
+/** @param {any} key */
 function courseFieldLabel(key) {
-  return {
+  return (/** @type {Record<string, string>} */ ({
     credit: '学分',
     assessmentMethod: '考核方式',
     usualWeight: '平时占比',
     finalWeight: '期末占比',
     gradeMode: '成绩构成'
-  }[key] || key
+  }))[key] || key
 }
 
 /* ────────────────────────── 写意图检测 ────────────────────────── */
@@ -433,6 +434,7 @@ const ATT_TYPE_WORDS = [
 ]
 
 /** 把学生档案的宿舍描述拆成 楼号+房号（"5号楼202" → {dormBuilding:'5号楼', dormRoom:'202'}） */
+/** @param {any} text */
 export function parseDormText(text) {
   const s = String(text || '').trim()
   if (!s) return null
@@ -466,6 +468,10 @@ const STUDENT_FIELD_WORDS = {
  * 但那是读侧的取数函数、签名与返回形态都不同，所以这里带一份；
  * 语义保持一致（全名优先 + 模糊同姓）。
  */
+/**
+ * @param {any} question
+ * @param {any[]} students
+ */
 export function extractStudentName(question, students) {
   const q = String(question || '')
   if (!students || !students.length || !q) return null
@@ -484,6 +490,10 @@ export function extractStudentName(question, students) {
 }
 
 /** 「把高等数学改成 4.5 学分」「高数考核方式改为开卷考试」 */
+/**
+ * @param {any} question
+ * @param {any} store
+ */
 function extractCourseSetting(question, store) {
   const q = String(question || '')
   if (!/学分|考核方式|考试形式|平时|期末|占比|权重/.test(q)) return null
@@ -499,6 +509,7 @@ function extractCourseSetting(question, store) {
     })
   if (!course) return null
 
+  /** @type {Record<string, any>} */
   const params = { courseName: course.name }
   const credit = q.match(/(\d+(?:\.\d+)?)\s*学分|学分[^\d]{0,8}(\d+(?:\.\d+)?)/)
   if (credit) params.credit = Number(credit[1] || credit[2])
@@ -518,6 +529,7 @@ function extractCourseSetting(question, store) {
 }
 
 /** 取冒号/逗号后的正文（「记一下：张伟今天谈了30分钟」→「张伟今天谈了30分钟」） */
+/** @param {any} q */
 function afterColon(q) {
   const m = q.match(/[:：,，]\s*(.+)$/)
   return m ? m[1].trim() : ''
@@ -527,8 +539,8 @@ function afterColon(q) {
  * 检测写意图并提取参数。
  *
  * @param {string} question 用户原话
- * @param {Object} store    appStore（需要 students 列表来认学生名）
- * @returns {{ tool: string, params: Object, missing: string[] } | null}
+ * @param {any} store    appStore（需要 students 列表来认学生名）
+ * @returns {{ tool: string, params: any, missing: string[] } | null}
  *   null = 不是写意图（或提不出任何关键参数，交给读链路/兜底）
  */
 export function detectWriteIntent(question, store) {
@@ -576,7 +588,8 @@ export function detectWriteIntent(question, store) {
     if (name && typeof name === 'string') {
       const value = extractChangedValue(q, fieldHit)
       if (value) {
-        const def = STUDENT_FIELD_WORDS[fieldHit]
+        const def = /** @type {any} */ (STUDENT_FIELD_WORDS)[fieldHit]
+        /** @type {Record<string, any>} */
         const params = { studentName: name, field: def.field, fieldLabel: def.label, value }
         if (def.type === 'dorm') {
           const dorm = parseDormText(value)
@@ -633,6 +646,7 @@ export function detectWriteIntent(question, store) {
 }
 
 /** 下一个周X的日期（1=周一 … 7=周日）；"下周"默认下周一 */
+/** @param {any} targetDay */
 function nextWeekday(targetDay) {
   const now = new Date()
   const cur = now.getDay() === 0 ? 7 : now.getDay()
@@ -643,6 +657,7 @@ function nextWeekday(targetDay) {
 }
 
 /** 日期归一（「10月3日」→「2026-10-03」；认不出来返回原文） */
+/** @param {any} text */
 function normalizeDate(text) {
   const now = new Date()
   const todayStr = today()
@@ -659,6 +674,7 @@ function normalizeDate(text) {
   if (week) {
     // 周X 全量映射（任务 2 修复：「截止下周五」此前 map 缺 周五/星期六 等键，
     // 归一化直接返回原文，落到校验层报「需要 YYYY-MM-DD」）
+    /** @type {Record<string, number>} */
     const dayNames = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7 }
     const key = week[1]
     let target
@@ -678,6 +694,10 @@ function normalizeDate(text) {
 }
 
 /** 从修改句里提新值：「把马娜的宿舍改成5号楼202」→「5号楼202」 */
+/**
+ * @param {any} q
+ * @param {any} fieldWord
+ */
 function extractChangedValue(q, fieldWord) {
   const m = q.match(/(?:改成|改为|改成是|修改成|更新为?)[:：]?\s*([^\s，。；,.;！!？?]+)/)
   if (m) return m[1]
@@ -687,18 +707,21 @@ function extractChangedValue(q, fieldWord) {
 }
 
 /** 谈话主题：「记一下：张伟今天谈了30分钟，主题是学业压力」→「学业压力」 */
+/** @param {any} q */
 function extractTopic(q) {
   const m = q.match(/主题[:：]?\s*([^\s，。；,.;！!？?]+)/)
   return m ? m[1] : ''
 }
 
 /** 谈话方式 */
+/** @param {any} q */
 function extractWay(q) {
   const hit = TALK_WAYS.find(w => q.includes(w))
   return hit || ''
 }
 
 /** 待办标题：书名号/引号里的，或「给XX建一条XX」句式 */
+/** @param {any} q */
 function extractTaskTitle(q) {
   const m = q.match(/[《「"']([^》」"']+)[》」"']/)
   if (m) return m[1].trim()
@@ -708,6 +731,7 @@ function extractTaskTitle(q) {
 }
 
 /** 待办截止日期：支持「截止下周五」与「下星期六截止」两种语序 */
+/** @param {any} q */
 function extractDueDate(q) {
   const m = q.match(/(?:截止|到期|前|之前)\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|明天|下[周星期一二三四五六日]{1,3}|今天|昨天)/)
   if (m) return normalizeDate(m[1])
@@ -719,6 +743,7 @@ function extractDueDate(q) {
 }
 
 /** 考勤课程：「朱勇请假，高等数学」→「高等数学」 */
+/** @param {any} q */
 function extractCourse(q) {
   const m = q.match(/课程[:：]?\s*([^\s，。；,.;]+)/)
   if (m) return m[1]
@@ -727,6 +752,7 @@ function extractCourse(q) {
 }
 
 /** 考勤理由：「因为发烧请假」→「发烧」。只有明确原因词才提，否则空（交给确认卡补充） */
+/** @param {any} q */
 function extractReason(q) {
   const m = q.match(/(?:因为|由于|理由是|原因[:：])\s*([^\s，。；,.;！!？?]+)/)
   return m ? m[1] : ''
@@ -760,22 +786,26 @@ const PCONTACT_WAY_WORDS = ['家访', '微信', '电话', '家长会']
 const FOCUS_CATEGORY_WORDS = FOCUS_CATEGORIES.filter(c => ['心理', '学业', '经济'].includes(c))
 
 /** 通用查询守卫：这些问法基本是"查"，不是"记" */
+/** @param {any} q */
 function looksLikeQuery(q) {
   return /哪些|谁|多少|什么|几次|几个|名单|人数|统计|人次|比例|吗|呢|？|\?/.test(q)
 }
 
 /** 从问句里取"因为X/理由是X"的原因 */
+/** @param {any} q */
 function extractCause(q) {
   const m = q.match(/(?:因为|由于|原因是|理由是|起因是)\s*([^\s，。；,.;！!？?]+)/)
   return m ? m[1] : ''
 }
 
 /** 从问句里取日期（复用考勤/待办的 normalizeDate） */
+/** @param {any} q */
 function extractDateAny(q) {
   const m = q.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|今天|明天|昨天)/)
   return m ? normalizeDate(m[0]) : ''
 }
 
+/** @param {any} q */
 function extractHonor(q) {
   const title = HONOR_WORDS.find(w => q.includes(w))
   if (!title) return null
@@ -799,6 +829,7 @@ function extractHonor(q) {
   }
 }
 
+/** @param {any} q */
 function extractDiscipline(q) {
   const type = DISCIPLINE_WORDS.find(w => q.includes(w))
   if (!type) return null
@@ -824,6 +855,7 @@ function extractDiscipline(q) {
   }
 }
 
+/** @param {any} q */
 function extractFinance(q) {
   const type = /助学/.test(q) ? '助学金' : /认定|评定/.test(q) ? '贫困认定' : '贫困认定'
   let level = FINANCE_LEVEL_WORDS.find(w => q.includes(w))
@@ -850,6 +882,7 @@ function extractFinance(q) {
   }
 }
 
+/** @param {any} q */
 function extractLeave(q) {
   const status = /留校/.test(q) ? '留校' : /离校|回家|返家|返校/.test(q) ? '离校' : ''
   if (!status) return null
@@ -878,6 +911,7 @@ function extractLeave(q) {
   }
 }
 
+/** @param {any} q */
 function extractStay(q) {
   const name = extractStudentName(q, storeStudentsRef())
   if (!name || typeof name !== 'string') return null
@@ -895,6 +929,7 @@ function extractStay(q) {
   }
 }
 
+/** @param {any} q */
 function extractPcontact(q) {
   const name = extractStudentName(q, storeStudentsRef())
   if (!name || typeof name !== 'string') return null
@@ -912,13 +947,14 @@ function extractPcontact(q) {
   }
 }
 
+/** @param {any} q */
 function extractFocus(q) {
   // 口头上说的是「一级/二级/三级」或「L2」，**存进去的必须是 L1/L2/L3** ——
   // 早先这里把 L2 反着翻译成「二级」，于是说"给张伟标记二级关注"会写进一条
   // 页面筛不出、看板数不到的记录。
   const zh = (q.match(/(一级|二级|三级)/) || [])[1]
   const en = (q.match(/(L[1-3])/i) || [])[1]
-  const lv = en ? en.toUpperCase() : ({ 一级: 'L1', 二级: 'L2', 三级: 'L3' }[zh] || '')
+  const lv = en ? en.toUpperCase() : (/** @type {Record<string, string>} */ ({ 一级: 'L1', 二级: 'L2', 三级: 'L3' }))[/** @type {string} */ (zh)] || ''
   if (!lv) return null
   const name = extractStudentName(q, storeStudentsRef())
   if (!name || typeof name !== 'string') return null
@@ -931,7 +967,9 @@ function extractFocus(q) {
 }
 
 /** storeStudentsRef 占位：detectDomainWrite 内部闭包赋值（避免在提取函数间传参） */
+/** @type {any} */
 let storeStudentsRef = () => []
+/** @type {any[]} */
 const DOMAIN_WRITE_RULES = [
   { id: 'createFocus', verbs: ['列入重点关注', '标记为重点关注', '放进重点关注', '新增重点关注', '重点跟踪'], match: null, extract: extractFocus },
   { id: 'createDiscipline', verbs: ['通报批评', '留校察看', '严重警告', '警告处分', '记过', '处分'], match: null, extract: extractDiscipline },
@@ -947,10 +985,14 @@ const DOMAIN_WRITE_RULES = [
  * 领域写检测：按规则表路由到工具并提取参数。
  * 每个规则先过查询守卫（统计/疑问词 → 查询，不抢答），再走提取。
  */
+/**
+ * @param {any} q
+ * @param {any[]} students
+ */
 function detectDomainWrite(q, students) {
   storeStudentsRef = () => students || []
   for (const rule of DOMAIN_WRITE_RULES) {
-    const hit = rule.match ? rule.match.test(q) : rule.verbs.some(v => q.includes(v))
+    const hit = rule.match ? rule.match.test(q) : rule.verbs.some((/** @type {any} */ v) => q.includes(v))
     if (!hit) continue
     if (rule.guard && rule.guard.test(q)) continue
     if (looksLikeQuery(q)) continue
@@ -964,6 +1006,7 @@ function detectDomainWrite(q, students) {
 /* ────────────────────────── 批量写意图展开（任务 6：AI 自动录入） ────────────────────────── */
 
 /** 正则转义（学生名进 RegExp 前必须转义，否则「李四」里的中括号类字符会当正则符号） */
+/** @param {any} s */
 function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -983,9 +1026,9 @@ function escapeRegExp(s) {
  *      某名字提不出合法意图就跳过，不硬凑
  *
  * @param {string} q 用户原话
- * @param {Array} students 学生档案（认全名用）
- * @param {Object} basePlan detectWriteIntent(整句) 的结果
- * @returns {Array<{tool, params, missing}>|null} 展开后的多条提案；不足两条返回 null
+ * @param {Array<any>} students 学生档案（认全名用）
+ * @param {any} basePlan detectWriteIntent(整句) 的结果
+ * @returns {any[]|null} 展开后的多条提案；不足两条返回 null
  */
 export function expandWriteIntent(q, students, basePlan) {
   if (!basePlan || !q || !Array.isArray(students)) return null
@@ -1031,6 +1074,7 @@ export const WRITE_FIELD_WHITELIST = Object.fromEntries(
 )
 
 /** 某个工具允许写的集合存在吗（recordEditorFields 登记过 / 内置集合） */
+/** @param {any} collection */
 export function collectionWritable(collection) {
   if (collection === 'students' || collection === 'tasks' || collection === 'courses') return true
   return !!getRecordEditor(collection)
