@@ -26,7 +26,11 @@ import { zongceRecsOf } from './scoreIndex'
 import { toNum } from './scoreStats'
 import { rankWithTies } from './rankAssign'
 
-/** 分组口径：班级用 class，专业用 major（和专业空了就不成组） */
+/**
+ * 分组口径：班级用 class，专业用 major（和专业空了就不成组）
+ * @param {any} stu
+ * @param {any} scope
+ */
 export function groupKeyOf(stu, scope) {
   return scope === 'major' ? stu?.major : stu?.class
 }
@@ -34,9 +38,9 @@ export function groupKeyOf(stu, scope) {
 /**
  * 建名次表：`分组|学期|组名|姓名` → 名次（从 1 开始）。
  *
- * @param {Array} students 全体学生（顺序必须与页面上的 `store.students` 一致）
- * @param {Array} zongce   综测记录
- * @param {Map}   index    综测姓名索引（buildZongceIndex 的结果）
+ * @param {any[]} students 全体学生（顺序必须与页面上的 `store.students` 一致）
+ * @param {any[]} zongce   综测记录
+ * @param {Map<string, any>} index 综测姓名索引（buildZongceIndex 的结果）
  */
 export function buildZongceRankMap(students, zongce, index) {
   const map = new Map()
@@ -84,7 +88,13 @@ export function buildZongceRankMap(students, zongce, index) {
   return map
 }
 
-/** 查名次；查不到（这个人这学期没有综测记录）返回 null */
+/**
+ * 查名次；查不到（这个人这学期没有综测记录）返回 null
+ * @param {Map<string, number>} map
+ * @param {any} stu
+ * @param {any} term
+ * @param {any} scope
+ */
 export function rankOf(map, stu, term, scope) {
   if (!stu || !term) return null
   const group = groupKeyOf(stu, scope)
@@ -97,21 +107,27 @@ export function rankOf(map, stu, term, scope) {
  *
  * 保留它**只**作为对拍的基准 —— 测试拿它和新表逐条比，两边必须永远一致。
  * 生产代码不要再用：它就是本文件顶部说的那笔开销。
+ *
+ * @param {any[]} students
+ * @param {any[]} zongce
+ * @param {any} stu
+ * @param {any} term
+ * @param {any} scope
  */
 export function rankByScan(students, zongce, stu, term, scope) {
   if (!stu || !term) return null
   const group = groupKeyOf(stu, scope)
   if (scope === 'major' && !group) return null
   const peers = (students || []).filter(p => groupKeyOf(p, scope) === group && (scope !== 'major' || group))
-  const totals = peers
+  const totals = /** @type {Array<{n: string, v: number}>} */ (peers
     .map(p => {
       const rec = (zongce || []).find(z => z.studentName === p.name && z.term === term)
       if (!rec) return null
       // 与 buildZongceRankMap 同一条规矩：读不出来的总分不进排名（不是 0 分）
       const v = toNum(rec.total)
-      return Number.isFinite(v) ? { n: p.name, v } : null
+      return Number.isFinite(v) ? { n: String(p.name), v } : null
     })
-    .filter(Boolean)
+    .filter(Boolean))
   // 与 buildZongceRankMap 同一个分配器：两边的"同分怎么排"必须是同一条规则
   return rankWithTies(totals).get(stu.name) ?? null
 }

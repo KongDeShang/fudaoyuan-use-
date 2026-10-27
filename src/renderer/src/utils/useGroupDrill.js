@@ -22,7 +22,7 @@ import { UNKNOWN_CLASS, classNameOf } from './classList'
  * 只抽骨架，不抽文案、样式和表格内容：那些是每个栏目真正的差异，
  * 硬合并就得传一堆开关，反而比现在难读。
  *
- * @param {object} store               Pinia store
+ * @param {Record<string, any>} store  Pinia store
  * @param {object} options
  * @param {string} [options.collection] 集合名，如 'discipline'（取 store[collection] 作数据源）。
  *   写成可选是与签名对上：函数第二参数有 `= {}` 默认值，`{}` 调用是允许的
@@ -32,13 +32,13 @@ import { UNKNOWN_CLASS, classNameOf } from './classList'
  * @param {Function} [options.nameOf]  (记录) => 学生姓名，默认 r.studentName
  * @param {Function} [options.dateOf]  (记录) => 日期，默认 r.date
  * @param {Function} [options.keyOf]   (记录) => 分组名，默认按学生班级分组
- * @param {(g:any) => boolean} [options.filterGroups] (分组) => 是否保留；页面自己的分组级筛选。
+ * @param {((g:any) => boolean) | null} [options.filterGroups] (分组) => 是否保留；页面自己的分组级筛选。
  *   说明返回值是 boolean：写成 `Function` 会在 `.filter(filterGroups)` 处报「没有匹配的重载」。
  * @param {(a:any, b:any) => number} [options.groupSort] 默认按最近日期倒序。
  *   写成 `Function` 会让 `list.sort(groupSort)` 报错（sort 要的是比较函数这个具体签名）。
- * @param {Function} [options.groupExtra]   (记录数组) => 追加到分组上的字段
+ * @param {Function|null} [options.groupExtra]  (记录数组) => 追加到分组上的字段
  *                                          （如预警的黄 / 红条数）
- * @param {Function} [options.studentExtra] (记录数组，已按日期倒序, 学生姓名) =>
+ * @param {Function|null} [options.studentExtra] (记录数组，已按日期倒序, 学生姓名) =>
  *                                          追加到学生行上的字段（如「最近一次的类型」）
  * @param {(a:any, b:any) => number} [options.studentSort] 默认按最近日期倒序（同上）。
  * @param {'collection'|'group'} [options.classStudentsSource]
@@ -52,19 +52,19 @@ import { UNKNOWN_CLASS, classNameOf } from './classList'
 export function useGroupDrill(store, {
   collection,
   source,
-  nameOf = (r) => r.studentName,
-  dateOf = (r) => r.date,
-  keyOf = (r) => classNameOf(store, nameOf(r)),
+  nameOf = (/** @type {any} */ r) => r.studentName,
+  dateOf = (/** @type {any} */ r) => r.date,
+  keyOf = (/** @type {any} */ r) => classNameOf(store, nameOf(r)),
   filterGroups = null,
-  groupSort = (a, b) => String(b.lastDate).localeCompare(String(a.lastDate)),
+  groupSort = (/** @type {any} */ a, /** @type {any} */ b) => String(b.lastDate).localeCompare(String(a.lastDate)),
   groupExtra = null,
   studentExtra = null,
-  studentSort = (a, b) => String(b.lastDate).localeCompare(String(a.lastDate)),
+  studentSort = (/** @type {any} */ a, /** @type {any} */ b) => String(b.lastDate).localeCompare(String(a.lastDate)),
   classStudentsSource = 'collection',
   recordsAscending = true
 } = {}) {
-  const allRecords = computed(() => (source ? source() : store[collection]) || [])
-  const classKeyOf = (r) => keyOf(r) || UNKNOWN_CLASS
+  const allRecords = /** @type {import('vue').ComputedRef<any[]>} */ (computed(() => (source ? source() : store[/** @type {string} */ (collection)]) || []))
+  const classKeyOf = (/** @type {any} */ r) => keyOf(r) || UNKNOWN_CLASS
 
   // ===== 班级卡片 =====
   const classGroups = computed(() => {
@@ -108,7 +108,7 @@ export function useGroupDrill(store, {
 
     return names
       .map(name => {
-        const records = pool.filter(r => nameOf(r) === name)
+        const records = pool.filter((/** @type {any} */ r) => nameOf(r) === name)
         // 学生行的「最近一次」（最近日期、最近等级 / 类型）都取自倒序后的第一条
         const desc = [...records].sort((a, b) => String(dateOf(b)).localeCompare(String(dateOf(a))))
         return {
@@ -121,6 +121,7 @@ export function useGroupDrill(store, {
       .sort(studentSort)
   })
 
+  /** @param {any} className */
   function openClass(className) {
     classDrawerName.value = className
     classDrawer.value = true
@@ -137,6 +138,7 @@ export function useGroupDrill(store, {
       : list.sort((a, b) => String(dateOf(b)).localeCompare(String(dateOf(a))))
   })
 
+  /** @param {any} name */
   function openStudent(name) {
     studentDrawerName.value = name
     studentDrawer.value = true
