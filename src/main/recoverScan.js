@@ -317,18 +317,18 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFileA
  *   （这一层原先没有参数注释 —— backupIpc 传进来的 ipcMain 就成了"不存在的属性"。）
  */
 function registerRecoverIpc({ ipcMain, assertTrusted, dirs, readFile = readBackupFile, fs = nodeFs, limit } = {}) {
+  if (!ipcMain || !assertTrusted) return
   const scanner = createRecoveryScan({ dirs, readFile, fs, limit })
-  const main = /** @type {any} */ (ipcMain)
 
-  main.handle('backup:scanRecoverable', async (/** @type {any} */ event) => {
-    /** @type {any} */ (assertTrusted)(event)
+  ipcMain.handle('backup:scanRecoverable', async (/** @type {any} */ event) => {
+    assertTrusted(event)
     // 扫不动（目录权限等）也不该让界面停在那儿：每一项读不出来的原因都在 items 里，
     // 整个扫描本身没有"失败"这一说 —— 最坏情况是 items 为空 + dirs 里写着看过哪儿。
     return { ok: true, ...(await scanner.scan()) }
   })
 
-  main.handle('backup:readRecoverable', (/** @type {any} */ event, /** @type {any} */ token) => {
-    /** @type {any} */ (assertTrusted)(event)
+  ipcMain.handle('backup:readRecoverable', (/** @type {any} */ event, /** @type {any} */ token) => {
+    assertTrusted(event)
     return scanner.read(token)
   })
 }
