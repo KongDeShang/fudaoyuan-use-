@@ -15,7 +15,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const { spawnSync } = require('child_process')
+const { execSync } = require('child_process')
 
 /** @type {string} */
 let cached = ''
@@ -35,12 +35,11 @@ function readPackagedGitHead() {
 /** dev：git rev-parse HEAD（失败返回空串）。 */
 function readDevGitHead() {
   try {
-    const r = spawnSync('git', ['rev-parse', 'HEAD'], {
+    return String(execSync('git rev-parse HEAD', {
       encoding: 'utf8',
-      shell: process.platform === 'win32',
+      cwd: __dirname,
       timeout: 5000
-    })
-    return (r.stdout || '').trim().slice(0, 12)
+    })).trim().slice(0, 12)
   } catch (_) {
     return ''
   }

@@ -8,7 +8,7 @@
  * 调用：node scripts/write-git-head.mjs
  * 失败不中止构建（拿不到提交号就写空串），因为这只影响可诊断性、不影响产物可用性。
  */
-import { spawnSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,13 +18,11 @@ const resourcesDir = path.join(root, 'resources')
 
 let gitHead = ''
 try {
-  const r = spawnSync('git', ['rev-parse', 'HEAD'], {
+  gitHead = String(execSync('git rev-parse HEAD', {
     cwd: root,
     encoding: 'utf8',
-    shell: process.platform === 'win32',
     timeout: 5000
-  })
-  if (r.status === 0) gitHead = (r.stdout || '').trim()
+  })).trim()
 } catch (_) {}
 
 fs.mkdirSync(resourcesDir, { recursive: true })
