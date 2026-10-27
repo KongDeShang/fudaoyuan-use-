@@ -56,7 +56,7 @@ export const MAX_VALUE_CHARS = 40
 /** 记忆块进 prompt 时的总字符上限（约等于给它的 token 预算） */
 export const MAX_MEMORY_CHARS = 300
 
-function normValue(v) {
+function normValue(/** @type {any} */ v) {
   const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim()
   return s.length > MAX_VALUE_CHARS ? s.slice(0, MAX_VALUE_CHARS) : s
 }
@@ -70,7 +70,7 @@ export function createMemory() {
  * 记一件事。已经有过就**累加次数并更新时间**（次数决定淘汰谁）。
  * @returns {Memory} 新的记忆对象（不改传入的那份）
  */
-export function remember(memory, kind, value, at = 0) {
+export function remember(/** @type {any} */ memory, /** @type {any} */ kind, /** @type {any} */ value, at = 0) {
   const meta = KIND_MAP.get(String(kind || ''))
   const v = normValue(value)
   if (!meta || !v) return normalizeMemory(memory)
@@ -94,7 +94,7 @@ export function remember(memory, kind, value, at = 0) {
 }
 
 /** 忘掉一条（用户点名要忘的时候用） */
-export function forget(memory, kind, value) {
+export function forget(/** @type {any} */ memory, /** @type {any} */ kind, /** @type {any} */ value) {
   const v = normValue(value)
   const base = normalizeMemory(memory)
   return {
@@ -114,7 +114,7 @@ export function clearMemory() {
  * 记忆是从 settings 里读出来的，而 settings 可能被手改、被旧版本写过、被导入的备份覆盖 ——
  * 这里必须能容忍所有这些，否则一个坏字段会让整个 AI 面板起不来。
  */
-export function normalizeMemory(raw) {
+export function normalizeMemory(/** @type {any} */ raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return createMemory()
   const list = Array.isArray(raw.items) ? raw.items : []
   const items = []
@@ -141,12 +141,12 @@ export function normalizeMemory(raw) {
 }
 
 /** 从 settings 里读记忆（没有就是空记忆） */
-export function readMemory(settings) {
+export function readMemory(/** @type {any} */ settings) {
   return normalizeMemory(settings && settings.aiMemory)
 }
 
 /** 把记忆写回 settings：**返回新对象**，不改传入的那份（写入必须走 store 的那一个口子） */
-export function writeMemory(settings, memory) {
+export function writeMemory(/** @type {any} */ settings, /** @type {any} */ memory) {
   return { ...(settings || {}), aiMemory: normalizeMemory(memory) }
 }
 
@@ -157,9 +157,9 @@ export function writeMemory(settings, memory) {
  * （与界面上的分组一致），空类别不出现，类别内按「用得多的在前」。
  * 写在组件里就成了又一份口径，改了一处忘了另一处。
  *
- * @returns {Array<{kind:string,label:string,items:Array}>}
+ * @returns {Array<{kind:string,label:string,items:Array<any>}>}
  */
-export function groupMemory (memory) {
+export function groupMemory (/** @type {any} */ memory) {
   const base = normalizeMemory(memory)
   return MEMORY_KINDS
     .map(meta => ({
@@ -179,7 +179,7 @@ export function groupMemory (memory) {
  *   · 每类最多列 maxPerKind 条，并**说明还有几条没列**（不能悄悄少）；
  *   · 总字数超过 maxChars 就停止追加（小档位的上下文很紧）。
  */
-export function memoryLines(memory, { maxPerKind = 3, maxChars = MAX_MEMORY_CHARS } = {}) {
+export function memoryLines(/** @type {any} */ memory, { maxPerKind = 3, maxChars = MAX_MEMORY_CHARS } = {}) {
   const base = normalizeMemory(memory)
   const out = []
   let used = 0

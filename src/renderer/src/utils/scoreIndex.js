@@ -35,7 +35,7 @@ import { termOf } from './term'
  * 一圈综测卡片 = 学生数 × 全表。同样的索引逻辑再抄第二份，就会走上
  * "改一份、漏一份"的老路，所以这里只留一份，两张表共用。
  */
-export function buildNameIndex(rows, key = 'studentName') {
+export function buildNameIndex(/** @type {any} */ rows, key = 'studentName') {
   const byName = new Map()
   for (const r of rows || []) {
     const name = r && r[key]
@@ -48,17 +48,17 @@ export function buildNameIndex(rows, key = 'studentName') {
 }
 
 /** 取某人的记录（没有则空数组；返回的是索引内部那个数组，调用方不要改它） */
-export function recsOf(index, name) {
+export function recsOf(/** @type {any} */ index, /** @type {any} */ name) {
   return index.get(name) || []
 }
 
 /** 学业成绩索引：按 studentName 分组 */
-export function buildScoreIndex(scores) {
+export function buildScoreIndex(/** @type {any} */ scores) {
   return buildNameIndex(scores, 'studentName')
 }
 
 /** 综测成绩索引：姓名键同为 studentName */
-export function buildZongceIndex(zongce) {
+export function buildZongceIndex(/** @type {any} */ zongce) {
   return buildNameIndex(zongce, 'studentName')
 }
 
@@ -75,10 +75,10 @@ export function buildZongceIndex(zongce) {
  * 学期下拉里选得到、筛出来却是空的（下拉由 termOf 生成，筛选只看 examName，
  * 两套口径对不上时页面上没有任何报错，只是数字变少）。
  */
-export function scoreRecsOf(index, name, sem) {
+export function scoreRecsOf(/** @type {any} */ index, /** @type {any} */ name, /** @type {any} */ sem) {
   const list = recsOf(index, name)
   if (!sem) return list
-  return list.filter(r => (r.examName || '').includes(sem) || termOf('scores', r).includes(sem))
+  return list.filter((/** @type {any} */ r) => (r.examName || '').includes(sem) || termOf('scores', r).includes(sem))
 }
 
 /**
@@ -90,8 +90,8 @@ export function scoreRecsOf(index, name, sem) {
  * 抠出来的 sem 只是 examName 的一个**片段**。原写法一边 `===`、一边 `includes`，
  * 索引化必须各自保持原样 —— 顺手统一会让某一边突然筛不出东西。
  */
-export function zongceRecsOf(index, name, term) {
+export function zongceRecsOf(/** @type {any} */ index, /** @type {any} */ name, /** @type {any} */ term) {
   const list = recsOf(index, name)
   if (!term) return list
-  return list.filter(z => z.term === term)
+  return list.filter((/** @type {any} */ z) => z.term === term)
 }

@@ -35,7 +35,7 @@ export const MIN_SUGGEST_SCORE = 0.45
  * 归一化列名：去掉括号里的补充说明、去掉空白与常见标点、转小写。
  * 与 matchIn 的处理保持一致（它也是先归一化再比对）。
  */
-export function normalizeHeader (raw) {
+export function normalizeHeader (/** @type {any} */ raw) {
   return String(raw == null ? '' : raw)
     .replace(/[（(][^）)]*[）)]/g, '')
     .replace(/[\s\u3000]+/g, '')
@@ -43,7 +43,7 @@ export function normalizeHeader (raw) {
     .toLowerCase()
 }
 
-function isAscii (s) { return /^[\x20-\x7e]+$/.test(s) }
+function isAscii (/** @type {any} */ s) { return /^[\x20-\x7e]+$/.test(s) }
 
 /**
  * ASCII 专用的三元组重合度。
@@ -55,14 +55,14 @@ function isAscii (s) { return /^[\x20-\x7e]+$/.test(s) }
  * 两端各加一个哨兵字符，短串也能切出三元组；哨兵用 # 而不是 ^/$，
  * 免得源码里出现容易被转义弄丢的字符。
  */
-function trigrams (s) {
+function trigrams (/** @type {any} */ s) {
   const p = '#' + String(s == null ? '' : s) + '#'
   const out = new Set()
   for (let i = 0; i + 3 <= p.length; i++) out.add(p.slice(i, i + 3))
   return out
 }
 
-function trigramDice (a, b) {
+function trigramDice (/** @type {any} */ a, /** @type {any} */ b) {
   const A = trigrams(a)
   const B = trigrams(b)
   if (!A.size || !B.size) return 0
@@ -71,17 +71,17 @@ function trigramDice (a, b) {
   return (2 * inter) / (A.size + B.size)
 }
 
-function charSet (s) {
+function charSet (/** @type {any} */ s) {
   return new Set(String(s == null ? '' : s).split(''))
 }
 
-function sharedSuffix (a, b) {
+function sharedSuffix (/** @type {any} */ a, /** @type {any} */ b) {
   let n = 0
   while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++
   return n
 }
 
-function sharedPrefix (a, b) {
+function sharedPrefix (/** @type {any} */ a, /** @type {any} */ b) {
   let n = 0
   while (n < a.length && n < b.length && a[n] === b[n]) n++
   return n
@@ -93,7 +93,7 @@ function sharedPrefix (a, b) {
  * 完全包含给 0.9：那本该被 matchIn 认掉，能走到这里通常是因为同义词太短被跳过了，
  * 但既然包含关系摆在那儿，提示一下是稳的。
  */
-export function similarity (a, b) {
+export function similarity (/** @type {any} */ a, /** @type {any} */ b) {
   const x = normalizeHeader(a)
   const y = normalizeHeader(b)
   if (!x || !y) return 0
@@ -141,14 +141,14 @@ export function suggestFields (header, { synonyms, exclude = [], limit = 3, minS
     if (best < minScore) continue
     out.push({ field, label: String(list[0] || field), score: best })
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, Math.max(1, limit))
+  return out.sort((/** @type {any} */ a, /** @type {any} */ b) => b.score - a.score).slice(0, Math.max(1, limit))
 }
 
 /**
  * 一批认不出来的列名 → 各自带上建议（对话框直接拿着渲染）。
  * 没建议的**也保留**：对话框要能说清「这个是真的不认识」。
  */
-export function suggestForHeaders (headers, opts = {}) {
+export function suggestForHeaders (/** @type {any} */ headers, opts = {}) {
   return (Array.isArray(headers) ? headers : []).map(header => ({
     header: String(header == null ? '' : header),
     suggestions: suggestFields(header, opts)
@@ -156,7 +156,7 @@ export function suggestForHeaders (headers, opts = {}) {
 }
 
 /** 把建议拼成一句人话（对话框那行警告用） */
-export function describeSuggestions (item) {
+export function describeSuggestions (/** @type {any} */ item) {
   const list = (item && item.suggestions) || []
   if (!list.length) return String((item && item.header) || '')
   return String(item.header || '') + '（大概是「' + list[0].label + '」？）'
