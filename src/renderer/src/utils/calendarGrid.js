@@ -28,18 +28,28 @@ export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 /** 一格最多画几条，超出的折成「+N」。 */
 export const MONTH_CELL_LIMIT = 2
 
-/** 「2026年 10月」——月视图的标题 */
+/** 「2026年 10月」——月视图的标题
+ * @param {any} year
+ * @param {any} monthIndex
+ */
 export function monthTitle(year, monthIndex) {
   return `${year}年 ${monthIndex + 1}月`
 }
 
-/** 「10月5日」——标题与提示语里用的短写法 */
+/** 「10月5日」——标题与提示语里用的短写法
+ * @param {any} dateStr
+ */
 export function dayText(dateStr) {
   if (!dateStr) return ''
   return `${Number(dateStr.slice(5, 7))}月${Number(dateStr.slice(8, 10))}日`
 }
 
-/** 这一天里的事件：日程在前、备忘录在后（日程是"天"级的，备忘录是"这一格的事"） */
+/** 这一天里的事件：日程在前、备忘录在后（日程是"天"级的，备忘录是"这一格的事"）
+ * @param {any} dateStr
+ * @param {any[]} nodes
+ * @param {any[]} tasks
+ * @param {any} todayStr
+ */
 function eventsOn(dateStr, nodes, tasks, todayStr) {
   const scheduleEvents = nodes
     .filter(n => n && nodeWithinRange(n, dateStr))
@@ -57,7 +67,13 @@ function eventsOn(dateStr, nodes, tasks, todayStr) {
   return [...scheduleEvents, ...memoEvents]
 }
 
-/** 一个真格子（属于本月的 42 格中的一格） */
+/** 一个真格子（属于本月的 42 格中的一格）
+ * @param {any} dateStr
+ * @param {any} todayStr
+ * @param {any[]} nodes
+ * @param {any[]} tasks
+ * @param {any} limit
+ */
 function realCell(dateStr, todayStr, nodes, tasks, limit) {
   const date = new Date(`${dateStr}T00:00:00`)
   const events = eventsOn(dateStr, nodes, tasks, todayStr)
@@ -82,6 +98,9 @@ function realCell(dateStr, todayStr, nodes, tasks, limit) {
  * 前后补白的那几格是**空的**（`isCurrentMonth: false`、`dateStr: ''`、
  * `events: []`）—— 不是"上下个月的灰格子"，点不动、也不画事件。月历在这里
  * 只是"这个月大概长什么样"，补白格再画事件只会让已经够密的格子更密。
+ * @param {any} year
+ * @param {any} monthIndex
+ * @param {{nodes?: any[], tasks?: any[], todayStr?: string}} [opts]
  */
 export function monthCells(year, monthIndex, { nodes = [], tasks = [], todayStr = today() } = {}) {
   const cells = []

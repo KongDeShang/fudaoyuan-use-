@@ -19,19 +19,20 @@ import { PROFILE_TABS, RECORD_SECTIONS, recordDate } from './studentProfile'
  */
 
 const KEY_FIELDS = [
-  { key: 'name', label: '姓名', get: (s) => s?.name },
-  { key: 'studentNo', label: '学号', get: (s) => s?.studentNo },
-  { key: 'class', label: '班级', get: (s) => s?.class },
-  { key: 'major', label: '专业', get: (s) => s?.major },
-  { key: 'phone', label: '联系电话', get: (s) => s?.phone || s?.tel || s?.mobile },
-  { key: 'homeAddr', label: '家庭住址', get: (s) => s?.homeAddr || s?.address },
-  { key: 'emergency', label: '紧急联系人', get: (s) => s?.emergencyContact || s?.emergencyPhone }
+  { key: 'name', label: '姓名', get: (/** @type {any} */ s) => s?.name },
+  { key: 'studentNo', label: '学号', get: (/** @type {any} */ s) => s?.studentNo },
+  { key: 'class', label: '班级', get: (/** @type {any} */ s) => s?.class },
+  { key: 'major', label: '专业', get: (/** @type {any} */ s) => s?.major },
+  { key: 'phone', label: '联系电话', get: (/** @type {any} */ s) => s?.phone || s?.tel || s?.mobile },
+  { key: 'homeAddr', label: '家庭住址', get: (/** @type {any} */ s) => s?.homeAddr || s?.address },
+  { key: 'emergency', label: '紧急联系人', get: (/** @type {any} */ s) => s?.emergencyContact || s?.emergencyPhone }
 ]
 
 /** 画像页只展示四个“记录模块”；成绩单独在成绩页签，不混进来。 */
 const MODULE_KEYS = ['care', 'awards', 'growth', 'life']
 
 /** 记录域 → 全局模块页。用于“在模块页查看”这一条弱入口。 */
+/** @type {Record<string, string>} */
 const SOURCE_PATHS = {
   talks: '/talks',
   attendance: '/attendance',
@@ -94,13 +95,16 @@ export function profileCompleteness(student, profile) {
   }
 }
 
-/** 最近一次有日期的档案变化；没有就返回空串。 */
+/** 最近一次有日期的档案变化；没有就返回空串。
+ * @param {any} profile
+ */
 export function latestProfileChange(profile) {
   const item = profile?.timeline?.[0]
   if (!item) return ''
   return [item.date, item.sectionLabel, item.title].filter(Boolean).join(' · ')
 }
 
+/** @param {any} record */
 function isCrisisRecord(record) {
   const level = String(record?.level || record?.riskLevel || '')
   return level === '危机' || level === '高危'
@@ -117,6 +121,8 @@ const PENDING_STATUS = new Set([
  *   · 谈话 / 心理有 followUp 标记，未完成才算；
  *   · 其余模块只在状态明确落在“处理中”这一类时才算。
  * 这样模块卡上的“待跟进 2”是可以点回具体记录的，而不是一个模糊的估算。
+ * @param {any} sectionKey
+ * @param {any} record
  */
 export function isRecordPending(sectionKey, record) {
   if (!record) return false
@@ -172,16 +178,21 @@ export function moduleSummaries(profile, { today = new Date().toISOString().slic
   })
 }
 
-/** 某个模块的第一个记录域；没有记录时用它把用户带到该页签。 */
+/** 某个模块的第一个记录域；没有记录时用它把用户带到该页签。
+ * @param {any} moduleKey
+ */
 export function firstSectionOfModule(moduleKey) {
   return RECORD_SECTIONS.find(section => section.tab === moduleKey)?.key || ''
 }
 
-/** 记录域对应的全局模块页；没有登记就返回空串，不猜。 */
+/** 记录域对应的全局模块页；没有登记就返回空串，不猜。
+ * @param {any} sectionKey
+ */
 export function sourcePathOfSection(sectionKey) {
   return SOURCE_PATHS[sectionKey] || ''
 }
 
+/** @param {any} value */
 function localDate(value) {
   const text = String(value || '').slice(0, 10)
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
@@ -189,12 +200,17 @@ function localDate(value) {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
 }
 
+/**
+ * @param {any} date
+ * @param {any} days
+ */
 function addDays(date, days) {
   const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate())
   copy.setDate(copy.getDate() + days)
   return copy
 }
 
+/** @param {any} date */
 function dateText(date) {
   return [
     date.getFullYear(),
@@ -250,8 +266,8 @@ export function filterTimelineEvents(events, { module = '', range = 'all', today
  */
 export function nextActionsForStudent({ student, profile, absentCount = 0, today = new Date().toISOString().slice(0, 10) }) {
   const out = []
-  const talks = Array.isArray(profile?.records?.talks) ? profile.records.talks : []
-  const psych = Array.isArray(profile?.records?.psych) ? profile.records.psych : []
+  const talks = /** @type {any[]} */ (Array.isArray(profile?.records?.talks) ? profile.records.talks : [])
+  const psych = /** @type {any[]} */ (Array.isArray(profile?.records?.psych) ? profile.records.psych : [])
   const overdue = talks.filter(t =>
     t?.followUp && !t.followUpDone && t.followUpDate && String(t.followUpDate) < today
   )
