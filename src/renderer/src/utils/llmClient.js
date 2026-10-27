@@ -82,13 +82,13 @@ export async function llmGenerate(prompt, { onChunk, onThinking, mode, noThink =
   const requestId = `r${++requestSeq}`
   const offs = []
   if (onChunk && window.electronAPI.llm.onProgress) {
-    offs.push(window.electronAPI.llm.onProgress(({ text, requestId: rid }) => {
+    offs.push(window.electronAPI.llm.onProgress((/** @type {any} */ { text, requestId: rid }) => {
       // 有 requestId 就按它过滤；缺失（旧版主进程）则一律接受，保持可用
       if (text && (!rid || rid === requestId)) onChunk(text)
     }))
   }
   if (onThinking && window.electronAPI.llm.onThinking) {
-    offs.push(window.electronAPI.llm.onThinking(({ text, requestId: rid }) => {
+    offs.push(window.electronAPI.llm.onThinking((/** @type {any} */ { text, requestId: rid }) => {
       if (text && (!rid || rid === requestId)) onThinking(text)
     }))
   }
@@ -132,7 +132,7 @@ export async function llmListModels() {
  * 入参按 `{ id }` 传（主进程同时兼容裸字符串，但新代码一律用对象形状，
  * 免得两侧契约再次漂移 —— 徐工的档位切换曾经因为一处传裸串而从未成功过）。
  */
-export async function llmSwitchModel(id) {
+export async function llmSwitchModel(/** @type {any} */ id) {
   if (!llmAvailable()) return { ok: false, error: '浏览器模式无本地模型引擎' }
   try {
     return await window.electronAPI.llm.switchModel({ id })

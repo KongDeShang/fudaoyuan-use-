@@ -48,6 +48,7 @@ function createJsonlLog(options) {
     return { directory, file: filePath }
   }
 
+  /** @param {number} extraBytes */
   async function rotateIfNeeded(extraBytes) {
     let size = 0
     try {
@@ -81,6 +82,7 @@ function createJsonlLog(options) {
   }
 
   /** 直接追加已拼好的行（调用方保证是单行 JSON） */
+  /** @param {string} line */
   function appendLine(line) {
     const value = String(line || '').replace(/\r?\n/g, '')
     if (!value) return Promise.resolve()

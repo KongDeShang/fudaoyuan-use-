@@ -142,6 +142,7 @@ export function extLabel(ext) {
 }
 
 /** 缺失的必填分类（去重后返回分类定义） */
+/** @param {string} ownerType @param {Array<any>} items */
 export function missingCategories(ownerType, items) {
   const policy = policyFor(ownerType)
   const present = new Set((Array.isArray(items) ? items : []).map(i => i && i.category))

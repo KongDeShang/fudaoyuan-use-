@@ -86,6 +86,7 @@ function validateManifest(manifest) {
   if (!isObject(manifest.timeRange)) return { ok: false, reason: 'manifest.timeRange 必须是对象' }
   if (!Array.isArray(manifest.moduleList)) return { ok: false, reason: 'manifest.moduleList 必须是数组' }
 
+  /** @type {string[]} */
   const modules = []
   for (const name of manifest.moduleList) {
     const moduleName = text(name)
@@ -140,7 +141,7 @@ function buildClassPackageEntries(payload) {
   const checked = validateManifest(payload && payload.manifest)
   if (!checked.ok) return { ok: false, reason: checked.reason }
   const manifest = checked.manifest
-  const modules = payload && isObject(payload.modules) ? payload.modules : {}
+  const modules = /** @type {Record<string, any>} */ (payload && isObject(payload.modules) ? payload.modules : {})
 
   const moduleEntries = []
   const sums = []

@@ -97,7 +97,7 @@ module.exports = {
   LOG_LINE_FORMAT,
   DEFAULT_MAX_BYTES,
   createErrorEvidenceLog,
-  evidenceLogDirectory(userDataDir) {
+  evidenceLogDirectory(/** @type {string} */ userDataDir) {
     return path.join(String(userDataDir || ''), 'diagnostics', 'logs', '问题诊断日志')
   }
 }

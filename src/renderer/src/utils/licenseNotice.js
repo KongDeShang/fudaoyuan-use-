@@ -8,7 +8,7 @@
 /** 签发端用这个日期表示永久授权。 */
 export const PERMANENT_LICENSE_DATE = '9999-12-31'
 
-export function isPermanentLicenseDate(exp) {
+export function isPermanentLicenseDate(/** @type {any} */ exp) {
   return String(exp || '').slice(0, 10) === PERMANENT_LICENSE_DATE
 }
 
@@ -18,7 +18,7 @@ export function isPermanentLicenseDate(exp) {
  * 关闭不是永久隐藏：键里带本地日期，第二天自然换成新键，提醒重新出现。
  * 到期标识变化（续期、重发试用）也会生成新键。
  */
-export function licenseNoticeKey(kind, identity, today) {
+export function licenseNoticeKey(/** @type {any} */ kind, /** @type {any} */ identity, /** @type {any} */ today) {
   return `${kind}:${String(identity || '')}:${String(today || '')}`
 }
 
@@ -36,7 +36,8 @@ export function buildLicenseNotice({
   trialEndAt = ''
 }) {
   if (activated && !isPermanentLicenseDate(exp) &&
-      Number.isInteger(licenseDaysLeft) && licenseDaysLeft >= 0 && licenseDaysLeft <= 7) {
+      Number.isInteger(licenseDaysLeft) && licenseDaysLeft != null &&
+      licenseDaysLeft >= 0 && licenseDaysLeft <= 7) {
     const title = licenseDaysLeft === 0
       ? '授权今天到期'
       : `授权将于 ${licenseDaysLeft} 天后到期`

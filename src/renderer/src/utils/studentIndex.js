@@ -25,19 +25,20 @@
  */
 
 /** 取键：空值不算命中（否则"没有 id"的记录会匹配所有"没有 id"的学生） */
+/** @param {any} v */
 const pick = (v) => (v == null || v === '') ? '' : String(v)
 
 /**
  * 「第一条命中」索引。
- * @param {Array} records
+ * @param {Array<any>} records
  * @param {{idOf?:Function, nameOf?:Function}} keyOf
- * @returns {{records:Array, lookup:(student)=>object|null}}
+ * @returns {{records:Array<any>, lookup:(student:any)=>object|null}}
  */
 /**
  * 「第一条命中」索引：idOf / nameOf 都可缺省（见 buildFlagIndex 的说明）。
- * @param {Array} records
+ * @param {Array<any>} records
  * @param {{idOf?:Function, nameOf?:Function}} [keyOf]
- * @returns {{records:Array, lookup:(student)=>object|null}}
+ * @returns {{records:Array<any>, lookup:(student:any)=>object|null}}
  */
 export function buildFirstMatchIndex(records, { idOf, nameOf } = {}) {
   const list = Array.isArray(records) ? records : []
@@ -51,7 +52,7 @@ export function buildFirstMatchIndex(records, { idOf, nameOf } = {}) {
   }
   return {
     records: list,
-    lookup(student) {
+    lookup(/** @type {any} */ student) {
       if (!student) return null
       const a = byId.get(pick(student.id))
       const b = byName.get(pick(student.name))
@@ -67,7 +68,7 @@ export function buildFirstMatchIndex(records, { idOf, nameOf } = {}) {
  * 「取键」那组函数**是可缺省的**（签名里是 `= {}`）：idOf/nameOf 不给就等于这一路不认，
  * where 不给就等于所有记录都算命中 —— 与 some 的语义一致。
  *
- * @param {Array} records
+ * @param {Array<any>} records
  * @param {{idOf?:Function, nameOf?:Function, where?:Function}} [keyOf]
  * @returns {{has:(student)=>boolean}}
  */

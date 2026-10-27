@@ -100,6 +100,7 @@ export function now() {
  *     更阴：`new Date(null)` 是 **1970-01-01**，不是无效日期 —— 会算出
  *     「56年前」这种看着很正经的错答案。这两种一律返回 '—'。
  */
+/** @param {any} date */
 export function relativeTime(date) {
   if (!date) return '—'
   const time = new Date(date).getTime()
@@ -185,6 +186,7 @@ export function addDays(dateStr, n) {
  * 今天到期返回 0，明天返回 1，昨天返回 -1。只比较本地日历日，不受当前
  * 时刻、UTC 或夏令时长度影响；非法日期返回 null，由调用方决定不提醒。
  */
+/** @param {any} dateStr */
 export function daysUntil(dateStr, from = new Date()) {
   const raw = String(dateStr || '').trim()
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)

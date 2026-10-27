@@ -29,7 +29,8 @@ export function buildProactiveSuggestions(store, opts = {}) {
   const ordered = [...alerts].sort((a, b) => {
     const ds = scoreOf(b) - scoreOf(a)
     if (ds !== 0) return ds
-    return (SEVERITY_ORDER[a.severity] ?? 3) - (SEVERITY_ORDER[b.severity] ?? 3)
+    return (SEVERITY_ORDER[/** @type {keyof typeof SEVERITY_ORDER} */ (a.severity)] ?? 3) -
+      (SEVERITY_ORDER[/** @type {keyof typeof SEVERITY_ORDER} */ (b.severity)] ?? 3)
   })
   const seenStudents = new Set()
   const out = []

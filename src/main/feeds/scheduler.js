@@ -48,6 +48,7 @@ const TICK_MS = 60000
  * @param {number} [o.tickMs] 测试用：把心跳间隔调小
  */
 function registerFeedsSchedule({ ipcMain, assertTrusted, getWindow, tickMs = TICK_MS }) {
+  /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null
 
   // 定时器**只在需要时存在**。用一个永远在跑、只是里面 if 一下的定时器更简单，
@@ -76,7 +77,7 @@ function registerFeedsSchedule({ ipcMain, assertTrusted, getWindow, tickMs = TIC
     if (timer.unref) timer.unref()
   }
 
-  ipcMain.handle('feeds:schedule', async (event, payload) => {
+  ipcMain.handle('feeds:schedule', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event, 'feeds:schedule')
     const p = payload || {}
     if (p.enabled) start()

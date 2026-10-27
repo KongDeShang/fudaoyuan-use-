@@ -56,7 +56,7 @@ export async function createImportRecoveryPoint(store, deps = {}) {
     }
   }
 
-  const fail = (error, failedDir = dir) => {
+  const fail = (/** @type {any} */ error, failedDir = dir) => {
     store.settings = withBackupFailure(store.settings || {}, error)
     store.markDirty?.('settings')
     return { ok: false, error, dir: failedDir }

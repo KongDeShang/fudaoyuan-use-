@@ -36,7 +36,7 @@ import { itemKey } from './extract'
  * 只认标题与日期，不认顺序（列表页偶尔会调顺序）也不认链接（同一篇通知的
  * 链接可能带跟踪参数）。这样它才是"这一页的内容变了吗"的忠实答案。
  */
-export function contentHash(items) {
+export function contentHash(/** @type {any} */ items) {
   const keys = (Array.isArray(items) ? items : [])
     .map(itemKey)
     .filter(Boolean)
@@ -47,14 +47,14 @@ export function contentHash(items) {
 /**
  * 把这一轮抓到的条目与已有的对照，算出该新增哪些。
  *
- * @param {Array} found   这一轮抓到的条目（extractItems 的输出）
- * @param {Array} existing 已经入库的条目（**全局**的，不只这个源）
+ * @param {Array<any>} found   这一轮抓到的条目（extractItems 的输出）
+ * @param {Array<any>} existing 已经入库的条目（**全局**的，不只这个源）
  * @param {{sourceId?:string, now?:number}} o
  *   sourceId 是这一轮的采集源、now 是当前时间戳；**两者都可缺省**（签名是 `= {}`）。
  *   写成可选是与签名对上：不加方括号的话，`planNewItems(found, existing)` 会被报「少 sourceId」。
  *   （我第一版在这里又补了一套 `@param`，与上面原有的重复 —— 同一个参数两套标签，
  *   TS 直接报「没有名为 o 的参数」。**一条参数只写一条 `@param`**，要改就改原来那条。）
- * @returns {{ added: Array, known: number }}
+ * @returns {{ added: Array<any>, known: number }}
  *
  * 去重是**全局**的（按 itemKey 比对所有已有条目），不只在这个源内：
  * 同一篇通知常常既挂在教务处页、又挂在学院页，用户配了两个源之后
@@ -100,7 +100,7 @@ export function planNewItems(found, existing, { sourceId, now } = {}) {
  * feedItems 里、状态是 archived，这时它是"新的"吗？不是，用户已经做过决定了。
  * 所以判据是 key 是否见过，与状态无关；status 只用来决定**界面怎么呈现**。
  */
-export function isActioned(item) {
+export function isActioned(/** @type {any} */ item) {
   const s = (item && item.status) || 'new'
   return s === 'archived' || s === 'ignored'
 }
@@ -121,7 +121,7 @@ export const CHECK_OUTCOMES = ['unchanged', 'changed-no-new', 'added', 'failed']
  * 界面把它们说成同一句"检查完成"的话，"没抓到"和"没有新的"就再也没法区分，
  * 而这正是这个功能最需要说清楚的地方。
  */
-export function describeCheck(outcome, { count = 0, error = '' } = {}) {
+export function describeCheck(/** @type {any} */ outcome, { count = 0, error = '' } = {}) {
   switch (outcome) {
     case 'unchanged':
       return '这一页和上次一模一样，没有新条目'

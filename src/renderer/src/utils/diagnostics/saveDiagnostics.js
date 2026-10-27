@@ -70,6 +70,6 @@ export function observeSave(promise, options) {
 export function createSaveObserver(defaults) {
   const base = defaults || {}
   return {
-    observe: (promise, options) => observeSave(promise, { ...base, ...(options || {}) })
+    observe: (/** @type {any} */ promise, /** @type {any} */ options) => observeSave(promise, { ...base, ...(options || {}) })
   }
 }

@@ -24,7 +24,7 @@
 import { today } from './dates'
 
 /** 这条日程从哪天开始（新数据读 startDate，老数据读 date） */
-export function nodeStart(n) {
+export function nodeStart(/** @type {any} */ n) {
   return (n && (n.startDate || n.date)) || ''
 }
 
@@ -35,13 +35,13 @@ export function nodeStart(n) {
  * 于是"只有 startDate 的记录"在列表里被印成 `2026-10-05 ~ `（尾巴空着），
  * 日历上却按"只有一天"画，两处对同一条记录给出不同答案。
  */
-export function nodeEnd(n) {
+export function nodeEnd(/** @type {any} */ n) {
   const s = nodeStart(n)
   return (n && (n.endDate || n.date)) || s
 }
 
 /** 列表里那行日期文字：一天的就写一天，跨天的写「起 ~ 止」 */
-export function nodeRangeLabel(n) {
+export function nodeRangeLabel(/** @type {any} */ n) {
   const s = nodeStart(n)
   const e = nodeEnd(n)
   if (!s) return ''
@@ -49,7 +49,7 @@ export function nodeRangeLabel(n) {
 }
 
 /** 某一天是否落在这条日程的区间里（没有开始日的记录不属于任何一天） */
-export function nodeWithinRange(n, dateStr) {
+export function nodeWithinRange(/** @type {any} */ n, /** @type {any} */ dateStr) {
   const s = nodeStart(n)
   if (!s || !dateStr) return false
   return s <= dateStr && dateStr <= nodeEnd(n)
@@ -75,7 +75,7 @@ export const NODE_STATE_LABELS = {
  * （只要那条记录有 date，`nodeStart` 就非空）。真正走到 `unscheduled` 的，
  * 是连 date 都没有的记录 —— 那确实只能说是待补。
  */
-export function nodeState(n, todayStr = today()) {
+export function nodeState(/** @type {any} */ n, todayStr = today()) {
   const s = nodeStart(n)
   if (!s) return 'unscheduled'
   const e = nodeEnd(n)

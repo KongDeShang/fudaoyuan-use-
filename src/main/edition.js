@@ -28,7 +28,7 @@ function resolveEdition(deps = {}) {
   if (declared === 'counselor' || declared === 'cadre') return declared
 
   const execPath = deps.execPath || process.execPath
-  const read = deps.read || ((p) => fs.readFileSync(p, 'utf8'))
+  const read = deps.read || ((/** @type {string} */ p) => fs.readFileSync(p, 'utf8'))
   try {
     // 安装目录 = 可执行文件所在目录（NSIS 把 edition.json 与 exe 放在同一层）
     const marker = path.join(path.dirname(execPath), 'edition.json')
