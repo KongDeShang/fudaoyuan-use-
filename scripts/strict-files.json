@@ -90,6 +90,7 @@
   "src/renderer/src/ai-core/answerGuard.js",
   "src/renderer/src/ai-core/answerLayout.js",
   "src/renderer/src/ai-core/answerLength.js",
+  "src/renderer/src/ai-core/answerShape.js",
   "src/renderer/src/ai-core/complexity.ts",
   "src/renderer/src/ai-core/compoundQuestion.ts",
   "src/renderer/src/ai-core/contextResolution.ts",
