@@ -16,6 +16,13 @@
       </p>
     </section>
 
+    <SetupProgress
+      v-if="setupVisible"
+      :steps="setupSteps"
+      :title="singleClass ? '把本班工作台继续搭完' : '把工作台继续搭完'"
+      @go="navigate"
+    />
+
     <section v-if="store.students.length === 0" class="home-onboarding">
       <div class="home-onboarding__main">
         <p class="home-eyebrow">开始使用</p>
@@ -26,9 +33,9 @@
             : '从学生名单开始，成绩、考勤、谈话和班级记录会围绕同一批学生自动组织起来。' }}
         </p>
         <ol class="home-onboarding__steps" aria-label="首次使用步骤">
-          <li><span>01</span>{{ singleClass ? '导入本班学生名单' : '导入学生名单' }}</li>
-          <li><span>02</span>补充成绩与课表</li>
-          <li><span>03</span>日常记录随时补</li>
+          <li v-for="(step, index) in onboardingSteps" :key="step">
+            <span>{{ String(index + 1).padStart(2, '0') }}</span>{{ step }}
+          </li>
         </ol>
         <div class="home-onboarding__actions">
           <el-button type="primary" @click="openImportGuide">
@@ -38,6 +45,9 @@
           <el-button v-if="!singleClass" :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
           <button v-if="!singleClass" class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile', section: 'sec-profile' } })">
             先设置学校与班级
+          </button>
+          <button v-else class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+            先核对本班信息与班级职务
           </button>
         </div>
       </div>
@@ -107,6 +117,7 @@
         <div v-else class="empty-note">
           <el-icon><Finished /></el-icon>
           <span>今天没有待办，可以补一条谈话或整理一下数据。</span>
+          <button type="button" class="empty-note__action" @click="navigate('/tasks')">去新建待办</button>
         </div>
       </article>
 
@@ -137,6 +148,7 @@
         <div v-else class="empty-note">
           <el-icon><CircleCheck /></el-icon>
           <span>暂无风险预警。</span>
+          <button type="button" class="empty-note__action" @click="navigate('/students')">去学生档案</button>
         </div>
 
         <div v-if="gapAlerts.length" class="gap-line">
@@ -195,6 +207,7 @@
         <div v-else class="empty-note">
           <el-icon><ChatDotRound /></el-icon>
           <span>记录一次谈话后，这里会自动显示最近动态。</span>
+          <button type="button" class="empty-note__action" @click="navigate('/talks')">记一次谈话</button>
         </div>
       </article>
 
@@ -225,6 +238,7 @@
         <div v-else class="empty-note">
           <el-icon><User /></el-icon>
           <span>在设置或学生档案里登记班级后，这里会出现常用入口。</span>
+          <button type="button" class="empty-note__action" @click="navigate('/settings?tab=profile')">去设置班级</button>
         </div>
       </article>
     </section>
@@ -274,7 +288,10 @@ import { managedClasses } from '../utils/classList'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
+import SetupProgress from '../components/home/SetupProgress.vue'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
+import { buildHomeSetupSteps, shouldShowHomeSetup } from '../utils/homeSetup'
+import { hasDemoData } from '../utils/demoState'
 
 const store = useAppStore()
 // 单班能力：班委端只展示当前班工作台，隐藏跨班卡片与多班统计（R8）。
@@ -391,6 +408,17 @@ const visibleKpiItems = computed(() => {
     return numbers.some((n) => Number(n) > 0)
   })
 })
+
+/** 继续搭建：只从真实数据推导；演示工作区不催「补真实资料」。 */
+const setupSteps = computed(() => buildHomeSetupSteps(store, { singleClass }))
+const setupVisible = computed(() => !hasDemoData(store) && shouldShowHomeSetup(store, { singleClass }))
+
+/** 首次使用：两个版本各自的三步，避免班委端出现「补充成绩」这种不适用的引导。 */
+const onboardingSteps = computed(() => (
+  singleClass
+    ? ['核对本班信息与班级职务', '导入本班学生名单', '录一次考勤或记一次谈话']
+    : ['导入学生名单', '补充成绩与课表', '日常记录随时补']
+))
 
 const todoText = computed(() => {
   if (!todayTasks.value.length) return '今日无待办'
@@ -971,6 +999,22 @@ onMounted(() => {
   border: 1px solid var(--line-2);
   border-radius: var(--r-sm);
   font-size: 13px;
+}
+
+.empty-note__action {
+  margin-left: auto;
+  flex: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.empty-note__action:hover {
+  text-decoration: underline;
 }
 
 .quick-actions {
