@@ -1,4 +1,5 @@
 [
+  "src/main/appIpc.js",
   "src/main/atomicWrite.js",
   "src/main/attachmentsIpc.js",
   "src/main/autoUpdater.js",

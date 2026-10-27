@@ -114,12 +114,18 @@ const RESET_RUNTIME_ONLY = new Set([
   'declarative_performance_observer.db', 'declarative_performance_observer.db-journal'
 ])
 
-/** 诊断报告落点 */
+/** 诊断报告落点
+ * @param {any} userDataDir
+ */
 function diagnosticsDir(userDataDir) {
   return defaultPath.join(userDataDir, 'diagnostics')
 }
 
-/** 递归数文件条数；目录不存在或读不动时返回 null，让界面显示“无法统计”。 */
+/** 递归数文件条数；目录不存在或读不动时返回 null，让界面显示“无法统计”。
+ * @param {any} dir
+ * @param {any} fs
+ * @param {any} path
+ */
 function countFiles(dir, fs, path) {
   let total = 0
   try {
@@ -143,6 +149,11 @@ function countFiles(dir, fs, path) {
  * 用户亲手选过的备份目录若位于 userData 内，返回它的一级目录名。
  * 恢复出厂会跳过这一项，避免把用户自己的文件夹当成应用数据递归删除。
  */
+/**
+ * @param {any} userData
+ * @param {any} fs
+ * @param {any} path
+ */
 function protectedBackupTopLevel(userData, fs, path) {
   try {
     const config = JSON.parse(fs.readFileSync(path.join(userData, 'backup-dir.json'), 'utf8'))
@@ -156,9 +167,13 @@ function protectedBackupTopLevel(userData, fs, path) {
   }
 }
 
-/** 恢复出厂影响预览里可由主进程统计的那部分。 */
+/** 恢复出厂影响预览里可由主进程统计的那部分。
+ * @param {any} userData
+ * @param {any} fs
+ * @param {any} path
+ */
 function factoryResetStats(userData, fs, path) {
-  const count = name => countFiles(path.join(userData, name), fs, path)
+  const count = (/** @type {any} */ name) => countFiles(path.join(userData, name), fs, path)
   const attachmentDirs = ['documents', 'policy-files', 'comp-files', 'photos', 'attachments']
   const attachmentCounts = attachmentDirs.map(count)
   return {
@@ -167,7 +182,7 @@ function factoryResetStats(userData, fs, path) {
     diagnostics: count('diagnostics'),
     attachments: attachmentCounts.some(value => value == null)
       ? null
-      : attachmentCounts.reduce((sum, value) => sum + value, 0)
+      : attachmentCounts.reduce((/** @type {any} */ sum, /** @type {any} */ value) => sum + value, 0)
   }
 }
 
@@ -179,6 +194,7 @@ function factoryResetStats(userData, fs, path) {
  * 抄第二遍的下场是两份报告里的目录占用、崩溃清单慢慢长得不一样，
  * 而排查时正是拿这两份互相对照的。
  */
+/** @param {any} o */
 function collectMainInfo({ app, fs, path, userDataDir, now }) {
   const modelsDir = path.join(userDataDir, 'models')
   const reportsDir = crashReportsDir(userDataDir)
@@ -192,7 +208,7 @@ function collectMainInfo({ app, fs, path, userDataDir, now }) {
     }
   } catch (_) {}
 
-  const crashes = listCrashReports({ dir: reportsDir, fs, path }).slice(0, 5).map((c) => {
+  const crashes = listCrashReports({ dir: reportsDir, fs, path }).slice(0, 5).map((/** @type {any} */ c) => {
     let tail = ''
     try {
       tail = tailLines(fs.readFileSync(path.join(reportsDir, c.file), 'utf8'), 12)
@@ -249,6 +265,7 @@ function collectMainInfo({ app, fs, path, userDataDir, now }) {
   }
 }
 
+/** @param {any} o */
 function registerAppIpc({
   ipcMain,
   assertTrusted,
@@ -262,18 +279,18 @@ function registerAppIpc({
   getAbnormalExit = () => false,
   now = () => new Date()
 }) {
-  ipcMain.handle('app:version', (event) => {
+  ipcMain.handle('app:version', (/** @type {any} */ event) => {
     assertTrusted(event)
     return app.getVersion()
   })
 
-  ipcMain.handle('app:bootInfo', (event) => {
+  ipcMain.handle('app:bootInfo', (/** @type {any} */ event) => {
     assertTrusted(event)
     return { id: process.env.EDU_E2E === '1' ? '' : APP_BOOT_ID }
   })
 
   // 启动自检（P1-5 / 愿景 F3）：上次异常退出 + 存在完整备份时，渲染层给恢复提示。
-  ipcMain.handle('app:startupHealth', (event) => {
+  ipcMain.handle('app:startupHealth', (/** @type {any} */ event) => {
     assertTrusted(event)
     const backup = path.join(userDataDir(), 'backups', '最新完整备份.zip')
     let hasBackup = false
@@ -281,7 +298,7 @@ function registerAppIpc({
     return { abnormalExit: getAbnormalExit(), hasBackup }
   })
 
-  ipcMain.handle('app:userDataPath', (event) => {
+  ipcMain.handle('app:userDataPath', (/** @type {any} */ event) => {
     assertTrusted(event)
     return app.getPath('userData')
   })
@@ -304,7 +321,7 @@ function registerAppIpc({
    * 诊断报告里那段文字是将就着看的，卡片不是 —— 用户就是拿这张卡判断
    * "要不要清一清"的，把"没权限看"说成"0 B"，他会以为里面没东西。
    */
-  ipcMain.handle('app:storageInfo', (event) => {
+  ipcMain.handle('app:storageInfo', (/** @type {any} */ event) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
     if (!fs.existsSync(userData)) {
@@ -332,9 +349,9 @@ function registerAppIpc({
    * `category` 只能命中上面的白名单；路径由主进程拼，渲染层不能传任意目录。
    * 删除失败逐项返回，不把“部分成功”说成整体成功。
    */
-  ipcMain.handle('app:cleanupStorageCategory', async (event, category) => {
+  ipcMain.handle('app:cleanupStorageCategory', async (/** @type {any} */ event, /** @type {any} */ category) => {
     assertTrusted(event)
-    const names = STORAGE_CLEANUP_DIRS[String(category || '')]
+    const names = (/** @type {Record<string, string[]>} */ (STORAGE_CLEANUP_DIRS))[String(category || '')]
     if (!names) return { ok: false, error: '这一类数据不支持在这里直接清理' }
 
     const userData = app.getPath('userData')
@@ -355,7 +372,7 @@ function registerAppIpc({
       : { ok: true, removedBytes }
   })
 
-  ipcMain.handle('app:openPath', async (event, p) => {
+  ipcMain.handle('app:openPath', async (/** @type {any} */ event, /** @type {any} */ p) => {
     assertTrusted(event)
     const userData = path.resolve(app.getPath('userData'))
     // 闸门在 trust.js 的 isInsideDir：比到分隔符，否则 ".../userData-evil"
@@ -366,7 +383,7 @@ function registerAppIpc({
     return await shell.openPath(path.resolve(String(p || '')))
   })
 
-  ipcMain.handle('app:factoryReset', async (event) => {
+  ipcMain.handle('app:factoryReset', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
     const failed = []
@@ -412,7 +429,7 @@ function registerAppIpc({
    * 重置的时候不敢按，或者按了之后以为附件也没了。
    * 清单本体在主进程（就在 `FACTORY_RESET_KEEP` 旁边），界面只负责显示。
    */
-  ipcMain.handle('app:factoryResetInfo', async (event) => {
+  ipcMain.handle('app:factoryResetInfo', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
     return {
@@ -434,7 +451,7 @@ function registerAppIpc({
    * （见 diagnosticPackage 的 `scrubErrors`），只有 txt 这条路漏了。
    * 所以这里复用**同一份**清洗函数，而不是各写一遍脱敏规则。
    */
-  ipcMain.handle('app:diagnostics', async (event, rendererInfo) => {
+  ipcMain.handle('app:diagnostics', async (/** @type {any} */ event, /** @type {any} */ rendererInfo) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
     const collected = collectMainInfo({ app, fs, path, userDataDir: userData, now: now() })
@@ -471,7 +488,7 @@ function registerAppIpc({
    * rendererInfo 里**不要**带授权码（见 Settings.vue 的调用点：只传档位名与
    * 是否已激活两个值）。即便真的传进来，settings 那一侧也会被 SECRET_KEY_RE 拦掉。
    */
-  ipcMain.handle('app:exportDiagnosticPackage', async (event, payload) => {
+  ipcMain.handle('app:exportDiagnosticPackage', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
     const p = payload && typeof payload === 'object' ? payload : {}
@@ -507,7 +524,7 @@ function registerAppIpc({
    * 让用户在确认导出前先看到清单 —— 而不是导出完了才发现里面装了什么。
    * 复用 buildReadme（与打包时同一份内容，不另抄清单）。
    */
-  ipcMain.handle('app:diagnosticPackagePreview', (event, payload) => {
+  ipcMain.handle('app:diagnosticPackagePreview', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const p = payload && typeof payload === 'object' ? payload : {}
     const readme = buildReadme({
