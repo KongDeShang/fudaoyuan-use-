@@ -57,6 +57,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // 渲染层要 import src/shared/ 下的纯逻辑（附件分块等，与主进程共用一份），
+    // 而 vite 的 root 是 src/renderer —— 显式放行仓库根，避免 dev 下被 fs 白名单拦掉。
+    fs: { allow: [resolve(projectRoot)] },
     /**
      * **端口被占时必须报错退出，不许换一个口。**
      *
@@ -80,7 +83,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(projectRoot, 'src/renderer/src')
+      '@': resolve(projectRoot, 'src/renderer/src'),
+      '@shared': resolve(projectRoot, 'src/shared')
     }
   },
   test: {

@@ -68,11 +68,12 @@ import {
   applyIncomingOperations, buildConflictResolution, buildWireOperations,
   detectLocalConflicts, maxSequenceByDevice
 } from './cadreSync'
-import { manifestOf, missingSha256s } from './syncAttachments'
+import { manifestOf, missingSha256s, fetchChunkedAttachment } from './syncAttachments'
 import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncResolveConflict,
   cadreSyncSetOutbox, cadreSyncSetAttachments, cadreSyncListAttachments, cadreSyncGetAttachment,
+  cadreSyncStatAttachment, cadreSyncGetAttachmentChunk,
   cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, cadreSyncRevoke, onCadreSyncIncoming
 } from '../../utils/cadreSyncBridge'
 import { addAttachmentFile } from '../../utils/ebridge'
@@ -209,6 +210,53 @@ function b64ToBytes(b64) {
   return bytes
 }
 
+/**
+ * 拉取单个附件：首选分块（B3-1），分块不可用回退整读。失败返回 null。
+ * @param {{host:string, port:number, deviceId:string}} target
+ * @param {string} sha
+ * @param {any} statBody stat 结果（可能为 null）
+ * @returns {Promise<{bytes:Uint8Array, ownerType:string, ownerId:string, name:string, category:string, sensitive:boolean}|null>}
+ */
+async function fetchOneAttachment(target, sha, statBody) {
+  const chunked = await fetchChunkedAttachment({
+    sha256: sha,
+    stat: async () => ({ ok: !!statBody, bytes: Number(statBody && statBody.bytes) || 0 }),
+    getChunk: async (s, offset, length) => {
+      const r = await cadreSyncGetAttachmentChunk({
+        host: target.host, port: target.port, peerDeviceId: target.deviceId,
+        sha256: s, offset, length
+      })
+      const b = (r.ok && r.body && r.body.ok === true) ? r.body : null
+      return b ? { ok: true, offset: Number(b.offset) || 0, data: String(b.data || '') } : { ok: false }
+    }
+  })
+
+  if (chunked.ok && chunked.bytes) {
+    return {
+      bytes: chunked.bytes,
+      ownerType: String(statBody?.ownerType || ''),
+      ownerId: String(statBody?.ownerId || ''),
+      name: String(statBody?.name || ''),
+      category: String(statBody?.category || 'other'),
+      sensitive: statBody?.sensitive === true
+    }
+  }
+
+  // 分块不可用（对端或本端不支持）→ 回退整读，老路径不回归。
+  const got = await cadreSyncGetAttachment({
+    host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256: sha
+  })
+  if (!got.ok || !got.body || got.body.ok !== true || !got.body.data) return null
+  return {
+    bytes: b64ToBytes(got.body.data),
+    ownerType: String(got.body.ownerType || ''),
+    ownerId: String(got.body.ownerId || ''),
+    name: String(got.body.name || ''),
+    category: String(got.body.category || 'other'),
+    sensitive: got.body.sensitive === true
+  }
+}
+
 /** 附件按 SHA256 去重拉取：本地没有的才向对端取，已有一律不重传。 */
 async function syncAttachments(target) {
   const local = Array.isArray(store.attachments) ? store.attachments : []
@@ -218,29 +266,35 @@ async function syncAttachments(target) {
   if (!remoteManifest.length) return 0
   let fetched = 0
   for (const sha of missingSha256s(local, remoteManifest)) {
-    const got = await cadreSyncGetAttachment({
+    // 先 stat 拿大小与元数据；分块可用时用它，分块失败时元数据仍可复用。
+    const statRes = await cadreSyncStatAttachment({
       host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256: sha
     })
-    if (!got.ok || !got.body || got.body.ok !== true || !got.body.data) continue
+    const statBody = (statRes.ok && statRes.body && statRes.body.ok === true) ? statRes.body : null
+
+    const got = await fetchOneAttachment(target, sha, statBody)
+    if (!got) continue
+    const { bytes, ownerType, ownerId, name, category, sensitive } = got
+
     const saved = await addAttachmentFile({
-      ownerType: got.body.ownerType,
-      ownerId: got.body.ownerId,
-      name: got.body.name,
-      buffer: b64ToBytes(got.body.data)
+      ownerType,
+      ownerId,
+      name,
+      buffer: bytes
     })
     if (!saved || saved.ok !== true) continue
     const meta = {
       id: uid('att'),
-      ownerType: String(got.body.ownerType || ''),
-      ownerId: String(got.body.ownerId || ''),
-      category: String(got.body.category || 'other'),
-      name: String(got.body.name || ''),
+      ownerType,
+      ownerId,
+      category,
+      name,
       storedName: String(saved.storedName || ''),
       ext: String(saved.ext || ''),
-      bytes: Number(got.body.bytes) || 0,
+      bytes: Number(bytes.length) || 0,
       sha256: sha,
       caption: '',
-      sensitive: got.body.sensitive === true,
+      sensitive,
       sort: local.length + 1,
       addedAt: new Date().toISOString(),
       addedBy: 'sync',

@@ -90,6 +90,18 @@ export async function cadreSyncGetAttachment(payload) {
   return await api().getAttachment(payload)
 }
 
+/** @param {any} payload */
+export async function cadreSyncStatAttachment(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().statAttachment(payload)
+}
+
+/** @param {any} payload */
+export async function cadreSyncGetAttachmentChunk(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().getAttachmentChunk(payload)
+}
+
 /** @param {{remoteDeviceId:string, sequence:number}} payload */
 export async function cadreSyncAdvanceCursor(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }

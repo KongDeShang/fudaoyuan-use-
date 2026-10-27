@@ -6,7 +6,7 @@
 // @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
 
 const { createSyncRuntime } = require('./syncRuntime')
-const { pairWith, pullFrom, pushTo, listAttachments, getAttachment } = require('./syncClient')
+const { pairWith, pullFrom, pushTo, listAttachments, getAttachment, statAttachment, getAttachmentChunk } = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const dgram = require('dgram')
 const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
@@ -239,6 +239,46 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         classId: peer.classId,
         token: session.token,
         sha256: String((payload && payload.sha256) || '')
+      }
+    })
+  })
+
+  ipcMain.handle('cadre-sync:stat-attachment', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await statAttachment({
+      host,
+      port,
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        sha256: String((payload && payload.sha256) || '')
+      }
+    })
+  })
+
+  ipcMain.handle('cadre-sync:get-attachment-chunk', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await getAttachmentChunk({
+      host,
+      port,
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        sha256: String((payload && payload.sha256) || ''),
+        offset: Number((payload && payload.offset) || 0),
+        length: Number((payload && payload.length) || 0)
       }
     })
   })

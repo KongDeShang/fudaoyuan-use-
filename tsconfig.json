@@ -9,6 +9,10 @@
     "strict": false,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "paths": {
+      "@/*": ["./src/renderer/src/*"],
+      "@shared/*": ["./src/shared/*"]
+    },
     "types": [
       "node"
     ]

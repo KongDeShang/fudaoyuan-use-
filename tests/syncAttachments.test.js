@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findBySha256, manifestOf, missingSha256s
+  findBySha256, manifestOf, missingSha256s, fetchChunkedAttachment
 } from '../src/renderer/src/apps/cadre/syncAttachments.js'
 
 describe('附件按 SHA256 去重同步（S-1 纯逻辑）', () => {
@@ -38,5 +38,60 @@ describe('附件按 SHA256 去重同步（S-1 纯逻辑）', () => {
     const m = manifestOf([a({ sha256: 'e'.repeat(64) })])
     expect(findBySha256(m, 'E'.repeat(64))).toMatchObject({ sha256: 'e'.repeat(64) })
     expect(findBySha256(m, 'f'.repeat(64))).toBeNull()
+  })
+})
+
+describe('附件分块下载编排（B3-1）', () => {
+  const sha = 'a'.repeat(64)
+  const total = 5
+  const chunkSize = 2
+  const chunks = [
+    { offset: 0, data: [1, 2] },
+    { offset: 2, data: [3, 4] },
+    { offset: 4, data: [5] }
+  ]
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64')
+  const decode = (b) => new Uint8Array(Buffer.from(b, 'base64'))
+
+  const statOk = async () => ({ ok: true, bytes: total })
+  const chunkOk = async (s, offset) => {
+    const c = chunks.find(x => x.offset === offset)
+    return { ok: !!c, offset, data: c ? b64(new Uint8Array(c.data)) : '' }
+  }
+
+  it('分块拉齐后 sha256 一致即成功，拼回原字节', async () => {
+    const res = await fetchChunkedAttachment({
+      sha256: sha, stat: statOk, getChunk: chunkOk, chunkSize,
+      b64ToBytes: decode, sha256Of: async () => sha
+    })
+    expect(res.ok).toBe(true)
+    expect(Array.from(res.bytes)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('某块失败后从断点续传，不重拉已收到的块', async () => {
+    let failFirst = true
+    const requested = []
+    const res = await fetchChunkedAttachment({
+      sha256: sha,
+      stat: statOk,
+      getChunk: async (s, offset) => {
+        requested.push(offset)
+        if (failFirst && offset === 2) { failFirst = false; return { ok: false } }
+        const c = chunks.find(x => x.offset === offset)
+        return { ok: !!c, offset, data: c ? b64(new Uint8Array(c.data)) : '' }
+      },
+      chunkSize, maxRetries: 3, b64ToBytes: decode, sha256Of: async () => sha
+    })
+    expect(res.ok).toBe(true)
+    expect(requested).toEqual([0, 2, 2, 4])
+  })
+
+  it('sha256 不符拒绝落盘', async () => {
+    const res = await fetchChunkedAttachment({
+      sha256: sha, stat: statOk, getChunk: chunkOk, chunkSize,
+      b64ToBytes: decode, sha256Of: async () => 'b'.repeat(64)
+    })
+    expect(res.ok).toBe(false)
+    expect(res.reason).toContain('校验失败')
   })
 })

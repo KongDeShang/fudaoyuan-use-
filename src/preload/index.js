@@ -159,6 +159,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setAttachments: (payload) => ipcRenderer.invoke('cadre-sync:set-attachments', payload),
     listAttachments: (payload) => ipcRenderer.invoke('cadre-sync:list-attachments', payload),
     getAttachment: (payload) => ipcRenderer.invoke('cadre-sync:get-attachment', payload),
+    statAttachment: (payload) => ipcRenderer.invoke('cadre-sync:stat-attachment', payload),
+    getAttachmentChunk: (payload) => ipcRenderer.invoke('cadre-sync:get-attachment-chunk', payload),
     advanceCursor: (payload) => ipcRenderer.invoke('cadre-sync:advance-cursor', payload),
     discover: (payload) => ipcRenderer.invoke('cadre-sync:discover', payload),
     conflict: (payload) => ipcRenderer.invoke('cadre-sync:conflict', payload),
