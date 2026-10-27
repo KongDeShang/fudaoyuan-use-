@@ -17,10 +17,12 @@ import { getExpressionDensity, maxEmojiFor } from './expressionDensity'
 
 const REPAIR_OPENERS = ['我没完全接住', '这句我还没接稳', '我暂时没对上']
 const SUBJECT_OPENERS = ['你问的是', '你想确认的是', '我理解你想问', '换句话说，你想查']
+/** @param {any} text */
 function firstLine(text) {
   return String(text || '').split('\n').find(Boolean) || ''
 }
 
+/** @param {any} history */
 function recentAssistantOpenings(history, size = 5) {
   const out = []
   for (const m of (Array.isArray(history) ? history : []).slice(-size * 2)) {
@@ -31,6 +33,7 @@ function recentAssistantOpenings(history, size = 5) {
   return out.slice(-size)
 }
 
+/** @param {any} list @param {any} used */
 function pickUnused(list, used, seed = 0) {
   const recent = used.join('|')
   const start = Math.abs(Number(seed) || 0) % list.length
@@ -41,6 +44,7 @@ function pickUnused(list, used, seed = 0) {
   return list[start]
 }
 
+/** @param {any} routeDecision @param {any} answer */
 function speechActFor(routeDecision, answer) {
   const route = String(routeDecision?.route || '')
   const id = String(answer?.id || '')
@@ -52,6 +56,7 @@ function speechActFor(routeDecision, answer) {
   return 'data'
 }
 
+/** @param {any} routeDecision @param {any} answer */
 function toneFor(routeDecision, answer) {
   if (answer?.id === 'help' || routeDecision?.route === 'clarify') return 'calm'
   if (routeDecision?.intent === 'emotion') return 'warm'
@@ -112,11 +117,12 @@ export function renderReply(text, plan = {}, history = [], seed = 0) {
 }
 
 /** 用户明确拒绝上一条建议后，不再重复同一排入口。 */
-export function isRejectingSuggestion(question) {
+export function isRejectingSuggestion(/** @type {any} */ question) {
   return /^(不用了|先不用|不需要|算了|别查了|换个吧|不看了)[。！!，,\s]*$/.test(String(question || '').trim())
 }
 
 /** 给测试和埋点用：一条回答是否满足“最多一个问句”。 */
+/** @param {any} text @param {any} [plan] */
 export function replyPlanIssues(text, plan = {}) {
   const out = []
   if (countQuestions(text) > 1) out.push('question:multiple')

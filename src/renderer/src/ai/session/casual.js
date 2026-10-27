@@ -27,7 +27,7 @@ const WRITING_HINT_RE = /帮我写|帮我拟|帮我改|怎么写|如何写|起�
 const METHOD_QUESTION_RE = /(?:怎么|如何|怎样|该怎么|应该怎么|要不要|能不能).{0,20}(?:处理|管|带|沟通|谈话|谈心|引导|帮助|开导|调解|安排|组织|安抚|回应|写|拟|做|说|开口|谈|聊|办|提高|提升|改善|避免|预防|应对|辅导|帮扶)/
 
 /** 入口轻判据：点名学生（名字在名册里）或含数据语境词 → 不走自由对话 */
-export function looksCasualChat(question, students = []) {
+export function looksCasualChat(/** @type {any} */ question, students = /** @type {any[]} */ ([])) {
   const s = String(question || '').trim()
   if (!s) return false
   const list = Array.isArray(students) ? students : []
@@ -82,7 +82,7 @@ export function prefersFastAnswer(question, tierId) {
  *      （"张伟" → "张*"）—— 用户要的是写作帮助，不是让我们复述学生隐私；
  *      非写作的断言（"我觉得丁一最近状态不错"）仍整段拒绝。
  */
-export function guardCasualText(text, knownEntities = []) {
+export function guardCasualText(/** @type {any} */ text, knownEntities = /** @type {any[]} */ ([])) {
   const t = String(text || '').trim()
   if (!t) return { ok: false, reason: 'empty' }
   const names = [...new Set(knownEntities.map(n => String(n || '')).filter(n => n.length >= 2))]
@@ -97,7 +97,7 @@ export function guardCasualText(text, knownEntities = []) {
 }
 
 /** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
-export function buildCasualPrompt(question, history = [], opts = {}) {
+export function buildCasualPrompt(/** @type {any} */ question, history = /** @type {any[]} */ ([]), opts = /** @type {any} */ ({})) {
   const short = String(opts.tierId || '') === 'plus' || opts.fast === true
   const lengthPreference = opts.answerLength || getAnswerLength()
   const lines = [
@@ -121,7 +121,7 @@ export function buildCasualPrompt(question, history = [], opts = {}) {
 }
 
 /** 自由对话的展示清洗：只处理模型排版与特殊 token，不改事实。 */
-export function cleanCasualText(text) {
+export function cleanCasualText(/** @type {any} */ text) {
   let s = String(text || '')
   const userCut = s.search(/<<\s*\/?user/i)
   if (userCut >= 0) s = s.slice(0, userCut)
@@ -254,8 +254,8 @@ export function trimDegenerateRepetition(text) {
   const parts = (s.match(/[^。！？!?\n]+[。！？!?]?|\n+/g) || [])
     .map(p => p.trim())
     .filter(Boolean)
-  const visible = p => p.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '')
-  const key = p => p.replace(/\s+/g, '').replace(/[“”"'`]/g, '')
+  const visible = (/** @type {any} */ p) => p.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '')
+  const key = (/** @type {any} */ p) => p.replace(/\s+/g, '').replace(/[“”"'`]/g, '')
 
   // ① 只剩括号/标点的碎块直接去掉
   const kept = []
@@ -386,6 +386,6 @@ export function casualFailureText() {
   return '这次没把回答组织好。你可以换一种更具体的问法。'
 }
 
-export function needsHistoryContext(question) {
+export function needsHistoryContext(/** @type {any} */ question) {
   return /(上次|刚才|之前).{0,8}(那个事|那个人|说的|问的)|那个事|那个人/.test(String(question || ''))
 }

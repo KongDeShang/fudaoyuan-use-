@@ -11,6 +11,7 @@ import { isRejectingSuggestion, planConversation, renderReply } from '../../util
  */
 
 /** 把 answer.tierGap 翻译成三件界面要用的东西：旗子、按钮动作、淡字提示。 */
+/** @param {any} answer @param {{opts?:any, modelState:any, modelTierId:any}} o */
 export function applyTierGap(answer, { opts = {}, modelState, modelTierId }) {
   const o = /** @type {any} */ (opts)
   let tierGap = false
@@ -35,6 +36,7 @@ export function applyTierGap(answer, { opts = {}, modelState, modelTierId }) {
 }
 
 /** 事实定型后只调整“怎么说”；返回新的 answer（必要时清掉被拒绝的建议）。 */
+/** @param {any} answer @param {{q:any, routeDecision:any, history:any, viaModel:any, context:any, turn:any}} o */
 export function applyReplyPlan(answer, { q, routeDecision, history, viaModel, context, turn }) {
   const plan = planConversation({
     question: q,
@@ -61,6 +63,7 @@ export function applyReplyPlan(answer, { q, routeDecision, history, viaModel, co
 }
 
 /** 打字机上屏；任何异常都退化成整段显示，绝不丢掉答案。 */
+/** @param {{msg:any, answer:any, ctrl:any, streamed:any, opts?:any}} o */
 export async function streamFinalAnswer({ msg, answer, ctrl, streamed, opts = {} }) {
   const o = /** @type {any} */ (opts)
   const shownText = displayText(answer.text, answer.cards)
