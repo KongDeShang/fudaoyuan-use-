@@ -76,6 +76,7 @@ export function zongceAvgOf(index, name) {
  *   同分谁排在前面取决于稳定排序）
  * @param {any} index buildScoreIndex / buildZongceIndex 的结果
  * @param {'score'|'zongce'} domain
+ * @param {any} [creditOptions]
  */
 export function buildValueMap(students, index, domain, creditOptions = null) {
   const map = new Map()

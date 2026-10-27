@@ -26,15 +26,23 @@ import { attType, isAbsent } from './attendanceFields'
 import { isPsychCrisis, isPsychWatch } from './psych'
 
 /** 记录与学生匹配：优先 studentId，退回 studentName（全项目既有约定）。 */
-const matches = (rec, stu) => rec && (rec.studentId === stu.id || rec.studentName === stu.name)
+const matches = (/** @type {any} */ rec, /** @type {any} */ stu) => rec && (rec.studentId === stu.id || rec.studentName === stu.name)
 
+/**
+ * @param {any} list
+ * @param {any} stu
+ */
 function countMatches(list, stu) {
   let n = 0
   for (const r of list || []) if (matches(r, stu)) n++
   return n
 }
 
-/** 带谓词过滤的计数：只数"匹配该生 且 满足条件"的记录（如考勤异常）。 */
+/** 带谓词过滤的计数：只数"匹配该生 且 满足条件"的记录（如考勤异常）。
+ * @param {any} list
+ * @param {any} stu
+ * @param {any} pred
+ */
 function countMatchesBy(list, stu, pred) {
   let n = 0
   for (const r of list || []) if (pred(r) && matches(r, stu)) n++
@@ -45,31 +53,32 @@ function countMatchesBy(list, stu, pred) {
  * 表格列定义（供视图渲染与导出；kind 决定"最优值"的语义与高亮方向）。
  */
 export const COMPARE_COLUMNS = [
-  { key: 'weightedAvg', label: '加权平均分', kind: 'num', better: 'high', fmt: v => v == null ? '-' : Number(v).toFixed(2) },
-  { key: 'gpa', label: 'GPA', kind: 'num', better: 'high', fmt: v => v == null ? '-' : Number(v).toFixed(2) },
-  { key: 'classRankScore', label: '学业·班级排名', kind: 'rank', fmt: v => v ? `第 ${v} 名` : '-' },
-  { key: 'majorRankScore', label: '学业·专业排名', kind: 'rank', fmt: v => v ? `第 ${v} 名` : '-' },
-  { key: 'zongceAvg', label: '综测平均分', kind: 'num', better: 'high', fmt: v => v == null ? '-' : Number(v).toFixed(2) },
-  { key: 'classRankZongce', label: '综测·班级排名', kind: 'rank', fmt: v => v ? `第 ${v} 名` : '-' },
-  { key: 'majorRankZongce', label: '综测·专业排名', kind: 'rank', fmt: v => v ? `第 ${v} 名` : '-' },
-  { key: 'absentCount', label: '考勤异常', kind: 'num', better: 'low', fmt: v => `${v} 次` },
-  { key: 'talkCount', label: '谈话次数', kind: 'num', better: 'high', fmt: v => `${v} 次` },
-  { key: 'honorCount', label: '荣誉数', kind: 'num', better: 'high', fmt: v => `${v} 项` }
+  { key: 'weightedAvg', label: '加权平均分', kind: 'num', better: 'high', fmt: (/** @type {any} */ v) => v == null ? '-' : Number(v).toFixed(2) },
+  { key: 'gpa', label: 'GPA', kind: 'num', better: 'high', fmt: (/** @type {any} */ v) => v == null ? '-' : Number(v).toFixed(2) },
+  { key: 'classRankScore', label: '学业·班级排名', kind: 'rank', fmt: (/** @type {any} */ v) => v ? `第 ${v} 名` : '-' },
+  { key: 'majorRankScore', label: '学业·专业排名', kind: 'rank', fmt: (/** @type {any} */ v) => v ? `第 ${v} 名` : '-' },
+  { key: 'zongceAvg', label: '综测平均分', kind: 'num', better: 'high', fmt: (/** @type {any} */ v) => v == null ? '-' : Number(v).toFixed(2) },
+  { key: 'classRankZongce', label: '综测·班级排名', kind: 'rank', fmt: (/** @type {any} */ v) => v ? `第 ${v} 名` : '-' },
+  { key: 'majorRankZongce', label: '综测·专业排名', kind: 'rank', fmt: (/** @type {any} */ v) => v ? `第 ${v} 名` : '-' },
+  { key: 'absentCount', label: '考勤异常', kind: 'num', better: 'low', fmt: (/** @type {any} */ v) => `${v} 次` },
+  { key: 'talkCount', label: '谈话次数', kind: 'num', better: 'high', fmt: (/** @type {any} */ v) => `${v} 次` },
+  { key: 'honorCount', label: '荣誉数', kind: 'num', better: 'high', fmt: (/** @type {any} */ v) => `${v} 项` }
 ]
 
 /**
  * 生成对比行。传入的集合来自 appStore（students/scores/zongce/attendance/talks/
  * honor/warnhelp/focus/psych）。students 的顺序即输出的顺序。
  */
+/** @param {any} input */
 export function buildCompareRows({
   students, scores, zongce, attendance, talks, honor, warnhelp, focus, psych,
   courses = [], timetable = [], settings = /** @type {any} */ ({}), classOf = null
 }) {
-  const stus = students || []
+  const stus = /** @type {any[]} */ (students || [])
   const creditOptions = buildCreditResolvers({
     courses,
     timetable,
-    classOf: classOf || ((name) => (stus.find(s => s.name === name) || {}).class || ''),
+    classOf: classOf || ((/** @type {any} */ name) => (stus.find((/** @type {any} */ s) => s.name === name) || {}).class || ''),
     fallbackTerm: settings.semesterLabel || ''
   })
   const scoreIndex = buildScoreIndex(scores || [])
@@ -81,19 +90,19 @@ export function buildCompareRows({
 
   return stus.map(stu => {
     const recs = scoreRecsOf(scoreIndex, stu.name)
-    const gpa = recs.length ? computeScoreStats(recs, creditOptions).gpa : null
+    const gpa = recs.length ? computeScoreStats(recs, /** @type {any} */ (creditOptions)).gpa : null
 
     // 学业预警：取该生最后一条记录（录入序即最新），等级读 level/levelLabel
-    const warnList = (warnhelp || []).filter(w => matches(w, stu))
+    const warnList = (warnhelp || []).filter((/** @type {any} */ w) => matches(w, stu))
     const latestWarn = warnList[warnList.length - 1] || null
     const warnLevel = latestWarn
       ? (latestWarn.level || latestWarn.levelLabel || '有预警')
       : ''
 
     // 心理：有任意一条未缓解的危机/关注记录即算（与预警雷达同一口径）
-    const psychRecs = (psych || []).filter(p => matches(p, stu))
-    const crisis = psychRecs.some(p => isPsychCrisis(p))
-    const watch = !crisis && psychRecs.some(p => isPsychWatch(p))
+    const psychRecs = (psych || []).filter((/** @type {any} */ p) => matches(p, stu))
+    const crisis = psychRecs.some((/** @type {any} */ p) => isPsychCrisis(p))
+    const watch = !crisis && psychRecs.some((/** @type {any} */ p) => isPsychWatch(p))
 
     return {
       id: stu.id,
@@ -109,13 +118,13 @@ export function buildCompareRows({
       classRankZongce: rankOf(zongceRanks, stu, 'class', 'zongce'),
       majorRankZongce: rankOf(zongceRanks, stu, 'major', 'zongce'),
       // 考勤异常 = 缺勤 + 迟到（请假是正常申请，不计入异常）
-      absentCount: countMatchesBy(attendance, stu, r => isAbsent(r) || attType(r) === '迟到'),
+      absentCount: countMatchesBy(attendance, stu, (/** @type {any} */ r) => isAbsent(r) || attType(r) === '迟到'),
       talkCount: countMatches(talks, stu),
       honorCount: countMatches(honor, stu),
       warnLevel,
       crisis,
       watch,
-      focusFlag: (focus || []).some(f => matches(f, stu))
+      focusFlag: (focus || []).some((/** @type {any} */ f) => matches(f, stu))
     }
   })
 }

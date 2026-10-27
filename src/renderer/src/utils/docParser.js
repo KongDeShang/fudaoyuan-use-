@@ -39,17 +39,22 @@ const KIND_BY_EXT = {
   jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', bmp: 'image'
 }
 
+/** @param {any} name */
 export function extOf(name) {
   const m = String(name || '').match(/\.([A-Za-z0-9]+)$/)
   return m ? m[1].toLowerCase() : ''
 }
 
-/** 这份文件能不能提正文：'pdf' | 'docx' | 'text' | 'unsupported' */
+/** 这份文件能不能提正文：'pdf' | 'docx' | 'text' | 'unsupported'
+ * @param {any} name
+ */
 export function detectDocKind(name) {
-  return KIND_BY_EXT[extOf(name)] || 'unsupported'
+  return (/** @type {Record<string, string>} */ (KIND_BY_EXT))[extOf(name)] || 'unsupported'
 }
 
-/** 提不出正文的类型的说明文案（弹窗直接用，别在组件里再写一遍） */
+/** 提不出正文的类型的说明文案（弹窗直接用，别在组件里再写一遍）
+ * @param {any} name
+ */
 export function unsupportedNote(name) {
   const ext = extOf(name)
   return `${ext ? '.' + ext : '这个类型'} 的文件可以附在政策记录上，但这一版提不出正文` +
@@ -60,6 +65,7 @@ export function unsupportedNote(name) {
  * 正文截断。返回截断后的文本与是否截断过 —— 两个值一起给，
  * 因为调用方要能把"截断了"这件事说给用户听，而不是悄悄只存一半。
  */
+/** @param {any} text */
 export function truncateText(text, max = MAX_TEXT_CHARS) {
   const s = String(text == null ? '' : text)
   if (s.length <= max) return { text: s, truncated: false }
@@ -72,6 +78,7 @@ export function truncateText(text, max = MAX_TEXT_CHARS) {
  * 不能简单 `items.map(i => i.str).join('')`：一行结束的标志在 item.hasEOL 上，
  * 全拼起来会让行尾和下一行行首黏成一个词，检索时就再也搜不到了。
  */
+/** @param {any} items */
 export function pageTextFromItems(items) {
   let out = ''
   for (const it of items || []) {
@@ -98,6 +105,7 @@ export function pageTextFromItems(items) {
 const COMPAT_IDEOGRAPH = /[\u2E80-\u2FDF\uF900-\uFAFF]/
 const COMPAT_IDEOGRAPH_ALL = /[\u2E80-\u2FDF\uF900-\uFAFF]/g
 
+/** @param {any} text */
 export function unifyCompatIdeographs(text) {
   const s = String(text == null ? '' : text)
   if (!COMPAT_IDEOGRAPH.test(s)) return s
@@ -114,6 +122,7 @@ export function unifyCompatIdeographs(text) {
  *
  * 再顺手把康熙部首那类「同形不同码」的字归一（见上）—— 同一类坑，收在一处。
  */
+/** @param {any} text */
 export function cleanPageText(text) {
   return unifyCompatIdeographs(String(text || ''))
     .split('\n')
@@ -160,6 +169,7 @@ const defaultLoaders = {
     return { pages, truncated, totalPages }
   },
 
+  /** @param {any} buffer */
   async parseDocx(buffer) {
     const mammoth = await import('mammoth')
     // 浏览器构建（package.json 的 browser 字段）认 arrayBuffer，不认 Node 的 path
@@ -178,6 +188,7 @@ const defaultLoaders = {
 }
 
 /** 复用同一个 worker（模块级单例）。浏览器关掉进程就没了，不需要清理。 */
+/** @type {any} */
 let pdfWorker = null
 
 /**
@@ -194,6 +205,10 @@ let pdfWorker = null
  * 是打包后的真应用探针跑出来的（见 tests/docParser.test.js 的说明）。
  *
  * 清理失败**不许**影响已经取到的正文：那是资源问题，不是数据问题。
+ */
+/**
+ * @param {any} task
+ * @param {any} doc
  */
 async function releasePdfDocument(task, doc) {
   try {
@@ -220,6 +235,7 @@ async function releasePdfDocument(task, doc) {
  * **调用方必须在 finally 里调 release()** —— 不释放的话，这份文档会一直留在
  * worker 里（PDFDocumentProxy.cleanup() 并不把文档从 worker 里放掉）。
  */
+/** @param {any} buffer */
 export async function borrowPdfDocument(buffer) {
   const [lib, workerMod] = await Promise.all([
     import('pdfjs-dist'),
@@ -268,6 +284,7 @@ export function ocrLocalPaths() {
   return { langPath: base, workerPath: base + '/worker.min.js', corePath: base + '/core' }
 }
 
+/** @type {any} */
 let ocrWorker = null
 
 /** 借/建一个 tesseract worker（模块级单例，中文+英文）。 */
@@ -327,7 +344,7 @@ export async function __resetOcrWorker() {
 /**
  * @param {any} buffer
  * @param {{onProgress?:Function}} [opts]
- * @returns {Promise<{pages:Array, truncated:boolean}|null>}
+ * @returns {Promise<{pages:any[], truncated:boolean}|null>}
  */
 export async function ocrPdfScan(buffer, { onProgress } = {}) {
   const { doc, numPages, release } = await borrowPdfDocument(buffer)
@@ -371,8 +388,8 @@ const KIND_LABEL = { pdf: 'PDF', docx: 'Word 文档', text: '文本', image: '�
  * @param {{parsePdf?:Function, parseDocx?:Function, parseImage?:Function,
  *   scanOcr?:Function}} [opts.loaders] 测试注入用，默认走 defaultLoaders。
  *   写成 Function 而不是逐个签名：这一层只负责**调**它们，形状由各解析器自己定
- * @returns {Promise<{ok:true,kind,pages,chars,truncated,note,at} |
- *                   {ok:false,reason,error}>}
+ * @returns {Promise<{ok:true, kind:any, pages:any[], chars:number, truncated:boolean, note:string, at:string} |
+ *                   {ok:false, reason:string, error:string}>}
  *          reason: 'unsupported' 提不出正文的类型
  *                  'empty'       文件是空的
  *                  'failed'      解析器抛了（带 error 原文）
@@ -391,9 +408,9 @@ export async function parseDocumentFile(file, { onProgress, loaders = defaultLoa
   try {
     const buffer = await file.arrayBuffer()
     let raw
-    if (kind === 'pdf') raw = await loaders.parsePdf(buffer, { onProgress })
-    else if (kind === 'docx') raw = await loaders.parseDocx(buffer)
-    else if (kind === 'image') raw = await loaders.parseImage(file, { onProgress })
+    if (kind === 'pdf') raw = await (/** @type {any} */ (loaders)).parsePdf(buffer, { onProgress })
+    else if (kind === 'docx') raw = await (/** @type {any} */ (loaders)).parseDocx(buffer)
+    else if (kind === 'image') raw = await (/** @type {any} */ (loaders)).parseImage(file, { onProgress })
     else {
       const text = cleanPageText(new TextDecoder('utf-8').decode(buffer))
       raw = { pages: [{ n: null, text }], truncated: false }
@@ -426,12 +443,12 @@ export async function parseDocumentFile(file, { onProgress, loaders = defaultLoa
         const ocr = await (loaders.scanOcr
           ? loaders.scanOcr(buffer, { onProgress })
           : ocrPdfScan(buffer, { onProgress })).catch(() => null)
-        if (ocr && ocr.pages.some(p => (p.text || '').trim())) {
-          pages.splice(0, pages.length, ...ocr.pages.map(p => ({
+        if (ocr && ocr.pages.some((/** @type {any} */ p) => (p.text || '').trim())) {
+          pages.splice(0, pages.length, ...ocr.pages.map((/** @type {any} */ p) => ({
             n: p.n == null ? null : Number(p.n),
             text: p.text.slice(0, MAX_TEXT_CHARS)
           })))
-          chars = pages.reduce((a, p) => a + p.text.length, 0)
+          chars = pages.reduce((/** @type {any} */ a, /** @type {any} */ p) => a + p.text.length, 0)
           if (chars > MAX_TEXT_CHARS) { raw.truncated = true; chars = MAX_TEXT_CHARS }
           warnings.push('扫描件已自动图片识别（识别文字可能有误，可在详情页手动核对补充）')
         } else {
@@ -461,6 +478,10 @@ export async function parseDocumentFile(file, { onProgress, loaders = defaultLoa
 }
 
 /** 把解析器的异常翻成用户能懂的话；翻不出来就原样带上原文，别吞 */
+/**
+ * @param {any} error
+ * @param {any} kind
+ */
 export function readableParseError(error, kind) {
   const name = (error && error.name) || ''
   const msg = (error && error.message) || String(error || '')
@@ -469,7 +490,7 @@ export function readableParseError(error, kind) {
   if (kind === 'docx' && /zip|end of central directory/i.test(msg)) {
     return '这不是一份 .docx（老式 .doc 存不了文字，请另存为 .docx 或 PDF）'
   }
-  const label = KIND_LABEL[kind] || '文件'
+  const label = (/** @type {Record<string, string>} */ (KIND_LABEL))[kind] || '文件'
   return `解析${label}时出错：${msg || '未知原因'}`
 }
 
