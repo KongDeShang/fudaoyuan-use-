@@ -314,6 +314,7 @@
   "src/renderer/src/utils/photoDb.js",
   "src/renderer/src/utils/photoStore.js",
   "src/renderer/src/utils/pinyin.js",
+  "src/renderer/src/utils/policy.js",
   "src/renderer/src/utils/policyRefs.js",
   "src/renderer/src/utils/preUpdateBackup.js",
   "src/renderer/src/utils/psych.js",

@@ -22,7 +22,7 @@
  * 列全之后，`record.title` 这类取值才不再被当成「在 object 上乱取属性」。
  * @typedef {{id?:string, title?:string, docNo?:string, issuer?:string, category?:string,
  *   status?:string, date?:string, summary?:string, notes?:string, tags?:string,
- *   content?:string, parsed?:object, attachments?:Array}} PolicyRecord
+ *   content?:string, parsed?:object, attachments?:Array<any>}} PolicyRecord
  */
 
 import { splitTokens, joinTokens } from './nameList'
@@ -76,6 +76,7 @@ export { splitTokens as splitTags, joinTokens as joinTags } from './nameList'
  */
 export const PARSEABLE_EXT = ['pdf', 'docx', 'txt', 'md']
 
+/** @param {any} name */
 export function parseableExt(name) {
   return PARSEABLE_EXT.includes(extOf(name))
 }
@@ -99,6 +100,7 @@ export function parseableExt(name) {
 const PREVIEW_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp']
 const PREVIEW_TEXT_EXT = ['docx', 'txt', 'md']
 
+/** @param {any} name */
 export function previewKind(name) {
   const ext = extOf(name)
   if (ext === 'pdf') return 'pdf'
@@ -126,12 +128,13 @@ export const MAX_ATTACH_MB = 64
  * 一个字都没有，那时用户手打的「正文」才是这条记录唯一的正文 —— 有字才算有原文，
  * 空页不算。
  */
+/** @param {any} record */
 export function policyPages(record) {
   if (!record) return []
   const raw = record.parsed && Array.isArray(record.parsed.pages) ? record.parsed.pages : null
   const pages = raw
-    ? raw.filter(p => p && typeof p.text === 'string' && p.text)
-      .map(p => ({ n: p.n == null ? null : Number(p.n), text: p.text }))
+    ? raw.filter((/** @type {any} */ p) => p && typeof p.text === 'string' && p.text)
+      .map((/** @type {any} */ p) => ({ n: p.n == null ? null : Number(p.n), text: p.text }))
     : []
   if (pages.length) return pages
   const content = typeof record.content === 'string' ? record.content : ''
@@ -144,8 +147,9 @@ export function policyPages(record) {
  * 空串意味着「这份记录还没有可用正文」—— 调用方要据此说出来，
  * 而不是拿摘要顶上（摘要不是原文，链到它当出处就是假的）。
  */
+/** @param {any} record */
 export function policyText(record) {
-  return policyPages(record).map(p => p.text).join('\n')
+  return policyPages(record).map((/** @type {any} */ p) => p.text).join('\n')
 }
 
 /**
@@ -160,6 +164,7 @@ export function policyText(record) {
  * 注意 docNo 是**自由文本**（旧记录里可能什么都没填、也可能是任意写法），
  * 所以这个正则只认那三种最常见的括法，认不出就认不出。
  */
+/** @param {any} record */
 export function policyYear(record) {
   if (!record) return ''
   const fromDate = /^(\d{4})/.exec(String(record.date || '').trim())
@@ -194,7 +199,7 @@ export function policyCitation(record, pageNo, extra = {}) {
   const parts = [title]
   if (record.docNo) parts.push(record.docNo)
   const n = pageNo == null ? null : Number(pageNo)
-  if (Number.isFinite(n) && n > 0) parts.push(`第 ${n} 页`)
+  if (n !== null && Number.isFinite(n) && n > 0) parts.push(`第 ${n} 页`)
   if (extra && extra.clause) parts.push(String(extra.clause))
   return parts.join(' · ')
 }
@@ -217,6 +222,7 @@ export function policyCitation(record, pageNo, extra = {}) {
  * 回答"这谁说的"，答不出名字就该闭嘴。（站点名会是空的并不罕见：归档时采集源
  * 已经被删掉，enrich 写下的就是 `{site: '', url, fetchedAt}`。）
  */
+/** @param {any} record */
 export function policySourceLabel(record) {
   const src = record && record.source
   if (!src || typeof src !== 'object') return ''
@@ -233,6 +239,7 @@ export function policySourceLabel(record) {
  * `source.url`：后者是"这条是从哪个地址采来的"的机器记录，用户把 sourceUrl
  * 改成学校换了域名之后的新地址时，那一份不该跟着变 —— 采集历史是历史。
  */
+/** @param {any} record */
 export function policyOriginalUrl(record) {
   return safeUrl(record && record.sourceUrl)
 }
@@ -253,14 +260,19 @@ export function policyOriginalUrl(record) {
 const CLAUSE_MARK = /第\s*([一二三四五六七八九十百零〇两]{1,6}|\d{1,4})\s*条/g
 
 /** 条号归一：去掉中间的空格，「第 3 条」与「第3条」认作同一条 */
+/** @param {any} label */
 export function normalizeClauseLabel(label) {
   const m = /^第\s*([一二三四五六七八九十百零〇两]{1,6}|\d{1,4})\s*条$/.exec(String(label || '').trim())
   return m ? `第${m[1]}条` : ''
 }
 
-/** 扫出这段文字里所有的条号位置（start，以及到下一个条号为止的 end） */
+/**
+ * 扫出这段文字里所有的条号位置（start，以及到下一个条号为止的 end）
+ * @param {any} text
+ */
 function clauseMarks(text) {
   const s = String(text || '')
+  /** @type {any[]} */
   const marks = []
   CLAUSE_MARK.lastIndex = 0
   let m
@@ -281,6 +293,7 @@ function clauseMarks(text) {
  * 一个条号都没有时返回空数组（交给调用方按段落处理），**不是**把整段当成一条：
  * 把五万字的通知当成"一条"，无论显示还是引用都是错的。
  */
+/** @param {any} text */
 export function splitClauses(text) {
   const s = String(text || '')
   const marks = clauseMarks(s)
@@ -296,6 +309,7 @@ export function splitClauses(text) {
 }
 
 /** 按空行分段。整段没有空行时就是一段（调用方会截断显示，见 7D 的要点上限）。 */
+/** @param {any} text */
 export function splitParagraphs(text) {
   return String(text || '')
     .split(/\n\s*\n/)
@@ -318,6 +332,7 @@ export function splitParagraphs(text) {
  * 高亮不了（标题不是条款）。**这一页一个条号都没有**时才按段落切，那种分法切出来的
  * 本来就是正文，没有这个问题。
  */
+/** @param {any} record */
 export function clauseSegmentsOf(record) {
   const out = []
   for (const p of policyPages(record)) {
@@ -337,6 +352,10 @@ export function clauseSegmentsOf(record) {
  *   ① `label`（「第十条」）—— 切分给的条号，命中时范围是这一条的**整条**；
  *   ② `find`（原文里的一小段字）—— 没有条号的段落用这个，命中范围就是那段字。
  * 找不到返回 null —— 调用方据此**什么都不高亮**，而不是随便高亮一段看起来像的东西。
+ */
+/**
+ * @param {any} text
+ * @param {any} target
  */
 export function findClauseRange(text, target = {}) {
   const s = String(text || '')
@@ -360,6 +379,7 @@ export function findClauseRange(text, target = {}) {
  *   ② 备份导入 / 结构迁移之后补齐缺的键。
  * 绝不改已有记录里用户填过的值 —— 缺字段补空，有的字段原样留着。
  */
+/** @param {any} input */
 export function normalizePolicyRecord(input) {
   const r = input && typeof input === 'object' ? input : {}
   return {
@@ -382,6 +402,7 @@ export function normalizePolicyRecord(input) {
 }
 
 /** 附件引用：记录里**只存这几个标量**，文件本体在 userData/policy-files/ 下 */
+/** @param {any} file */
 export function normalizeAttachedFile(file) {
   if (!file || typeof file !== 'object') return null
   const storedName = typeof file.storedName === 'string' ? file.storedName : ''
@@ -403,19 +424,20 @@ export function normalizeAttachedFile(file) {
  * "解析过、但一个字都没提出来"（扫描件 PDF）与"从没解析过"是两件不同的事，
  * 前者要能对用户解释，后者不该假装解释得出来；返回 null 会把它们并成一个。
  */
+/** @param {any} parsed */
 export function normalizeParsed(parsed) {
   if (!parsed || typeof parsed !== 'object' || typeof parsed.kind !== 'string' || !parsed.kind) {
     return null
   }
   const pages = Array.isArray(parsed.pages)
     ? parsed.pages
-      .filter(p => p && typeof p.text === 'string')
-      .map(p => ({ n: p.n == null ? null : Number(p.n), text: p.text }))
+      .filter((/** @type {any} */ p) => p && typeof p.text === 'string')
+      .map((/** @type {any} */ p) => ({ n: p.n == null ? null : Number(p.n), text: p.text }))
     : []
   return {
     kind: parsed.kind,
     pages,
-    chars: Number(parsed.chars) || pages.reduce((n, p) => n + p.text.length, 0),
+    chars: Number(parsed.chars) || pages.reduce((/** @type {any} */ n, /** @type {any} */ p) => n + p.text.length, 0),
     truncated: !!parsed.truncated,
     note: typeof parsed.note === 'string' ? parsed.note : '',
     at: typeof parsed.at === 'string' ? parsed.at : ''
@@ -423,6 +445,7 @@ export function normalizeParsed(parsed) {
 }
 
 /** 记录上有没有可检索正文 —— 列表页据此提示「这份还没入库正文」 */
+/** @param {any} record */
 export function hasSearchableText(record) {
   return policyText(record).trim().length > 0
 }
@@ -440,7 +463,7 @@ export function hasSearchableText(record) {
  * 东西，不如不存：记录就落在「有附件、没有正文」，这与事实相符，用户还能在详情里
  * 点「现在提取」再试一次，那时失败原因原样报给他。
  *
- * @param {{ok?:boolean, kind?:string, pages?:Array, chars?:number, truncated?:boolean,
+ * @param {{ok?:boolean, kind?:string, pages?:Array<any>, chars?:number, truncated?:boolean,
  *   note?:string, at?:string}|null} result parseDocumentFile 的返回值
  */
 export function parsedFromResult(result) {
@@ -456,6 +479,7 @@ export function parsedFromResult(result) {
 }
 
 /** 显示用的文件体积 */
+/** @param {any} bytes */
 export function sizeText(bytes) {
   const n = Number(bytes) || 0
   if (n < 1024) return `${n} B`
@@ -488,11 +512,16 @@ export const CATEGORY_ANY = '*'
 export const CATEGORY_UNCLASSIFIED = '__unclassified__'
 
 /** 一条记录的分类（去空白；旧数据里可能是任意自由文本）。 */
+/** @param {any} record */
 export function categoryValueOf(record) {
   return String((record && record.category) || '').trim()
 }
 
 /** 分类筛选的**唯一**口径：列表页和将来的分类入口都走它。 */
+/**
+ * @param {any} record
+ * @param {any} value
+ */
 export function matchCategory(record, value) {
   if (!value || value === CATEGORY_ANY) return true
   const c = categoryValueOf(record)
@@ -504,6 +533,10 @@ export function matchCategory(record, value) {
  *
  * 「未标注」不是第三种状态，是**除这两者之外的一切**（含空、含旧数据里可能出现的
  * 意外写法）。用 `!status` 判的话，一个写错的「已废」会从三个筛选项里一起消失。
+ */
+/**
+ * @param {any} record
+ * @param {any} value
  */
 export function matchStatus(record, value) {
   if (!value) return true
@@ -518,6 +551,7 @@ export function matchStatus(record, value) {
  * 只收空白：公文标题里「（试行）」和「(试行)」是同一份，但把括号也归一就过了 ——
  * 归一越多，两**份**不同的文件被并成一组的风险越大，而那种错误是静默的。
  */
+/** @param {any} title */
 export function normalizedTitle(title) {
   return String(title == null ? '' : title).replace(/\s+/g, ' ').trim()
 }
@@ -529,6 +563,7 @@ export function normalizedTitle(title) {
  * U+00A0**，公文的标题里这两种很常见（从 Word 里粘出来就是）。手写 `[ ]` 只会写进
  * 一个半角空格，用户搜「学生 资助」时全角那个词就切不开，表现是"看着搜了、没结果"。
  */
+/** @param {any} query */
 export function parseQuery(query) {
   return String(query == null ? '' : query)
     .split(/\s+/)
@@ -542,6 +577,7 @@ export function parseQuery(query) {
  * 单独拆出来是为了让检索能先拿它挡一道 —— 正文可能有十几万字，命中概率却低得多，
  * 每敲一个字把全库正文重拼一遍纯属浪费。
  */
+/** @param {any} record */
 export function policyMetaText(record) {
   if (!record) return ''
   const tags = Array.isArray(record.tags) ? record.tags.join('\n') : splitTokens(record.tags).join('\n')
@@ -563,11 +599,16 @@ export function policyMetaText(record) {
  * 所以整句里出现过的组同样算数 —— 否则「学生挂科怎么办」切出来是一整句，
  * 字面匹配必然落空。展开规则与词表都在 policySynonyms.js。
  */
+/**
+ * @param {any} record
+ * @param {any} terms
+ */
 export function recordMatches(record, terms) {
   const q = expandPolicyQuery(terms)
   if (!q.required.length && !q.concepts.length) return true
   const meta = policyMetaText(record).toLowerCase()
   // 正文懒取：轻字段就能满足时一个字都不读（有的正文十几万字，见上面注释）
+  /** @type {any} */
   let body = null
   const bodyOf = () => (body === null ? (body = policyText(record).toLowerCase()) : body)
   // 概念：组内**任意一个**命中即可（「资助」也认「助学金」）
@@ -589,6 +630,10 @@ export function recordMatches(record, terms) {
  * 检索。空关键词 = 原样返回（**不是**返回空 —— 「没输入」和「没匹配上」在界面上
  * 必须分得开，前者显示全部，后者显示"没有匹配的"）。
  */
+/**
+ * @param {any[]} records
+ * @param {any} query
+ */
 export function searchRecords(records, query) {
   const terms = parseQuery(query)
   if (!terms.length) return [...(records || [])]
@@ -596,6 +641,10 @@ export function searchRecords(records, query) {
 }
 
 /** 日期倒序。日期字符串是 YYYY-MM-DD，字典序即时间序；相同则保持原顺序（sort 稳定）。 */
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function byDateDesc(a, b) {
   return String((b && b.date) || '').localeCompare(String((a && a.date) || ''))
 }
@@ -613,9 +662,10 @@ function byDateDesc(a, b) {
  * 不出的话，那些记录在分类视图里就凭空消失了（旧数据的 category 可能是任意写法）。
  * 空分类排在最后，标签写「未分类」。
  */
+/** @param {any[]} records */
 export function categoryStats(records) {
   const map = new Map()
-  const bucket = (raw) => {
+  const bucket = (/** @type {any} */ raw) => {
     const key = categoryValueOf({ category: raw })
     if (!map.has(key)) {
       map.set(key, {
@@ -643,6 +693,7 @@ export function categoryStats(records) {
 }
 
 /** 份数 / 现行 / 已废止 / 未标注。列表页顶上那句「共 N 条」用它，别在组件里现数。 */
+/** @param {any[]} records */
 export function statusCounts(records) {
   const out = { total: 0, current: 0, repealed: 0, unmarked: 0 }
   for (const r of records || []) {
@@ -677,9 +728,9 @@ export const VERSION_STATE = {
  * 空标题的记录**各自成组**：把一堆「忘了写标题」的记录并成一组，等于替它们编出
  * 一个「这是同一份文件的多个版本」的关系。
  *
- * @returns {Array<{key,title,titled,versions,primary,currentId,currentCount,
- *                  supersededCount,state}>} 按 primary 的日期倒序
+ * @returns {any[]} 按 primary 的日期倒序
  */
+/** @param {any[]} records */
 export function groupByTitle(records) {
   const map = new Map()
   let untitled = 0
@@ -693,10 +744,10 @@ export function groupByTitle(records) {
   const groups = []
   for (const g of map.values()) {
     g.versions.sort(byDateDesc)
-    const marked = g.versions.filter(v => v.status === '现行')
+    const marked = g.versions.filter((/** @type {any} */ v) => v.status === '现行')
     g.currentCount = marked.length
     g.currentId = marked.length === 1 ? marked[0].id : null
-    g.supersededCount = g.versions.filter(v => v.status === '已废止').length
+    g.supersededCount = g.versions.filter((/** @type {any} */ v) => v.status === '已废止').length
     // 主行显示谁：标过现行就显示那一条；没标过就显示日期最新的那条，
     // 但它只是一行记录，不是"这一组的现行版"（界面上那句话由 versionWarning 说）
     g.primary = marked.length === 1 ? marked[0] : g.versions[0]
@@ -716,6 +767,7 @@ export function groupByTitle(records) {
  * 多版本组上那句**警告**。正常的多版本返回空串 —— 没问题就不吭声，
  * 不然每一组都挂一条黄字，真正有问题的那一组就没人看了。
  */
+/** @param {any} group */
 export function versionWarning(group) {
   if (!group || group.versions.length <= 1) return ''
   if (group.currentCount === 0) return '这一组没有标过「现行」的版本，哪一版作数要你自己定'
@@ -724,6 +776,7 @@ export function versionWarning(group) {
 }
 
 /** 多版本组上那句**中性**说明（一直显示，包括正常的情况）。单版本返回空串。 */
+/** @param {any} group */
 export function versionSummary(group) {
   if (!group || group.versions.length <= 1) return ''
   const tail = group.supersededCount ? `，其中 ${group.supersededCount} 条已废止` : ''
