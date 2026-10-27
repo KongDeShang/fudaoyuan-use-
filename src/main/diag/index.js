@@ -72,6 +72,7 @@ function createDiagnostics(options) {
   }
 
   /** 渲染层要"复制错误现场"时用：不落盘，只排版 */
+  /** @param {any} payload @param {any} context */
   function formatError(payload, context) {
     const report = payload && payload.format === 'edu-error-report-1'
       ? normalizeReport(payload)
@@ -81,6 +82,7 @@ function createDiagnostics(options) {
 
   /** 一条非错误事件（慢保存、降级、重试…） */
   const eventLines = []
+  /** @param {any} event */
   function recordEvent(event) {
     const value = event && typeof event === 'object' ? event : {}
     const row = {
@@ -179,25 +181,25 @@ function registerDiagnosticsIpc(options) {
   const kit = opts.kit
   if (!ipcMain || !kit) throw new Error('DIAGNOSTICS_IPC_OPTIONS_REQUIRED')
   const trusted = typeof opts.assertTrusted === 'function' ? opts.assertTrusted : () => {}
-  const handle = (channel, fn) => {
-    ipcMain.handle(channel, async (event, ...args) => {
+  const handle = (/** @type {any} */ channel, /** @type {any} */ fn) => {
+    ipcMain.handle(channel, async (/** @type {any} */ event, /** @type {any[]} */ ...args) => {
       trusted(event)
       return fn(...args)
     })
   }
 
-  handle('diag:error', (input) => {
+  handle('diag:error', (/** @type {any} */ input) => {
     const value = input && typeof input === 'object' ? input : {}
     return kit.recordError(value.payload || value, value.context)
   })
-  handle('diag:error-format', (input) => {
+  handle('diag:error-format', (/** @type {any} */ input) => {
     const value = input && typeof input === 'object' ? input : {}
     return kit.formatError(value.payload || value, value.context)
   })
-  handle('diag:event', (input) => kit.recordEvent(input))
-  handle('diag:network', (input) => kit.recordNetwork(input))
+  handle('diag:event', (/** @type {any} */ input) => kit.recordEvent(input))
+  handle('diag:network', (/** @type {any} */ input) => kit.recordNetwork(input))
   handle('diag:network-snapshot', () => kit.networkLog.snapshot())
-  handle('diag:startup', (input) => kit.recordStartup(input))
+  handle('diag:startup', (/** @type {any} */ input) => kit.recordStartup(input))
   handle('diag:summary', () => kit.summary())
   handle('diag:location', () => kit.location())
   handle('diag:export', () => kit.exportBundle())

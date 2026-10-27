@@ -21,6 +21,7 @@
   "src/main/deviceId.js",
   "src/main/diag/error-evidence-log.js",
   "src/main/diag/error-report.js",
+  "src/main/diag/index.js",
   "src/main/diag/jsonl-log.js",
   "src/main/diag/perf-sample.js",
   "src/main/diag/startup-log.js",
