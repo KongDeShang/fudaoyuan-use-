@@ -43,6 +43,8 @@
     </p>
   </el-card>
 
+  <DataEncryptionCard />
+
   <el-card id="sec-storage" shadow="never" class="settings-card">
     <template #header>
       <div class="card-head">
@@ -119,6 +121,7 @@ import { formatBytes } from '../../utils/formatBytes'
 import { openPath } from '../../utils/ebridge'
 import DataCheckPanel from './DataCheckPanel.vue'
 import SettingsRow from './SettingsRow.vue'
+import DataEncryptionCard from './DataEncryptionCard.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const router = useRouter()

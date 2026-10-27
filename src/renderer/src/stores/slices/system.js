@@ -23,6 +23,8 @@ export function createSystemSlice() {
     dbError: ref(''),
     saveError: ref(''),
     storageDegraded: ref(''),
+    // 静态加密（ADR-013）：已开启加密但本会话尚未解锁（启动时由持久化层置位）。
+    cryptoLocked: ref(false),
     migrationResult: ref(null),
     loading: ref(true),
     dataRevision: ref(0)

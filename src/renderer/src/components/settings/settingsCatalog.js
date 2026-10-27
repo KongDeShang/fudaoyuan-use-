@@ -23,6 +23,7 @@ export const SETTINGS_SECTIONS = [
   { key: 'sec-net', tab: 'data', title: '连接外部网络', kw: '网络 联网 外部网络 连接 开关 采集' },
   { key: 'sec-models', tab: 'ai', title: '本地模型', kw: '模型 本地模型 AI 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '备份与恢复', kw: '备份 换机 导出 导入 恢复 存档' },
+  { key: 'sec-encryption', tab: 'data', title: '数据加密', kw: '加密 数据加密 口令 静态加密 隐私 敏感' },
   { key: 'sec-import', tab: 'data', title: '批量导入', kw: '批量导入 Excel CSV 学生名单 成绩 课表', action: '/import-center' },
   { key: 'sec-storage', tab: 'data', title: '数据存储位置', kw: '存储 空间 清理 缓存 临时文件 诊断 清空缓存 数据 体积' },
   { key: 'sec-health', tab: 'data', title: '数据健康', kw: '数据体检 重复 学生 缺失 质量' },

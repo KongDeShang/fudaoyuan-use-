@@ -38,6 +38,7 @@ const catalog = read('components/settings/settingsCatalog.js')
 const template = settings.slice(0, settings.indexOf('<script setup>'))
 const dataPane = read('components/settings/SettingsDataPane.vue')
 const dataPaneTemplate = dataPane.slice(0, dataPane.indexOf('<script setup>'))
+const encryptionCard = read('components/settings/DataEncryptionCard.vue')
 const profilePane = read('components/settings/SettingsProfilePane.vue')
 const tabsComponent = read('components/settings/SettingsTabs.vue')
 
@@ -117,7 +118,7 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
   })
 
   it('设置搜索区块覆盖折叠项，班级与学期拆分入口', () => {
-    expect(SEARCH_SECTION_KEYS).toHaveLength(27)
+    expect(SEARCH_SECTION_KEYS).toHaveLength(28)
     expect(SEARCH_SECTION_KEYS).toContain('sec-class')
     expect(SEARCH_SECTION_KEYS).toContain('sec-semester')
     expect(SEARCH_SECTION_KEYS).toContain('sec-import')
@@ -364,6 +365,8 @@ describe('设置页 · 数据栏入口与危险操作分层', () => {
     expect(dataPaneTemplate).toContain('id="sec-import"')
     expect(dataPaneTemplate).toContain('打开导入中心')
     expect(dataPaneTemplate).toContain('id="sec-backup"')
+    expect(dataPaneTemplate).toContain('<DataEncryptionCard')
+    expect(encryptionCard).toContain('id="sec-encryption"')
     expect(dataPaneTemplate).toContain('完整备份（含全部数据）')
     expect(dataPaneTemplate).toContain('从完整备份恢复')
     expect(dataPaneTemplate).toContain('导入旧版 JSON')

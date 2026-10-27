@@ -63,7 +63,8 @@
         </div>
         <!-- 数据就绪前的骨架（J5）：initStore 读 IndexedDB 的这段先画骨架，
              避免"空态一闪再填上数据"被误读成数据丢了。就绪（或装载失败）后走正常视图。 -->
-        <div v-if="!store.dbReady && !store.dbError" class="app-skeleton">
+        <CryptoUnlockOverlay v-if="store.cryptoLocked" />
+        <div v-else-if="!store.dbReady && !store.dbError" class="app-skeleton">
           <div class="app-skeleton__rows" aria-hidden="true">
             <div v-for="i in 4" :key="i" class="app-skeleton__row"></div>
           </div>
@@ -208,6 +209,7 @@ import UpdateDialog from './components/update/UpdateDialog.vue'
 import RecoveryPrompt from './components/RecoveryPrompt.vue'
 import StartupHealthPrompt from './components/StartupHealthPrompt.vue'
 import StartupGate from './components/startup/StartupGate.vue'
+import CryptoUnlockOverlay from './components/startup/CryptoUnlockOverlay.vue'
 import CadreWorkspaceGate from './apps/cadre/CadreWorkspaceGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'

@@ -6,6 +6,7 @@ import {
   isStaticVault,
   isEncryptedCollection,
   unlockStaticVault,
+  rewrapStaticVault,
   encryptCollection,
   decryptCollection
 } from '../../utils/staticCrypto'
@@ -440,5 +441,36 @@ async function unlockStaticEncryption(passphrase) {
   return unlocked
 }
 
-  return { load, save, invalidate, destroyStorage, resetState, isStaticLocked, setEncryptionSession, unlockStaticEncryption }
+/**
+ * 改口令：用当前已解锁的 DEK 重新包裹到新口令派生的 KEK 下，返回新 vault。
+ * 只改凭据、不重加密数据。调用方随后要把新 vault 写回 store 快照并落盘。
+ * @param {string} newPassphrase
+ * @returns {Promise<Object>} 新 vault
+ */
+async function rewrapStaticEncryption(newPassphrase) {
+  if (!(_vault && isStaticVault(_vault) && _vault.enabled && _dek)) {
+    throw new Error('本机数据尚未解锁，无法修改口令')
+  }
+  const next = await rewrapStaticVault(_vault, _dek, newPassphrase)
+  _vault = next
+  return next
+}
+
+/**
+ * 只验证口令是否与当前 vault 匹配，不改会话状态（关闭加密前用）。
+ * @param {string} passphrase
+ * @returns {Promise<boolean>} 口令正确返回 true；错误抛错
+ */
+async function verifyStaticPassphrase(passphrase) {
+  if (!(_vault && isStaticVault(_vault) && _vault.enabled)) {
+    throw new Error('本机未开启数据加密')
+  }
+  await unlockStaticVault(_vault, passphrase)
+  return true
+}
+
+  return {
+    load, save, invalidate, destroyStorage, resetState,
+    isStaticLocked, setEncryptionSession, unlockStaticEncryption, rewrapStaticEncryption, verifyStaticPassphrase
+  }
 }

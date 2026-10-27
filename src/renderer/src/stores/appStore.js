@@ -36,7 +36,7 @@ export const useAppStore = defineStore('app', () => {
   const {
     settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts,
     profileRequest, profileSection, globalProfileId, classFocus,
-    dbReady, dbError, saveError, storageDegraded, migrationResult, loading, dataRevision
+    dbReady, dbError, saveError, storageDegraded, cryptoLocked, migrationResult, loading, dataRevision
   } = createSystemSlice()
 
   const migrationError = computed(() =>
@@ -70,9 +70,12 @@ export const useAppStore = defineStore('app', () => {
     refs: SNAPSHOT_REFS,
     persistence,
     getSnapshot,
-    state: { dbReady, dbError, saveError, migrationResult, loading, dataRevision }
+    state: { dbReady, dbError, saveError, cryptoLocked, migrationResult, loading, dataRevision }
   })
-  const { markDirty, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart } = lifecycle
+  const {
+    markDirty, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart,
+    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption
+  } = lifecycle
 
   const studentSlice = createStudentSlice({ students, alumni, markDirty })
   const { studentNames, classList } = studentSlice
@@ -114,13 +117,13 @@ export const useAppStore = defineStore('app', () => {
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
-    settings, custom, seatPlan, logs, syncState, conversations, drafts, workSummaries,
+    settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts, workSummaries,
     attachments, reviewRounds, partyMeetings,
     // 别名
     comp_awards: compAwards,
     comp_works: compWorks,
     // 状态
-    dbReady, dbError, saveError, storageDegraded, migrationError, migrationResult, loading,
+    dbReady, dbError, saveError, storageDegraded, cryptoLocked, migrationError, migrationResult, loading,
     dataRevision,
     profileRequest,
     profileSection,
@@ -131,6 +134,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore, retryMigration,
+    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption,
     getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,

@@ -3,6 +3,7 @@ import { migrateLoadedData } from '../utils/dataMigration'
 import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
 import { pruneLogs } from '../utils/operationLog'
 import { sortStudentsByNo } from '../utils/studentSort'
+import { createStaticVault, STATIC_SENSITIVE_COLLECTIONS } from '../utils/staticCrypto'
 
 /**
  * 写入合并、装载、迁移、恢复出厂（T2-B5 part 3）。
@@ -132,6 +133,60 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
   }
 
   /**
+   * 把一份已解密的完整数据对象装进 refs。与 doInitStore 共用，避免"启动装载"
+   * 与"解锁后装载"两处各抄一份集合赋值（老毛病：两处漂移后某个集合丢一半）。
+   * @param {any} data
+   */
+  function applyLoadedRefs(data) {
+    if (!data) return
+    refs.students.value = data.students || []
+    refs.attendance.value = data.attendance || []
+    refs.dorm.value = data.dorm || []
+    refs.leave.value = data.leave || []
+    refs.pcontact.value = data.pcontact || []
+    refs.stay.value = data.stay || []
+    refs.discipline.value = data.discipline || []
+    refs.warnhelp.value = data.warnhelp || []
+    refs.courses.value = data.courses || []
+    refs.scores.value = data.scores || []
+    refs.zongce.value = data.zongce || []
+    refs.timetable.value = data.timetable || []
+    refs.finance.value = data.finance || []
+    refs.honor.value = data.honor || []
+    refs.comp.value = data.comp || []
+    refs.comp_awards.value = data.comp_awards || []
+    refs.comp_works.value = data.comp_works || []
+    refs.party.value = data.party || []
+    refs.org.value = data.org || []
+    refs.focus.value = data.focus || []
+    refs.psych.value = data.psych || []
+    refs.meeting.value = data.meeting || []
+    refs.safety.value = data.safety || []
+    refs.tasks.value = data.tasks || []
+    refs.talks.value = data.talks || []
+    refs.node.value = data.node || []
+    refs.graduate.value = data.graduate || []
+    refs.alumni.value = data.alumni || []
+    refs.policy.value = data.policy || []
+    refs.feedSources.value = data.feedSources || []
+    refs.feedItems.value = data.feedItems || []
+    refs.settings.value = data.settings || {}
+    refs.custom.value = data.custom || {}
+    refs.cryptoVault.value = (data.cryptoVault && typeof data.cryptoVault === 'object') ? data.cryptoVault : {}
+    refs.syncState.value = data.syncState || { schemaVersion: 1, changes: [], outbox: [], batches: [] }
+    refs.seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
+    refs.logs.value = pruneLogs(data.logs || [], {
+      retentionDays: (data.settings || {}).logsRetentionDays
+    })
+    refs.conversations.value = data.conversations || []
+    refs.drafts.value = data.drafts || []
+    refs.workSummaries.value = data.workSummaries || []
+    refs.attachments.value = data.attachments || []
+    refs.reviewRounds.value = data.reviewRounds || []
+    refs.partyMeetings.value = data.partyMeetings || []
+  }
+
+  /**
    * 迁移成功后**整体回写**。
    *
    * 为什么不是"标脏改过的那几个集合"：迁移改的是**形状**，可能落在任何一个
@@ -160,6 +215,16 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     state.loading.value = true
     try {
       let data = await persistence.load()
+      // 静态加密锁定态（ADR-013）：磁盘上是密文、会话没解锁。先只装非敏感数据，
+      // 不跑迁移、不给 dbReady，等 unlockDataEncryption 补上敏感明文与迁移。
+      if (data && data.locked) {
+        applyLoadedRefs(data)
+        refs.students.value = sortStudentsByNo(refs.students.value)
+        refs.alumni.value = sortStudentsByNo(refs.alumni.value)
+        state.cryptoLocked.value = true
+        state.dbReady.value = false
+        return
+      }
       let migrated = false
       if (data) {
         // 数据结构迁移：**在读出来之后、赋给 store 之前**跑，这里是唯一一处
@@ -186,56 +251,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
       // 不先读的话，设置页那张卡会因为「还不知道有没有留底」而晚一拍才出现。
       // 读失败不影响启动 —— 设置页自己还会再读一次。
       try { await primeMigrationBackup() } catch (_) { /* 缓存读不到就交给设置页 */ }
-      if (data) {
-        refs.students.value = data.students || []
-        refs.attendance.value = data.attendance || []
-        refs.dorm.value = data.dorm || []
-        refs.leave.value = data.leave || []
-        refs.pcontact.value = data.pcontact || []
-        refs.stay.value = data.stay || []
-        refs.discipline.value = data.discipline || []
-        refs.warnhelp.value = data.warnhelp || []
-        refs.courses.value = data.courses || []
-        refs.scores.value = data.scores || []
-        refs.zongce.value = data.zongce || []
-        refs.timetable.value = data.timetable || []
-        refs.finance.value = data.finance || []
-        refs.honor.value = data.honor || []
-        refs.comp.value = data.comp || []
-        refs.comp_awards.value = data.comp_awards || []
-        refs.comp_works.value = data.comp_works || []
-        refs.party.value = data.party || []
-        refs.org.value = data.org || []
-        refs.focus.value = data.focus || []
-        refs.psych.value = data.psych || []
-        refs.meeting.value = data.meeting || []
-        refs.safety.value = data.safety || []
-        refs.tasks.value = data.tasks || []
-        refs.talks.value = data.talks || []
-        refs.node.value = data.node || []
-        refs.graduate.value = data.graduate || []
-        refs.alumni.value = data.alumni || []
-        refs.policy.value = data.policy || []
-        refs.feedSources.value = data.feedSources || []
-        refs.feedItems.value = data.feedItems || []
-        refs.settings.value = data.settings || {}
-        refs.custom.value = data.custom || {}
-        refs.cryptoVault.value = (data.cryptoVault && typeof data.cryptoVault === 'object') ? data.cryptoVault : {}
-        refs.syncState.value = data.syncState || { schemaVersion: 1, changes: [], outbox: [], batches: [] }
-        refs.seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
-        // 装载时顺手裁一次（批次四 · 4A）：保留天数可能已经变小，
-        // 或者这份库是几个月前导进来的。只裁内存里的这份 —— 真正的落盘
-        // 要等下一次 markDirty('logs')，免得每次启动都写一次磁盘。
-        refs.logs.value = pruneLogs(data.logs || [], {
-          retentionDays: (data.settings || {}).logsRetentionDays
-        })
-        refs.conversations.value = data.conversations || []
-        refs.drafts.value = data.drafts || []
-        refs.workSummaries.value = data.workSummaries || []
-        refs.attachments.value = data.attachments || []
-        refs.reviewRounds.value = data.reviewRounds || []
-        refs.partyMeetings.value = data.partyMeetings || []
-      }
+      applyLoadedRefs(data)
       refs.students.value = sortStudentsByNo(refs.students.value)
       refs.alumni.value = sortStudentsByNo(refs.alumni.value)
       state.dbReady.value = true
@@ -249,6 +265,80 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     } finally {
       state.loading.value = false
     }
+  }
+
+  /**
+   * 开启静态加密（ADR-013）：生成 vault + DEK，敏感集合随下一次落盘转为密文。
+   * 一次 flushNow = 一次 save = 一个 IDB readwrite 事务，vault 与密文原子落盘。
+   * @param {string} passphrase
+   */
+  async function enableDataEncryption(passphrase) {
+    const { vault, key } = await createStaticVault(passphrase)
+    persistence.setEncryptionSession(vault, key)
+    refs.cryptoVault.value = vault
+    for (const part of [...STATIC_SENSITIVE_COLLECTIONS, 'cryptoVault']) markDirty(part)
+    try {
+      await flushNow({ strict: true })
+    } catch (err) {
+      // 失败回滚：不留"有 vault 无密文 / 有密文无 vault"的半迁移状态。
+      refs.cryptoVault.value = {}
+      persistence.setEncryptionSession(null)
+      throw err
+    }
+    return { ok: true }
+  }
+
+  /** 关闭静态加密：清除会话后，敏感集合随下一次落盘重新写回明文。 */
+  async function disableDataEncryption() {
+    persistence.setEncryptionSession(null)
+    refs.cryptoVault.value = {}
+    for (const part of [...STATIC_SENSITIVE_COLLECTIONS, 'cryptoVault']) markDirty(part)
+    await flushNow({ strict: true })
+    return { ok: true }
+  }
+
+  /**
+   * 改口令：重包裹 DEK（不重加密数据），新 vault 落盘。
+   * @param {string} newPassphrase
+   */
+  async function changeDataPassphrase(newPassphrase) {
+    const next = await persistence.rewrapStaticEncryption(newPassphrase)
+    refs.cryptoVault.value = next
+    markDirty('cryptoVault')
+    await flushNow({ strict: true })
+    return { ok: true }
+  }
+
+  /** 只验证口令（关闭加密前的二次确认），不改会话状态。 */
+  async function verifyDataPassphrase(passphrase) {
+    await persistence.verifyStaticPassphrase(passphrase)
+    return { ok: true }
+  }
+
+  /**
+   * 解锁本机加密数据：验口令 → 取回明文 → 补做迁移 → 装进 refs → 就绪。
+   * @param {string} passphrase
+   */
+  async function unlockDataEncryption(passphrase) {
+    let data = await persistence.unlockStaticEncryption(passphrase)
+    let migrated = false
+    if (data) {
+      const r = await migrateLoadedData(data, { backup: snapshotBeforeMigration })
+      const result = { ...r }
+      delete result.data
+      state.migrationResult.value = { ...result, at: Date.now() }
+      if (r.ok) {
+        data = r.data
+        migrated = r.changed
+      }
+    }
+    applyLoadedRefs(data)
+    refs.students.value = sortStudentsByNo(refs.students.value)
+    refs.alumni.value = sortStudentsByNo(refs.alumni.value)
+    state.cryptoLocked.value = false
+    state.dbReady.value = true
+    if (migrated) await persistMigratedData(data).catch(() => {})
+    return { ok: true }
   }
 
   /**
@@ -281,5 +371,8 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     return initStore()
   }
 
-  return { markDirty, markRestored, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart }
+  return {
+    markDirty, markRestored, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart,
+    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption
+  }
 }
