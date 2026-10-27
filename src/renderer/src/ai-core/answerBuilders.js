@@ -29,7 +29,8 @@ import { isTaskOverdue, taskOverview } from '../utils/taskStats'
 // 工作总结的八维聚合（考勤/谈话/预警/班会/心理/资助/宿舍/成绩）—— 与首页
 // 「工作总结」面板、导出的 Word 是同一份实现，不能另算一套（审查 D5）
 import { collectWorkData } from '../utils/workSummary'
-import { buildContext, scanAlerts } from './alertRules'
+import { scanAlerts } from './alertRules'
+import { getAlertContexts } from '../utils/alertContext'
 import { STUDENT_COLLECTIONS } from '../utils/studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../utils/recordEditorFields'
 import { toNum, isPassing, hasFullScore, aggregateRates, avgOfStudents } from '../utils/scoreStats'
@@ -255,7 +256,7 @@ export function buildPsych(store, opts) {
  * 否则一旦 buildContext 调整，告警和图上的数字就会分叉。
  */
 export function buildAttendance(store, opts) {
-  const allCtxs = buildContext(store)
+  const allCtxs = getAlertContexts(store)
   const refs = [{ label: '考勤管理', route: '/attendance' }]
   // ── 真实执行足迹（第 1 期 · 去假）──────────────────────────────
   // 与 agentLoop 的 transcript **同构**（action / observation / notice），
@@ -935,7 +936,7 @@ function defaultMonthRange() {
 /** 本月工作总结 —— 叙述层最该发挥作用的一类回答（纯数字、无姓名）。 */
 export function buildSummary(store) {
   const students = store.students || []
-  const ctxs = buildContext(store)
+  const ctxs = getAlertContexts(store)
   const thisMonth = toDateStr().slice(0, 7)
   const talks = (store.talks || []).filter(t => (t.date || '').startsWith(thisMonth))
   const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))

@@ -45,6 +45,10 @@
 >   `/attachments/stat`、`/attachments/chunk` 端点、`syncRuntime` 透传依赖；新增
 >   `attachmentResume.js`（切块/断点游标/拼装校验）纯逻辑与测试。渲染层分块下载
 >   编排（CadreSyncCenter 用 chunk 循环替代整读）为后续收口。
+> - B1-2（关联查询索引化）已完成：把 B2-3 的增量缓存真正覆盖到聚合入口 ——
+>   `scanAlerts`/`rankAlerts` 支持注入已缓存 contexts，`alertContext` 新增
+>   `getAlerts`/`getRankedAlerts`，仪表盘（useDashboard）、班级画像（classProfile）、
+>   AI 问答（answerBuilders）改走缓存入口，不再各自整库重算 buildContext。
 
 剩余未完成项与阻塞：
 - B2-1 embedding：需下载约 50MB bge GGUF 做 spike，未擅自下载。
@@ -75,7 +79,7 @@
 | ID | 任务 | 工作量 | 前置 | 落点 / 要点 | 验收 |
 |---|---|---|---|---|---|
 | B1-1 | 数据健康自动化 | M | 无 | dataQuality.js、DataCheckPanel.vue 加定时扫描 + 批量修复 | 自动发现并一键处理无主/同名/字段漂移 |
-| B1-2 | 关联查询索引化 | L | dataRevision | 为 scores/talks/attendance 建二级索引增量更新 | 万级记录下聚合在预算内 |
+| B1-2 | 关联查询索引化 | L | 已完成 | B2-3 增量缓存覆盖仪表盘/画像/问答聚合入口 | 万级记录下聚合在预算内 |
 | B1-3 | 撤销与审计检索 | M | 无 | 操作日志、回收站按学生/关键字/操作人检索 | 日志与回收站可检索 |
 | B3-1 | 附件分块断点续传 | M | 传输层+续传核心已完成 | syncAttachmentStore 分块 + 游标续传 | 大附件中断可续传（渲染层下载编排收口） |
 | B3-2 | 设备吊销清理 | M | 无 | 吊销流程补来源设备数据/缓存清理规则 | 吊销后有明确处理 |

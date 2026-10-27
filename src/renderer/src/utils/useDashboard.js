@@ -18,7 +18,7 @@
  */
 import { computed, ref } from 'vue'
 import { backupStateOf } from '../utils/backup'
-import { scanAlerts, getRuleCount } from '../utils/alertRules'
+import { getRuleCount } from '../utils/alertRules'
 import { PRIO_MAP } from '../utils/constants/status'
 import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
 import { tickDependency } from './nowTick'
@@ -26,6 +26,7 @@ import { isPsychCrisis } from '../utils/psych'
 import { isTaskOverdue, taskOverview, overdueDays, TASK_DONE } from '../utils/taskStats'
 import { getMutationService } from '../stores/mutation'
 import { buildWeeklySuggestions } from './weeklySuggestions'
+import { getAlerts } from './alertContext'
 
 export function useDashboard(store) {
   const mutation = getMutationService(store)
@@ -52,7 +53,7 @@ export function useDashboard(store) {
   // bucket 把"风险"与"数据缺口"分开——缺口（如"还没有任何记录"）不进风险计数。
   const alerts = computed(() => {
     tickDependency()
-    return scanAlerts(store)
+    return getAlerts(store)
   })
   const riskAlerts = computed(() => alerts.value.filter(a => a.bucket !== 'gap'))
   const gapAlerts = computed(() => alerts.value.filter(a => a.bucket === 'gap'))

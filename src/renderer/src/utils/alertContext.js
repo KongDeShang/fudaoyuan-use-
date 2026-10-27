@@ -17,7 +17,7 @@
  * 学生名单本身、课程/课表/设置变了，会改变全局口径，直接整库重算。
  */
 
-import { buildContext, indexAssociations } from '../ai-core/alertRules'
+import { buildContext, indexAssociations, scanAlerts, rankAlerts } from '../ai-core/alertRules'
 import { toDateStr } from './dates'
 
 /** 哪几类集合的变化会波及到具体学生（按关联索引做增量）。 */
@@ -148,4 +148,27 @@ export function getAlertContexts(store, now = Date.now()) {
 export function getAlertContextIndex(store, now = Date.now()) {
   getAlertContexts(store, now)
   return /** @type {Map<any, any>} */ (cachedIndex)
+}
+
+/**
+ * 取（并复用增量缓存上下文的）预警数组。scanAlerts 的规则循环仍只有一份，
+ * 这里只把已经缓存好的 contexts 喂进去，避免仪表盘/画像各重算一遍 buildContext。
+ * @param {any} store
+ * @param {{now?:number, rules?:any[], settings?:any}} [options]
+ */
+export function getAlerts(store, options = {}) {
+  const now = options && options.now !== undefined ? options.now : Date.now()
+  const contexts = getAlertContexts(store, now)
+  return scanAlerts(store, { ...options, contexts })
+}
+
+/**
+ * 取（并复用增量缓存上下文的）预警排序结果。rankAlerts 的权重/排序逻辑仍只有一份。
+ * @param {any} store
+ * @param {{now?:number, rules?:any[], settings?:any}} [options]
+ */
+export function getRankedAlerts(store, options = {}) {
+  const now = options && options.now !== undefined ? options.now : Date.now()
+  const contexts = getAlertContexts(store, now)
+  return rankAlerts(store, { ...options, contexts })
 }

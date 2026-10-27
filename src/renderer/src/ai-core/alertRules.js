@@ -807,13 +807,14 @@ export function buildContext(store, now = Date.now()) {
 /**
  * 扫描预警
  * @param {Object} store - appStore 实例
- * @param {{rules?:Object[], settings?:Object, now?:number}} [options] 都可缺省
- *   （rules→内置规则、settings→store.settings、now→Date.now()；now 供跨天刷新与测试注入）
+ * @param {{rules?:Object[], settings?:Object, now?:number, contexts?:Array<any>}} [options] 都可缺省
+ *   （rules→内置规则、settings→store.settings、now→Date.now()；now 供跨天刷新与测试注入；
+ *   contexts→已算好的 buildContext 结果，供上层缓存复用，避免重复整库重算）
  * @returns {Object[]} 触发的预警
  */
 export function scanAlerts(store, options = {}) {
   const { rules = DEFAULT_RULES, settings = store.settings || {}, now } = options
-  const contexts = buildContext(store, now)
+  const contexts = Array.isArray(options.contexts) ? options.contexts : buildContext(store, now)
   const alerts = []
 
   for (const ctx of contexts) {

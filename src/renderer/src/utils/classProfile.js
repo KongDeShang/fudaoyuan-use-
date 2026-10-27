@@ -10,8 +10,7 @@
  * 不另算一套 —— 与预警面板、画像页、首页统计同源，避免「这边说 3 人、那边说 5 人」。
  */
 
-import { getAlertContexts } from './alertContext'
-import { rankAlerts } from '../ai-core/alertRules'
+import { getAlertContexts, getRankedAlerts } from './alertContext'
 
 /**
  * @param {any} store
@@ -22,7 +21,7 @@ import { rankAlerts } from '../ai-core/alertRules'
  */
 export function buildClassProfiles(store) {
   const contexts = getAlertContexts(store)
-  const { byStudent } = rankAlerts(store)
+  const { byStudent } = getRankedAlerts(store)
 
   const classes = new Map()
   for (const ctx of contexts) {
