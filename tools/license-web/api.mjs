@@ -9,7 +9,7 @@
 
 import {
   keyInfo, issueOne, validateIssue, verifyCode, batchId,
-  TIER_META, PRODUCT_META
+  TIER_META, PRODUCT_META, SIGNABLE_TIERS
 } from '../license-console/lib/signCore.mjs'
 import {
   FILES, readLedger, appendLedger, chainCheck, foldLicenses, daysLeft, defaultLedgerDir
@@ -221,6 +221,11 @@ export function apiIssue(ctx, p = {}) {
     const order = records.find(r => r.t === 'order' && r.id === p.orderId)
     if (!order) bad(`订单 ${p.orderId} 不存在`)
     if (order.tier && order.tier !== tier) bad(`订单 ${p.orderId} 的档位是 ${order.tier}，与本次签发 ${tier} 不一致`)
+  }
+
+  // 基础版永久免费（不激活就是基础版），网页端不签；降级/自测请走 CLI
+  if (!SIGNABLE_TIERS.includes(tier)) {
+    bad('基础版永久免费，无需激活码 —— 网页签发只签标准版；确需降级/自测请用 CLI --tier basic')
   }
 
   guardChain(ctx.ledgerDir)

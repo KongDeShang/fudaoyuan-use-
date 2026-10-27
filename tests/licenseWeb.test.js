@@ -61,6 +61,8 @@ describe('api 基础', () => {
     expect(r.ok).toBe(true)
     expect(r.tiers.map(t => t.id)).toEqual(['basic', 'standard'])
     expect(r.tiers.map(t => t.name)).toEqual(['基础版', '标准版'])
+    // 基础版永久免费：清单里保留（验签要认），但不可签发
+    expect(r.tiers.filter(t => t.signable).map(t => t.id)).toEqual(['standard'])
     expect(r.products.map(p => p.id)).toEqual(['counselor', 'cadre'])
     expect(r.products.map(p => p.name)).toEqual(['辅导员端', '班委端'])
   })
@@ -192,6 +194,13 @@ describe.skipIf(!paired)('签发与台账', () => {
     const before = licCount()
     expect(() => apiIssue(ctx, { tier: 'ultra', exp: '2027-12-31', count: 1 }))
       .toThrowError(/档位非法/)
+    expect(licCount()).toBe(before)
+  })
+
+  it('网页不签基础版：不激活就是基础版（永久免费），签了反而把试用中的标准版降级', () => {
+    const before = licCount()
+    expect(() => apiIssue(ctx, { tier: 'basic', exp: '2027-12-31', count: 1 }))
+      .toThrowError(/基础版永久免费/)
     expect(licCount()).toBe(before)
   })
 

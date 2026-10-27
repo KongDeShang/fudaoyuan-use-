@@ -22,4 +22,8 @@ describe('密钥签发页与签发内核同源', () => {
     expect(html).not.toContain('data-product="')
     expect(html).toContain("'/api/meta'")
   })
+
+  it('页面明说基础版免费无需激活码（签发端只签标准版）', () => {
+    expect(html).toContain('基础版永久免费')
+  })
 })

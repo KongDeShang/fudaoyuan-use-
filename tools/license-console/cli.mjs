@@ -405,6 +405,7 @@ function cmdHelp() {
   全局：--ledger <目录>  --json
 
   档位：${TIERS.join(' / ')}     产品：counselor（辅导员）/ cadre（班委）     单批上限：${MAX_BATCH}
+  基础版永久免费（不激活就是基础版），通常无需签发；网页端只签标准版，CLI 保留 basic 供降级/自测。
 
   ${C.yellow('台账里含客户名与金额 —— 它是**独立私有仓**，不要提交进源码仓。')}`)
 }

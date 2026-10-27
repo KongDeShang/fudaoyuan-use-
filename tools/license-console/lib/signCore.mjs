@@ -39,10 +39,19 @@ export const MAX_BATCH = 200
 export const TIER_LABELS = Object.freeze({ basic: '基础版', standard: '标准版' })
 export const PRODUCT_LABELS = Object.freeze({ counselor: '辅导员端', cadre: '班委端' })
 
+/**
+ * 可签发的档位。
+ *
+ * 基础版永久免费：客户端不激活就是基础版（`DEFAULT_TIER='basic'`），签一枚基础版码
+ * 只会把试用中的标准版用户当场降级 —— 产品上没有「卖基础版」这件事。
+ * 内核仍认 basic 的签名（历史码、降级、CLI 自测），只是网页签发端只签 standard。
+ */
+export const SIGNABLE_TIERS = Object.freeze(['standard'])
+
 /** 签发页的档位/产品卡片文案（顺序即展示顺序；由 apiMeta 原样下发，界面不再手写） */
 export const TIER_META = Object.freeze([
-  { id: 'basic', name: TIER_LABELS.basic, desc: '基础功能 · 无 AI' },
-  { id: 'standard', name: TIER_LABELS.standard, desc: '标准档 · 含 AI（满血）' }
+  { id: 'basic', name: TIER_LABELS.basic, desc: '永久免费 · 无需激活码', signable: false },
+  { id: 'standard', name: TIER_LABELS.standard, desc: '标准档 · 含 AI（满血）', signable: true }
 ])
 
 export const PRODUCT_META = Object.freeze([

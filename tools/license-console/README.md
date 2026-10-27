@@ -120,6 +120,8 @@ git add -A && git commit -m "台账初始化" && git push -u origin master
 | `customer add` / `order add` | 客户与订单登记 |
 
 档位：`basic / standard` 两档（与 `license.js`、`featureFlags.js` 同源）。
+**基础版永久免费** —— 客户端不激活就是基础版，只有标准版需要激活码；网页签发端已只签标准版，
+CLI 仍保留 `--tier basic` 供降级/自测。
 产品：`counselor`（辅导员工作台）/ `cadre`（班干部工作台）—— 用 `--product` 指定，默认 `counselor`。
 单批上限 200 枚 —— 防的是手误签出一大批。
 
