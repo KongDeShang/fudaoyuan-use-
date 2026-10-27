@@ -16,22 +16,29 @@ const STUDENT_COLUMNS = [
   { key: 'studentName', label: '姓名', example: '张伟', required: true, aliases: ['学生姓名', '学生', '名字'] }
 ]
 
+/** @param {any} value */
 function text(value) {
   return String(value ?? '').trim()
 }
 
+/** @param {any} value */
 function dateText(value) {
   const s = text(value).replace(/[./]/g, '-')
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : text(value)
 }
 
+/** @param {any} value */
 function boolValue(value) {
   return /^(是|有|true|1|yes|y)$/i.test(text(value))
 }
 
-/** 通用行归一：只保留表里声明过的列；数字/日期/开关按类型处理。 */
+/** 通用行归一：只保留表里声明过的列；数字/日期/开关按类型处理。
+ * @param {any} columns
+ * @param {any} idPrefix
+ */
 function normalizeBy(columns, idPrefix) {
-  return (raw) => {
+  return (/** @type {any} */ raw) => {
+    /** @type {Record<string, any>} */
     const out = {}
     for (const col of columns) {
       const v = raw ? raw[col.key] : undefined
@@ -47,13 +54,15 @@ function normalizeBy(columns, idPrefix) {
         out[col.key] = text(v)
       }
     }
-    out.id = out.id || uid(idPrefix)
-    out.createdAt = out.createdAt || today()
+    if (!out.id) out.id = uid(idPrefix)
+    if (!out.createdAt) out.createdAt = today()
     return out
   }
 }
 
+/** @param {any} columns */
 function aliasesOf(columns) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const col of columns) {
     out[col.key] = [col.label, ...(col.aliases || [])].filter(Boolean)
@@ -61,6 +70,7 @@ function aliasesOf(columns) {
   return out
 }
 
+/** @param {any} defs */
 function defineSheet({ collection, label, columns, key, keyAll = true, student = false, normalize = null, idPrefix }) {
   return {
     collection,
@@ -214,9 +224,9 @@ export const EXTRA_SHEETS = {
     key: ['title', 'dueDate'],
     keyAll: false,
     idPrefix: 'task',
-    normalize: (raw) => {
-      const priority = TASK_PRIORITY[text(raw.priority)] || raw.priority
-      const status = TASK_STATUS[text(raw.status)] || raw.status
+    normalize: (/** @type {any} */ raw) => {
+      const priority = (/** @type {Record<string, string>} */ (TASK_PRIORITY))[text(raw.priority)] || raw.priority
+      const status = (/** @type {Record<string, string>} */ (TASK_STATUS))[text(raw.status)] || raw.status
       return normalizeTask({ ...raw, priority, status })
     }
   }),
@@ -227,7 +237,7 @@ export const EXTRA_SHEETS = {
     key: ['title', 'startDate'],
     keyAll: true,
     idPrefix: 'node',
-    normalize: (raw) => {
+    normalize: (/** @type {any} */ raw) => {
       const out = /** @type {any} */ (normalizeSchedule(raw))
       if (!out.id) out.id = uid('node')
       return out

@@ -67,17 +67,20 @@ export const ROUTINE_SEED = [
  * 也是一份有效的选择，回落到默认清单等于删不掉。删空之后想找回来，
  * 页面上的「恢复默认清单」按的就是 `ROUTINE_SEED`。
  */
+/** @param {any} settings */
 export function routinesOf(settings) {
   const list = settings && settings.taskRoutines
   return Array.isArray(list) ? list : ROUTINE_SEED
 }
 
 /** 清单是否被用户改过（决定页面上要不要显示「恢复默认清单」） */
+/** @param {any} settings */
 export function routinesCustomized(settings) {
   return Array.isArray(settings && settings.taskRoutines)
 }
 
 /** 那一天是不是真实存在的一天（2月30日不是） */
+/** @param {any} dateStr */
 function realDate(dateStr) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false
   const d = new Date(`${dateStr}T00:00:00`)
@@ -85,6 +88,7 @@ function realDate(dateStr) {
   return toDateStr(d) === dateStr
 }
 
+/** @param {any} n */
 function pad2(n) {
   return String(n).padStart(2, '0')
 }
@@ -130,6 +134,10 @@ export function termWindow(settings, dateStr = today()) {
  * 「寒假离校登记」要能算到**次年**。做法是两年各试一次（区间起点那一年、
  * 下一年），谁落进区间就是谁 —— 不用在例行事项上再写一个"哪个学期"的字段。
  */
+/**
+ * @param {any} routine
+ * @param {any} window
+ */
 export function routineDate(routine, window) {
   if (!routine || !window || !window.ok) return ''
   const y0 = Number(String(window.start).slice(0, 4))
@@ -144,6 +152,10 @@ export function routineDate(routine, window) {
 }
 
 /** 清单里落在这一学期的那几条（`dateText` 是给页面看的「9月1日」） */
+/**
+ * @param {any} list
+ * @param {any} window
+ */
 export function routinesInTerm(list, window) {
   return (Array.isArray(list) ? list : [])
     .map(r => ({ routine: r, date: routineDate(r, window) }))
@@ -151,11 +163,16 @@ export function routinesInTerm(list, window) {
 }
 
 /** 日历里一条日程的"同名同一天"去重键（生成与"已排期"判定共用这一把尺） */
+/** @param {any} n */
 function nodeKeyOf(n) {
   return `${String(n?.title || '').trim()}|${String(n?.startDate || n?.date || '').trim()}`
 }
 
 /** 一条例行事项落在本学期后的"同名同一天"去重键；不在本学期返回空串 */
+/**
+ * @param {any} routine
+ * @param {any} window
+ */
 export function routineKey(routine, window) {
   const date = routineDate(routine, window)
   const title = String(routine?.title || '').trim()
@@ -168,6 +185,11 @@ export function routineKey(routine, window) {
  * 与 generateRoutineNodes 的去重键**同一处来源**：已排期/待排期那一栏要
  * 和"一键生成"跳过同名同日事项完全一致，两处各写一把尺迟早分家。
  */
+/**
+ * @param {any} routine
+ * @param {any} window
+ * @param {any[]} existingNodes
+ */
 export function routineGenerated(routine, window, existingNodes = []) {
   const key = routineKey(routine, window)
   if (!key) return false
@@ -175,6 +197,7 @@ export function routineGenerated(routine, window, existingNodes = []) {
 }
 
 /** 这条是默认模板里的一员，还是用户自定义的 */
+/** @param {any} routine */
 export function isDefaultRoutine(routine) {
   return ROUTINE_SEED.some(s => s.id === (routine && routine.id))
 }
@@ -189,6 +212,11 @@ export function isDefaultRoutine(routine) {
  * 得一直维护的字段。
  *
  * @returns {{nodes:object[], skipped:number}}
+ */
+/**
+ * @param {any} list
+ * @param {any} window
+ * @param {any[]} existingNodes
  */
 export function generateRoutineNodes(list, window, existingNodes = []) {
   const exist = new Set(
@@ -225,19 +253,33 @@ export function generateRoutineNodes(list, window, existingNodes = []) {
  * store 里的数组，就地 push/splice 之后"标脏"很容易漏（漏了就是重启后
  * 改动消失）。返回新数组 + 页面一次赋值，只有一条写入路径。
  */
+/**
+ * @param {any} list
+ * @param {any} draft
+ */
 export function addRoutine(list, draft) {
   return [...(Array.isArray(list) ? list : []), { id: uid('rtn'), ...draft }]
 }
 
+/**
+ * @param {any} list
+ * @param {any} id
+ * @param {any} draft
+ */
 export function updateRoutine(list, id, draft) {
   return (Array.isArray(list) ? list : []).map(r => (r.id === id ? { ...r, ...draft } : r))
 }
 
+/**
+ * @param {any} list
+ * @param {any} id
+ */
 export function removeRoutine(list, id) {
   return (Array.isArray(list) ? list : []).filter(r => r.id !== id)
 }
 
 /** 「9月1日」这种写法（给清单行用） */
+/** @param {any} routine */
 export function routineDateText(routine) {
   return `${Number(routine?.month) || 0}月${Number(routine?.day) || 0}日`
 }

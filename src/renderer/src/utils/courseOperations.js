@@ -12,10 +12,16 @@ import {
   COURSE_GRADE_MODE
 } from './courseModel'
 
+/** @param {any} value */
 function text(value) {
   return String(value ?? '').trim()
 }
 
+/**
+ * @param {any} courseId
+ * @param {any[]} scores
+ * @param {any[]} timetable
+ */
 export function courseUsage(courseId, scores, timetable = []) {
   const scoreRows = (scores || []).filter(r => r && r.courseId === courseId)
   const lessonRows = (timetable || []).filter(r => r && r.courseId === courseId)
@@ -31,6 +37,11 @@ export function courseUsage(courseId, scores, timetable = []) {
   }
 }
 
+/**
+ * @param {any} draft
+ * @param {any[]} courses
+ * @param {any} currentId
+ */
 export function validateCourseDraft(draft, courses, currentId = '') {
   const course = normalizeCourse(draft)
   const errors = []
@@ -52,6 +63,11 @@ export function validateCourseDraft(draft, courses, currentId = '') {
   return { ok: errors.length === 0, errors, course }
 }
 
+/**
+ * @param {any} before
+ * @param {any} after
+ * @param {{scores?: any[], timetable?: any[]}} options
+ */
 export function courseChangeImpact(before, after, { scores = [], timetable = [] } = {}) {
   const oldCourse = normalizeCourse(before)
   const nextCourse = normalizeCourse(after)
@@ -78,6 +94,7 @@ export function courseChangeImpact(before, after, { scores = [], timetable = [] 
 /**
  * 合并课程的可执行计划。返回改动前后快照，调用方负责一次性落库；
  * 撤销台账也直接读这里的快照。
+ * @param {{courses?: any[], scores?: any[], timetable?: any[], sourceId?: any, targetId?: any}} input
  */
 export function buildCourseMergePlan({ courses, scores, timetable, sourceId, targetId }) {
   const sourceBefore = (courses || []).find(c => c.id === sourceId)

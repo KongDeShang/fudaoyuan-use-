@@ -29,6 +29,7 @@ import { normalizeCourseName } from './courseModel'
  * 把可能是字符串的分数转成数字。
  * 空值、非数字一律返回 NaN，由调用方决定怎么处理。
  */
+/** @param {any} value */
 export function toNum(value) {
   if (typeof value === 'number') return value
   if (value === null || value === undefined || value === '') return NaN
@@ -41,6 +42,7 @@ export function toNum(value) {
  * 单独暴露是因为"没填满分"与"满分就是 100"在计算结果上一样、在**结论文案**
  * 上必须分开说 —— 见 ai/answerBuilders.js 的「其中 N 条未填满分，按 100 分制计」。
  */
+/** @param {any} record */
 export function hasFullScore(record) {
   const full = toNum(record?.fullScore ?? record?.full_score)
   return Number.isFinite(full) && full > 0
@@ -49,6 +51,7 @@ export function hasFullScore(record) {
 /**
  * 取记录的满分，缺省按 100。
  */
+/** @param {any} record */
 function fullScoreOf(record) {
   return hasFullScore(record) ? toNum(record.fullScore ?? record.full_score) : 100
 }
@@ -58,12 +61,14 @@ function fullScoreOf(record) {
  * 当 0 会把这条成绩整个从加权平均里踢出去（分母也少一份），页面变成"—"，
  * 用户看到的是"这科没算"，而它其实有分数。
  */
+/** @param {any} record */
 export function creditOf(record) {
   const c = toNum(record?.credit)
   return Number.isFinite(c) && c > 0 ? c : 1
 }
 
 /** 成绩自带的有效学分；没有/非法时返回 null（用于区分“真的没填”和“按 1 兜底”）。 */
+/** @param {any} record */
 function ownCreditOf(record) {
   const c = toNum(record?.credit)
   return Number.isFinite(c) && c > 0 ? c : null
@@ -100,6 +105,7 @@ export const PASS_RATIO = 0.6
  * 分数或满分不可用时返回 null —— 让调用方自己决定"没有成绩"怎么显示，
  * 不要在这里猜成不及格。
  */
+/** @param {any} record */
 export function isPassing(record) {
   const score = toNum(record?.score)
   if (!Number.isFinite(score)) return null
@@ -107,6 +113,7 @@ export function isPassing(record) {
 }
 
 /** 一组成绩的得分率，分数不可用时返回 NaN。 */
+/** @param {any} record */
 export function scoreRatio(record) {
   const score = toNum(record?.score)
   return score / fullScoreOf(record)
@@ -123,6 +130,7 @@ export const EXCELLENT_RATIO = 0.85
 /**
  * 这条成绩算不算优秀（得分率 ≥ 85%）。分数不可用时返回 null，理由同 isPassing。
  */
+/** @param {any} record */
 export function isExcellent(record) {
   const score = toNum(record?.score)
   if (!Number.isFinite(score)) return null
@@ -157,6 +165,7 @@ export function isExcellent(record) {
  *   一条有分数的都没有时三个率均为 null（**不是 0** —— 0 会被界面显示成
  *   「及格率 0%」，而事实是"算不出来"）
  */
+/** @param {any} list */
 export function aggregateRates(list) {
   const all = Array.isArray(list) ? list : []
   const scored = all.filter(r => Number.isFinite(toNum(r?.score)))
@@ -201,6 +210,7 @@ export function aggregateRates(list) {
  * `status === '已通过'`，而手录成绩根本没有这个字段，于是无论考多少分
  * 都落到"不及格"。判定收在这里，成绩页与统计共用一套。
  */
+/** @param {any} record */
 export function isRecordPassed(record) {
   if (record?.status) return record.status === '已通过'
   return isPassing(record) === true
@@ -220,6 +230,7 @@ export function isRecordPassed(record) {
  *
  * @returns {boolean} 只有**确定**没通过才为 true
  */
+/** @param {any} record */
 export function isRecordFailed(record) {
   if (record?.status) return record.status !== '已通过'
   return isPassing(record) === false
@@ -228,6 +239,7 @@ export function isRecordFailed(record) {
 /**
  * 绩点换算（学校制度：百分制 11 档；满分 4.0）。
  */
+/** @param {any} score */
 export function scoreToGpa(score) {
   const s = toNum(score)
   if (!Number.isFinite(s)) return 0
@@ -255,12 +267,14 @@ export function scoreToGpa(score) {
  * "哪个学期的写法算数"这种事一旦有两份，就会出现"下拉里有、排序认不出"。
  * 现在统一走 `utils/term.js` 的 `matchTerm` / `termRank`。
  */
+/** @param {any} examName */
 function semesterOrder(examName) {
   const rank = termRank(matchTerm(examName))
   return rank < 0 ? null : rank
 }
 
 /** 同一学期内的轮次：首考 0 ＜ 补考 1 ＜ 重修 2。 */
+/** @param {any} examName */
 function examTypeOrder(examName) {
   const s = String(examName ?? '')
   if (s.includes('补考')) return 1
@@ -278,6 +292,7 @@ function examTypeOrder(examName) {
  * 认不出学期时排到所有真实学期之后（`9999 × 2 × 10 + 轮次`），
  * 这是成绩页排序一直以来的语义，保持不变。
  */
+/** @param {any} examName */
 export function examOrder(examName) {
   const sem = semesterOrder(examName)
   const type = examTypeOrder(examName)
@@ -285,6 +300,7 @@ export function examOrder(examName) {
 }
 
 /** 记录的日期（ISO 字符串，可直接比大小）；没有则空串。 */
+/** @param {any} record */
 function dateOf(record) {
   const d = record?.date
   return typeof d === 'string' ? d.trim() : ''
@@ -295,6 +311,10 @@ function dateOf(record) {
  *
  * 两把尺子：先比日期；日期给不出结论（有一边没写日期）时比考试次序。
  * 都没有学期可认时也比不出 —— 交给调用方按"数组里靠后的算新"兜底。
+ */
+/**
+ * @param {any} a
+ * @param {any} b
  */
 function compareRecency(a, b) {
   const da = dateOf(a)
@@ -317,6 +337,7 @@ function compareRecency(a, b) {
  * 所以现在**不看数组顺序**，按记录自己的日期与考试次序判谁更新
  * （只有两把尺子都分不出时才退回数组顺序）。入参顺序随便排都不影响结果。
  */
+/** @param {any} list */
 export function latestOf(list) {
   let best = null
   for (const r of Array.isArray(list) ? list : []) {
@@ -335,7 +356,7 @@ export function latestOf(list) {
  * 同时显示「加权平均分 及格后的分」和「及格率 50%、不及格 1 科」，
  * 上下相邻的两个格子自相矛盾。
  *
- * @param {Object[]} list 成绩记录（score / fullScore / credit 可能是字符串）
+ * @param {any[]} list 成绩记录（score / fullScore / credit 可能是字符串）
  * @param {{creditResolver?: (record:Object)=>number|null, courseCreditResolver?: (record:Object)=>number|null}} [options]
  * @returns {{
  *   count: number, sum: number, avg: number|null,
@@ -405,7 +426,7 @@ export function computeScoreStats(list, { creditResolver, courseCreditResolver }
  * 落单的记录（没有 studentName）自成一堆，与页面"直接忽略"的做法略有出入 ——
  * 现实中 useCrud 写出来的成绩一定有 studentName，这条不会生效。
  *
- * @param {Object[]} list 成绩记录（可含多个学生）
+ * @param {any[]} list 成绩记录（可含多个学生）
  * @param {{creditResolver?: (record:Object)=>number|null}} [options]
  * @returns {number|null} 保留一位小数；一个有效学生都没有时返回 null
  */

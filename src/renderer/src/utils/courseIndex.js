@@ -22,26 +22,29 @@ import { latestOf, isRecordPassed, toNum } from './scoreStats'
 import { termRank } from './term'
 import { compareStudentsByNo } from './studentSort'
 
-const round1 = (n) => Math.round((n + Number.EPSILON) * 10) / 10
+const round1 = (/** @type {any} */ n) => Math.round((n + Number.EPSILON) * 10) / 10
 
+/** @param {any} value */
 function text(value) {
   return String(value ?? '').trim()
 }
 
+/** @param {any} students */
 function buildClassOf(students) {
   const map = new Map()
   for (const s of students || []) {
     if (s?.name) map.set(s.name, text(s.class))
   }
-  return (name) => map.get(name) || ''
+  return (/** @type {any} */ name) => map.get(name) || ''
 }
 
+/** @param {any} students */
 function buildStudentOf(students) {
   const map = new Map()
   for (const s of students || []) {
     if (s?.name && !map.has(s.name)) map.set(s.name, s)
   }
-  return (name) => map.get(name) || null
+  return (/** @type {any} */ name) => map.get(name) || null
 }
 
 /**
@@ -55,6 +58,7 @@ export function buildCourseWorkspace({ courses, scores, students } = {}) {
   const courseIndex = buildCourseIndex(normalizedCourses)
   const classOf = buildClassOf(students)
   const studentOf = buildStudentOf(students)
+  /** @type {Map<any, any[]>} */
   const byCourseId = new Map(normalizedCourses.map(c => [c.id, []]))
   const unlinked = []
 
@@ -81,6 +85,11 @@ export function buildCourseWorkspace({ courses, scores, students } = {}) {
   }
 }
 
+/**
+ * @param {any} course
+ * @param {any} records
+ * @param {any} classOf
+ */
 function safeCourseClasses(course, records, classOf) {
   const set = new Set(course.classNames || [])
   for (const rec of records) {
@@ -90,12 +99,20 @@ function safeCourseClasses(course, records, classOf) {
   return [...set].sort((a, b) => a.localeCompare(b, 'zh'))
 }
 
+/**
+ * @param {any} workspace
+ * @param {any} classNames
+ */
 function eligibleStudents(workspace, classNames) {
   if (!classNames.length) return []
   const classes = new Set(classNames)
-  return workspace.students.filter(s => classes.has(text(s.class)))
+  return (/** @type {any[]} */ (workspace.students)).filter((/** @type {any} */ s) => classes.has(text(s.class)))
 }
 
+/**
+ * @param {any} records
+ * @param {any} classOf
+ */
 function latestByStudent(records, classOf) {
   const map = new Map()
   for (const rec of records) {
@@ -119,6 +136,7 @@ function latestByStudent(records, classOf) {
  *
  * 不在这里做“每个学生都遍历全部成绩”：workspace.byCourseId 已按课程分组，
  * 这里只在该课程的记录里取每个学生的最新一条。
+ * @param {any} workspace
  */
 export function buildCourseRows(workspace, { term = '', className = '', search = '' } = {}) {
   const query = normalizeCourseName(search)
@@ -163,7 +181,10 @@ export function buildCourseRows(workspace, { term = '', className = '', search =
   })
 }
 
-/** 课程详情：覆盖班级、学生最新成绩、考试次数与缺分状态。 */
+/** 课程详情：覆盖班级、学生最新成绩、考试次数与缺分状态。
+ * @param {any} workspace
+ * @param {any} course
+ */
 export function buildCourseDetail(workspace, course, { className = '' } = {}) {
   if (!course) return { rows: [], classNames: [], stats: null }
   const records = workspace.byCourseId.get(course.id) || []
@@ -178,7 +199,7 @@ export function buildCourseDetail(workspace, course, { className = '' } = {}) {
   const rows = [...names].map(name => {
     const student = workspace.studentOf(name)
     const rec = latest.get(name) || null
-    const attempts = records.filter(r => r.studentName === name)
+    const attempts = records.filter((/** @type {any} */ r) => r.studentName === name)
     const score = rec && Number.isFinite(toNum(rec.score)) ? toNum(rec.score) : null
     const passed = rec && score != null ? isRecordPassed(rec) : null
     return {
@@ -214,9 +235,11 @@ export function buildCourseDetail(workspace, course, { className = '' } = {}) {
   }
 }
 
-/** 顶部一行摘要。 */
+/** 顶部一行摘要。
+ * @param {any} rows
+ */
 export function buildCourseSummary(rows) {
-  const active = (rows || []).filter(r => r.status === 'active')
+  const active = (rows || []).filter((/** @type {any} */ r) => r.status === 'active')
   const studentNames = new Set()
   let scored = 0
   let missing = 0
