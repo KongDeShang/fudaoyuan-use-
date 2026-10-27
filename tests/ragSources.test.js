@@ -61,7 +61,8 @@ describe('依据接线（源码级）', () => {
 
   it('每条依据带最多 3 条记录摘要（不是只有条数）', () => {
     expect(rag).toContain('items: rows.slice(0, 3).map(rowToLine)')
-    expect(conv).toContain('items: (Array.isArray(s.items) ? s.items : [])')
+    // strict 整改会给表达式包一层 @type 断言；断言的是"原样透传"这件事，不是逐字排版
+    expect(conv).toMatch(/items: \(.*Array\.isArray\(s\.items\) \? s\.items : \[\]/)
     expect(panel).toContain('s.items')
     expect(panel).toContain('ans-sources__snippets')
   })
