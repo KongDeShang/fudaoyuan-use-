@@ -91,6 +91,7 @@
   "src/renderer/src/ai-core/complexity.ts",
   "src/renderer/src/ai-core/compoundQuestion.ts",
   "src/renderer/src/ai-core/contextResolution.ts",
+  "src/renderer/src/ai-core/conversation.js",
   "src/renderer/src/ai-core/conversationDirector.js",
   "src/renderer/src/ai-core/dataHealth.js",
   "src/renderer/src/ai-core/demoMask.js",

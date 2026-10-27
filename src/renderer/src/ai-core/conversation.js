@@ -120,6 +120,7 @@ const WRITE_STATUSES = ['pending', 'done', 'cancelled', 'rolledback', 'invalid',
  * 会话恢复后已不可再执行（写操作只在当下可确认），落盘它只会
  * 让磁盘上多一份旧参数。
  */
+/** @param {any} raw */
 function sanitizeWriteProposal(raw) {
   if (!raw || typeof raw !== 'object') return null
   const status = WRITE_STATUSES.includes(raw.status) ? raw.status : 'expired'
@@ -133,7 +134,7 @@ function sanitizeWriteProposal(raw) {
     impactUnit: typeof raw.impactUnit === 'string' ? raw.impactUnit : '条记录',
     riskLevel: raw.riskLevel === 'sensitive' ? 'sensitive' : 'normal',
     riskText: typeof raw.riskText === 'string' ? raw.riskText : '',
-    diff: (Array.isArray(raw.diff) ? raw.diff : [])
+    diff: (/** @type {any[]} */ (Array.isArray(raw.diff) ? raw.diff : []))
       .filter(d => d && d && typeof d === 'object' && typeof d.label === 'string')
       .map(d => ({
         field: typeof d.field === 'string' ? d.field : '',
@@ -146,6 +147,7 @@ function sanitizeWriteProposal(raw) {
 }
 
 /** 失败原因是磁盘上的数据：只留界面认识的字段，不认识的原因整块丢掉。 */
+/** @param {any} raw */
 function sanitizeFailure(raw) {
   if (!raw || typeof raw !== 'object') return null
   const code = typeof raw.code === 'string' ? raw.code : ''
@@ -182,16 +184,19 @@ const REF_QUERY_KEYS = ['class', 'policy', 'policyPage', 'policyClause']
  * `[object Object]`。所以按白名单收字段，与 suggest / cards 同一套理由。
  * 老数据（只有 label + route 的那种）照旧通过 —— 不认识的字段只是被丢掉。
  */
+/** @param {any} raw */
 function sanitizeRefs(raw) {
   if (!Array.isArray(raw)) return []
-  const str = v => (typeof v === 'string' ? v : '')
+  const str = (/** @type {any} */ v) => (typeof v === 'string' ? v : '')
   return raw
     .filter(r => r && typeof r === 'object' && typeof r.route === 'string')
     .map(r => {
+      /** @type {Record<string, any>} */
       const out = { label: str(r.label) || r.route, route: r.route }
       if (str(r.studentId)) { out.studentId = r.studentId; out.studentName = str(r.studentName) }
       const q = r.query && typeof r.query === 'object' ? r.query : null
       if (q) {
+        /** @type {Record<string, any>} */
         const kept = {}
         for (const k of REF_QUERY_KEYS) if (str(q[k])) kept[k] = q[k]
         // className 与 query.class 是一对：只有 class 真的在时才算"看某个班"
@@ -215,6 +220,7 @@ function sanitizeRefs(raw) {
  * 同样是整块丢），所以加形状时三处（这里、htmlReport、两个视图）要一起认。
  */
 /** RAG 依据（批次 9）：只留 `{label, count}`，条目有上限。 */
+/** @param {any} raw */
 function sanitizeSources(raw) {
   return (Array.isArray(raw) ? raw : [])
     .filter(s => s && typeof s.label === 'string' && s.label && Number(s.count) > 0)
@@ -223,7 +229,7 @@ function sanitizeSources(raw) {
       count: Math.floor(Number(s.count)),
       // 记录摘要只是"可核对"的辅助文本：最多 3 条、每条最多 160 字，
       // 防止历史会话被大段片段撑大。
-      items: (Array.isArray(s.items) ? s.items : [])
+      items: (/** @type {any[]} */ (Array.isArray(s.items) ? s.items : []))
         .filter(t => typeof t === 'string' && t.trim())
         .slice(0, 3)
         .map(t => t.slice(0, 160))
@@ -231,12 +237,14 @@ function sanitizeSources(raw) {
     .slice(0, 12)
 }
 
+/** @param {any} raw */
 function sanitizeCards(raw) {
   if (!Array.isArray(raw)) return []
-  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-  const rows = (arr) => (Array.isArray(arr) ? arr : [])
+  const num = (/** @type {any} */ v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const rows = (/** @type {any} */ arr) => (Array.isArray(arr) ? arr : [])
     .filter(r => r && typeof r.label === 'string' && r.label)
     .map(r => {
+      /** @type {Record<string, any>} */
       const out = {
         label: r.label,
         value: num(r.value),
@@ -320,16 +328,17 @@ function sanitizeCards(raw) {
  * 所以这是个**派生字段**，谁都不该把它当输入读。落盘那条路（toStoredMessages）
  * 与读回那条路（loadMessages）都从这里过，两条路的 shown 才不可能对不上。
  */
-const withShown = (msg) => ({ ...msg, shown: displayText(msg.authority, msg.cards) })
+const withShown = (/** @type {any} */ msg) => ({ ...msg, shown: displayText(msg.authority, msg.cards) })
 
 /**
  * 把内存里的消息列表转成可落盘的纯数据。
- * @param {Array} messages
- * @returns {Array} 新数组（调用方可直接交给 store，不会有 Proxy 残留）
+ * @param {Array<any>} messages
+ * @returns {Array<any>} 新数组（调用方可直接交给 store，不会有 Proxy 残留）
  */
 export function toStoredMessages(messages) {
   const list = Array.isArray(messages) ? messages : []
   const plain = list.map(m => {
+    /** @type {Record<string, any>} */
     const out = {}
     for (const k of STORED_FIELDS) out[k] = m ? m[k] : undefined
     // 缺省值补齐：读回来时模板直接读这些字段，undefined 会让 v-if 判断和
@@ -409,11 +418,12 @@ export function toStoredMessages(messages) {
  * 输入是**别人写过的数据**（可能是旧版本写的、也可能被手工改过 JSON），
  * 所以这里全部当作不可信：形状不对就当没有，绝不半信半疑地塞进界面。
  *
- * @param {Array} saved  store.conversations
- * @returns {{ messages: Array, nextId: number }} 没有可用的会话时 messages 为空数组
+ * @param {Array<any>} saved  store.conversations
+ * @returns {{ messages: Array<any>, nextId: number }} 没有可用的会话时 messages 为空数组
  */
 export function loadMessages(saved) {
   const first = Array.isArray(saved) ? saved[0] : null
+  /** @type {any[]} */
   const raw = first && Array.isArray(first.messages) ? first.messages : []
   const messages = raw
     .filter(m => m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant'))
@@ -424,13 +434,13 @@ export function loadMessages(saved) {
       ...m,
       cards: sanitizeCards(m.cards),
       sources: sanitizeSources(m.sources),
-      ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
+      ids: (/** @type {any[]} */ (Array.isArray(m.ids) ? m.ids : [])).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
       isEmpty: !!m.isEmpty,
       turnId: Number(m.turnId) || 0,
       route: typeof m.route === 'string' ? m.route : '',
       routeIntent: typeof m.routeIntent === 'string' ? m.routeIntent : '',
-      routeReasons: (Array.isArray(m.routeReasons) ? m.routeReasons : [])
+      routeReasons: (/** @type {any[]} */ (Array.isArray(m.routeReasons) ? m.routeReasons : []))
         .filter(x => typeof x === 'string').slice(0, 6),
       partial: !!m.partial,
       partialNote: String(m.partialNote || ''),
@@ -468,7 +478,7 @@ export function loadMessages(saved) {
 /* ────────────────────────────── 多会话 ────────────────────────────── */
 
 /** 一串话压缩成一个标题：换行/连续空白压成单空格，超长截断 */
-const clip = (s) => {
+const clip = (/** @type {any} */ s) => {
   const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim()
   return t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX)}…` : t
 }
@@ -479,17 +489,20 @@ const clip = (s) => {
  * 不用"第 N 个会话"或时间戳：列表里一眼要能认出"这是问成绩那次"，
  * 而用户自己打的字就是最好的tag。没有用户消息时（不可能持久化，防御式）给个中性名。
  */
+/** @param {any[]} messages */
 export function sessionTitle(messages) {
   const list = Array.isArray(messages) ? messages : []
   const first = list.find(m => m && m.role === 'user' && String(m.content || '').trim())
   return clip(first ? first.content : '') || '新的对话'
 }
 
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+const num = (/** @type {any} */ v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 
 /** 会话级上下文：只留会影响指代的四项，空值不留。 */
+/** @param {any} raw */
 function sanitizeSessionContext(raw) {
   if (!raw || typeof raw !== 'object') return null
+  /** @type {Record<string, any>} */
   const out = {}
   for (const key of ['className', 'semesterLabel', 'studentId', 'studentName', 'page']) {
     const value = raw[key]
@@ -499,6 +512,7 @@ function sanitizeSessionContext(raw) {
 }
 
 /** 上一轮任务：只留问题与结论摘要，不复制整段回答。 */
+/** @param {any} raw */
 function sanitizeLastTask(raw) {
   if (!raw || typeof raw !== 'object') return null
   const question = typeof raw.question === 'string' ? raw.question.trim().slice(0, 200) : ''
@@ -511,6 +525,7 @@ function sanitizeLastTask(raw) {
 }
 
 /** 会话记录 → 可落盘的纯数据（**不含消息净化**：消息那一步走 toStoredMessages） */
+/** @param {any} rec */
 function slimSession(rec) {
   return {
     id: typeof rec.id === 'string' && rec.id ? rec.id : '',
@@ -538,10 +553,12 @@ function slimSession(rec) {
  * 认不出的记录一律**不要**（不是"尽力兜底"）：半可信的会话会以"只有半截话"的样子
  * 出现在列表里，而用户没法判断少了什么。
  *
- * @returns {{ sessions: Array, activeId: string|null }} 按 updatedAt 降序（最近用的在前）
+ * @returns {{ sessions: Array<any>, activeId: string|null }} 按 updatedAt 降序（最近用的在前）
  */
+/** @param {any} saved */
 export function loadSessions(saved) {
   const arr = Array.isArray(saved) ? saved : []
+  /** @type {any[]} */
   const out = []
 
   // ③ 整份是消息数组：包成一个会话。id 用固定值而不是随机值 ——
@@ -585,7 +602,7 @@ export function loadSessions(saved) {
  *      而用户点哪一条、看到的分别是新版还是旧版，是纯粹的运气；
  *   ③ 截到 MAX_SESSIONS 时丢**最久没用过的**（排序后取前 N）。
  *
- * @param {Array} list 已存的会话（**已净化**，即 loadSessions 的产物或本函数上一次的输出）
+ * @param {Array<any>} list 已存的会话（**已净化**，即 loadSessions 的产物或本函数上一次的输出）
  * @param {Object} record 当前会话的新记录（messages 必须已经过 toStoredMessages）
  * @param {string|null} activeId 哪一条是"当前正在看的"
  */
@@ -608,6 +625,10 @@ export function upsertStoredSession(list, record, activeId = null) {
  * 只搜标题是不够的 —— 会话标题是第一条问题，而用户记得的往往是**后面**某一句
  * （"那次问宿舍的"）。搜正文才找得回来。
  */
+/**
+ * @param {any} sessions
+ * @param {any} query
+ */
 export function filterSessions(sessions, query) {
   const list = Array.isArray(sessions) ? sessions : []
   const q = String(query == null ? '' : query).trim().toLowerCase()
@@ -615,12 +636,13 @@ export function filterSessions(sessions, query) {
   return list.filter(s => {
     if (String(s.title || '').toLowerCase().includes(q)) return true
     const msgs = Array.isArray(s.messages) ? s.messages : []
-    return msgs.some(m => String((m && m.content) || '').toLowerCase().includes(q) ||
+    return msgs.some((/** @type {any} */ m) => String((m && m.content) || '').toLowerCase().includes(q) ||
       String((m && m.authority) || '').toLowerCase().includes(q))
   })
 }
 
 /** 列表要显示的元信息（**不含消息正文**：列表不需要，带上就是每帧搬 4000 条字符串） */
+/** @param {any} s */
 export function sessionMeta(s) {
   return {
     id: String((s && s.id) || ''),
