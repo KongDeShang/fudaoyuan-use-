@@ -29,16 +29,16 @@ export const MERGE_RELATED_COLLECTIONS = [
   'scores', 'zongce', 'comp_awards', 'comp_works'
 ]
 
-function clone(value) {
+function clone(/** @type {any} */ value) {
   try { return JSON.parse(JSON.stringify(value)) } catch (_) { return { ...value } }
 }
 
-function text(value) {
+function text(/** @type {any} */ value) {
   return String(value == null ? '' : value).trim()
 }
 
 /** 只收有 id 的学生，避免把空行/临时对象当成可合并档案。 */
-function valid(student) {
+function valid(/** @type {any} */ student) {
   return student && typeof student === 'object' && text(student.id)
 }
 
@@ -50,11 +50,12 @@ function valid(student) {
 export function duplicateStudentGroups(store) {
   const students = (Array.isArray(store?.students) ? store.students : []).filter(valid)
   const seenGroup = new Set()
+  /** @type {any[]} */
   const groups = []
-  const add = (key, label, map) => {
+  const add = (/** @type {any} */ key, /** @type {any} */ label, /** @type {any} */ map) => {
     for (const [groupKey, list] of map) {
       if (list.length < 2) continue
-      const ids = list.map(s => s.id).sort().join(',')
+      const ids = list.map((/** @type {any} */ s) => s.id).sort().join(',')
       if (seenGroup.has(ids)) continue
       seenGroup.add(ids)
       groups.push({ key: `${key}:${groupKey}`, label, students: list.slice() })
@@ -141,7 +142,7 @@ export function buildStudentMergePlan(store, primaryId, duplicateIds) {
  */
 export function applyStudentMergePlan(store, plan) {
   if (!plan || !plan.ok) return { ok: false, reason: (plan && plan.reason) || '合并计划无效' }
-  const primary = (store.students || []).find(s => s && s.id === plan.primary.id)
+  const primary = (store.students || []).find((/** @type {any} */ s) => s && s.id === plan.primary.id)
   if (!primary) return { ok: false, reason: '主档案已不存在' }
 
   const before = {
@@ -159,10 +160,10 @@ export function applyStudentMergePlan(store, plan) {
     patch: plan.primaryAfter,
     expectedRevision: primary.revision
   }]
-  for (const group of plan.related) {
+  for (const group of /** @type {any[]} */ (plan.related)) {
     const list = Array.isArray(store[group.collection]) ? store[group.collection] : []
     for (const item of group.records) {
-      const rec = list.find(r => r && r.id === item.id)
+      const rec = list.find((/** @type {any} */ r) => r && r.id === item.id)
       if (rec && item.after) {
         operations.push({
           type: 'update',
@@ -175,8 +176,8 @@ export function applyStudentMergePlan(store, plan) {
     }
   }
 
-  for (const duplicate of plan.duplicates) {
-    const current = (store.students || []).find(s => s && s.id === duplicate.id)
+  for (const duplicate of /** @type {any[]} */ (plan.duplicates)) {
+    const current = (store.students || []).find((/** @type {any} */ s) => s && s.id === duplicate.id)
     if (!current) continue
     operations.push({
       type: 'delete',

@@ -47,6 +47,7 @@ export const MIGRATION_KEY = 'pre-migration'
  * null = 还没读过。`primeMigrationBackup()` 读一次，之后 `peekMigrationBackupInfo()`
  * 就能同步拿到 —— 设置页那张卡的显隐不该等一个异步通道。
  */
+/** @type {any} */
 let cache = null
 
 function openMigrationDb() {
@@ -69,6 +70,7 @@ function openMigrationDb() {
   })
 }
 
+/** @param {any} req */
 function waitReq(req) {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result)
@@ -77,6 +79,7 @@ function waitReq(req) {
 }
 
 /** 在留底库上跑一次事务，无论成败都关掉连接（它只在这几处用，不需要常开）。 */
+/** @param {any} mode @param {any} fn */
 async function withStore(mode, fn) {
   const db = await openMigrationDb()
   try {
@@ -87,11 +90,12 @@ async function withStore(mode, fn) {
   }
 }
 
-const idbRead = () => withStore('readonly', (store) => waitReq(store.get(MIGRATION_KEY)))
-const idbWrite = (raw) => withStore('readwrite', (store) => waitReq(store.put(raw, MIGRATION_KEY)))
-const idbClear = () => withStore('readwrite', (store) => waitReq(store.delete(MIGRATION_KEY)))
+const idbRead = () => withStore('readonly', (/** @type {any} */ store) => waitReq(store.get(MIGRATION_KEY)))
+const idbWrite = (/** @type {any} */ raw) => withStore('readwrite', (/** @type {any} */ store) => waitReq(store.put(raw, MIGRATION_KEY)))
+const idbClear = () => withStore('readwrite', (/** @type {any} */ store) => waitReq(store.delete(MIGRATION_KEY)))
 
 /** 把一段原样字符串解析成留底结果（IDB 与 localStorage 两条路共用同一份判据）。 */
+/** @param {any} raw */
 function parseStored(raw) {
   try {
     const b = JSON.parse(raw)
@@ -186,7 +190,7 @@ export async function readMigrationBackup() {
 export async function migrationBackupInfo() {
   const b = await readMigrationBackup()
   if (!b.ok) { cache = b; return b }
-  const { stats } = analyzeBackup(b.data)
+  const { stats } = /** @type {any} */ (analyzeBackup(b.data))
   const rows = DATA_COLLECTIONS.reduce((s, k) => s + (stats[k] || 0), 0)
   // 字节数算的是**实际写进去的那串字符**（UTF-8），不是 data 重新序列化一遍的结果 ——
   // 后者会给出一个跟落点占用无关的数字，那也只是个好看的谎。
@@ -236,7 +240,7 @@ export async function clearMigrationBackup() {
  * **不要图省事盖上当前的 SCHEMA_VERSION**：那等于宣称它是新形状，
  * 于是 v1 的驼峰键不会再被搬，用户看到的将是「导进来了、但科创那两个栏目空了」。
  */
-export function migrationBackupPayload(b, version) {
+export function migrationBackupPayload(/** @type {any} */ b, /** @type {any} */ version) {
   const data = { ...b.data }
   // `_savedAt` 是**本地落盘的内部字段**（保存那一侧用来判断哪一份副本更新），
   // 「导出全部数据」从来不写它（见 buildBackupPayload）。留底里那份数据是从库里
