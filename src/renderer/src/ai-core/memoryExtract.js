@@ -55,6 +55,7 @@ const NOTE_RE = /记住[：:，, ]*([^。；;\n]{2,40})/
 /** 一轮最多记几个学生：问「这几个学生怎么样」时不该把全班记成关注对象 */
 const MAX_STUDENTS_PER_TURN = 3
 
+/** @param {any} text @param {any} word */
 function mentions(text, word) {
   return !!word && text.includes(word)
 }
@@ -62,7 +63,7 @@ function mentions(text, word) {
 /**
  * 抽取这一轮该记的事。
  *
- * @param {{question?:string, store?:{students?:Array}, shape?:string, page?:string}} [o]
+ * @param {{question?:string, store?:{students?:Array<any>}, shape?:string, page?:string}} [o]
  *   question 用户原话；store 是 appStore（要有真实名册；没有就只抽不依赖名册的那几类）；
  *   shape 是这一轮命中的输出形态（排名/趋势/对比…），由 answer 层给出；
  *   page 是当前页面域（路由 meta.domain）
@@ -70,6 +71,7 @@ function mentions(text, word) {
  */
 export function extractMemories({ question, store, shape, page } = {}) {
   const q = String(question == null ? '' : question)
+  /** @type {Array<{kind:string, value:string}>} */
   const out = []
   if (!q.trim()) return out
 
@@ -79,6 +81,7 @@ export function extractMemories({ question, store, shape, page } = {}) {
 
   // 2) 班级 / 学生：**必须在名册里**
   const students = (store && Array.isArray(store.students)) ? store.students : []
+  /** @type {string[]} */
   const classes = []
   for (const s of students) {
     const c = s && s.class
@@ -107,7 +110,7 @@ export function extractMemories({ question, store, shape, page } = {}) {
   }
   const shapeName = String(shape == null ? '' : shape).trim()
   if (shapeName) out.push({ kind: 'shape', value: shapeName })
-  const pageName = PAGE_NAMES[String(page == null ? '' : page)]
+  const pageName = (/** @type {any} */ (PAGE_NAMES))[String(page == null ? '' : page)]
   if (pageName) out.push({ kind: 'habit', value: pageName })
 
   return out
@@ -117,7 +120,7 @@ export function extractMemories({ question, store, shape, page } = {}) {
  * 把这一轮吸收进记忆。返回新的记忆对象（不改传入的那份）。
  * 抽取器与记忆层在这里合上，调用方只需要这一个口子。
  */
-export function absorbTurn(memory, turn = {}, at = 0) {
+export function absorbTurn(/** @type {any} */ memory, turn = {}, at = 0) {
   let next = normalizeMemory(memory)
   for (const item of extractMemories(turn)) {
     next = remember(next, item.kind, item.value, at)

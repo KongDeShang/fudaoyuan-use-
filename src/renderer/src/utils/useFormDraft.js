@@ -22,7 +22,7 @@ import { ref, watch, onBeforeUnmount } from 'vue'
  *   · `collection` 传空串时整体变为 no-op（未启用草稿的弹窗零开销）。
  *
  * @param {string} collection 集合名（也是 markDirty 的键，天然唯一）
- * @param {object} formData   reactive 表单对象（v-model 源）
+ * @param {Record<string, any>} formData   reactive 表单对象（v-model 源）
  * @param {any} fields 要参与草稿的长文本字段。**允许传 computed ref**（EditorModal 就是传
  *   computed 的），下面统一解包成普通数组。
  *   类型给 `any` 是**试过之后的选择**：写 `string[]` 会让 `fields.value` 报 never（已被收窄
@@ -46,7 +46,7 @@ export function useFormDraft (collection, formData, fields = [], shouldSave) {
       const raw = localStorage.getItem(KEY)
       if (!raw) return null
       const d = JSON.parse(raw)
-      return fields.some(f => String(d[f] ?? '').trim()) ? d : null
+      return fields.some((/** @type {any} */ f) => String(d[f] ?? '').trim()) ? d : null
     } catch (_) {
       return null
     }
@@ -59,7 +59,7 @@ export function useFormDraft (collection, formData, fields = [], shouldSave) {
       hasDraft.value = false
       return false
     }
-    for (const f of fields) formData[f] = d[f]
+    for (const f of /** @type {any[]} */ (fields)) formData[f] = d[f]
     hasDraft.value = true
     return true
   }
@@ -68,9 +68,10 @@ export function useFormDraft (collection, formData, fields = [], shouldSave) {
   function save () {
     if (!enabled) return
     if (typeof shouldSave === 'function' && !shouldSave()) return
+    /** @type {Record<string, any>} */
     const pick = {}
-    for (const f of fields) pick[f] = formData[f]
-    if (fields.some(f => String(pick[f] ?? '').trim())) {
+    for (const f of /** @type {any[]} */ (fields)) pick[f] = formData[f]
+    if (fields.some((/** @type {any} */ f) => String(pick[f] ?? '').trim())) {
       localStorage.setItem(KEY, JSON.stringify(pick))
       hasDraft.value = true
     } else if (hasDraft.value) {
@@ -86,19 +87,20 @@ export function useFormDraft (collection, formData, fields = [], shouldSave) {
   }
 
   // 输入防抖保存；编辑已有记录时绝不写草稿
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null
   const stop = enabled
     ? watch(
         formData,
         () => {
-          clearTimeout(timer)
+          if (timer) clearTimeout(timer)
           timer = setTimeout(save, 600)
         },
         { deep: true }
       )
     : () => {}
   onBeforeUnmount(() => {
-    clearTimeout(timer)
+    if (timer) clearTimeout(timer)
     stop()
   })
 

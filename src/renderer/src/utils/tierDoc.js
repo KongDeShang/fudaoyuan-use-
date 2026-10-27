@@ -50,19 +50,20 @@ export const LEVEL_LABELS = {
 }
 
 /** 一格的字：null（这一档没有）才是「—」 */
-export function tierCellText(tier, flagKey) {
+export function tierCellText(/** @type {any} */ tier, /** @type {any} */ flagKey) {
   const lv = levelOf(tier, flagKey)
   if (lv == null) return '—'
-  return LEVEL_LABELS[lv] || ''
+  return (/** @type {any} */ (LEVEL_LABELS))[lv] || ''
 }
 
 /** 这一格是不是"有"（决定加不加高亮）—— 逐档深浅的也算有 */
-export function tierCellOn(tier, flagKey) {
+export function tierCellOn(/** @type {any} */ tier, /** @type {any} */ flagKey) {
   return levelOf(tier, flagKey) != null
 }
 
 /** 分组顺序：按开关表里第一次出现的次序，不另写一份分类表 */
 function categoriesInOrder() {
+  /** @type {any[]} */
   const out = []
   for (const f of FEATURE_FLAGS) if (!out.includes(f.category)) out.push(f.category)
   return out
@@ -117,11 +118,11 @@ const STYLE = `
 `
 
 function renderHead() {
-  const tiers = TIER_IDS.map(t => `<th data-tier="${escHtml(t)}">${escHtml(TIER_NAMES[t] || t)}</th>`).join('')
+  const tiers = TIER_IDS.map(t => `<th data-tier="${escHtml(t)}">${escHtml((/** @type {any} */ (TIER_NAMES))[t] || t)}</th>`).join('')
   return `<thead><tr><th>能力</th>${tiers}</tr></thead>`
 }
 
-function renderRow(flag) {
+function renderRow(/** @type {any} */ flag) {
   const cells = TIER_IDS.map((t) => {
     const on = tierCellOn(t, flag.key)
     const lv = levelOf(t, flag.key)
