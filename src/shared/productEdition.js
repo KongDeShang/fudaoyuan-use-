@@ -29,14 +29,16 @@ const REQUIRED_FIELDS = [
   'rendererEntry'
 ]
 
+/** @param {any} value */
 function normalizeProductEdition(value) {
   const raw = String(value || '').trim()
   return raw || DEFAULT_EDITION
 }
 
+/** @param {any} value */
 function getProductEdition(value) {
   const edition = normalizeProductEdition(value)
-  const config = editions[edition]
+  const config = (/** @type {any} */ (editions))[edition]
   if (!config) throw new Error(`未知产品形态：${edition}`)
   return Object.freeze({ ...config })
 }
@@ -47,6 +49,7 @@ function getProductEdition(value) {
  * 辅导员端面向老师，班委端面向同学；平台名跟随产品身份，不在提示词里写死
  * 「辅导员工作平台」—— 否则班委端的 AI 会自称辅导员的助手。
  */
+/** @param {any} value */
 function aiPersonaFor(value) {
   const edition = normalizeProductEdition(value)
   if (edition === 'cadre') {

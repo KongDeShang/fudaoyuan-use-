@@ -12,7 +12,7 @@ import { persistConversation } from './persistence'
  * 成功后把消息上的 writeProposal.status 同步成 done，并落盘 ——
  * 这样会话读回后历史气泡仍显示"已写入"。
  */
-export async function confirmWriteProposal(msg, wp) {
+export async function confirmWriteProposal(/** @type {any} */ msg, /** @type {any} */ wp) {
   const prop = wp || (msg && msg.writeProposal)
   if (!prop || prop.status !== 'pending') return
   const r = await confirmWrite(prop.id)
@@ -29,7 +29,7 @@ export async function confirmWriteProposal(msg, wp) {
  * 用户点了确认卡上的「取消」：不入队、不落库，仅标记 cancelled；
  * 已提取的内容存为草稿（模块 6），用户可说「继续草稿」接着填。
  */
-export function cancelWriteProposal(msg, wp) {
+export function cancelWriteProposal(/** @type {any} */ msg, /** @type {any} */ wp) {
   const prop = wp || (msg && msg.writeProposal)
   if (!prop || prop.status !== 'pending') return
   const r = cancelWrite(prop.id)
@@ -50,7 +50,7 @@ export function cancelWriteProposal(msg, wp) {
  * 共用一个状态的话，回看会话时这两件事长得一模一样 —— 而"这条到底动没动过数据"
  * 恰恰是用户最需要一眼看清的那件事。
  */
-export function rollbackWriteProposal(msg, wp) {
+export function rollbackWriteProposal(/** @type {any} */ msg, /** @type {any} */ wp) {
   const prop = wp || (msg && msg.writeProposal)
   if (!prop || !prop.id) return { ok: false, reason: '这条消息上没有写入记录' }
   const r = rollbackWriteByProposal(prop.id)
@@ -62,6 +62,6 @@ export function rollbackWriteProposal(msg, wp) {
 }
 
 /** 该提案是否仍在等待确认（确认/取消按钮据此可点） */
-export function writePending(id) {
+export function writePending(/** @type {any} */ id) {
   return isPending(id)
 }

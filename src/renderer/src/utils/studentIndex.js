@@ -70,7 +70,7 @@ export function buildFirstMatchIndex(records, { idOf, nameOf } = {}) {
  *
  * @param {Array<any>} records
  * @param {{idOf?:Function, nameOf?:Function, where?:Function}} [keyOf]
- * @returns {{has:(student)=>boolean}}
+ * @returns {{has:(student:any)=>boolean}}
  */
 export function buildFlagIndex(records, { idOf, nameOf, where } = {}) {
   const list = Array.isArray(records) ? records : []

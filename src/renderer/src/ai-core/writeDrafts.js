@@ -30,6 +30,7 @@ export const MAX_DRAFTS = 50
  * @param {string} [reason] 存草稿的原因（用户取消 / 还差字段）
  * @returns {Object|null} 草稿记录；store 不支持时返回 null
  */
+/** @param {any} store @param {any} plan */
 export function saveWriteDraft (store, plan, reason = '') {
   if (!plan || !plan.tool) return null
   const list = store.drafts
@@ -48,15 +49,15 @@ export function saveWriteDraft (store, plan, reason = '') {
 }
 
 /** 全部草稿（最新在前） */
-export function listWriteDrafts (store) {
+export function listWriteDrafts (/** @type {any} */ store) {
   return Array.isArray(store.drafts) ? store.drafts.slice() : []
 }
 
 /** 删除一条草稿 */
-export function deleteWriteDraft (store, id) {
+export function deleteWriteDraft (/** @type {any} */ store, /** @type {any} */ id) {
   const list = Array.isArray(store.drafts) ? store.drafts : null
   if (!list) return { ok: false, reason: 'store 没有 drafts 集合' }
-  const idx = list.findIndex(d => d.id === id)
+  const idx = list.findIndex((/** @type {any} */ d) => d.id === id)
   if (idx < 0) return { ok: false, reason: '这条草稿不存在' }
   list.splice(idx, 1)
   if (typeof store.markDirty === 'function') store.markDirty('drafts')
@@ -64,7 +65,7 @@ export function deleteWriteDraft (store, id) {
 }
 
 /** 清空草稿（一键清除示例数据时用，demo 清理清单已含 'drafts'） */
-export function clearWriteDrafts (store) {
+export function clearWriteDrafts (/** @type {any} */ store) {
   const list = Array.isArray(store.drafts) ? store.drafts : null
   if (!list) return 0
   const n = list.length

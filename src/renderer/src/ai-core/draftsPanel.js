@@ -20,8 +20,9 @@
 
 import { WRITE_TOOLS } from '../utils/ai/writeTools'
 
+/** @param {any} toolId */
 function toolTitle (toolId) {
-  const t = WRITE_TOOLS[toolId]
+  const t = (/** @type {any} */ (WRITE_TOOLS))[toolId]
   return t ? t.title : (toolId || '未知操作')
 }
 
@@ -30,6 +31,7 @@ function toolTitle (toolId) {
  * @param {Object} store
  * @param {Object} opts 可选；支持最近条数
  */
+/** @param {any} store @param {any} opts */
 export function buildDrafts (store, opts) {
   const drafts = Array.isArray(store.drafts) ? store.drafts.slice() : []
   if (!drafts.length) {
@@ -38,17 +40,17 @@ export function buildDrafts (store, opts) {
   const limit = (opts && opts.limit) || drafts.length
   const lines = ['写入草稿 · 本机数据算出']
   lines.push(`共 ${drafts.length} 条草稿（最新在前）：`)
-  drafts.slice(0, limit).forEach((d, i) => {
+  drafts.slice(0, limit).forEach((/** @type {any} */ d, /** @type {any} */ i) => {
     // createdAt 是 ISO（UTC），转成本地时间再展示
     const local = d.createdAt ? new Date(d.createdAt) : null
     const time = local && !isNaN(local.getTime())
       ? `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')} ${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`
       : ''
-    const tool = WRITE_TOOLS[d.tool]
+    const tool = (/** @type {any} */ (WRITE_TOOLS))[d.tool]
     const missing = tool && Array.isArray(tool.required)
-      ? tool.required.filter(k => !d.params || d.params[k] === undefined || d.params[k] === null || String(d.params[k]).trim() === '')
+      ? tool.required.filter((/** @type {any} */ k) => !d.params || d.params[k] === undefined || d.params[k] === null || String(d.params[k]).trim() === '')
       : []
-    const missText = missing.length ? `（还差 ${missing.map(k => (tool.fields.find(f => f.key === k) || {}).label || k).join('、')}）` : '（字段已齐，可直接确认）'
+    const missText = missing.length ? `（还差 ${missing.map((/** @type {any} */ k) => (tool.fields.find((/** @type {any} */ f) => f.key === k) || {}).label || k).join('、')}）` : '（字段已齐，可直接确认）'
     const summary = tool && tool.summary ? tool.summary(d.params || {}) : ''
     lines.push(`${i + 1}. ${time} ${toolTitle(d.tool)}${summary ? ` ${summary}` : ''} ${missText}`)
   })

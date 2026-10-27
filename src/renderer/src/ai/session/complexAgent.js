@@ -8,6 +8,7 @@ import { extractQueryFilters } from '../../utils/ai/queryFilters'
  * 复杂问题的 Agent 先行尝试（T2-B3 part 5）。
  * 规则答得出、但值得多想一遍时入场；跑不出来/对账不过就返回 null，调用方保留规则答案。
  */
+/** @param {any} o */
 export async function runComplexAgent({
   answer, msgWrite, askText, store, budget, onProgress,
   agentPriorityEnabled, tryAgent, buildHistory, enterModelWait
@@ -18,7 +19,7 @@ export async function runComplexAgent({
       filters: extractQueryFilters(askText, { students: store.students || [] })
     })
     if (cx.complex) {
-      const knownNames = (store.students || []).map(s => s && s.name).filter(Boolean)
+      const knownNames = (store.students || []).map((/** @type {any} */ s) => s && s.name).filter(Boolean)
       enterModelWait()
       const agent = await budget.run(
         tryAgent(askText, buildHistory(), { complex: true, onEvent: onProgress }),

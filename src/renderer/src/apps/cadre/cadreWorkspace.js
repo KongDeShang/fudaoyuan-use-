@@ -31,6 +31,7 @@ export function useCadreWorkspace(store) {
   const hasWorkspace = computed(() => !!workspace.value)
   const canExport = computed(() => workspace.value?.source === 'real')
 
+  /** @param {any} next */
   function write(next) {
     store.settings = { ...store.settings, [KEY]: next }
     store.markDirty?.('settings')
@@ -82,6 +83,7 @@ export function useCadreWorkspace(store) {
   }
 
   /** 班长节点是班内权威：冲突以班长为准，同步进程以班长为节点。 */
+  /** @param {any} on */
   function setMonitor(on) {
     const current = workspace.value
     if (!current) return { ok: false, reason: '尚未创建班级工作区' }
@@ -90,6 +92,7 @@ export function useCadreWorkspace(store) {
   }
 
   /** 完善/修改本机身份（姓名、学号、班级职务），与班内同步的来源留痕对齐。 */
+  /** @param {any} profile */
   function setProfile(profile) {
     const current = workspace.value
     if (!current) return { ok: false, reason: '尚未创建班级工作区' }
