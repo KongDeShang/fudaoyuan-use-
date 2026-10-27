@@ -90,6 +90,12 @@ function pushTo(options) {
   return requestJson({ ...options, pathname: '/push' })
 }
 
+/** 入班前打招呼：拿到中枢的 classId 与身份，决定怎么建工作区。 */
+/** @param {any} options */
+function hello(options) {
+  return requestJson({ ...options, pathname: '/hello' })
+}
+
 /** 按游标向对端拉增量操作。 */
 /** @param {any} options */
 function pullFrom(options) {
@@ -121,6 +127,6 @@ function getAttachmentChunk(options) {
 }
 
 module.exports = {
-  requestJson, pairWith, pushTo, pullFrom,
+  requestJson, pairWith, hello, pushTo, pullFrom,
   listAttachments, getAttachment, statAttachment, getAttachmentChunk
 }

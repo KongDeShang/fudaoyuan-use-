@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pairWith, pullFrom, pushTo, requestJson } from '../src/main/cadre/syncClient.js'
+import { pairWith, hello, pullFrom, pushTo, requestJson } from '../src/main/cadre/syncClient.js'
 
 function fakeHttp(body) {
   return {
@@ -41,6 +41,12 @@ describe('班内同步 HTTP 客户端（ADR-011）', () => {
     })
     expect(await pullFrom({ host: 'h', port: 1, payload: {}, http: fakeHttp({ operations: [] }) })).toMatchObject({
       ok: true, body: { operations: [] }
+    })
+  })
+
+  it('D-1：hello 走 /hello 端点', async () => {
+    expect(await hello({ host: 'h', port: 1, payload: {}, http: fakeHttp({ ok: true, classId: 'cls_1' }) })).toMatchObject({
+      ok: true, body: { ok: true, classId: 'cls_1' }
     })
   })
 

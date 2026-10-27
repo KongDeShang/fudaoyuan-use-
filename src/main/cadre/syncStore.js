@@ -29,7 +29,11 @@ function normalizeState(value) {
     sessions: source.sessions && typeof source.sessions === 'object' ? source.sessions : {},
     cursors: source.cursors && typeof source.cursors === 'object' ? source.cursors : {},
     conflicts: Array.isArray(source.conflicts) ? source.conflicts : [],
-    tombstones: source.tombstones && typeof source.tombstones === 'object' ? source.tombstones : {}
+    tombstones: source.tombstones && typeof source.tombstones === 'object' ? source.tombstones : {},
+    // D-2：append-only 操作日志——/pull 的同步历史来源（不再取自待发队列）。
+    operations: Array.isArray(source.operations) ? source.operations : [],
+    // D-3：手动/发现配对成功后记住中枢地址，后续 push/pull 不再拿 IP 当设备 ID。
+    hub: source.hub && typeof source.hub === 'object' ? source.hub : null
   }
 }
 
@@ -84,6 +88,25 @@ function createSyncStore(options = {}) {
 
   function listSessions() {
     return Object.entries(state.sessions).map(([deviceId, value]) => ({ ...value, deviceId }))
+  }
+
+  /** D-3：中枢地址（手动/发现配对后记住）。 */
+  function getHub() {
+    return state.hub ? { ...state.hub } : null
+  }
+
+  /** @param {{deviceId:string, host:string, port:number}} input */
+  function setHub(input) {
+    const deviceId = String(input && input.deviceId || '')
+    if (!deviceId) return { ok: false, reason: '中枢缺少 deviceId' }
+    state.hub = {
+      deviceId,
+      host: String(input && input.host || ''),
+      port: Number(input && input.port) || 0,
+      savedAt: now()
+    }
+    save()
+    return { ok: true, hub: { ...state.hub } }
   }
 
   /** @param {Record<string, any>} session */
@@ -192,6 +215,38 @@ function createSyncStore(options = {}) {
     return `${String(collection || '')}/${String(recordId || '')}`
   }
 
+  /** D-2：把 wire 操作追加进 append-only 日志（operationId 幂等，只增不删）。 */
+  /** @param {any[]} operations @param {string} sourceDeviceId */
+  function appendOperations(operations, sourceDeviceId) {
+    let added = 0
+    for (const op of Array.isArray(operations) ? operations : []) {
+      if (!op || !op.operationId) continue
+      if (state.operations.some((/** @type {any} */ item) => item.operationId === String(op.operationId))) continue
+      state.operations.push({
+        operationId: String(op.operationId),
+        deviceId: String(op.deviceId || sourceDeviceId),
+        sequence: Number(op.sequence) || 0,
+        collection: String(op.collection || ''),
+        recordId: String(op.recordId || ''),
+        action: String(op.action || ''),
+        revision: Number(op.revision) || 0,
+        appliedAt: now(),
+        payload: op
+      })
+      added += 1
+    }
+    if (added) save()
+    return { ok: true, added, total: state.operations.length }
+  }
+
+  /** D-2：按「每个来源设备的游标」从日志取增量（cursors 键 = 操作来源 deviceId）。 */
+  /** @param {Record<string, number>} cursors */
+  function operationsSince(cursors = {}) {
+    return state.operations
+      .filter((/** @type {any} */ op) => Number(op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
+      .map((/** @type {any} */ op) => ({ ...op.payload, appliedAt: op.appliedAt }))
+  }
+
   /** @param {string} collection @param {string} recordId @param {string} operationId */
   function addTombstone(collection, recordId, operationId) {
     const key = tombstoneKey(collection, recordId)
@@ -219,6 +274,8 @@ function createSyncStore(options = {}) {
     getSession,
     listSessions,
     putSession,
+    getHub,
+    setHub,
     revokeSession,
     removeSession,
     getCursor,
@@ -227,7 +284,9 @@ function createSyncStore(options = {}) {
     listConflicts,
     resolveConflict,
     addTombstone,
-    isTombstoned
+    isTombstoned,
+    appendOperations,
+    operationsSince
   }
 }
 

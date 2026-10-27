@@ -42,6 +42,7 @@
         <el-breadcrumb-item v-if="currentPageLabel">{{ currentPageLabel }}</el-breadcrumb-item>
       </el-breadcrumb>
       <WorkspaceScope />
+      <CadreSyncChip />
       <!-- 批次七 7E：这一页的模块在政策库里有对应分类时，才出现这个入口 -->
       <PolicyRefLink />
     </div>
@@ -106,6 +107,7 @@ import PolicyRefLink from '../policy/PolicyRefLink.vue'
 import BrandMark from '../startup/BrandMark.vue'
 import TrialBadge from './TrialBadge.vue'
 import WorkspaceScope from './WorkspaceScope.vue'
+import CadreSyncChip from './CadreSyncChip.vue'
 import { useResponsiveNav } from './useResponsiveNav'
 
 const route = useRoute()

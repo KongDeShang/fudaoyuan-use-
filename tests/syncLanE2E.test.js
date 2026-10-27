@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSyncRuntime } from '../src/main/cadre/syncRuntime.js'
-import { pairWith, pullFrom, pushTo } from '../src/main/cadre/syncClient.js'
+import { pairWith, hello, pullFrom, pushTo } from '../src/main/cadre/syncClient.js'
 
 /**
  * 班内同步的多设备集成测试（ADR-011）：用**真实 HTTP + 回环地址**起多个
@@ -144,5 +144,116 @@ describe('班内同步多设备集成（真实 HTTP 传输）', () => {
     })
     expect(denied.ok).toBe(false)
     expect(denied.status).toBe(401)
+  })
+
+  it('D-1：普通班委经 hello + 配对码加入，拿到中枢 classId', async () => {
+    const hub = makeRuntime('hub-join')
+    const hubPort = await startOn(hub, 'cls_join', '班长机', true)
+    const { code } = hub.generatePairCodeNow()
+
+    // 入班前不知道班级：空 classId 打招呼，拿回中枢 classId 与身份。
+    const greeted = await hello({
+      host: '127.0.0.1', port: hubPort,
+      payload: { deviceId: 'node-join', classId: '' }
+    })
+    expect(greeted.ok).toBe(true)
+    expect(greeted.body.classId).toBe('cls_join')
+    expect(greeted.body.peer.isMonitor).toBe(true)
+
+    const node = makeRuntime('node-join')
+    const paired = await pairWith({
+      host: '127.0.0.1', port: hubPort,
+      payload: { deviceId: 'node-join', classId: greeted.body.classId, name: '班委D', isMonitor: false, pairCode: code }
+    })
+    expect(paired.ok).toBe(true)
+    expect(paired.body.hub.classId).toBe('cls_join')
+
+    // 渲染层随后用 hello 拿到的 classId 绑定本地工作区（模拟 Setup → 建工作区）。
+    const bound = node.init({ classId: greeted.body.classId, name: '机械2401班', isMonitor: false })
+    expect(bound.ok).toBe(true)
+    expect(node.getClassId()).toBe('cls_join')
+
+    // 中枢侧应已为入班设备建立会话（D-5 会在后续批次收紧配对码单次使用）。
+    expect(hub.store.getSession('node-join')).toMatchObject({ isMonitor: false, classId: 'cls_join' })
+  })
+
+  it('D-2：后加入的第三台设备能从班长日志补齐全历史（不再只给待发队列）', async () => {
+    const hub = makeRuntime('hub-log')
+    const hubPort = await startOn(hub, 'cls_log', '班长机', true)
+    const { code } = hub.generatePairCodeNow()
+
+    // A 先入班并推两条。
+    const a = makeRuntime('node-log-a')
+    await startOn(a, 'cls_log', '班委A', false)
+    const pairedA = await pairWith({
+      host: '127.0.0.1', port: hubPort,
+      payload: { deviceId: 'node-log-a', classId: 'cls_log', name: '班委A', isMonitor: false, pairCode: code }
+    })
+    expect(pairedA.ok).toBe(true)
+    const pushed = await pushTo({
+      host: '127.0.0.1', port: hubPort,
+      payload: {
+        deviceId: 'node-log-a', classId: 'cls_log', token: pairedA.body.token,
+        operations: [
+          { operationId: 'log-1', deviceId: 'node-log-a', sequence: 1, collection: 'students', recordId: 's1', action: 'create', record: { id: 's1', name: '张三' }, revision: 1 },
+          { operationId: 'log-2', deviceId: 'node-log-a', sequence: 2, collection: 'students', recordId: 's2', action: 'create', record: { id: 's2', name: '李四' }, revision: 1 }
+        ]
+      }
+    })
+    expect(pushed.ok).toBe(true)
+
+    // B 此时才入班：配对后按空游标拉取，应拿到 A 的两条。
+    const code2 = hub.generatePairCodeNow()
+    const pairedB = await pairWith({
+      host: '127.0.0.1', port: hubPort,
+      payload: { deviceId: 'node-log-b', classId: 'cls_log', name: '班委B', isMonitor: false, pairCode: code2.code }
+    })
+    expect(pairedB.ok).toBe(true)
+    const pulled = await pullFrom({
+      host: '127.0.0.1', port: hubPort,
+      payload: { deviceId: 'node-log-b', classId: 'cls_log', token: pairedB.body.token, cursors: {} }
+    })
+    expect(pulled.ok).toBe(true)
+    expect(pulled.body.operations.map((/** @type {any} */ op) => op.operationId).sort())
+      .toEqual(['log-1', 'log-2'])
+  })
+
+  it('D-2：应用失败不落日志、不推游标；重试成功后数据完整', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-sync-flaky-'))
+    dirs.push(dir)
+    let attempts = 0
+    const hub = createSyncRuntime({
+      dir,
+      deviceId: 'hub-flaky',
+      applyOperations: async (operations) => {
+        attempts += 1
+        if (attempts === 1) return { ok: false, reason: '模拟渲染层应用失败' }
+        return { ok: true, applied: operations.length, operationIds: operations.map((/** @type {any} */ op) => op.operationId), conflicts: [] }
+      }
+    })
+    runtimes.push(hub)
+    hub.init({ classId: 'cls_flaky', name: '班长机', isMonitor: true })
+    const started = await hub.start(0)
+    const port = started.address.port
+    const { code } = hub.generatePairCodeNow()
+    const paired = await pairWith({
+      host: '127.0.0.1', port,
+      payload: { deviceId: 'node-flaky', classId: 'cls_flaky', name: '班委F', isMonitor: false, pairCode: code }
+    })
+    expect(paired.ok).toBe(true)
+
+    const ops = [{ operationId: 'flaky-1', deviceId: 'node-flaky', sequence: 1, collection: 'students', recordId: 's1', action: 'create', record: { id: 's1', name: '张三' }, revision: 1 }]
+    // 第一次失败：不落日志、不推游标。
+    const first = await pushTo({ host: '127.0.0.1', port, payload: { deviceId: 'node-flaky', classId: 'cls_flaky', token: paired.body.token, operations: ops } })
+    expect(first.ok).toBe(true)
+    expect(hub.store.operationsSince({})).toHaveLength(0)
+    expect(hub.store.getCursor('node-flaky').sequence).toBe(0)
+
+    // 重试成功：日志与游标都到位，拉取能拿到。
+    const second = await pushTo({ host: '127.0.0.1', port, payload: { deviceId: 'node-flaky', classId: 'cls_flaky', token: paired.body.token, operations: ops } })
+    expect(second.ok).toBe(true)
+    expect(second.body.applied).toBe(1)
+    expect(hub.store.operationsSince({})).toHaveLength(1)
+    expect(hub.store.getCursor('node-flaky').sequence).toBe(1)
   })
 })

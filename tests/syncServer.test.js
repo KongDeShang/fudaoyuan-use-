@@ -41,6 +41,14 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
     })).status).toBe(409)
   })
 
+  it('D-1：hello 空 classId 放行，并返回中枢 classId 与身份', async () => {
+    const res = await routeRequest(deps(), { method: 'POST', url: '/hello', body: {} })
+    expect(res.status).toBe(200)
+    expect(res.body.ok).toBe(true)
+    expect(res.body.classId).toBe('cls_1')
+    expect(res.body.peer.deviceId).toBe('hub')
+  })
+
   it('pair：正确配对码返回 token，错误码 401', async () => {
     const ok = await routeRequest(deps(), {
       method: 'POST', url: '/pair', body: { deviceId: 'dev-a', classId: 'cls_1', pairCode: '234567' }

@@ -27,6 +27,8 @@ const { registerBackupArchiveIpc } = require('./backupArchive')
 const { registerClassArchiveIpc } = require('./classArchiveIpc')
 const { registerClassPackageIpc } = require('./cadre/classPackageIpc')
 const { registerCadreSyncIpc } = require('./cadre/syncIpc')
+/** D-3：班内同步控制器（whenReady 里注册，退出时在主进程收口）。 */
+let cadreSyncController = /** @type {any} */ (null)
 const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
@@ -312,13 +314,14 @@ function registerIpc() {
 
   // 班内局域网增量同步（ADR-011）：网络/密钥/游标在主进程，数据应用经渲染层 mutation。
   // 只在班委端被调用；注册本身是幂等的，辅导员端不会绑任何端口。
-  registerCadreSyncIpc({
+  const cadreSync = registerCadreSyncIpc({
     ipcMain,
     assertTrusted,
     getWindow: () => mainWindow,
     userDataDir: app.getPath('userData'),
     recordEvent: diagnostics.recordEvent
   })
+  cadreSyncController = cadreSync
 
   // 更新前备份的过期清理（批次六 · 8a）：清掉"版本确实换过、且已超过 7 天"的旧份。
   // 放在启动时做，是因为只有这时才拿得到"现在跑的是哪一版"这个事实 ——
@@ -779,6 +782,10 @@ if (!isPrimaryInstance) {
       disposeSession().catch((error) => {
         console.warn('[模型] 退出时释放会话异常：', error && error.message ? error.message : error)
       }),
+      // D-3：班内同步服务退出收口（网络/密钥在主进程，必须显式 stop）。
+      cadreSyncController ? cadreSyncController.stop().catch((/** @type {any} */ error) => {
+        console.warn('[同步] 退出时关闭同步服务异常：', error && error.message ? error.message : error)
+      }) : Promise.resolve(),
       timeout
     ]).finally(() => app.quit())
   })

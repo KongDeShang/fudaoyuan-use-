@@ -39,10 +39,10 @@ export function useCadreWorkspace(store) {
   }
 
   /**
-   * @param {{name?:string, source?:string, isMonitor?:boolean,
+   * @param {{name?:string, source?:string, isMonitor?:boolean, classId?:string,
    *   profile?:{name?:string, studentNo?:string, position?:string}}} [input]
    */
-  function createWorkspace({ name, source = 'real', isMonitor = false, profile = {} } = {}) {
+  function createWorkspace({ name, source = 'real', isMonitor = false, classId = '', profile = {} } = {}) {
     const className = String(name || '').trim()
     if (!className) return { ok: false, reason: '请填写班级名称' }
     if (hasWorkspace.value) return { ok: false, reason: '当前实例已经绑定班级，不能切换第二个班' }
@@ -52,7 +52,8 @@ export function useCadreWorkspace(store) {
       position: String(profile && profile.position || '').trim()
     }
     const workspaceValue = {
-      classId: newClassId(),
+      // D-1：加入已有班级时采用中枢返回的 classId；自建班级才随机生成。
+      classId: String(classId || '').trim() || newClassId(),
       name: className,
       source: source === 'demo' ? 'demo' : 'real',
       isMonitor: isMonitor === true,

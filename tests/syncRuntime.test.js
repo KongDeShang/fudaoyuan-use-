@@ -53,4 +53,19 @@ describe('班内同步运行时（ADR-011）', () => {
     expect(since).toHaveLength(1)
     expect(since[0].operationId).toBe('op-2')
   })
+
+  it('D-3：status 返回真实地址与中枢信息，stop 后仍保留最后地址', async () => {
+    const runtime = createSyncRuntime({ dir: 'C:/tmp', deviceId: 'hub' })
+    runtime.init({ classId: 'cls_1', name: '班长机', isMonitor: true })
+    const started = await runtime.start(0)
+    expect(started.ok).toBe(true)
+    expect(runtime.status().running).toBe(true)
+    expect(runtime.status().address).toMatchObject({ port: started.address.port })
+    expect(runtime.status().hub).toBeNull()
+
+    await runtime.stop()
+    expect(runtime.status().running).toBe(false)
+    // stop 后地址仍在（渲染层要展示本机端口给成员手工连接）。
+    expect(runtime.status().address.port).toBe(started.address.port)
+  })
 })

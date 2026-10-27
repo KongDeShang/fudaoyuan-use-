@@ -48,6 +48,12 @@ export async function cadreSyncPair(payload) {
   return await api().pair(payload)
 }
 
+/** D-1：入班前打招呼，拿中枢 classId 与身份。 @param {any} payload */
+export async function cadreSyncHello(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().hello(payload)
+}
+
 /** @param {any} payload */
 export async function cadreSyncPush(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }

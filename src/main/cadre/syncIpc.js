@@ -6,7 +6,7 @@
 // @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
 
 const { createSyncRuntime } = require('./syncRuntime')
-const { pairWith, pullFrom, pushTo, listAttachments, getAttachment, statAttachment, getAttachmentChunk } = require('./syncClient')
+const { pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment, getAttachmentChunk } = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const dgram = require('dgram')
 const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
@@ -37,8 +37,6 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     : () => {}
   /** 入站操作回执：requestId -> resolve/reject（渲染层 apply 完回填） */
   const pendingApplies = new Map()
-  /** 本机 wire 操作缓存：供 `/pull` 服务增量（渲染层 set-outbox 时刷新） */
-  let outboxCache = /** @type {any[]} */ ([])
   /** 本机附件清单 + 按 sha256 读文件：供 `/attachments/*` 服务 */
   const attachmentStore = createSyncAttachmentStore({ dir: userDataDir })
 
@@ -66,8 +64,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     dir: userDataDir,
     deviceId: '',
     applyOperations: (operations, sourceDeviceId) => applyViaRenderer(operations, sourceDeviceId),
-    operationsSince: async (cursors) => outboxCache.filter(op =>
-      Number(op && op.sequence) > Number((cursors && cursors[op.deviceId]) || 0)),
+    // D-2：/pull 的同步历史改由主进程 append-only 操作日志提供（不再注入 outboxCache）。
     attachments: attachmentStore
   })
 
@@ -97,6 +94,21 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   ipcMain.handle('cadre-sync:status', (/** @type {any} */ event) => {
     assertTrusted(event)
     return { ok: true, status: runtime.status() }
+  })
+
+  // D-1：入班前打招呼——拿中枢 classId / 名字 / 是否班长，空 classId 也能连。
+  ipcMain.handle('cadre-sync:hello', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const result = await hello({
+      host: String((payload && payload.host) || ''),
+      port: Number((payload && payload.port) || 0),
+      payload: {
+        deviceId: String((payload && payload.deviceId) || ''),
+        classId: String((payload && payload.classId) || '')
+      }
+    })
+    logEvent({ operation: 'hello', level: result.ok ? 'info' : 'warn', message: result.ok ? `已连接中枢 ${(result.body && result.body.peer && result.body.peer.deviceId) || '?'}` : (result.reason || '连接失败') })
+    return result
   })
 
   ipcMain.handle('cadre-sync:revoke', (/** @type {any} */ event, /** @type {any} */ payload) => {
@@ -149,6 +161,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         isMonitor: result.body.hub.isMonitor === true,
         name: String(result.body.hub.name || '')
       })
+      // D-3：记住中枢地址，后续 push/pull 不再拿 IP 当设备 ID。
+      runtime.store.setHub({ deviceId: String(result.body.hub.deviceId || ''), host, port })
     }
     logEvent({ operation: 'pair', level: result.ok ? 'info' : 'warn', message: result.ok ? `与 ${result.body && result.body.hub && result.body.hub.deviceId} 配对成功` : (result.reason || '配对失败') })
     return result
@@ -156,10 +170,13 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
 
   ipcMain.handle('cadre-sync:push', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
-    const host = String((payload && payload.host) || '')
-    const port = Number((payload && payload.port) || 0)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const hub = runtime.store.getHub()
+    // D-3：目标地址缺省时用配对时记住的中枢地址（设备 ID 优先，不拿 IP 冒充）。
+    const host = String((payload && payload.host) || (hub && hub.deviceId === peerDeviceId ? hub.host : '') || '')
+    const port = Number((payload && payload.port) || (hub && hub.deviceId === peerDeviceId ? hub.port : 0) || 0)
     const peer = peerAuth(host, port)
-    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    const session = runtime.store.getSession(peerDeviceId)
     if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
     const result = await pushTo({
       host,
@@ -179,10 +196,12 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
 
   ipcMain.handle('cadre-sync:pull', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
-    const host = String((payload && payload.host) || '')
-    const port = Number((payload && payload.port) || 0)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const hub = runtime.store.getHub()
+    const host = String((payload && payload.host) || (hub && hub.deviceId === peerDeviceId ? hub.host : '') || '')
+    const port = Number((payload && payload.port) || (hub && hub.deviceId === peerDeviceId ? hub.port : 0) || 0)
     const peer = peerAuth(host, port)
-    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    const session = runtime.store.getSession(peerDeviceId)
     if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
     const result = await pullFrom({
       host,
@@ -201,8 +220,10 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
 
   ipcMain.handle('cadre-sync:set-outbox', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
-    outboxCache = Array.isArray((payload && payload.operations)) ? payload.operations : []
-    return { ok: true, count: outboxCache.length }
+    // D-2：本机待同步的 wire 操作也进 append-only 日志（幂等），/pull 据此服务给对端。
+    const operations = Array.isArray((payload && payload.operations)) ? payload.operations : []
+    const result = runtime.store.appendOperations(operations, runtime.getIdentity().deviceId)
+    return { ok: true, count: operations.length, total: result.total }
   })
 
   ipcMain.handle('cadre-sync:set-attachments', (/** @type {any} */ event, /** @type {any} */ payload) => {
@@ -295,7 +316,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   ipcMain.handle('cadre-sync:discover', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const discoveryPort = Number((payload && payload.discoveryPort) || DEFAULT_PORT)
-    const httpPort = Number((payload && payload.httpPort) || 0)
+    // D-3：发现广播带真实 HTTP 端口（缺省时取本机已 listen 的地址，不再写死 41234 冒充）。
+    const httpPort = Number((payload && payload.httpPort) || (runtime.status().address && runtime.status().address.port) || 0)
     const classId = runtime.getClassId()
     if (!classId) return { ok: false, reason: '尚未绑定班级工作区' }
     const socket = dgram.createSocket('udp4')
@@ -355,7 +377,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return { ok: true }
   })
 
-  return { runtime }
+  // D-3：退出应用时关闭同步服务（主进程持有网络与密钥，必须由主进程收口）。
+  return { runtime, stop: () => runtime.stop() }
 }
 
 module.exports = { registerCadreSyncIpc }

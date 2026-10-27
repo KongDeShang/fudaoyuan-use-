@@ -53,10 +53,11 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/hello') {
     const classId = deps.getClassId()
-    if (classId && body.classId !== classId) {
+    if (body.classId && classId && body.classId !== classId) {
       return { status: 409, body: { ok: false, reason: '不同班级，拒绝连接' } }
     }
-    return { status: 200, body: { ok: true, peer: deps.getIdentity() } }
+    const peer = deps.getIdentity()
+    return { status: 200, body: { ok: true, peer, classId: classId || null } }
   }
 
   if (method === 'POST' && pathname === '/pair') {

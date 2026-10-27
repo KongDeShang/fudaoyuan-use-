@@ -48,6 +48,13 @@
         <span class="diff__peer-name">{{ peer.name || peer.deviceId }}</span>
         <el-tag v-if="peer.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
         <span class="diff__peer-addr">{{ peer.address }}:{{ peer.port }}</span>
+        <el-button
+          link
+          type="primary"
+          size="small"
+          :disabled="!running"
+          @click="emit('sync', peer)"
+        >同步</el-button>
       </div>
     </section>
 
@@ -88,7 +95,7 @@ const props = defineProps({
   pairCode: { type: String, default: '' }
 })
 
-const emit = defineEmits(['toggle-monitor', 'revoke'])
+const emit = defineEmits(['toggle-monitor', 'revoke', 'sync'])
 const conflictsCount = computed(() => (props.status?.conflicts || []).length)
 </script>
 

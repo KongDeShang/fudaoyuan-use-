@@ -65,4 +65,38 @@ describe('班内同步持久化 store（ADR-011）', () => {
     expect(store.listConflicts()[0]).toMatchObject({ status: 'resolved', resolution: 'remote' })
     expect(store.resolveConflict(conflict.id, 'whatever').ok).toBe(false)
   })
+
+  it('D-2：appendOperations 幂等落盘，重启后日志仍在', () => {
+    const fs = makeFs()
+    const dir = 'C:/tmp'
+    const store = createSyncStore({ dir, fs, now: () => '2026-10-26T00:00:00.000Z' })
+    const op = { operationId: 'op-1', deviceId: 'dev-a', sequence: 1, collection: 'students', recordId: 's1', action: 'create', record: { id: 's1', name: '张三' }, revision: 1 }
+    expect(store.appendOperations([op], 'dev-a')).toMatchObject({ ok: true, added: 1, total: 1 })
+    // operationId 幂等：重复追加不新增。
+    expect(store.appendOperations([op], 'dev-a')).toMatchObject({ ok: true, added: 0, total: 1 })
+
+    const reloaded = createSyncStore({ dir, fs, now: () => '2026-10-26T00:00:00.000Z' })
+    expect(reloaded.operationsSince({})).toHaveLength(1)
+    expect(reloaded.operationsSince({})[0]).toMatchObject({ operationId: 'op-1', deviceId: 'dev-a' })
+  })
+
+  it('D-2：operationsSince 只给「超过来源设备游标」的增量', () => {
+    const store = createSyncStore({ dir: 'C:/tmp', fs: makeFs(), now: () => '2026-10-26T00:00:00.000Z' })
+    const mk = (operationId, deviceId, sequence) => ({ operationId, deviceId, sequence, collection: 'students', recordId: 's1', action: 'update', revision: sequence })
+    store.appendOperations([mk('a1', 'dev-a', 1), mk('a2', 'dev-a', 2), mk('b1', 'dev-b', 1)], 'hub')
+    expect(store.operationsSince({ 'dev-a': 1, 'dev-b': 0 })).toHaveLength(2)
+    expect(store.operationsSince({ 'dev-a': 2, 'dev-b': 1 })).toHaveLength(0)
+    expect(store.operationsSince({})).toHaveLength(3)
+  })
+
+  it('D-3：中枢地址落盘可回读，缺 deviceId 拒绝', () => {
+    const fs = makeFs()
+    const store = createSyncStore({ dir: 'C:/tmp', fs, now: () => '2026-10-26T00:00:00.000Z' })
+    expect(store.setHub({ deviceId: '', host: '192.168.1.9', port: 41234 }).ok).toBe(false)
+    expect(store.setHub({ deviceId: 'hub', host: '192.168.1.9', port: 41234 }).ok).toBe(true)
+    expect(store.getHub()).toMatchObject({ deviceId: 'hub', host: '192.168.1.9', port: 41234 })
+
+    const reloaded = createSyncStore({ dir: 'C:/tmp', fs, now: () => '2026-10-26T00:00:00.000Z' })
+    expect(reloaded.getHub()).toMatchObject({ deviceId: 'hub', port: 41234 })
+  })
 })

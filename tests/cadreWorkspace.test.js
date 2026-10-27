@@ -30,6 +30,17 @@ describe('E1 · 单班工作区', () => {
     expect(ws.canExport.value).toBe(false)
   })
 
+  it('D-1：加入已有班级时采用中枢返回的 classId，不再随机生成', () => {
+    const store = makeStore()
+    const ws = useCadreWorkspace(store)
+    const created = ws.createWorkspace({
+      name: '机械2401班', source: 'real', isMonitor: false, classId: 'cls_hub'
+    })
+    expect(created).toMatchObject({ ok: true })
+    expect(created.workspace.classId).toBe('cls_hub')
+    expect(created.workspace.isMonitor).toBe(false)
+  })
+
   it('旧版只有班名的工作区会一次性补上稳定 classId', () => {
     const store = makeStore()
     store.settings.cadreWorkspace = { name: '机械2401班', source: 'real', createdAt: '2026-10-20T00:00:00.000Z' }

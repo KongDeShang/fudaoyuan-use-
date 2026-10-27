@@ -47,6 +47,8 @@ function createSyncRuntime(options) {
   /** @type {any} */
   let server = null
   let running = false
+  /** D-3：最近一次 listen 到的地址（stop 后仍可展示给渲染层）。 */
+  let lastAddress = /** @type {any} */ (null)
 
   // 默认（无渲染层）的内存实现：只服务于测试与纯协议验证。
   /** @type {any[]} */
@@ -69,10 +71,11 @@ function createSyncRuntime(options) {
       operationIds.push(op.operationId)
       opLog.push({ ...op, sequence: Number(op.sequence) || 0, deviceId: sourceDeviceId })
     }
-    return { applied, operationIds, conflicts }
+    return { ok: true, applied, operationIds, conflicts }
   }
+  // D-2：同步历史来自 store 的 append-only 操作日志，不再取「待发队列」。
   const fallbackSince = async (/** @type {Record<string, number>} */ cursors) =>
-    opLog.filter(op => Number(op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
+    store.operationsSince(cursors || {})
 
   const applyOperations = options.applyOperations || fallbackApply
   const operationsSince = options.operationsSince || fallbackSince
@@ -141,7 +144,7 @@ function createSyncRuntime(options) {
       token
     )
     store.putSession(session)
-    return { ok: true, token, hub: getIdentity() }
+    return { ok: true, token, hub: { ...getIdentity(), classId: classId || incomingClassId } }
   }
 
   /** 中枢侧：校验每次数据请求的身份。 */
@@ -162,16 +165,19 @@ function createSyncRuntime(options) {
     )
   }
 
-  /** `/push` 依赖：应用并推进对端游标。 */
+  /** `/push` 依赖：应用成功后进日志、再推进对端游标；失败不落日志不推游标（可重试）。 */
   /** @param {any[]} operations @param {string} sourceDeviceId */
   async function applyAndAck(operations, sourceDeviceId) {
     const result = await applyOperations(operations, sourceDeviceId)
-    let maxSeq = 0
-    for (const op of operations) {
-      const sequence = Number(op && op.sequence) || 0
-      if (sequence > maxSeq) maxSeq = sequence
+    if (result && result.ok !== false) {
+      store.appendOperations(operations, sourceDeviceId)
+      let maxSeq = 0
+      for (const op of operations) {
+        const sequence = Number(op && op.sequence) || 0
+        if (sequence > maxSeq) maxSeq = sequence
+      }
+      if (maxSeq > 0) store.advanceCursor(sourceDeviceId, maxSeq)
     }
-    if (maxSeq > 0) store.advanceCursor(sourceDeviceId, maxSeq)
     return result
   }
 
@@ -195,7 +201,7 @@ function createSyncRuntime(options) {
   }
 
   function start(port = 0, host = '0.0.0.0') {
-    if (server) return Promise.resolve({ ok: true, address: server.address })
+    if (server) return Promise.resolve({ ok: true, address: server.address || lastAddress })
     const created = createSyncServer({
       http: options.http,
       deps: serverDeps(),
@@ -206,6 +212,7 @@ function createSyncRuntime(options) {
     server = created
     return created.listen().then(address => {
       running = true
+      lastAddress = address
       return { ok: true, address }
     }).catch(error => {
       server = null
@@ -225,12 +232,14 @@ function createSyncRuntime(options) {
   function status() {
     return {
       running,
+      address: server && server.address ? server.address : lastAddress,
       identity: getIdentity(),
       classId: getClassId(),
       hasPairCode: !!pairCode && Date.now() <= pairExpiresAt,
       sessions: store.listSessions().map(({ token, ...rest }) => rest),
       conflicts: store.listConflicts(),
-      cursors: store.snapshot().cursors
+      cursors: store.snapshot().cursors,
+      hub: store.getHub()
     }
   }
 

@@ -29,7 +29,6 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :disabled="!name.trim()" :loading="busy" @click="submit">创建工作区</el-button>
-        <el-button @click="joinPlaceholder">加入已有班级</el-button>
       </el-form-item>
     </el-form>
     <el-alert
@@ -39,6 +38,16 @@
       :closable="false"
       show-icon
     />
+    <div class="cadre-setup__join">
+      <el-divider content-position="left">普通班委 · 加入已有班级</el-divider>
+      <p class="cadre-setup__join-hint">班长在同步中心生成 6 位配对码，并告诉你他的地址与端口。</p>
+      <div class="cadre-setup__join-row">
+        <el-input v-model="joinHost" placeholder="班长电脑地址，如 192.168.1.9" style="width: 210px" />
+        <el-input v-model="joinPort" placeholder="端口" style="width: 96px" />
+        <el-input v-model="joinCode" placeholder="6 位配对码" maxlength="6" style="width: 132px" />
+        <el-button :loading="joining" @click="joinClass">加入班级</el-button>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -46,6 +55,8 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { CADRE_POSITIONS } from '../../utils/constants/status'
+import { cadreSyncHello, cadreSyncPair } from '../../utils/cadreSyncBridge'
+import { useTierStore } from '../../features/tierStore'
 
 const emit = defineEmits(['created'])
 const props = defineProps({
@@ -63,6 +74,13 @@ const position = ref('')
 const isMonitor = ref(false)
 const source = ref('real')
 const busy = ref(false)
+
+// D-1：普通班委加入已有班级（配对码 + 班长地址）。
+const joinHost = ref('')
+const joinPort = ref('')
+const joinCode = ref('')
+const joining = ref(false)
+const tier = useTierStore()
 
 async function submit() {
   if (busy.value) return
@@ -101,8 +119,59 @@ async function submit() {
   emit('created', result.workspace)
 }
 
-function joinPlaceholder() {
-  ElMessage.info('“加入已有班级”需要后续成员设备认证；本批只支持本机创建单班工作区。')
+/** D-1：hello 拿中枢 classId/名字 → 配对 → 用中枢 classId 建工作区（本机不是班长）。 */
+async function joinClass() {
+  if (joining.value) return
+  const host = joinHost.value.trim()
+  const port = Number(joinPort.value) || 0
+  const code = joinCode.value.trim()
+  if (!host || !port || !code) {
+    ElMessage.warning('请填写班长地址、端口与 6 位配对码')
+    return
+  }
+  joining.value = true
+  try {
+    const helloRes = await cadreSyncHello({ host, port })
+    if (!helloRes.ok) {
+      ElMessage.error('连不上班长：' + (helloRes.reason || '网络不可达，请确认地址与端口'))
+      return
+    }
+    const hubClassId = String(helloRes.body?.classId || '')
+    const hubName = String(helloRes.body?.peer?.name || '').trim() || '已加入班级'
+    if (!hubClassId) {
+      ElMessage.error('班长还没有绑定班级，暂时无法加入')
+      return
+    }
+    const deviceId = tier.trialInfo?.deviceId || 'local-device'
+    const pairRes = await cadreSyncPair({
+      host,
+      port,
+      deviceId,
+      classId: hubClassId,
+      name: selfName.value.trim() || '班委',
+      isMonitor: false,
+      pairCode: code
+    })
+    if (!pairRes.ok) {
+      ElMessage.error('配对失败：' + (pairRes.reason || '配对码错误或已过期'))
+      return
+    }
+    const created = props.create({
+      name: hubName,
+      source: 'real',
+      isMonitor: false,
+      classId: hubClassId,
+      profile: { name: selfName.value, studentNo: studentNo.value, position: position.value }
+    })
+    if (!created.ok) {
+      ElMessage.warning(created.reason)
+      return
+    }
+    ElMessage.success(`已加入「${hubName}」`)
+    emit('created', created.workspace)
+  } finally {
+    joining.value = false
+  }
 }
 </script>
 
@@ -117,4 +186,7 @@ function joinPlaceholder() {
 .cadre-setup p { margin: 0 0 18px; color: var(--text-3); font-size: var(--fs-sm); }
 .cadre-setup__form { max-width: 480px; }
 .cadre-setup__monitor-hint { margin-left: 10px; color: var(--text-3); font-size: var(--fs-xs); }
+.cadre-setup__join { max-width: 560px; margin-top: 4px; }
+.cadre-setup__join-hint { margin: 0 0 10px; color: var(--text-3); font-size: var(--fs-xs); }
+.cadre-setup__join-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 </style>

@@ -35,6 +35,7 @@
             :pair-code="pairCode"
             @toggle-monitor="toggleMonitor"
             @revoke="revokeDevice"
+            @sync="syncNow"
           />
         </el-tab-pane>
         <el-tab-pane label="本班冲突" name="conflicts">
@@ -59,11 +60,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useTierStore } from '../../features/tierStore'
 import { useCadreWorkspace } from './cadreWorkspace'
+import { ensureSyncIncoming } from './syncIncomingService'
+import { updateSyncSignal } from './syncStatusSignal'
 import {
   applyIncomingOperations, buildConflictResolution, buildWireOperations,
   detectLocalConflicts, maxSequenceByDevice
@@ -74,7 +77,7 @@ import {
   cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncResolveConflict,
   cadreSyncSetOutbox, cadreSyncSetAttachments, cadreSyncListAttachments, cadreSyncGetAttachment,
   cadreSyncStatAttachment, cadreSyncGetAttachmentChunk,
-  cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, cadreSyncRevoke, onCadreSyncIncoming
+  cadreSyncStart, cadreSyncStatus, cadreSyncRevoke
 } from '../../utils/cadreSyncBridge'
 import { addAttachmentFile } from '../../utils/ebridge'
 import { uid } from '../../utils/dates'
@@ -104,11 +107,11 @@ const isMonitor = computed(() => workspace.value?.isMonitor === true)
 const deviceName = computed(() => String(store.settings?.userName || '本机'))
 const pendingCount = computed(() => (store.mutations?.outbox?.() || []).filter(o => o.status === 'pending').length)
 
-let unsubIncoming = null
-
 async function refreshStatus() {
   const result = await cadreSyncStatus()
   if (result.ok && result.status) status.value = result.status
+  // D-3：同步状态同步到顶栏信号（离开本页仍可见）。
+  updateSyncSignal(status.value, pendingCount.value)
 }
 
 async function refreshOutbox() {
@@ -125,9 +128,12 @@ async function receiveIncoming(operations, sourceDeviceId) {
     }
   }
   const applied = applyIncomingOperations(store, toApply, sourceDeviceId)
-  const byDevice = maxSequenceByDevice(operations)
-  for (const [dev, sequence] of Object.entries(byDevice)) {
-    await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
+  // D-2：只有 applyBatch 真的成功才推进游标，且只推已应用的操作——失败重试不丢操作。
+  if (applied.ok) {
+    const byDevice = maxSequenceByDevice(toApply)
+    for (const [dev, sequence] of Object.entries(byDevice)) {
+      await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
+    }
   }
   await refreshStatus()
   if (conflicts.length) {
@@ -146,23 +152,12 @@ onMounted(async () => {
     name: deviceName.value,
     isMonitor: isMonitor.value
   })
-  unsubIncoming = onCadreSyncIncoming(async (payload) => {
-    let result
-    try {
-      result = await receiveIncoming(payload?.operations || [], payload?.sourceDeviceId || '')
-    } catch (error) {
-      result = { ok: false, reason: error?.message || String(error) }
-    }
-    await cadreSyncApplyResult({ requestId: payload?.requestId || '', result })
-  })
+  // D-3：入站接线只注册一次、活到应用退出；离开本页不再退订。
+  ensureSyncIncoming({ store, isMonitor })
   await refreshOutbox()
   const started = await cadreSyncStart({ port: 0 })
   running.value = !!(started && started.ok)
   await refreshStatus()
-})
-
-onBeforeUnmount(() => {
-  if (unsubIncoming) unsubIncoming()
 })
 
 async function openPairCode() {
@@ -311,14 +306,21 @@ async function syncNow(peer) {
   syncing.value = true
   try {
     await refreshOutbox()
-    const target = peer || (manualHost.value.trim()
-      ? { host: manualHost.value.trim(), port: Number(manualPort.value) || 41234, deviceId: manualHost.value.trim() }
-      : null)
-    if (!target) {
-      ElMessage.warning('请先连接或发现一台同班设备')
+    const statusNow = await cadreSyncStatus()
+    // D-3：目标优先取「发现到的设备」；否则用配对时记住的中枢地址（设备 ID 为主，不拿 IP 冒充）。
+    const target = peer
+      ? { host: String(peer.address || ''), port: Number(peer.port) || 0, deviceId: String(peer.deviceId || '') }
+      : (statusNow.ok && statusNow.status?.hub?.deviceId
+          ? {
+              host: String(statusNow.status.hub.host || ''),
+              port: Number(statusNow.status.hub.port) || 0,
+              deviceId: String(statusNow.status.hub.deviceId)
+            }
+          : null)
+    if (!target || !target.host || !target.port) {
+      ElMessage.warning('请先发现或配对一台同班设备（普通班委需先向班长配对）')
       return
     }
-    const statusNow = await cadreSyncStatus()
     const cursors = (statusNow.ok && statusNow.status && statusNow.status.cursors) || {}
     const pulled = await cadreSyncPull({
       host: target.host,
