@@ -82,17 +82,22 @@ export function smallSampleNote(count, unit = '条记录', threshold = 5) {
  * 「结论写的是排名，过程却在说平均」。
  *
  * @param {string} domainKey
- * @param {Array} rows
- * @param {Object} opts
+ * @param {any[]} rows
+ * @param {any} opts
  * @param {Record<string, any>} draft 构建器自己的草稿（lines / refs / narratable / steps…）
  */
 function withShapeAndSteps(domainKey, rows, opts, draft) {
+  /** @type {any} */
   const shaped = withShape(domainKey, rows, opts, draft)
   if (!shaped || !shaped.shapeMode) return shaped
   const base = Array.isArray(draft.steps) ? draft.steps : []
   return { ...shaped, steps: [...base, { role: 'notice', text: `已按「${shaped.shapeMode}」视角重排这批数据` }] }
 }
 
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildScores(store, opts) {
   const refs = [{ label: '成绩管理', route: '/scores' }]
   /** @type {import('./agentTrace').TraceStep[]} */
@@ -120,7 +125,7 @@ export function buildScores(store, opts) {
   }
   // 样本 = 有分数的记录。**没填分数**的（「重修中」、缺考）不进分母：
   // 旧写法用 `s.score || 0` 把它们当 0 分算，等于凭空制造不及格。
-  const scored = scores.filter(s => Number.isFinite(toNum(s?.score)))
+  const scored = scores.filter((/** @type {any} */ s) => Number.isFinite(toNum(s?.score)))
   if (!scored.length) {
     steps.push({ role: 'observation', text: `${scores.length} 条记录都没有填分数，算不出得分率`, ok: false })
     return {
@@ -133,7 +138,7 @@ export function buildScores(store, opts) {
   // 没填分数的记录不进分母 —— 这一步要出现在足迹里，否则"4 条记录算出的率"
   // 与"按 3 条算"对不上，读者只能猜
   steps.push({ role: 'observation', text: `${scored.length} 条有分数（${scores.length - scored.length} 条空着，不进分母）`, ok: true })
-  const missingFull = scored.filter(s => !hasFullScore(s)).length
+  const missingFull = scored.filter((/** @type {any} */ s) => !hasFullScore(s)).length
   // 三个率（平均得分率 / 及格率 / 优秀率）一律取自 scoreStats.aggregateRates，
   // 与成绩页同源。旧写法在这里内联了一遍：优秀线硬编码 `scoreRatio(s) >= 0.85`，
   // 成绩页那边却是按绝对分 ≥ 85 判的 —— 满分不是 100 的考试两边给出不同的优秀率。
@@ -154,7 +159,7 @@ export function buildScores(store, opts) {
   })
   const wavg = avgOfStudents(scored, creditOptions)
   const failedNames = new Set(
-    scored.filter(s => isPassing(s) === false).map(s => s.studentName).filter(Boolean)
+    scored.filter((/** @type {any} */ s) => isPassing(s) === false).map((/** @type {any} */ s) => s.studentName).filter(Boolean)
   )
 
   // 先给计算范围，再给结果：不写"已录入 N 条成绩"这种后台口径。
@@ -164,7 +169,7 @@ export function buildScores(store, opts) {
     : `按 ${scored.length} 条有分数的成绩计算`
   const lines = [
     scoredBasis + (missingFull ? `（${missingFull} 条未填满分，按百分制 100 计）` : ''),
-    `平均得分率 ${avgRate.toFixed(1)}%`,
+    `平均得分率 ${(avgRate ?? 0).toFixed(1)}%`,
     // wavg 为 null 说明一科有效记录都没有，但走到这里 scored 必然非空，理论到不了
     wavg == null ? '' : `学分加权平均分 ${Number(wavg.toFixed(1))}`,
     `及格率 ${passRate}%，优秀率 ${excellentRate}%`
@@ -180,7 +185,7 @@ export function buildScores(store, opts) {
     lines.push('没有不及格记录')
   }
   // 三个率与不及格名单都进足迹：它们就是结论里的那几个数，同一次 aggregateRates 出来的
-  steps.push({ role: 'observation', text: `平均得分率 ${avgRate.toFixed(1)}%`, ok: true })
+  steps.push({ role: 'observation', text: `平均得分率 ${(avgRate ?? 0).toFixed(1)}%`, ok: true })
   steps.push({ role: 'observation', text: `及格率 ${passRate}%，优秀率 ${excellentRate}%`, ok: true })
   steps.push({
     role: 'observation',
@@ -202,6 +207,10 @@ export function buildScores(store, opts) {
  * 不脱敏不加密，界面上也一致（见下面的 containsNames）。
  * ⚠️ 本注释此前写着「不走隐私开关、姓名一律脱敏」，与同一个函数里那行实际行为
  * 自相矛盾（一个文件里两种说法，读代码的人只能猜哪个是真的）。以此处为准。
+ */
+/**
+ * @param {any} store
+ * @param {any} opts
  */
 export function buildPsych(store, opts) {
   const raw = store.psych || []
@@ -226,7 +235,7 @@ export function buildPsych(store, opts) {
   const watch = all.filter(isPsychWatch)
   const lines = [`心理摸排共 ${all.length} 条记录`]
   if (crisis.length) {
-    lines.push(`其中 ${crisis.length} 条处于高危或危机状态：${nameList(crisis, p => p.studentName, {}, 8)}`)
+    lines.push(`其中 ${crisis.length} 条处于高危或危机状态：${nameList(crisis, (/** @type {any} */ p) => p.studentName, {}, 8)}`)
     lines.push('建议尽快安排一对一谈话并评估是否需要转介')
   } else {
     lines.push('当前没有处于高危或危机状态的记录')
@@ -254,6 +263,10 @@ export function buildPsych(store, opts) {
  * 考勤
  * 口径**全部来自 alertRules.buildContext**（:313-323），不自己数 attendance，
  * 否则一旦 buildContext 调整，告警和图上的数字就会分叉。
+ */
+/**
+ * @param {any} store
+ * @param {any} opts
  */
 export function buildAttendance(store, opts) {
   const allCtxs = getAlertContexts(store)
@@ -313,11 +326,11 @@ export function buildAttendance(store, opts) {
   const sampleNote = smallSampleNote(tracked.length, '名学生', 10)
   if (sampleNote) lines.push(sampleNote)
   if (!active) {
-    const missing = (store.attendance || []).filter(r => !r.studentName || !r.date).length
+    const missing = (store.attendance || []).filter((/** @type {any} */ r) => !r.studentName || !r.date).length
     if (missing) lines.push(`另有 ${missing} 条考勤记录缺学生或日期，未纳入本次统计。`)
   }
   if (absent3.length) {
-    lines.push(`连续缺勤 3 次及以上的有 ${absent3.length} 名：${nameList(absent3, c => c.name, opts, 8)}`)
+    lines.push(`连续缺勤 3 次及以上的有 ${absent3.length} 名：${nameList(absent3, (/** @type {any} */ c) => c.name, opts, 8)}`)
   } else {
     lines.push('没有连续缺勤 3 次及以上的学生')
   }
@@ -336,6 +349,10 @@ export function buildAttendance(store, opts) {
 
 /**
  * 课程主数据：课程整体情况、某学生某门课的分项成绩、课程风险概览。
+ */
+/**
+ * @param {any} store
+ * @param {any} [opts]
  */
 export function buildCourses(store, opts = {}) {
   const courses = store?.courses || []
@@ -372,11 +389,12 @@ export function buildCourses(store, opts = {}) {
   const steps = [{ role: 'action', thought: '读取课程主数据与成绩关联', toolId: 'courses.load' }]
 
   if (course) {
+    /** @type {any} */
     const detail = buildCourseDetail(workspace, course)
     const route = `/scores?tab=course&course=${encodeURIComponent(course.id)}`
     const courseRefs = [{ label: `打开「${course.name}」`, route }]
     if (who) {
-      const row = detail.rows.find(r => r.name === who)
+      const row = detail.rows.find((/** @type {any} */ r) => r.name === who)
       if (!row) {
         return {
           lines: [`「${who}」不在「${course.name}」的覆盖学生里。`],
@@ -451,6 +469,10 @@ export function buildCourses(store, opts = {}) {
  * 规则层与 ReAct 读工具共用 `utils/timetableQuery.js`，这里只负责把结构化结果
  * 写成给人读的句子。班级无法唯一确定时先澄清，不把多个班混在一起答。
  */
+/**
+ * @param {any} store
+ * @param {any} [opts]
+ */
 export function buildTimetable(store, opts = {}) {
   const raw = store?.timetable || []
   const refs = [{ label: '课表管理', route: '/timetable' }]
@@ -476,7 +498,7 @@ export function buildTimetable(store, opts = {}) {
         lines: ['你想查哪个班的课表学分？补充班级后我再算。'],
         refs,
         clarify: true,
-        suggest: (ctx.classOptions || []).slice(0, 3).map(c => ({ label: `查 ${c}`, text: `${c}这学期总学分` })),
+        suggest: (ctx.classOptions || []).slice(0, 3).map((/** @type {any} */ c) => ({ label: `查 ${c}`, text: `${c}这学期总学分` })),
         narratable: false,
         steps
       }
@@ -515,7 +537,7 @@ export function buildTimetable(store, opts = {}) {
     const lines = [`「${course}」的课表：`]
     for (const g of groups) {
       const where = [g.teacher, g.location, g.credit ? `${g.credit} 学分` : ''].filter(Boolean).join(' · ')
-      lines.push(`${g.className}${where ? `（${where}）` : ''}：${g.slots.map(s => formatLesson(s)).join('；')}`)
+      lines.push(`${g.className}${where ? `（${where}）` : ''}：${g.slots.map((/** @type {any} */ s) => formatLesson(s)).join('；')}`)
     }
     steps.push({ role: 'observation', text: `找到 ${groups.length} 组课程安排`, ok: true })
     return { lines, refs, narratable: true, steps }
@@ -526,7 +548,7 @@ export function buildTimetable(store, opts = {}) {
       lines: ['你想查哪个班的课表？补充班级后我再答。'],
       refs,
       clarify: true,
-      suggest: (ctx.classOptions || []).slice(0, 3).map(c => ({ label: `查 ${c}`, text: `${c}今天有什么课` })),
+      suggest: (ctx.classOptions || []).slice(0, 3).map((/** @type {any} */ c) => ({ label: `查 ${c}`, text: `${c}今天有什么课` })),
       narratable: false,
       steps
     }
@@ -564,6 +586,10 @@ export function buildTimetable(store, opts = {}) {
  *
  * 文案仍是「落实去向 / 落实率」（页面标签是「就业率」）—— 同一个数两个叫法
  * 属于术语裁决，不在本次重构范围内，故原样保留（tests/answer.test.js 也锁着这句）。
+ */
+/**
+ * @param {any} store
+ * @param {any} opts
  */
 export function buildGraduate(store, opts) {
   const raw = store.graduate || []
@@ -604,6 +630,10 @@ export function buildGraduate(store, opts) {
  * （Date 比大小），而两个页面用的是字符串比大小，截止日一旦不是零填充的
  * `YYYY-MM-DD`（导入的表格常常是 `2026/10/5`），同一批任务在页面和 AI 里
  * 逾期条数就不一样了。详见 taskStats.js 顶部。
+ */
+/**
+ * @param {any} store
+ * @param {any} opts
  */
 export function buildTasks(store, opts) {
   const raw = store.tasks || []
@@ -646,6 +676,10 @@ export function buildTasks(store, opts) {
 }
 
 /** 谈话与回访：口径同 Talks.vue:149-156 */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildTalks(store, opts) {
   const raw = store.talks || []
   const refs = [{ label: '谈心谈话', route: '/talks' }]
@@ -667,10 +701,10 @@ export function buildTalks(store, opts) {
   }
   const today = toDateStr()
   const thisMonth = today.slice(0, 7)
-  const month = talks.filter(t => (t.date || '').startsWith(thisMonth)).length
-  const pending = talks.filter(t => t.followUp && !t.followUpDone)
-  const overdue = pending.filter(t => t.followUpDate && t.followUpDate < today)
-  const unique = new Set(talks.map(t => t.studentName).filter(Boolean)).size
+  const month = talks.filter((/** @type {any} */ t) => (t.date || '').startsWith(thisMonth)).length
+  const pending = talks.filter((/** @type {any} */ t) => t.followUp && !t.followUpDone)
+  const overdue = pending.filter((/** @type {any} */ t) => t.followUpDate && t.followUpDate < today)
+  const unique = new Set(talks.map((/** @type {any} */ t) => t.studentName).filter(Boolean)).size
   steps.push({ role: 'observation', text: `覆盖 ${unique} 名学生`, ok: true })
   const lines = [
     `共 ${talks.length} 条谈话记录，覆盖 ${unique} 名学生`
@@ -678,7 +712,7 @@ export function buildTalks(store, opts) {
   const sampleNote = smallSampleNote(talks.length, '条谈话记录')
   if (sampleNote) lines.push(sampleNote)
   if (!isFiltered('talks', opts)) {
-    const missing = (store.talks || []).filter(r => !r.studentName || !r.date).length
+    const missing = (store.talks || []).filter((/** @type {any} */ r) => !r.studentName || !r.date).length
     if (missing) lines.push(`另有 ${missing} 条谈话记录缺学生或日期，未纳入本次统计。`)
   }
   // 「本月完成 N 人次」是**当前自然月**的口径，而上面那行是筛后那批的条数。
@@ -711,6 +745,10 @@ export function buildTalks(store, opts) {
  * （那里的 level 字段与表单一致，没有心理那种 schema 分裂）
  * 姓名跟随隐私开关 —— 与 Ai.vue 原有行为一致。
  */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildFocus(store, opts) {
   const raw = store.focus || []
   const refs = [{ label: '重点学生', route: '/focus' }, { label: '学生档案', route: '/students' }]
@@ -730,12 +768,12 @@ export function buildFocus(store, opts) {
     steps.push({ role: 'action', thought: '按级别/类别条件筛这批人', toolId: 'focus.filter' })
     steps.push({ role: 'observation', text: `筛出 ${all.length} 人（筛掉 ${raw.length - all.length} 人）`, ok: true })
   }
-  const byLevel = lv => all.filter(f => f.level === lv)
+  const byLevel = (/** @type {any} */ lv) => all.filter((/** @type {any} */ f) => f.level === lv)
   const l1 = byLevel('L1'), l2 = byLevel('L2'), l3 = byLevel('L3')
   const lines = [`重点关注共 ${all.length} 人：一级 ${l1.length} 人，二级 ${l2.length} 人，三级 ${l3.length} 人`]
   steps.push({ role: 'observation', text: `一级 ${l1.length} 人，二级 ${l2.length} 人，三级 ${l3.length} 人`, ok: true })
   if (l1.length) {
-    lines.push(`一级关注：${nameList(l1, f => f.studentName, opts, 8)}`)
+    lines.push(`一级关注：${nameList(l1, (/** @type {any} */ f) => f.studentName, opts, 8)}`)
     lines.push('建议及时安排谈话')
     // 一级名单进了结论、也要进过程：结论里出现的名字，过程里必须能看出它从哪来
     steps.push({ role: 'observation', text: `一级关注 ${l1.length} 人，已在结论里列名`, ok: true })
@@ -744,6 +782,10 @@ export function buildFocus(store, opts) {
 }
 
 /** 学业预警：口径同 Warnhelp.vue:96-98，姓名跟随隐私开关 */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildWarnhelp(store, opts) {
   const raw = store.warnhelp || []
   const refs = [{ label: '学业预警', route: '/warnhelp' }]
@@ -763,16 +805,16 @@ export function buildWarnhelp(store, opts) {
     steps.push({ role: 'action', thought: '按状态/类型条件筛这批记录', toolId: 'warnhelp.filter' })
     steps.push({ role: 'observation', text: `筛出 ${all.length} 条（筛掉 ${raw.length - all.length} 条）`, ok: true })
   }
-  const active = all.filter(w => w.status === '预警中')
-  const helped = all.filter(w => w.status === '已帮扶').length
-  const resolved = all.filter(w => w.status === '已解除').length
+  const active = all.filter((/** @type {any} */ w) => w.status === '预警中')
+  const helped = all.filter((/** @type {any} */ w) => w.status === '已帮扶').length
+  const resolved = all.filter((/** @type {any} */ w) => w.status === '已解除').length
   const lines = [
     `学业预警共 ${all.length} 条`,
     `预警中 ${active.length} 条，已帮扶 ${helped} 条，已解除 ${resolved} 条`
   ]
   steps.push({ role: 'observation', text: `预警中 ${active.length} 条，已帮扶 ${helped} 条，已解除 ${resolved} 条`, ok: true })
   if (active.length) {
-    lines.push(`预警中学生：${nameList(active, w => w.studentName, opts, 8)}`)
+    lines.push(`预警中学生：${nameList(active, (/** @type {any} */ w) => w.studentName, opts, 8)}`)
     steps.push({ role: 'observation', text: `预警中 ${active.length} 名学生，已在结论里列名`, ok: true })
   }
   return withShapeAndSteps('warnhelp', all, opts, { lines, refs, containsNames: active.length > 0, narratable: false, steps })
@@ -782,6 +824,7 @@ export function buildWarnhelp(store, opts) {
  * 规则告警：直接吃 scanAlerts 的结果，只汇总数量与最高等级，不复述规则原文
  * （规则原文由告警面板负责展示；这里复述会立刻和那边的措辞分叉）。
  */
+/** @param {any} store */
 export function buildAlerts(store) {
   /** @type {import('./agentTrace').TraceStep[]} */
   const steps = [{ role: 'action', thought: '按预警规则扫一遍各栏目数据', toolId: 'alerts.scan' }]
@@ -792,7 +835,7 @@ export function buildAlerts(store) {
     return { lines: ['当前没有触发任何预警规则'], refs, isEmpty: true, narratable: false, steps }
   }
   steps.push({ role: 'observation', text: `共触发 ${alerts.length} 条`, ok: true })
-  const bySev = sev => alerts.filter(a => a.severity === sev)
+  const bySev = (/** @type {any} */ sev) => alerts.filter((/** @type {any} */ a) => a.severity === sev)
   const critical = bySev('critical'), warning = bySev('warning'), info = bySev('info')
   const lines = [
     `预警规则共触发 ${alerts.length} 条：严重 ${critical.length} 条，警告 ${warning.length} 条，提示 ${info.length} 条`
@@ -822,6 +865,10 @@ export function buildAlerts(store) {
  * 无日期字段的域（学业预警/重点关注）给出的是**当前在档**状态，行文上注明，
  * 不让用户误以为是"时段内新增"。
  */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildBrief(store, opts) {
   const students = store.students || []
   const refs = [{ label: '学生档案', route: '/students' }, { label: '工作任务', route: '/tasks' }]
@@ -830,24 +877,24 @@ export function buildBrief(store, opts) {
   }
   const range = (opts && opts.filters && opts.filters.range) || defaultMonthRange()
   const rangeLabel = (range && range.label) || '本月'
-  const inR = (r) => inRange(recordDateStr(r), range)
+  const inR = (/** @type {any} */ r) => inRange(recordDateStr(r), range)
   const talks = (store.talks || []).filter(inR)
   const attendanceAll = (store.attendance || []).filter(inR)
   // 考勤异常只计三种异常类型 —— fixture 里可能有"出勤"占位记录，不能算进异常
-  const attendance = attendanceAll.filter(a => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
+  const attendance = attendanceAll.filter((/** @type {any} */ a) => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
   const tasks = store.tasks || []
-  const done = tasks.filter(t => t.status === 'done').length
+  const done = tasks.filter((/** @type {any} */ t) => t.status === 'done').length
   // ⚠️ 不能写 `.filter(isTaskOverdue)`：Array.filter 会把 index 当第二个参数传进来，
   // 而那个参数位现在是"注入的今天"（J3）—— index 恒为数字，判定会整片失真。
-  const overdue = tasks.filter(t => isTaskOverdue(t))
-  const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
-  const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
+  const overdue = tasks.filter((/** @type {any} */ t) => isTaskOverdue(t))
+  const warnActive = (store.warnhelp || []).filter((/** @type {any} */ w) => w.status === '预警中')
+  const focusL1 = (store.focus || []).filter((/** @type {any} */ f) => f.level === 'L1')
   const pc = (store.pcontact || []).filter(inR)
   const dis = (store.discipline || []).filter(inR)
-  const hon = (store.honor || []).filter(r => r && r.subjectType !== 'class').filter(inR)
-  const attTypeCount = (k) => attendance.filter(a => (a.type || a.status) === k).length
-  const classes = new Set(students.map(s => s.class).filter(Boolean)).size
-  const covered = new Set(talks.map(t => t.studentName).filter(Boolean)).size
+  const hon = (store.honor || []).filter((/** @type {any} */ r) => r && r.subjectType !== 'class').filter(inR)
+  const attTypeCount = (/** @type {any} */ k) => attendance.filter((/** @type {any} */ a) => (a.type || a.status) === k).length
+  const classes = new Set(students.map((/** @type {any} */ s) => s.class).filter(Boolean)).size
+  const covered = new Set(talks.map((/** @type {any} */ t) => t.studentName).filter(Boolean)).size
 
   const lines = [
     `${rangeLabel}工作简报：在册学生 ${students.length} 名，共 ${classes} 个班级`,
@@ -878,6 +925,10 @@ export function buildBrief(store, opts) {
  * 比面板短是有意的：面板是完整八维正文，AI 回答只给提到的那几行。
  * 短不等于另一套数 —— 同一维度的数字必须一模一样。
  */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildWorkSummary(store, opts) {
   const students = store.students || []
   const refs = [{ label: '工作任务', route: '/tasks' }, { label: '学生档案', route: '/students' }]
@@ -891,8 +942,8 @@ export function buildWorkSummary(store, opts) {
   // 任务不属"本期八维"（它是当前在办的事，不看日期），所以由这里自己数，
   // 但仍与任务页/首页同一口径（isTaskOverdue）。
   const tasks = store.tasks || []
-  const done = tasks.filter(t => t.status === 'done').length
-  const overdue = tasks.filter(t => isTaskOverdue(t))
+  const done = tasks.filter((/** @type {any} */ t) => t.status === 'done').length
+  const overdue = tasks.filter((/** @type {any} */ t) => isTaskOverdue(t))
 
   const lines = [
     `${rangeLabel}工作总结：在册学生 ${students.length} 名`,
@@ -910,6 +961,7 @@ export function buildWorkSummary(store, opts) {
  * 无记录时不留一个光秃秃的「学业预警：」—— 说"暂无记录"就够，时段已由第一行
  * 那句中带日期的标题交代过了，这里再抄一遍只会变成「本月（2026-10-01 ~ …）」。
  */
+/** @param {any} w */
 function warnPhrase(w) {
   const parts = []
   if (w && w.yellow) parts.push(`黄色预警 ${w.yellow} 人次`)
@@ -918,6 +970,7 @@ function warnPhrase(w) {
 }
 
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
+/** @param {any} r */
 function recordDateStr(r) {
   if (!r) return ''
   return String(r.date || r.startDate || '').slice(0, 10)
@@ -934,16 +987,17 @@ function defaultMonthRange() {
 }
 
 /** 本月工作总结 —— 叙述层最该发挥作用的一类回答（纯数字、无姓名）。 */
+/** @param {any} store */
 export function buildSummary(store) {
   const students = store.students || []
   const ctxs = getAlertContexts(store)
   const thisMonth = toDateStr().slice(0, 7)
-  const talks = (store.talks || []).filter(t => (t.date || '').startsWith(thisMonth))
-  const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
+  const talks = (store.talks || []).filter((/** @type {any} */ t) => (t.date || '').startsWith(thisMonth))
+  const talkStudents = new Set(talks.map((/** @type {any} */ t) => t.studentName).filter(Boolean))
   const tasks = store.tasks || []
-  const overdue = tasks.filter(t => isTaskOverdue(t))   // 同 taskStats.js，与任务页/首页一致
-  const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
-  const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
+  const overdue = tasks.filter((/** @type {any} */ t) => isTaskOverdue(t))   // 同 taskStats.js，与任务页/首页一致
+  const warnActive = (store.warnhelp || []).filter((/** @type {any} */ w) => w.status === '预警中')
+  const focusL1 = (store.focus || []).filter((/** @type {any} */ f) => f.level === 'L1')
   const crisis = (store.psych || []).filter(isPsychCrisis)
   const notTalked = ctxs.filter(c => c.daysSinceLastTalk >= 30)
 
@@ -952,12 +1006,13 @@ export function buildSummary(store) {
     `本月完成谈话 ${talks.length} 人次，覆盖 ${talkStudents.size} 名学生`
   ]
   if (notTalked.length) lines.push(`另有 ${notTalked.length} 名学生超过 30 天没有谈话记录`)
-  lines.push(`工作任务 ${tasks.length} 项，其中未完成 ${tasks.filter(t => t.status !== 'done').length} 项，逾期 ${overdue.length} 项`)
+  lines.push(`工作任务 ${tasks.length} 项，其中未完成 ${tasks.filter((/** @type {any} */ t) => t.status !== 'done').length} 项，逾期 ${overdue.length} 项`)
   lines.push(`学业预警中 ${warnActive.length} 条，一级重点关注 ${focusL1.length} 人，心理高危或危机 ${crisis.length} 人`)
   return { lines, refs: [{ label: '工作任务', route: '/tasks' }], narratable: true }
 }
 
 /** 班级概况：最泛的一类问法 */
+/** @param {any} store */
 export function buildOverview(store) {
   const students = store.students || []
   const refs = [{ label: '学生档案', route: '/students' }]
@@ -969,9 +1024,9 @@ export function buildOverview(store) {
     return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false, steps }
   }
   steps.push({ role: 'observation', text: `在册学生 ${students.length} 名`, ok: true })
-  const classes = new Set(students.map(s => s.class).filter(Boolean))
-  const focus = (store.focus || []).filter(f => f.level && f.level !== 'L0')
-  const pending = (store.tasks || []).filter(t => t.status !== 'done')
+  const classes = new Set(students.map((/** @type {any} */ s) => s.class).filter(Boolean))
+  const focus = (store.focus || []).filter((/** @type {any} */ f) => f.level && f.level !== 'L0')
+  const pending = (store.tasks || []).filter((/** @type {any} */ t) => t.status !== 'done')
   const lines = [
     `当前在册学生 ${students.length} 名，分布在 ${classes.size} 个班级`
   ]
@@ -999,6 +1054,10 @@ export function buildOverview(store) {
  *
  * 第二条是把学生筛选和**别的域**分开的闸门：「有多少党员」要答的是党团记录数
  * （party 域），「班里有几个党员」要答的才是学生档案的政治面貌（这里）。
+ */
+/**
+ * @param {any} question
+ * @param {any[]} students
  */
 export function isStudentFilterQuery(question, students = []) {
   const q = String(question || '')
@@ -1028,6 +1087,10 @@ export function isStudentFilterQuery(question, students = []) {
  * **带着属性的筛选**（「云南籍的女生有几个」）。姓名个人查询在 answerQuestion 里
  * 优先级更高，先于意图匹配，互不干扰。
  */
+/**
+ * @param {any} store
+ * @param {any} opts
+ */
 export function buildStudents(store, opts) {
   const refs = [{ label: '学生档案', route: '/students' }]
   const students = store.students || []
@@ -1035,12 +1098,12 @@ export function buildStudents(store, opts) {
     return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false }
   }
   const f = opts.filters || {}
-  const matched = students.filter(s => studentMatches(s, f, store))
+  const matched = students.filter((/** @type {any} */ s) => studentMatches(s, f, store))
   if (!matched.length) {
     return noMatchDraft('学生', opts, refs)
   }
   // 名单 ≤10 个全列，更多只列前 10 再收尾
-  const shown = matched.slice(0, 10).map(s => s && s.name).filter(Boolean).join('、')
+  const shown = matched.slice(0, 10).map((/** @type {any} */ s) => s && s.name).filter(Boolean).join('、')
   const more = matched.length > 10 ? `，另有 ${matched.length - 10} 人` : ''
   // 回显只看学生档案**支持**的维度（班级/性别/学生属性）：status 这类记录域
   // 条件不混进来 —— 否则「正式党员」会回显成「状态 正式党员 · 政治面貌 党员」，
@@ -1067,8 +1130,12 @@ export function buildStudents(store, opts) {
  * @param {string} domainKey entities.js 里的域键
  */
 export function makeCountBuilder(domainKey) {
+  /**
+   * @param {any} store
+   * @param {any} opts
+   */
   return function buildDomainCount(store, opts) {
-    const def = DOMAINS[domainKey]
+    const def = /** @type {any} */ (DOMAINS)[domainKey]
     const raw = store[def.collection] || []
     const refs = def.route ? [{ label: def.label, route: def.route }] : []
     if (!raw.length) {
@@ -1080,7 +1147,7 @@ export function makeCountBuilder(domainKey) {
     if (!rows.length) return noMatchDraft(def.label, opts, refs)
     const lines = [`${def.label}共 ${rows.length} 条记录`]
     // 记录里带 studentName 才说"涉及多少人" —— 没有这个字段就别硬凑一个"人数"口径
-    const names = new Set(rows.map(r => r && r.studentName).filter(Boolean))
+    const names = new Set(rows.map((/** @type {any} */ r) => r && r.studentName).filter(Boolean))
     if (names.size) lines.push(`涉及 ${names.size} 名学生`)
     const sampleNote = smallSampleNote(rows.length, `条${def.label}记录`)
     if (sampleNote) lines.push(sampleNote)
@@ -1089,7 +1156,10 @@ export function makeCountBuilder(domainKey) {
 }
 
 
-/** 命中问题的业务域（用 DOMAINS.words，与统计意图同一套词表） */
+/**
+ * 命中问题的业务域（用 DOMAINS.words，与统计意图同一套词表）
+ * @param {any} question
+ */
 function matchedRecordDomains(question) {
   const q = String(question || '')
   const hits = []
@@ -1100,14 +1170,18 @@ function matchedRecordDomains(question) {
   return hits
 }
 
-/** 把一条记录渲染成一行（取字段表里前几个有值的字段，字段表缺失时兜底取对象自有字段） */
+/**
+ * 把一条记录渲染成一行（取字段表里前几个有值的字段，字段表缺失时兜底取对象自有字段）
+ * @param {any} domainKey
+ * @param {any} record
+ */
 function renderRecordRow(domainKey, record) {
-  const def = RECORD_EDITOR_FIELDS[domainKey]
+  const def = /** @type {any} */ (RECORD_EDITOR_FIELDS)[domainKey]
   const fields = def && Array.isArray(def.fields) ? def.fields : null
   const skip = new Set(['id', 'studentName', 'studentId', 'student_id', 'student_name'])
   let picks
   if (fields) {
-    picks = fields.filter(f => f && f.key && !skip.has(f.key)).map(f => [f.label || f.key, f.key]).slice(0, 4)
+    picks = fields.filter((/** @type {any} */ f) => f && f.key && !skip.has(f.key)).map((/** @type {any} */ f) => [f.label || f.key, f.key]).slice(0, 4)
   } else {
     picks = Object.entries(record || {}).filter(([k]) => !skip.has(k)).slice(0, 4).map(([k]) => [k, k])
   }
@@ -1124,6 +1198,12 @@ function renderRecordRow(domainKey, record) {
 /**
  * 学生关联记录查询："张伟的处分/谈话/成绩" → 从对应集合按 studentName 取数；
  * "张伟的记录/相关/所有" → 遍历全部 20 个学生关联集合。
+ */
+/**
+ * @param {any} question
+ * @param {any} studentMatch
+ * @param {any} store
+ * @param {any} [options]
  */
 export function buildStudentRecordsAnswer(question, studentMatch, store, options = {}) {
   const students = resolveStudentMatches(studentMatch, store)
@@ -1146,13 +1226,14 @@ export function buildStudentRecordsAnswer(question, studentMatch, store, options
   // 问了好几个栏目（或问全部）时不指定：指到哪一个都是替用户做选择。
   const section = !all && domains.length === 1 ? domains[0] : ''
   const refs = [...studentProfileRefs(students, section), ...classRefs(students, classKind)]
+  /** @type {any[]} */
   const domainRefs = []
   const rowLimit = 8
   for (const s of students) {
     lines.push(`${s.name} · ${s.class || ''} · ${s.gender || ''}`)
     for (const key of domains) {
-      const rows = (store[key] || []).filter(r => String(r.studentName || '') === String(s.name))
-      const title = (RECORD_EDITOR_FIELDS[key] && RECORD_EDITOR_FIELDS[key].title) || key
+      const rows = (store[key] || []).filter((/** @type {any} */ r) => String(r.studentName || '') === String(s.name))
+      const title = (/** @type {any} */ (RECORD_EDITOR_FIELDS)[key] && /** @type {any} */ (RECORD_EDITOR_FIELDS)[key].title) || key
       if (!rows.length) {
         // 点名了具体域但没有记录 —— 明说「暂无」，比悄悄跳过更像回事
         if (!all) lines.push(`【${title}】暂无记录`)
@@ -1166,7 +1247,7 @@ export function buildStudentRecordsAnswer(question, studentMatch, store, options
       // 栏目入口：同一个栏目可能被多个学生各推一次，按 route 去重；
       // 上限单算（3 条），不与上面的人/班入口抢额度 —— 否则问两个学生时，
       // 栏目入口会被挤掉，反而少了"去看明细"的路
-      const route = DOMAINS[key] && DOMAINS[key].route
+      const route = /** @type {any} */ (DOMAINS)[key] && /** @type {any} */ (DOMAINS)[key].route
       if (route && domainRefs.length < 3 && !domainRefs.some(r => r.route === route)) {
         domainRefs.push({ label: title, route })
       }
@@ -1180,8 +1261,12 @@ export function buildStudentRecordsAnswer(question, studentMatch, store, options
  * 同时命中档案字段与业务域（如「马娜的成绩和宿舍」）时，把两份草稿合并成一份。
  * records 的首行是姓名标识（info 里已有同一行）—— 去掉，避免姓名在同一个气泡里出现两次。
  */
+/**
+ * @param {any} info
+ * @param {any} records
+ */
 export function mergeStudentDrafts(info, records) {
-  const recLines = (records.lines || []).filter((_, i) => i !== 0)
+  const recLines = (records.lines || []).filter((/** @type {any} */ _, /** @type {any} */ i) => i !== 0)
   const refs = []
   const seen = new Set()
   for (const r of [...(info.refs || []), ...(records.refs || [])]) {
@@ -1227,6 +1312,10 @@ export function mergeStudentDrafts(info, records) {
  * "生和女生"这种半个词）。逐词登记的病是**漏一个才补一个**：补完"各班"，"最近的"
  * 又漏 —— 而每一次漏都是以一个很像回事的"查无此人"答非所问。
  */
+/**
+ * @param {any} question
+ * @param {any} filters
+ */
 export function detectMissingStudent(question, filters) {
   const q = String(question || '')
   // 「家长电话」必须放在「电话」前面（放后面会被子串吃掉，永远匹配不上）
@@ -1255,7 +1344,7 @@ export function detectMissingStudent(question, filters) {
   // 同一处真相。另写一份必然漂移，漂移的表现就是某天又冒出
   // 「没有找到叫「本月」的学生档案」这种答非所问。
   const raws = (filters && filters.raw) || []
-  if (raws.some(w => w && (name.includes(w) || w.includes(name)))) return null
+  if (raws.some((/** @type {any} */ w) => w && (name.includes(w) || w.includes(name)))) return null
   // known 词表必须把**两张**词表都算上：DOMAINS（域名词）与 STATUS_WORDS（状态词）。
   // 只查 DOMAINS 时，状态词在"的+域名词"句式里照样被当人名 —— 实测：
   //   「未上交的处分记录有哪些」→ 没有找到叫「未上交」的学生档案
@@ -1356,19 +1445,22 @@ export function tierGapKind(modelState) {
  */
 export function tierGapRemedy(ctx) {
   const c = ctx || {}
-  const kind = tierGapKind(c.modelState)
+  const kind = tierGapKind(String(c.modelState || ''))
   if (!kind) return ''
   if (kind === 'wait') return 'wait'
   // 一个模型都没装/加载失败：有模型权限就去下载；基础版没有模型权限，只能升级。
-  if (kind === 'missing') return maxModelTierFor(c.tierId) ? 'download' : 'upgrade'
-  const cur = modelTierIndex(c.modelTierId)
-  const cap = modelTierIndex(maxModelTierFor(c.tierId))
+  if (kind === 'missing') return maxModelTierFor(String(c.tierId || '')) ? 'download' : 'upgrade'
+  const cur = modelTierIndex(String(c.modelTierId || ''))
+  const cap = modelTierIndex(String(maxModelTierFor(String(c.tierId || '')) || ''))
   if (cur >= 0 && cap > cur) return 'download'
   if (cur < 0 && cap >= 0) return 'download'
-  return canUpgradeToBiggerModel(c.tierId) ? 'upgrade' : ''
+  return canUpgradeToBiggerModel(String(c.tierId || '')) ? 'upgrade' : ''
 }
 
-/** 升级档位之后**真的**能拿到更大的模型吗（旗舰档之上没有更大的了） */
+/**
+ * 升级档位之后**真的**能拿到更大的模型吗（旗舰档之上没有更大的了）
+ * @param {any} tierId
+ */
 function canUpgradeToBiggerModel(tierId) {
   if (!TIER_IDS.includes(String(tierId || ''))) return false
   const cap = modelTierIndex(maxModelTierFor(tierId))
@@ -1399,7 +1491,7 @@ function canUpgradeToBiggerModel(tierId) {
  */
 export function tierGapLines(ctx) {
   const c = ctx || {}
-  const kind = tierGapKind(c.modelState)
+  const kind = tierGapKind(String(c.modelState || ''))
   if (kind === 'wait') {
     return ['本地模型还在加载，稍等一下再问一次。']
   }
@@ -1420,7 +1512,7 @@ export function tierGapLines(ctx) {
  * 指代不明的澄清：原句里有人称代词（他/她/这位…）但没落到任何学生。
  * 不甩能力清单，直接把问题收窄到"你指的是谁" —— 这才是用户想要的下一步。
  * @param {string} pronoun 原句里的指代词（如「他」）
- * @param {Array<{label,text}>} [suggest] 可点问法（随页面）
+ * @param {Array<{label:string,text:string}>} [suggest] 可点问法（随页面）
  */
 export function buildClarifyPerson(pronoun, suggest) {
   return {
