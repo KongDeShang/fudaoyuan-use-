@@ -36,7 +36,7 @@ describe('回答正文流式', () => {
     expect(modelCalls).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
     expect(rag).toContain('onAnswerStream')
     expect(rag).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
-    expect(send).toContain('streamAnswer: (t) => { if (turn === turnState.seq) liveAnswer.value += t }')
+    expect(send).toContain('streamAnswer: (/** @type {any} */ t) => { if (turn === turnState.seq) liveAnswer.value += t }')
     expect(modelFallback).toContain('tryRagAnswer(askText, history, store, streamThinking, streamAnswer)')
   })
 

@@ -32,7 +32,7 @@ describe('思考流式接线', () => {
   })
 
   it('自由问答 / RAG 都把思考段增量喂进流式缓冲', () => {
-    expect(send).toContain('streamThinking: (t) => { if (turn === turnState.seq) liveThinking.value += t }')
+    expect(send).toContain('streamThinking: (/** @type {any} */ t) => { if (turn === turnState.seq) liveThinking.value += t }')
     expect(modelFallback).toContain('tryRagAnswer(askText, history, store, streamThinking, streamAnswer)')
     expect(modelFallback).toContain('tryCasualChat(askText, history, streamThinking, streamAnswer)')
     expect(rag).toContain('onThinkingStream')
