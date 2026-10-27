@@ -17,6 +17,11 @@
  */
 import { toDateStr } from './dates'
 
+/**
+ * @param {any} content
+ * @param {any} filename
+ * @param {any} mime
+ */
 function blobDownload (content, filename, mime) {
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)
@@ -27,6 +32,7 @@ function blobDownload (content, filename, mime) {
   URL.revokeObjectURL(url)
 }
 
+/** @param {any} v */
 function esc (v) {
   return String(v === undefined || v === null ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -44,6 +50,7 @@ function esc (v) {
  * 注意判据要在**去空白之后**：` =1+1` 同样会被 Excel 当公式。
  * 导出的动作（点一下拿到文件）没法在单测里看，所以这个纯函数导出给测试。
  */
+/** @param {any} v */
 export function csvEscape (v) {
   const s = String(v === undefined || v === null ? '' : v)
   const needsQuote = /[",\n\r\t]/.test(s)
@@ -53,7 +60,11 @@ export function csvEscape (v) {
   return body
 }
 
-/** CSV 导出（表头 + 行数组）。 */
+/** CSV 导出（表头 + 行数组）。
+ * @param {any} filename
+ * @param {any[]} headers
+ * @param {any[]} rows
+ */
 export function exportCSV (filename, headers, rows) {
   const lines = [headers.map(csvEscape).join(',')]
   for (const r of rows) lines.push(r.map(csvEscape).join(','))
@@ -61,17 +72,26 @@ export function exportCSV (filename, headers, rows) {
   blobDownload(content, `${filename}-${toDateStr()}.csv`, 'text/csv;charset=utf-8')
 }
 
-/** JSON 导出。 */
+/** JSON 导出。
+ * @param {any} filename
+ * @param {any} data
+ */
 export function exportJSON (filename, data) {
   blobDownload(JSON.stringify(data, null, 2), `${filename}-${toDateStr()}.json`, 'application/json')
 }
 
-/** .xls 导出（HTML 表格，Excel 可直接打开）。 */
+/** .xls 导出（HTML 表格，Excel 可直接打开）。
+ * @param {any} filename
+ * @param {any} title
+ * @param {any[]} headers
+ * @param {any[]} rows
+ * @param {any[]} footers
+ */
 export function exportXLS (filename, title, headers, rows, footers) {
-  const headHtml = headers.map(h => `<th style="background:#eef3fb;font-weight:600;border:1px solid #ccc;padding:6px 10px;">${esc(h)}</th>`).join('')
-  const bodyHtml = rows.map(r => `<tr>${r.map(c => `<td style="border:1px solid #ddd;padding:5px 10px;">${esc(c)}</td>`).join('')}</tr>`).join('')
+  const headHtml = headers.map((/** @type {any} */ h) => `<th style="background:#eef3fb;font-weight:600;border:1px solid #ccc;padding:6px 10px;">${esc(h)}</th>`).join('')
+  const bodyHtml = rows.map((/** @type {any} */ r) => `<tr>${r.map((/** @type {any} */ c) => `<td style="border:1px solid #ddd;padding:5px 10px;">${esc(c)}</td>`).join('')}</tr>`).join('')
   const footHtml = footers && footers.length
-    ? `<tr>${footers.map(f => `<td colspan="${headers.length}" style="border:1px solid #ddd;padding:5px 10px;color:#555;">${esc(f)}</td>`).join('</tr><tr>')}</tr>`
+    ? `<tr>${footers.map((/** @type {any} */ f) => `<td colspan="${headers.length}" style="border:1px solid #ddd;padding:5px 10px;color:#555;">${esc(f)}</td>`).join('</tr><tr>')}</tr>`
     : ''
   const html = `<html><head><meta charset="utf-8"></head><body>
     <h3 style="margin:8px 0 12px;">${esc(title)}（${toDateStr()}）</h3>
@@ -80,13 +100,17 @@ export function exportXLS (filename, title, headers, rows, footers) {
   blobDownload(html, `${filename}-${toDateStr()}.xls`, 'application/vnd.ms-excel')
 }
 
-/** 打印友好 HTML（Electron 打印/另存 PDF 用）。 */
+/** 打印友好 HTML（Electron 打印/另存 PDF 用）。
+ * @param {any} filename
+ * @param {any} title
+ * @param {any[]} sections
+ */
 export function exportPrintHTML (filename, title, sections) {
-  const sectionsHtml = sections.map(s => `
+  const sectionsHtml = sections.map((/** @type {any} */ s) => `
     <h3 style="margin:18px 0 8px;font-size:16px;">${esc(s.title)}</h3>
     ${s.table ? `<table style="border-collapse:collapse;width:100%;font-size:13px;">
-      <tr>${s.headers.map(h => `<th style="background:#eef3fb;border:1px solid #ccc;padding:6px 8px;text-align:left;">${esc(h)}</th>`).join('')}</tr>
-      ${s.rows.map(r => `<tr>${r.map(c => `<td style="border:1px solid #ddd;padding:5px 8px;">${esc(c)}</td>`).join('')}</tr>`).join('')}
+      <tr>${s.headers.map((/** @type {any} */ h) => `<th style="background:#eef3fb;border:1px solid #ccc;padding:6px 8px;text-align:left;">${esc(h)}</th>`).join('')}</tr>
+      ${s.rows.map((/** @type {any} */ r) => `<tr>${r.map((/** @type {any} */ c) => `<td style="border:1px solid #ddd;padding:5px 8px;">${esc(c)}</td>`).join('')}</tr>`).join('')}
     </table>` : (s.html || '')}
   `).join('')
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>

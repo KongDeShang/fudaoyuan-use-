@@ -39,7 +39,9 @@ export const DEMO_MASK = '[已脱敏]'
 /** 演示模式下导出物末尾挂的说明 —— 让人知道这不是原件 */
 export const DEMO_NOTE = '（演示模式：姓名与证件信息已打码）'
 
-/** 演示模式开着没有。settings 里那个开关是唯一判据。 */
+/** 演示模式开着没有。settings 里那个开关是唯一判据。
+ * @param {any} settings
+ */
 export function demoModeOn (settings) {
   return !!(settings && settings.demoMode === true)
 }
@@ -50,18 +52,26 @@ export function demoModeOn (settings) {
  * 抽出来是为了「一处判据」：报告页、名单导出、气泡显示投影、复制按钮，
  * 四处读的都是这一个函数 —— 各自写一遍 `settings.demoMode && students.map(...)`，
  * 迟早有一处写成 `demoMode` 的别的形状（字符串 'true'、1），而那一处就静默地不脱敏了。
+ * @param {any} store
  */
 export function demoNamesOf (store) {
   if (!demoModeOn(store && store.settings)) return []
-  return ((store && store.students) || []).map(s => s && s.name).filter(Boolean)
+  return (/** @type {any[]} */ ((store && store.students) || [])).map(s => s && s.name).filter(Boolean)
 }
-/** 姓名：保留姓氏（与界面上 AI 回答的姓名打码同一套规则）。单字姓名不动。 */
+/** 姓名：保留姓氏（与界面上 AI 回答的姓名打码同一套规则）。单字姓名不动。
+ * @param {any} name
+ */
 export function maskNameForDemo (name) {
   const s = String(name == null ? '' : name)
   if (s.length <= 1) return s
   return s[0] + '*'.repeat(s.length - 1)
 }
 
+/**
+ * @param {any} s
+ * @param {any} head
+ * @param {any} tail
+ */
 function maskKeepEnds (s, head, tail) {
   const v = String(s == null ? '' : s)
   if (v.length <= head + tail) return '*'.repeat(v.length)
@@ -69,12 +79,16 @@ function maskKeepEnds (s, head, tail) {
 }
 
 /** 学号 / 考号：留头 2 尾 2 */
+/** @param {any} v */
 export function maskStudentNoForDemo (v) { return maskKeepEnds(v, 2, 2) }
 /** 电话：留头 3 尾 4（138****0000 这种认得出是电话，但打不通） */
+/** @param {any} v */
 export function maskPhoneForDemo (v) { return maskKeepEnds(String(v == null ? '' : v).replace(/\D/g, ''), 3, 4) }
 /** 身份证：留头 4 尾 4 */
+/** @param {any} v */
 export function maskIdCardForDemo (v) { return maskKeepEnds(v, 4, 4) }
 /** 地址：只留前 6 个字（够说明是哪儿，不够找到人） */
+/** @param {any} v */
 export function maskAddressForDemo (v) {
   const s = String(v == null ? '' : v)
   return s.length <= 6 ? s : s.slice(0, 6) + '…'
@@ -118,6 +132,8 @@ export function maskValueForDemo (key, value) {
 /**
  * 把一个对象/数组整棵递归打码（导出物、打印数据都过它）。
  * 不改原对象：返回新对象，调用方那边的数据一个字都不动。
+ * @param {any} value
+ * @returns {any}
  */
 export function maskDeepForDemo (value, depth = 0) {
   if (depth > 8 || value == null) return value
@@ -143,6 +159,7 @@ export function maskDeepForDemo (value, depth = 0) {
   // 那是"脱敏时顺手把数据改坏"，比漏打码更难发现（导出物里日期变成空对象）。
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return value
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(value)) {
     if (v && typeof v === 'object') out[k] = maskDeepForDemo(v, depth + 1)
@@ -158,6 +175,8 @@ export function maskDeepForDemo (value, depth = 0) {
  * 「张伟挂科 2 门」这句话里没有叫 name 的字段。所以这一层要的是**名单**。
  *
  * 长的先替换：先换「欧阳修文」再换「欧阳修」，否则长的会被切成两半（只打掉前半截）。
+ * @param {any} text
+ * @param {any[]} names
  */
 export function maskTextForDemo (text, names = []) {
   let s = String(text == null ? '' : text)
@@ -174,6 +193,9 @@ export function maskTextForDemo (text, names = []) {
 /**
  * 递归地把一个结构里**所有的字符串**过一遍姓名打码（卡片、要点、表格行都是这种）。
  * 只动字符串，不碰数字 / 布尔 / 键名 —— 卡片的结构不能被改坏（报告要照常排版）。
+ * @param {any} value
+ * @param {any[]} names
+ * @returns {any}
  */
 export function maskStringsForDemo (value, names = [], depth = 0) {
   if (depth > 8 || value == null) return value
@@ -183,11 +205,14 @@ export function maskStringsForDemo (value, names = [], depth = 0) {
   // 同 maskDeepForDemo：非普通对象原样返回，别把 Date 遍历成 `{}`
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return value
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(value)) out[k] = maskStringsForDemo(v, names, depth + 1)
   return out
 }
-/** 演示模式下给导出文本挂一句说明（已经挂了就不重复挂） */
+/** 演示模式下给导出文本挂一句说明（已经挂了就不重复挂）
+ * @param {any} text
+ */
 export function withDemoNote (text) {
   const s = String(text == null ? '' : text)
   return s.includes(DEMO_NOTE) ? s : s + '\n\n' + DEMO_NOTE + '\n'

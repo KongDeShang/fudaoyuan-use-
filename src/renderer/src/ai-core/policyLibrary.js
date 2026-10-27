@@ -109,6 +109,7 @@ const RULE_SHAPE_WORDS = [
  * 栏目**的词，`怎么` 一旦放行，「这个月考勤怎么样」就会被这一层抢走，回一句
  * "政策库里还没有文件" —— 而它本来是考勤统计答得好好的一个问题。
  */
+/** @param {any} s */
 function hasRuleShape(s) {
   if (RULE_SHAPE_WORDS.some(w => s.includes(w))) return true
   return /怎么(?!样)|如何(?!样)/.test(s)
@@ -120,6 +121,7 @@ function hasRuleShape(s) {
  *
  * 检索用这个（宽）；判定主题用 detectForms（窄，见下）。
  */
+/** @param {any} word */
 function wordForms(word) {
   const group = synonymsOf(word)
   if (!group) return [word]
@@ -134,6 +136,7 @@ function wordForms(word) {
  * 就业/考研/保研这类被标了 detect: false 的组不会参与 —— 否则问「就业政策」
  * 会因为「就业」与「保研」同组而被认成在问推免（这条是跑测试时炸出来的）。
  */
+/** @param {any} word */
 function detectForms(word) {
   const group = detectSynonymsOf(word)
   if (!group) return [word]
@@ -149,6 +152,7 @@ function detectForms(word) {
  * 只是把用户的口语说法也算进来（挂科 → 学业预警）。`matched` 里**只放这一组自己的词**，
  * 不放同义词 —— 它是给用户看「命中了哪几个主题词」的，不该出现用户没说过的词。
  */
+/** @param {any} question */
 export function detectPolicyTopics(question) {
   const s = String(question || '')
   const out = []
@@ -175,6 +179,10 @@ export function detectPolicyTopics(question) {
  *   · 点了班名（「计算机2班的困难生」）且没有制度词 → 是查这批学生里谁符合；
  *   · 一个"在问怎么规定"的形状词都没有 → 光一个主题词不成句。
  */
+/**
+ * @param {any} question
+ * @param {any} ctx
+ */
 export function extractPolicyAsk(question, ctx = {}) {
   const s = String(question || '')
   const topics = detectPolicyTopics(s)
@@ -185,10 +193,11 @@ export function extractPolicyAsk(question, ctx = {}) {
   // 检索用的词 = 命中那一组的**全部同义词**（保研/推免/推荐免试说的是一件事），
   // 再加上每个词的**同义写法**（第 4 期 4b）：用户问「挂科」，库里那份文件写的是
   // 《学业预警管理办法》—— 只拿组内原词去检索，这份文件一条要点都引不出来。
+  /** @type {any[]} */
   const words = []
   for (const t of topics) {
     const g = TOPIC_GROUPS.find(x => x.id === t.id)
-    for (const w of g.words) if (!words.includes(w)) words.push(w)
+    for (const w of (/** @type {any} */ (g)).words) if (!words.includes(w)) words.push(w)
   }
   // 用户用的是**口语说法**（问句里没有组内原词、是通过同义写法命中的）时，
   // 只补这一条的整组写法。刻意**不**对整组做无差别扩张：那会把别的主题的检索词
@@ -203,6 +212,10 @@ export function extractPolicyAsk(question, ctx = {}) {
 }
 
 /** 这段文字里出现了几个主题词（命中的是**不同**的词，重复出现不重复计） */
+/**
+ * @param {any} text
+ * @param {any} words
+ */
 function countWords(text, words) {
   const s = String(text || '')
   let n = 0
@@ -214,10 +227,15 @@ function countWords(text, words) {
  *  未标注夹在中间：它既不是「现行」也不是「已废止」，排在有据可依的现行之后、
  *  明确作废的之前。日期倒序（YYYY-MM-DD 的字典序即时间序），sort 稳定。 */
 const STATUS_RANK = { 现行: 0, 已废止: 2 }
+/** @param {any} record */
 function rankOf(record) {
-  const r = STATUS_RANK[String((record && record.status) || '')]
+  const r = (/** @type {Record<string, number>} */ (STATUS_RANK))[String((record && record.status) || '')]
   return r == null ? 1 : r
 }
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function compareRecords(a, b) {
   return rankOf(a) - rankOf(b) ||
     String((b && b.date) || '').localeCompare(String((a && a.date) || ''))
@@ -230,6 +248,10 @@ function compareRecords(a, b) {
  * 数）。`clauses` 为空表示这一份只在轻字段上沾边：它确实跟这个话题有关，但一条要点
  * 也拿不出来（多半是附件还没提出正文，扫描件就是这样）。这一种**不能和"库里没这份
  * 文件"混成一句**，所以它照样留在结果里，由 buildPolicyLibraryAnswer 单说一句。
+ */
+/**
+ * @param {any} records
+ * @param {any} words
  */
 export function matchPolicyRecords(records, words) {
   const hits = []
@@ -254,6 +276,7 @@ export function matchPolicyRecords(records, words) {
  * 空标题的记录**各自成组**（与 policy.js 的 groupByTitle 同一条理由）：把一堆「忘了写标题」
  * 的记录并成一组，等于替它们编出一个"同一份文件的多个版本"的关系。
  */
+/** @param {any} hits */
 export function pickCurrentVersions(hits) {
   const groups = new Map()
   for (const h of hits) {
@@ -265,7 +288,7 @@ export function pickCurrentVersions(hits) {
   const kept = []
   let dropped = 0
   for (const list of groups.values()) {
-    const current = list.filter(h => h.clauses.length && h.record.status === '现行')
+    const current = list.filter((/** @type {any} */ h) => h.clauses.length && h.record.status === '现行')
     if (current.length) {
       kept.push(...current)
       dropped += list.length - current.length
@@ -277,6 +300,7 @@ export function pickCurrentVersions(hits) {
 }
 
 /** 每条要点显示成一行字（太长的截断，并把截掉多少说出来） */
+/** @param {any} text */
 function clipPoint(text) {
   const s = String(text || '').trim()
   if (s.length <= POINT_MAX) return { text: s, rest: 0 }
@@ -289,6 +313,7 @@ function clipPoint(text) {
  * 顺序**不按分数排**：分数只用来决定收不收这一条，收进来的按原文顺序读起来
  * 才像在读一份文件。分数最高的排在最前面，读出来的却是一份被打乱的公文。
  */
+/** @param {any} hits */
 export function collectPoints(hits, limit = POINT_LIMIT) {
   const all = []
   for (const h of hits) for (const c of h.clauses) all.push({ record: h.record, ...c })
@@ -297,6 +322,11 @@ export function collectPoints(hits, limit = POINT_LIMIT) {
 
 /**
  * 政策库答案。库里引不出条文时返回 null（把机会让给制度条目/空态，见文件头）。
+ */
+/**
+ * @param {any} question
+ * @param {any} store
+ * @param {any} ctx
  */
 export function buildPolicyLibraryAnswer(question, store, ctx = {}) {
   const ask = extractPolicyAsk(question, ctx)
@@ -378,6 +408,11 @@ export function buildPolicyLibraryAnswer(question, store, ctx = {}) {
  *   · 库里有沾边的文件、但正文里引不出条文 → 多半是附件还没提出正文（去详情里点「现在提取」）；
  *   · 库里有文件但都没讲到这个话题 → 这一份还没传进来。
  * 说成一句"没找到"就等于把三种不同的事糊成一种，用户不知道该去干哪一件。
+ */
+/**
+ * @param {any} question
+ * @param {any} store
+ * @param {any} ctx
  */
 export function buildPolicyMissAnswer(question, store, ctx = {}) {
   const ask = extractPolicyAsk(question, ctx)

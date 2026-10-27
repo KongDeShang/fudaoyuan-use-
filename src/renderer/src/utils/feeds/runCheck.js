@@ -70,6 +70,7 @@ export const FAIL_ALERT_STREAK = 3
  * 一律按"连不上"给建议 —— 那些名字是 Node 的网络错误码（ENOTFOUND /
  * ECONNREFUSED / ECONNRESET），本来就是这一类。
  */
+/** @param {any} kind */
 export function failAdvice(kind) {
   switch (String(kind || '')) {
     case 'blocked':
@@ -90,7 +91,9 @@ export function failAdvice(kind) {
   }
 }
 
-/** 间隔落到合法区间里。认不出的值（空、负数、文字）一律回默认值 */
+/** 间隔落到合法区间里。认不出的值（空、负数、文字）一律回默认值
+ * @param {any} v
+ */
 export function clampIntervalDays(v) {
   const n = Number(v)
   if (!Number.isFinite(n) || n <= 0) return DEFAULT_INTERVAL_DAYS
@@ -107,6 +110,7 @@ export function clampIntervalDays(v) {
  *   · 到期了吗 → **定时**该不该抓它
  * 合成一个的话，「立即检查」就会在刚抓完的那一刻什么都不做 ——
  * 用户点了一个写着"立即检查"的按钮，得到的是"现在没有到期的源"。
+ * @param {any} source
  */
 export function isCheckable(source) {
   const s = source || {}
@@ -118,6 +122,8 @@ export function isCheckable(source) {
  *
  * `lastChecked` 缺失（从没检查过）算到期 —— 用户配好一条源、开了自动检查，
  * 当然希望它**马上**去看一眼，而不是先干等一天。
+ * @param {any} source
+ * @param {any} now
  */
 export function isDue(source, now) {
   const s = source || {}
@@ -129,7 +135,10 @@ export function isDue(source, now) {
   return now - last >= days * 24 * 60 * 60 * 1000
 }
 
-/** 所有到期的源（定时那一侧用） */
+/** 所有到期的源（定时那一侧用）
+ * @param {any} sources
+ * @param {any} now
+ */
 export function dueSources(sources, now) {
   return (Array.isArray(sources) ? sources : []).filter((s) => isDue(s, now))
 }
@@ -139,12 +148,16 @@ export function dueSources(sources, now) {
  *
  * **不看 enabled**：`enabled:false` 这一档在界面上写的是「仅手动」——
  * 那正是"只在你点名的时候抓"。如果连手动点名都不抓它，这个档位就没有意义了。
+ * @param {any} sources
  */
 export function checkableSources(sources) {
   return (Array.isArray(sources) ? sources : []).filter(isCheckable)
 }
 
-/** 下一次有源到期是什么时候；没有可跑的源时返回 null（界面说"没开自动检查"） */
+/** 下一次有源到期是什么时候；没有可跑的源时返回 null（界面说"没开自动检查"）
+ * @param {any} sources
+ * @param {any} now
+ */
 export function nextDueAt(sources, now) {
   let min = null
   for (const s of Array.isArray(sources) ? sources : []) {
@@ -227,9 +240,12 @@ export async function runCheck(store, source, now = Date.now()) {
  * 与跑检查**分开写**：失败时也要更新 lastChecked（否则一个一直失败的源会被
  * 每一拍都重试，等于对着一个连不上的地址打连发），但 lastHash 不能动 ——
  * 这次的 hash 是"没抓到"之后的空指纹，写进去就等于宣称"这一页现在是空的"。
+ * @param {any} store
+ * @param {any} source
+ * @param {any} result
  */
 export function applyCheckResult(store, source, result, now = Date.now()) {
-  const idx = (store.feedSources || []).findIndex((x) => x.id === source.id)
+  const idx = (/** @type {any[]} */ (store.feedSources) || []).findIndex((/** @type {any} */ x) => x.id === source.id)
   if (idx < 0) return 0
   const row = store.feedSources[idx]
   row.lastChecked = now
@@ -260,8 +276,13 @@ export function applyCheckResult(store, source, result, now = Date.now()) {
   return row.failStreak
 }
 
-/** 跑这一批源。定时那一侧与「立即检查」那一侧共用它，只是传进来的名单不同 */
+/** 跑这一批源。定时那一侧与「立即检查」那一侧共用它，只是传进来的名单不同
+ * @param {any} store
+ * @param {any} list
+ * @param {any} now
+ */
 async function runChecks(store, list, now) {
+  /** @type {{ran: number, added: number, failed: any[], results: any[]}} */
   const summary = { ran: 0, added: 0, failed: [], results: [] }
   for (const s of list) {
     let r
@@ -278,7 +299,7 @@ async function runChecks(store, list, now) {
     if (r.outcome === 'failed') {
       // kind 一起带上：提示条那边要按类给建议（10e，见 failAdvice），
       // 只带一句 error 的话它只能自己再去猜是哪一类
-      summary.failed.push({ name: s.name, error: r.error, streak: r.streak || 1, kind: r.kind || '' })
+      summary.failed.push({ name: s.name, error: r.error, streak: (/** @type {any} */ (r)).streak || 1, kind: r.kind || '' })
     }
     summary.results.push({ source: s.name, ...r })
   }
@@ -289,7 +310,8 @@ async function runChecks(store, list, now) {
  * 跑所有**到期**的源（心跳来的那条路）。
  *
  * async 函数必须写 `Promise<…>`（少写报 TS1064）。
- * @returns {Promise<{ ran: number, added: number, failed: Array, results: Array }>}
+ * @returns {Promise<{ ran: number, added: number, failed: any[], results: any[] }>}
+ * @param {any} store
  */
 export async function runDueChecks(store, now = Date.now()) {
   await store.ensureInit?.()
@@ -302,13 +324,16 @@ export async function runDueChecks(store, now = Date.now()) {
  * 不看间隔、不看 enabled —— 用户点了那个按钮，就是"别等了，现在去"。
  * 这一条与定时那一侧的差别是**故意的**：定时要克制（不去锤别人的服务器），
  * 而手动是一次明确的、用户自己发起的请求。
+ * @param {any} store
  */
 export async function runAllChecks(store, now = Date.now()) {
   await store.ensureInit?.()
   return runChecks(store, checkableSources(store.feedSources || []), now)
 }
 
-/** 界面上一行摘要：上次什么时候查的、下次大概什么时候 */
+/** 界面上一行摘要：上次什么时候查的、下次大概什么时候
+ * @param {any} source
+ */
 export function scheduleSummary(source, now = Date.now()) {
   const s = source || {}
   const last = Number(s.lastChecked)
@@ -323,7 +348,9 @@ export function scheduleSummary(source, now = Date.now()) {
   return `${Math.round(hours / 24)} 天后检查`
 }
 
-/** 一条源是不是"配好了但没有开自动检查"—— 界面要据此说明为什么它不动 */
+/** 一条源是不是"配好了但没有开自动检查"—— 界面要据此说明为什么它不动
+ * @param {any} source
+ */
 export function isDormant(source) {
   const s = source || {}
   return !s.enabled && validateRule(s).ok

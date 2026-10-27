@@ -49,6 +49,10 @@ import { editionPersona } from '../../ai-core/persona'
  * 实体对账约束写进提示词：学生/班级名必须照档案里**真实存在的**写，
  * 拿不准就空着（queries 里没有实体值的字段，只有 write.params.studentName 这类）。
  */
+/**
+ * @param {any} question
+ * @param {any[]} history
+ */
 export function buildPlanPrompt(question, history = []) {
   const lines = []
   lines.push(`你是${editionPersona().platformName}的规划助手。把用户问题拆成一份可执行的行动计划，只输出 JSON，不要解释。`)
@@ -69,13 +73,13 @@ export function buildPlanPrompt(question, history = []) {
   lines.push('可用集合与字段（字段后是类型）：')
   for (const [key, def] of Object.entries(COLLECTIONS)) {
     if (def.derived || !Array.isArray(def.fields) || !def.fields.length) continue
-    const fs = def.fields.filter(f => !f.sensitive).map(f => `${f.key}:${f.type}`)
+    const fs = def.fields.filter((/** @type {any} */ f) => !f.sensitive).map((/** @type {any} */ f) => `${f.key}:${f.type}`)
     lines.push(`- ${key}: ${fs.join(' ')}`)
   }
   lines.push('规则：valueField 只能用 number 型；dateField 只能用 date 型；limit 1~50。')
   lines.push('写操作工具（tool 用 id，params 按字段填）：')
   for (const [id, t] of Object.entries(WRITE_TOOLS)) {
-    const fields = (t.fields || []).map(f => `${f.key}${f.required ? '(必填)' : ''}(${f.label})`).join('，')
+    const fields = (t.fields || []).map((/** @type {any} */ f) => `${f.key}${f.required ? '(必填)' : ''}(${f.label})`).join('，')
     lines.push(`- ${id}「${t.title}」：${fields}`)
   }
   lines.push('写操作中的学生姓名、班级名必须与学生档案里真实存在的一致；拿不准就空着不填。')
@@ -99,6 +103,7 @@ export function buildPlanPrompt(question, history = []) {
  * 容忍 ```json 围栏与前后废话；queries/write 缺失按空处理（write 为 null）。
  * 取不到 JSON 就是取不到，不做模糊修补。
  */
+/** @param {any} raw */
 export function parsePlan(raw) {
   const text = String(raw || '')
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
@@ -138,7 +143,7 @@ export function parsePlan(raw) {
  * JSDoc 声明的联合做收窄）。`candidates` 是「没认出来、但有几个像的」时的候选名单。
  *
  * @param {string} name 模型写的名字
- * @param {Array} students 学生档案
+ * @param {any[]} students 学生档案
  * @returns {{ok:boolean, name?:string, reason?:string, candidates?:string[]}}
  */
 export function resolveStudentName(name, students) {
@@ -178,12 +183,16 @@ export function resolveStudentName(name, students) {
  *   corrected = 模型写的实体名被按档案修正的次数（精确命中不算，补全/换名才算）。
  *   失败那支（ok:false + reason）原先**没写进类型**，而实现一直在返回它。
  */
+/**
+ * @param {any} plan
+ * @param {any} store
+ */
 export function reconcileEntities(plan, store) {
   const students = (store && store.students) || []
-  const next = {
+  const next = /** @type {{queries: any[], write: any}} */ ({
     queries: Array.isArray(plan.queries) ? plan.queries.slice() : [],
     write: null
-  }
+  })
   let corrected = 0
 
   if (plan.write && typeof plan.write === 'object' && plan.write.tool) {
@@ -208,6 +217,10 @@ export function reconcileEntities(plan, store) {
  * · 查询逐条走 validateQuery（含字段白名单/类型匹配）。
  * · 写操作：tool 必须是已登记的写工具（参数细节由 proposeWrite 里的 validateWrite 把关）。
  */
+/**
+ * @param {any} plan
+ * @param {any} store
+ */
 export function validatePlan(plan, store) {
   const queries = Array.isArray(plan.queries) ? plan.queries : []
   const write = plan.write
@@ -221,7 +234,7 @@ export function validatePlan(plan, store) {
     if (!v.ok) return { ok: false, reason: v.reason, stage: 'validate' }
   }
 
-  if (write && write.tool && !WRITE_TOOLS[write.tool]) {
+  if (write && write.tool && !(/** @type {Record<string, any>} */ (WRITE_TOOLS))[write.tool]) {
     return { ok: false, reason: `写操作工具「${write.tool}」未登记`, stage: 'validate' }
   }
 
@@ -237,15 +250,16 @@ export function validatePlan(plan, store) {
  *   不让模型把多条查询拼出"半对半错"的答案。
  * · 写：proposeWrite 入确认队列（**不落库**），返回提案项供上层渲染确认卡。
  *
- * @param {Object} plan 对账后的计划
- * @param {Object} store
- * @param {Object} [opts] { msgId } 写提案挂载的消息 id
- * @returns {{ok:boolean, lines?:string[], refs?:Array, containsNames?:boolean,
+ * @param {any} plan 对账后的计划
+ * @param {any} store
+ * @param {any} [opts] { msgId } 写提案挂载的消息 id
+ * @returns {{ok:boolean, lines?:string[], refs?:any[], containsNames?:boolean,
  *   narratable?:boolean, writeItem?:Object, reason?:string, stage?:string}}
  */
 export function executePlan(plan, store, opts = {}) {
   const queries = Array.isArray(plan.queries) ? plan.queries : []
   const lines = []
+  /** @type {any[]} */
   const refs = []
   let containsNames = false
   let narratable = true
@@ -261,12 +275,12 @@ export function executePlan(plan, store, opts = {}) {
     if (!r.narratable) narratable = false
   }
 
-  let writeItem = null
+  let writeItem = /** @type {any} */ (null)
   if (plan.write && plan.write.tool) {
     const item = proposeWrite(plan.write, { msgId: opts.msgId })
-    if (!item || item.error) {
+    if (!item || (/** @type {any} */ (item)).error) {
       // 校验不过：proposeWrite 返回 { error }；null 视为内部异常
-      return { ok: false, reason: (item && item.error) || '写操作校验未通过', stage: 'validate-write' }
+      return { ok: false, reason: (item && (/** @type {any} */ (item)).error) || '写操作校验未通过', stage: 'validate-write' }
     }
     writeItem = item
   }
