@@ -37,7 +37,7 @@
 import { uid, today } from './dates'
 
 /** 一律按字符串比较：表格里"2024001"与 2024001 是同一个人 */
-const text = (v) => String(v ?? '').trim()
+const text = (/** @type {any} */ v) => String(v ?? '').trim()
 
 /**
  * 一条记录的"身份"。
@@ -52,12 +52,14 @@ const text = (v) => String(v ?? '').trim()
  * `p:姓名|班级`，两类字符串永远不会相等。所以既不会"学号为空的行误并到有学号的
  * 人身上"，也不会"同一份没有学号的名单导两遍堆出两倍的人"。
  *
+ * @param {any} record
+ * @param {any} sheet
  * @returns {string|null} 认不出身份时返回 null（这类行不能归档）
  */
 export function signature(record, sheet = {}) {
   if (!record || typeof record !== 'object') return null
-  const key = (sheet.key || []).map(k => text(record[k]))
-  const alt = (sheet.keyAlt || []).map(k => text(record[k]))
+  const key = (sheet.key || []).map((/** @type {any} */ k) => text(record[k]))
+  const alt = (sheet.keyAlt || []).map((/** @type {any} */ k) => text(record[k]))
 
   if (sheet.keyAll) {
     if (key.length && key.every(Boolean)) return 'a:' + key.join('\u0001')
@@ -70,21 +72,33 @@ export function signature(record, sheet = {}) {
   return null
 }
 
-/** 认不出身份时给用户看的话：把这张表的主键列名念出来 */
+/**
+ * 认不出身份时给用户看的话：把这张表的主键列名念出来
+ * @param {any} sheet
+ */
 function keyHint(sheet) {
-  const names = (sheet.key || []).map(k => fieldLabel(sheet, k))
+  const names = (sheet.key || []).map((/** @type {any} */ k) => fieldLabel(sheet, k))
   return names.length ? names.join(' / ') : '主键'
 }
 
-/** 字段的中文名：模板里的 label 优先，其次就是字段名本身 */
+/**
+ * 字段的中文名：模板里的 label 优先，其次就是字段名本身
+ * @param {any} sheet
+ * @param {any} key
+ */
 function fieldLabel(sheet, key) {
   const all = [...(sheet.template || []), ...(sheet.export || []), ...(sheet.fields || [])]
   const hit = all.find(f => f.key === key)
   return hit?.label ? String(hit.label).replace(/【[^】]*】/g, '').trim() : key
 }
 
-/** 默认的记录归一：去掉每个值的首尾空格，补 id 与 createdAt */
+/**
+ * 默认的记录归一：去掉每个值的首尾空格，补 id 与 createdAt
+ * @param {any} raw
+ * @param {any} sheet
+ */
 function defaultNormalize(raw, sheet) {
+  /** @type {Record<string, any>} */
   const out = {}
   for (const [k, v] of Object.entries(raw || {})) {
     out[k] = typeof v === 'string' ? v.trim() : v
@@ -100,6 +114,10 @@ function defaultNormalize(raw, sheet) {
  * 挂在学生上的表（成绩、考勤…）多一步：行里写的"谁"必须先在学生名单里对上人。
  * 对不上就整行跳过并说明原因 —— 不留下一条没有主人的成绩（那样的记录在各个统计里
  * 都算不进去，用户只会看到"我导了 300 条，成绩页还是空的一半"）。
+ * @param {any} raw
+ * @param {any} sheet
+ * @param {any} students
+ * @returns {any}
  */
 function prepareRow(raw, sheet, students) {
   const record = sheet.normalize ? sheet.normalize(raw) : defaultNormalize(raw, sheet)
@@ -115,6 +133,7 @@ function prepareRow(raw, sheet, students) {
   const nm = text(record.studentName)
   if (!no && !nm) return { error: '这一行既没有学号也没有姓名，认不出是谁' }
 
+  /** @type {any[]} */
   const list = students || []
   const sameName = nm ? list.filter(s => s.name === nm) : []
   let hit = no ? list.find(s => text(s.studentNo) === no) : null
@@ -141,12 +160,12 @@ function prepareRow(raw, sheet, students) {
  * **入参 rows 必须是列名已映射过的行**（键是字段名，不是中文表头）——
  * 映射是 importer.mapTable 的职责，调用方一律先 `readTable` + `mapTable`。
  *
- * @param {Object[]} target - store 上的集合（原地修改，dryRun 时不动）
- * @param {Object[]} rows - 映射后的行
+ * @param {any[]} target - store 上的集合（原地修改，dryRun 时不动）
+ * @param {any[]} rows - 映射后的行
  * 选项写成**一条内联形状**（不写 `{Object} options` + `options.x` 那一串属性式）：
  * 属性式在签名是 `options = {}` 时会报「少 sheet」—— 而 sheet 本来就只该在真导入时才有。
  *
- * @param {{sheet?:Object, students?:Object[], dryRun?:boolean, journal?:boolean, detail?:boolean,
+ * @param {{sheet?:any, students?:any[], dryRun?:boolean, journal?:boolean, detail?:boolean,
  *   lines?:number[], inScope?:(record: Object) => boolean}} [options]
  *   sheet 是 dataSheets.js 里的声明；students 是学生名单（`sheet.student` 时用来认人）；
  *   dryRun 只统计不落库（确认框里数出来的就是接下来会发生的事）；
@@ -162,12 +181,15 @@ function prepareRow(raw, sheet, students) {
  */
 export function mergeRows(target, rows, options = {}) {
   const { sheet, students = null, dryRun = false, journal = false, detail = false, lines = [], inScope = null } = options
+  /** @type {{added:number, updated:number, skipped:number, warnings?:any[], blank?:number, undo?:any, skippedRows?:any[]}} */
   const stat = { added: 0, updated: 0, skipped: 0 }
   if (typeof sheet?.warn === 'function') stat.warnings = []
   // 只有声明了 isBlank 的表（名单类回收表）才有这个数：老的返回形状一个键都不多
   if (typeof sheet?.isBlank === 'function') stat.blank = 0
+  /** @type {any[]} */
   const skippedRows = []
   // 只在真跑且要求台账时才记 —— dryRun 是"试跑在副本上"，记了也没有对应的落库
+  /** @type {{addedIds: any[], updated: any[]} | null} */
   const undo = journal && !dryRun ? { addedIds: [], updated: [] } : null
 
   // dryRun 在副本上试跑，避开"统计一次、真跑一次"两套实现
@@ -194,7 +216,7 @@ export function mergeRows(target, rows, options = {}) {
     // 一模一样的理由）。声明的 `isBlank` 认这类行，单独计一个数 ——
     // 判据是"要人填的那几列一列都没填"，预填的学号/姓名/班级/日期不算。
     if (typeof sheet?.isBlank === 'function' && sheet.isBlank(raw)) {
-      stat.blank++
+      stat.blank = (stat.blank || 0) + 1
       return
     }
 
@@ -206,7 +228,7 @@ export function mergeRows(target, rows, options = {}) {
     }
     if (typeof sheet?.warn === 'function') {
       const message = sheet.warn(incoming, raw)
-      if (message) stat.warnings.push({ line, message: String(message) })
+      if (message && stat.warnings) stat.warnings.push({ line, message: String(message) })
     }
 
     const sig = signature(incoming, sheet)
@@ -219,11 +241,13 @@ export function mergeRows(target, rows, options = {}) {
     const existing = index.get(sig)
     if (existing) {
       // 只覆盖**这份表真正提供了的列**（见文件头第 ② 条）
+      /** @type {Record<string, any>} */
       const patch = {}
       // 学生这张表把认不出的列收进 `customFields`（normalizeStudent 的兜底）。
       // 那类字段在 incoming 里没有顶层键，按上面的 `key in incoming` 会漏掉 ——
       // 于是「再导一次更新自定义字段的值」会静默不生效。这里单独把落在
       // customFields 里的键接回来，仍然只动 raw 里真正出现的列。
+      /** @type {Record<string, any>} */
       const cfPatch = {}
       for (const key of Object.keys(raw)) {
         if (key === 'id' || key === 'createdAt') continue
@@ -279,12 +303,13 @@ function samePlannedValue(before, after) {
  * 真正的合并规则仍由 mergeRows 执行，这里只把合并前后两份纯数据比较成 mutation
  * operations。正式集合在调用 applyBatch 前一个字节都不动。
  *
- * @param {Object[]} target
- * @param {Object[]} rows
- * @param {Object} [options] 与 mergeRows 相同
+ * @param {any[]} target
+ * @param {any[]} rows
+ * @param {any} [options] 与 mergeRows 相同
  * @returns {{operations:Object[], stat:Object, records:Object[]}}
  */
 export function planRows(target, rows, options = {}) {
+  /** @type {any[]} */
   let work
   try {
     work = JSON.parse(JSON.stringify(Array.isArray(target) ? target : []))
@@ -316,6 +341,7 @@ export function planRows(target, rows, options = {}) {
       })
       continue
     }
+    /** @type {Record<string, any>} */
     const patch = {}
     const keys = new Set([...Object.keys(record), ...Object.keys(after)])
     for (const key of keys) {
@@ -355,7 +381,7 @@ export function planRows(target, rows, options = {}) {
  *
  * 只认 `{ id }`，所以任何集合都能用 —— appStore.restoreImport 就是这么复用的。
  *
- * @param {Object[]} records - store 上那个集合（原地修改）
+ * @param {any[]} records - store 上那个集合（原地修改）
  * @param {{addedIds: string[], updated: {id: string, before: Object}[]}} journal - mergeRows 的 stat.undo
  * @returns {{removed: number, restored: number, missing: number}}
  *   missing = 台账里有、现在却找不到的记录（用户导入后又自己删了/改了 id）；
@@ -386,7 +412,10 @@ export function undoImportMerge(records, journal) {
   return out
 }
 
-/** 台账里的快照：深拷贝（同 useCrud 的删除快照），序列化不了就退回浅拷贝 */
+/**
+ * 台账里的快照：深拷贝（同 useCrud 的删除快照），序列化不了就退回浅拷贝
+ * @param {any} record
+ */
 function snapshot(record) {
   try {
     return JSON.parse(JSON.stringify(record))

@@ -287,6 +287,7 @@
   "src/renderer/src/utils/importExtraSheets.js",
   "src/renderer/src/utils/importMapping.js",
   "src/renderer/src/utils/importRecovery.js",
+  "src/renderer/src/utils/importRows.js",
   "src/renderer/src/utils/importScope.js",
   "src/renderer/src/utils/importer.js",
   "src/renderer/src/utils/ipcError.js",
