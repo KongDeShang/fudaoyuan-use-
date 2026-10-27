@@ -26,8 +26,8 @@ let narrating = false
  * 两条生成交错会互相打断。撞上就跳过并如实说一句，而不是排队等 —— 排队的话
  * 用户看到的是"润色总比我的问题慢三步"，比没有更费解。
  *
- * @param {Object} msg chatSession 里那条已经 push 进 messages 的消息（reactive）
- * @param {Object} answer 规则层/模型层算出来的答案（读 .narratable / .containsNames / .text）
+ * @param {any} msg chatSession 里那条已经 push 进 messages 的消息（reactive）
+ * @param {any} answer 规则层/模型层算出来的答案（读 .narratable / .containsNames / .text）
  * @returns {Promise<Object|null>} narrate 的原始结果（测试用），未触发时为 null
  */
 export async function narrateMessage(msg, answer) {
@@ -65,7 +65,7 @@ export async function narrateMessage(msg, answer) {
   // 生成期间用户可能清空会话、删掉它、或切到了别的会话 —— 这条消息已经不在
   // 列表里，再往上写没有任何人看得见，却会被下一次 persistConversation 带进磁盘。
   // 顺手把临时态收干净：内存里不留一个永远"正在润色"的对象。
-  if (!messages.value.some(m => m && m.id === msg.id)) {
+  if (!messages.value.some((/** @type {any} */ m) => m && m.id === msg.id)) {
     msg.narration = 'none'
     return r
   }

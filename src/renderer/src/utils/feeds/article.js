@@ -121,10 +121,12 @@ export const ATTACHMENT_EXT = [
   'wps', 'et', 'dps', 'csv', 'zip', 'rar', '7z'
 ]
 
+/** @param {any} node */
 function tagOf(node) {
   return node && node.nodeType === 1 ? String(node.tagName || '').toLowerCase() : ''
 }
 
+/** @param {any} node */
 function isSkipped(node) {
   return SKIP_TAGS.has(tagOf(node))
 }
@@ -135,6 +137,7 @@ function isSkipped(node) {
  * 不能直接 `el.textContent`：那样整篇正文会挤成一行，段落没了，检索里的
  * 「学生 资助」（多词取交集）之类的用法还勉强能过，但条款切分（policy.js 的
  * splitClauses/splitParagraphs 按行分段）会彻底失效 —— 一份通知会变成"一段"。
+ * @param {any} el
  */
 export function elementText(el) {
   if (!el) return ''
@@ -158,7 +161,9 @@ export function elementText(el) {
   return out
 }
 
-/** 这份 HTML 解出来的文档；解不开返回 null（调用方据此说"页面解不开"） */
+/** 这份 HTML 解出来的文档；解不开返回 null（调用方据此说"页面解不开"）
+ * @param {any} html
+ */
 function parseHtml(html) {
   try {
     const doc = new DOMParser().parseFromString(String(html), 'text/html')
@@ -168,7 +173,9 @@ function parseHtml(html) {
   }
 }
 
-/** 把角落里的节点真的从树里摘掉：算分时它们已经不参与，但**读正文时也不该读到** */
+/** 把角落里的节点真的从树里摘掉：算分时它们已经不参与，但**读正文时也不该读到**
+ * @param {any} doc
+ */
 function stripNoise(doc) {
   for (const tag of SKIP_TAGS) {
     for (const el of doc.querySelectorAll(tag)) el.remove()
@@ -186,6 +193,7 @@ function makeLengths() {
   const textCache = new Map()
   const linkCache = new Map()
 
+  /** @param {any} el */
   function textLen(el) {
     if (textCache.has(el)) return textCache.get(el)
     let n = 0
@@ -198,6 +206,7 @@ function makeLengths() {
   }
 
   /** 这棵子树里"在那个 `<a>` 里面"的字数 —— 用来算链接占比 */
+  /** @param {any} el */
   function linkLen(el) {
     if (linkCache.has(el)) return linkCache.get(el)
     const tag = tagOf(el)
@@ -212,6 +221,7 @@ function makeLengths() {
   }
 
   /** 元素在树里的深度，用来在长度并列时选更"贴"的那一块 */
+  /** @param {any} el */
   function depth(el) {
     let d = 0
     let p = el.parentElement
@@ -238,6 +248,8 @@ const DENSITY_TAGS = ['div', 'section', 'article', 'td', 'main', 'body']
  *      一个外层 div、内层 div 的文字几乎一样多，谁的分都高 —— 选最长的那个
  *      等于把导航和页脚一起收进来；选最短的那个才是"刚好装下正文"的那个盒子。
  *      所以阈值是 0.85 倍而不是"最高的那个"：差一点点分、但明显更紧的块要赢。
+ * @param {any} doc
+ * @param {{textLen: Function, linkLen: Function, depth: Function}} tools
  */
 function denseCandidate(doc, { textLen, linkLen, depth }) {
   const body = doc.body
@@ -260,7 +272,9 @@ function denseCandidate(doc, { textLen, linkLen, depth }) {
   return finalists[0].el
 }
 
-/** 一份 URL 里的路径与扩展名（查询串里的 `.pdf` 不算扩展名） */
+/** 一份 URL 里的路径与扩展名（查询串里的 `.pdf` 不算扩展名）
+ * @param {any} url
+ */
 function pathOf(url) {
   try {
     return new URL(url).pathname
@@ -284,6 +298,8 @@ function pathOf(url) {
  * （main/docsIpc.js 的 ALLOWED_EXT）不收 .htm/.jsp 这类，下载完存不进库时
  * 会写一句「附件没能存进政策库（不支持的文件类型：.htm）」，用户看得见。
  * 反过来漏掉 download.jsp 那一类，是"最常见的附件一个都下不到"，而且**没有声音**。
+ * @param {any} doc
+ * @param {any} baseUrl
  */
 export function findAttachments(doc, baseUrl) {
   if (!doc || !doc.querySelectorAll) return []
@@ -312,14 +328,16 @@ export function findAttachments(doc, baseUrl) {
  * 取值就是那三个：container（页面自己声明）/ density（密度算法认出来）/ none（没认出来）。
  *
  * @returns {{ok:boolean, kind:string, text:string, chars:number,
- *            truncated:boolean, attachments:Array, reason:string, container:string}}
+ *            truncated:boolean, attachments:any[], reason:string, container:string}}
  *   `kind` 是**怎么认出来的**（已知容器 / 密度算法 / 没认出来），它会写进记录的
  *   备注 —— 用户有权知道这段正文是页面自己声明的，还是我们猜的。
  *   `ok:false` 时 `attachments` 一般也是空的（那两条路连文档都没解出来，没找过附件），
  *   **只有"解出来了、但正文认不出来"那一条例外**：附件照旧带出去，见下面 ③。
+ * @param {any} html
+ * @param {any} baseUrl
  */
 export function extractArticle(html, baseUrl) {
-  const nothing = (reason) =>
+  const nothing = (/** @type {any} */ reason) =>
     ({ ok: false, kind: 'none', text: '', chars: 0, truncated: false, attachments: [], reason, container: '' })
 
   if (!html || !String(html).trim()) return nothing('抓回来的是一张空页面')
@@ -383,6 +401,7 @@ export function extractArticle(html, baseUrl) {
  * 一个都不合适时**返回空 pick 和一句理由**，由调用方写进记录备注 ——
  * 用户看到的是"原文页有 2 个附件，都不是能提取正文的类型"，
  * 而不是"归档完了、正文是空的"（后者等于什么都没说）。
+ * @param {any} attachments
  */
 export function planAttachment(attachments) {
   const list = Array.isArray(attachments) ? attachments : []

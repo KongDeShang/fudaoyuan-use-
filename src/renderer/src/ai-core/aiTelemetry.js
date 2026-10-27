@@ -23,24 +23,33 @@
 /** 最近保留多少轮。足够覆盖一次长会话和一次评测，不会无限增长。 */
 export const MAX_AI_TELEMETRY = 200
 
+/** @type {any[]} */
 const rows = []
+/** @type {any} */
 let active = null
 let seq = 0
 
+/** @param {any} value */
 function safeText(value, max = 80) {
   if (value === undefined || value === null) return ''
   return String(value).replace(/\s+/g, ' ').trim().slice(0, max)
 }
 
+/** @param {any} value */
 function safeNumber(value) {
   const n = Number(value)
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0
 }
 
+/** @param {any} value */
 function safeBool(value) {
   return value === true
 }
 
+/**
+ * @param {any[]} values
+ * @param {any} p
+ */
 function pct(values, p) {
   if (!values.length) return 0
   const sorted = values.slice().sort((a, b) => a - b)
@@ -86,7 +95,7 @@ export function sanitizeAiTelemetry(raw, meta = {}) {
  */
 export function beginAiTurn({ turnId = 0, routeSource = 'unknown' } = {}) {
   const startedAt = Date.now()
-  const token = {
+  const token = /** @type {any} */ ({
     turnId: safeNumber(turnId),
     routeSource: safeText(routeSource, 40),
     startedAt,
@@ -96,7 +105,7 @@ export function beginAiTurn({ turnId = 0, routeSource = 'unknown' } = {}) {
       if (active !== token || token.firstFeedbackMs !== null) return
       token.firstFeedbackMs = Math.max(0, Date.now() - startedAt)
     },
-    finish(patch = {}) {
+    finish(/** @type {any} */ patch = {}) {
       if (active !== token) return null
       const finishedAt = Date.now()
       const row = sanitizeAiTelemetry({
@@ -113,7 +122,7 @@ export function beginAiTurn({ turnId = 0, routeSource = 'unknown' } = {}) {
       active = null
       return row
     }
-  }
+  })
   active = token
   return token
 }
@@ -139,8 +148,11 @@ export function resetAiTelemetry() {
  */
 export function summarizeAiTelemetry() {
   const total = rows.length
+  /** @type {Record<string, number>} */
   const engineCounts = {}
+  /** @type {Record<string, number>} */
   const routeCounts = {}
+  /** @type {Record<string, number>} */
   const outcomes = {}
   const totals = []
   const firsts = []

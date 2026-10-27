@@ -10,6 +10,7 @@ const MODEL_PLAN_NOTE = ''
 /**
  * 组装一条 AI 回答消息（T2-B3 第一刀）：只做字段拼装，不读写 store、不 await。
  * id 由调用方自增后传入。
+ * @param {Record<string, any>} input
  */
 export function buildAssistantMessage({
   id, answer, msgWrite, writeItems, turn, routeDecision, askText, q, opts,
@@ -48,8 +49,8 @@ export function buildAssistantMessage({
     //      放在最前面（结论上方），后面再缀 traceForAnswer 的自由对话足迹
     //   ④ traceForAnswer —— 还没改造的构建器，按答案事后还原（保底，不空着）
     trace: agentTrace || answer.steps || (answer.thinking
-      ? [{ role: 'think', text: answer.thinking }].concat(traceForAnswer(askText, answer))
-      : traceForAnswer(askText, answer)),
+      ? [{ role: 'think', text: answer.thinking }].concat(/** @type {any} */ (traceForAnswer(askText, answer)))
+      : /** @type {any} */ (traceForAnswer(askText, answer))),
     // 这段过程是**谁产的**（阶段 2）：面板据此在头部标「本地模型」或「本机规则」。
     // 注意只有 agentTrace 算"模型产的" —— 模型查询/规划那两条路的**过程**仍然是
     // 规则层按结论还原的（数值也全由本机算），标成"模型"会让读者以为模型真走了那几步。
@@ -145,14 +146,14 @@ export function buildAssistantMessage({
           impactUnit: msgWrite.impactUnit || '条记录',
           riskLevel: msgWrite.riskLevel || 'normal',
           riskText: msgWrite.riskText || '',
-          diff: (msgWrite.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
+          diff: (msgWrite.diff || []).map((/** @type {any} */ d) => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
         }
       : null,
     // 批量写提案（任务 6：AI 自动录入）—— 一句话拆出多条写操作时，消息上挂
     // 数组，界面逐条渲染确认卡。直接用 proposeWrite 返回的 items 组装
     // （引用已在手边，不必回队列按引用反查）；单条时走 writeProposal，这里 null。
     writeProposals: writeItems.length > 1
-      ? writeItems.map(it => ({
+      ? writeItems.map((/** @type {any} */ it) => ({
           id: it.id,
           title: it.title,
           summary: it.summary || answer.text,
@@ -162,7 +163,7 @@ export function buildAssistantMessage({
           impactUnit: it.impactUnit || '条记录',
           riskLevel: it.riskLevel || 'normal',
           riskText: it.riskText || '',
-          diff: (it.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
+          diff: (it.diff || []).map((/** @type {any} */ d) => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
         }))
       : null
   })

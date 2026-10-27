@@ -39,21 +39,27 @@ export const DEFAULT_TIER = 'basic'
  */
 export const TRIAL_TIER = 'standard'
 
+/** @param {any} x */
 export function normalizeTierId(x) {
   const id = String(x || '')
-  return LEGACY_TIER_ALIAS[id] || id
+  return (/** @type {Record<string, string>} */ (LEGACY_TIER_ALIAS))[id] || id
 }
 
+/** @param {any} x */
 export function isTierId(x) {
   return Object.prototype.hasOwnProperty.call(TIER_RANK, normalizeTierId(x))
 }
 
-/** 档位中文名（认不出的原样吐回去，别造一个"未知档位"给用户看） */
+/** 档位中文名（认不出的原样吐回去，别造一个"未知档位"给用户看）
+ * @param {any} id
+ */
 export function tierName(id) {
-  return TIER_NAMES[normalizeTierId(id)] || String(id || '')
+  return (/** @type {Record<string, string>} */ (TIER_NAMES))[normalizeTierId(id)] || String(id || '')
 }
 
-/** 该档位的定义行（价格与卖点还没拍板，见计划 §20 —— 所以这里没有价格） */
+/** 该档位的定义行（价格与卖点还没拍板，见计划 §20 —— 所以这里没有价格）
+ * @param {any} id
+ */
 export function tierInfo(id) {
   const normalized = normalizeTierId(id)
   return { id: normalized, name: tierName(normalized), rank: TIER_RANK[normalized] ?? -1 }
@@ -62,6 +68,8 @@ export function tierInfo(id) {
 /**
  * 一个功能在某个档位上是几级。
  * @returns {string|null} null = 这一档没有这个功能
+ * @param {any} tier
+ * @param {any} key
  */
 export function levelOf(tier, key) {
   const flag = featureOf(key)
@@ -70,7 +78,10 @@ export function levelOf(tier, key) {
   return level == null ? null : level
 }
 
-/** 某个档位含不含这个功能 */
+/** 某个档位含不含这个功能
+ * @param {any} tier
+ * @param {any} key
+ */
 export function hasFeature(tier, key) {
   return levelOf(tier, key) != null
 }
@@ -78,6 +89,7 @@ export function hasFeature(tier, key) {
 /**
  * 最低含这个功能的档位 —— 「升级到标准版」这句话里的"标准版"就是它算出来的。
  * 逐档深浅的功能（模型档位上限）也照算：基础版没有 AI，模型能力从标准版起。
+ * @param {any} key
  */
 export function requiredTierFor(key) {
   for (const id of TIER_IDS) {
@@ -86,7 +98,9 @@ export function requiredTierFor(key) {
   return null
 }
 
-/** 这个功能在最高档上的级别 —— 界面拿它说"升级之后能到什么程度" */
+/** 这个功能在最高档上的级别 —— 界面拿它说"升级之后能到什么程度"
+ * @param {any} key
+ */
 export function bestLevelOf(key) {
   for (let i = TIER_IDS.length - 1; i >= 0; i -= 1) {
     const lv = levelOf(TIER_IDS[i], key)
@@ -117,14 +131,18 @@ export const MODEL_TIER_BY_LEVEL = { unlimited: 'strong' }
 /** 模型档位的中文名（与 ModelRegistry.TIERS[].name 一致，见上面那条说明） */
 export const MODEL_TIER_NAMES = { plus: '增强档', strong: '强力档' }
 
-/** 模型档位在"由小到大"里的下标；认不出返回 -1（调用方据此"不猜"） */
+/** 模型档位在"由小到大"里的下标；认不出返回 -1（调用方据此"不猜"）
+ * @param {any} id
+ */
 export function modelTierIndex(id) {
   return MODEL_TIER_ORDER.indexOf(String(id == null ? '' : id))
 }
 
-/** 模型档位中文名；认不出返回空串 */
+/** 模型档位中文名；认不出返回空串
+ * @param {any} id
+ */
 export function modelTierName(id) {
-  return MODEL_TIER_NAMES[String(id == null ? '' : id)] || ''
+  return (/** @type {Record<string, string>} */ (MODEL_TIER_NAMES))[String(id == null ? '' : id)] || ''
 }
 
 /**
@@ -135,7 +153,7 @@ export function modelTierName(id) {
 export function maxModelTierFor(tier) {
   const lv = levelOf(tier, 'ai.modelTier')
   if (lv == null) return null
-  return MODEL_TIER_BY_LEVEL[lv] || null
+  return (/** @type {Record<string, string>} */ (MODEL_TIER_BY_LEVEL))[lv] || null
 }
 
 /**
@@ -144,6 +162,8 @@ export function maxModelTierFor(tier) {
  * @returns {{key:string, ok:boolean, level:string|null, flag:Object|null,
  *            fallback:string, upgradeHint:string, requiredTier:string|null,
  *            requiredTierName:string}}
+ * @param {any} tier
+ * @param {any} key
  */
 export function checkFeature(tier, key) {
   const flag = featureOf(key)
@@ -179,6 +199,7 @@ export function checkFeature(tier, key) {
 /**
  * 整张表在某个档位下的样子 —— 升级引导的「能力预览页」要用
  * （风险表里那条"试用转化率低 → 能力预览页"），也是诊断包要看的东西。
+ * @param {any} tier
  */
 export function featureMatrix(tier) {
   return FEATURE_FLAGS.map(flag => ({

@@ -27,16 +27,20 @@ import {
 import { getTimeStr } from './helpers'
 import { turnState } from './turnState'
 
-/** 一次提问的完整回合管线（T2-B3 part 7）：规则/直答/模型/收尾。 */
+/** 一次提问的完整回合管线（T2-B3 part 7）：规则/直答/模型/收尾。
+ * @param {any} text
+ * @param {any} opts
+ */
 export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
   if (!q || busy.value) return
   const turn = ++turnState.seq
   const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'routeQuestion' })
-  const store = useAppStore()
+  const store = /** @type {any} */ (useAppStore)()
 
-  messages.value.push({ id: ++counters.msg, role: 'user', content: q, time: getTimeStr(), turnId: turn })
-  const priorMessages = messages.value.slice(0, -1)
+  const userMsgList = /** @type {any[]} */ (messages.value)
+  userMsgList.push({ id: ++counters.msg, role: 'user', content: q, time: getTimeStr(), turnId: turn })
+  const priorMessages = /** @type {any[]} */ (messages.value).slice(0, -1)
   inputText.value = ''
   opts.scrollToBottom?.()
   busy.value = true
@@ -52,7 +56,7 @@ export async function sendMessage(text, opts = {}) {
   // 用户在**任何**一刻点停止都记在这个信号上（面板右上那个按钮，见 stopGenerating）：
   // 模型还在跑 → 由 llmCancel 中止；已经进到打字机 → 由 typewriter 收尾成整段显示。
   const ctrl = new AbortController()
-  turnState.typingAbort = ctrl
+  turnState.typingAbort = /** @type {any} */ (ctrl)
 
   // ① 写意图**先于**规则层：用户是**想让我办事**（记谈话/建待办/记考勤/改档案），
   //    不是查数。规则层只认查询，会把「记一下：李伟谈了30分钟」误判成查学生档案 ——
@@ -64,9 +68,9 @@ export async function sendMessage(text, opts = {}) {
   const askText = roles.normalized
   const routeDecision = routeQuestion(askText, { store, context: aiContext, history: priorMessages })
   const budget = createTurnBudget(routeDecision.route, opts.budget || routeDecision.budget)
-  const onProgress = (event) => {
+  const onProgress = (/** @type {any} */ event) => {
     if (turn !== turnState.seq) return
-    liveProgress.value = progressFromEvent(event)
+    liveProgress.value = /** @type {any} */ (progressFromEvent(event))
   }
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
   let msgWrite
@@ -81,10 +85,11 @@ export async function sendMessage(text, opts = {}) {
   if (!answer) {
     try {
       answer = answerQuestion(askText, store, { suggest: opts.suggest, shape: opts.shape })
-    } catch (err) {
+    } catch (caught) {
       // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
-      const broken = `抱歉，统计出错了：${err.message}`
-      messages.value.push({
+      const broken = '抱歉，统计出错了：' + (caught && caught.message)
+      const msgList = /** @type {any[]} */ (messages.value)
+      msgList.push({
         id: ++counters.msg,
         role: 'assistant',
         authority: broken,
@@ -176,8 +181,8 @@ export async function sendMessage(text, opts = {}) {
       buildHistory: buildModelHistory,
       tryAgent, tryModelPlan, tryModelQuery, tryRagAnswer, tryCasualChat,
       agentPriorityEnabled,
-      streamThinking: (t) => { if (turn === turnState.seq) liveThinking.value += t },
-      streamAnswer: (t) => { if (turn === turnState.seq) liveAnswer.value += t },
+      streamThinking: (/** @type {any} */ t) => { if (turn === turnState.seq) liveThinking.value += t },
+      streamAnswer: (/** @type {any} */ t) => { if (turn === turnState.seq) liveAnswer.value += t },
       nextMsgId: () => counters.msg + 1
     })
     answer = fb.answer
@@ -248,7 +253,8 @@ export async function sendMessage(text, opts = {}) {
   })
 
   traceTurn.markFirstFeedback()
-  messages.value.push(msg)
+  const assistantMsgList = /** @type {any[]} */ (messages.value)
+  assistantMsgList.push(msg)
 
   try {
     await streamFinalAnswer({ msg, answer, ctrl, streamed, opts })

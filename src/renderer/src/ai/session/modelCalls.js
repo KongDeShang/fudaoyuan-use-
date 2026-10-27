@@ -28,6 +28,7 @@ import { persistConversation } from './persistence'
  * 依赖注入由导入完成；不反向依赖 chatSession。
  */
 const HUMAN_PRIMARY_TIERS = ['plus', 'strong']
+/** @param {any} tierId */
 export function humanPrimaryTier (tierId) {
   return HUMAN_PRIMARY_TIERS.includes(String(tierId || ''))
 }
@@ -87,6 +88,10 @@ export function absorbIntoMemory(question, shape, page) {
   return true
 }
 
+/**
+ * @param {any} question
+ * @param {any[]} history
+ */
 export async function tryModelQuery(question, history = []) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
@@ -131,6 +136,12 @@ const CASUAL_CHAT_TIERS = ['plus', 'strong']
  *  「这个月考勤怎么样」「有几个党员」这类真查询，靠"本月/几个/记录"等钩子接住。 */
 export const CASUAL_RETRY_SUFFIX = '\n\n请直接给出最终成品，不要只输出思考过程。'
 
+/**
+ * @param {any} question
+ * @param {any[]} history
+ * @param {Function|null} [onThinkingStream]
+ * @param {Function|null} [onAnswerStream]
+ */
 export async function tryCasualChat(question, history = [], onThinkingStream = null, onAnswerStream = null) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
@@ -194,7 +205,7 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
     return null
   }
   if (isDegenerateModelText(raw)) return null
-  const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
+  const guard = guardCasualText(raw, (/** @type {any[]} */ (store.students) || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
   // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）；随后只清排版。
   const cleaned = trimUnclosedTail(trimIncompleteTail(stripCasualRedirect(limitFollowupQuestions(
@@ -216,6 +227,7 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
 }
 
 /** 续写 prompt：让模型接着上一段写，不重复已写内容、不加前缀说明 */
+/** @param {any} prev */
 function buildContinuationPrompt(prev) {
   return [
     '请继续写完上面这段回答，直接接着写，不要重复已经写过的内容，不要加任何说明或前缀。',
@@ -232,6 +244,7 @@ function buildContinuationPrompt(prev) {
  * 继续写同一条，追加而不是另开一条（另开一条的话，“上一段 + 续写”在历史里断成两截）。
  * 追加后 shown 现算一份（与落盘读回同一套 displayText），id / 时间戳都不变。
  */
+/** @param {any} msg */
 export async function continueMessage(msg) {
   if (!msg || !msg.truncated || busy.value) return
   if (!llmAvailable() || noModel.value) return
@@ -279,7 +292,7 @@ export async function currentTierHasPlan() {
      * （那两处 mock 已一并改成真实形状）。
      */
     if (!list || !list.ok || !Array.isArray(list.tiers)) return false
-    const tier = list.tiers.find(m => m.id === st.currentTierId)
+    const tier = list.tiers.find((/** @type {any} */ m) => m.id === st.currentTierId)
     return !!(tier && Array.isArray(tier.capabilities) && tier.capabilities.includes('plan'))
   } catch (_) {
     return false
@@ -338,7 +351,7 @@ export function agentPriorityEnabled() {
  */
 /**
  * @param {string} question
- * @param {Array} [history] 多轮上下文（见 buildModelHistory）
+ * @param {any[]} [history] 多轮上下文（见 buildModelHistory）
  * @param {{complex?:boolean, onEvent?:Function|null}} [opts] complex 表示这是被判定器挑出来的复杂问题（阶段 3）：
  *   候选工具给全（比较/趋势要跨两个对象或跨时段，单域候选往往走不到）。
  *   **步数与观察预算都不动**：步数归 agentRunner 的 TIER_STEPS 管（4B 本来就是 5 步、
@@ -358,7 +371,7 @@ export async function tryAgent(question, history = [], { complex = false, onEven
     store,
     tier: tierId,
     // 数据里**全部**名字：用来抓「模型提到了工具没查过的人」
-    knownEntities: (store.students || []).map(s => s && s.name).filter(Boolean),
+    knownEntities: (/** @type {any[]} */ (store.students) || []).map(s => s && s.name).filter(Boolean),
     // 复杂问题（阶段 3）**只放宽候选工具**；简单问题一个参数都不传，行为与之前逐字相同。
     //
     // ⚠️ 步数不动 —— 这是复查逮到的自己的 bug：计划 §6.3 写的"步数上限对复杂问题放宽至 4"
@@ -369,7 +382,7 @@ export async function tryAgent(question, history = [], { complex = false, onEven
     ...(complex ? { candidates: candidatesFor(question, { complex: true }) } : {}),
     ...(typeof onEvent === 'function' ? { onEvent } : {}),
     // 只在核对回滚时触发一次；预算由外层 budget.run 管，超时会取消。
-    reflect: async (prompt) => {
+    reflect: async (/** @type {any} */ prompt) => {
       const rr = await llmGenerate(prompt, { mode: 'qa' })
       return rr && rr.ok ? String(rr.text || '') : ''
     }
@@ -382,7 +395,7 @@ export async function tryAgent(question, history = [], { complex = false, onEven
   const answer = assembleAnswer('modelAgent', '本地模型 Agent', {
     lines,
     refs: [],
-    containsNames: r.entities.length > 0,
+    containsNames: (r.entities || []).length > 0,
     // 已经是模型写的散文，不需要再过一次叙述层（再过一遍只会多一次出错机会）
     narratable: false
   })
@@ -407,6 +420,11 @@ export async function tryAgent(question, history = [], { complex = false, onEven
  *   corrected 是模型写的实体名被档案纠正过的次数（AI 比对徽标用）；
  *   它一直在被返回，只是原先漏在类型外（同 answerBuilders 那批的老毛病）。
  */
+/**
+ * @param {any} question
+ * @param {any[]} history
+ * @param {any} opts
+ */
 export async function tryModelPlan(question, history = [], opts = {}) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
@@ -429,7 +447,7 @@ export async function tryModelPlan(question, history = [], opts = {}) {
   if (!rec.ok) return null
   const valid = validatePlan(rec.plan, store)
   if (!valid.ok) return null
-  const exec = executePlan(rec.plan, store, { msgId: opts.msgId })
+  const exec = executePlan(/** @type {any} */ (rec.plan), store, { msgId: opts.msgId })
   if (!exec.ok) return null
 
   let answer = null
