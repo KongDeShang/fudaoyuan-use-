@@ -12,10 +12,12 @@ import { counters } from './counter'
  * 规则层之前的直答 / 澄清 / 写意图阶段（T2-B3 part 3）。
  * 只做判定与提案组装；真正写入仍等用户确认。
  */
+/** @param {{q:any, askText:any, roles:any, routeDecision:any, store:any, opts?:any, context:any}} o */
 export function buildDirectTurn({ q, askText, roles, routeDecision, store, opts = {}, context }) {
   const o = /** @type {any} */ (opts)
   let answer = null
   let msgWrite = null
+  /** @type {any[]} */
   const writeItems = []
 
   if (routeDecision.route === ROUTES.answer && routeDecision.directReply) {
@@ -92,7 +94,7 @@ export function buildDirectTurn({ q, askText, roles, routeDecision, store, opts 
     if (writes.length) {
       let firstError = null
       for (const w of writes) {
-        const it = proposeWrite(w, { msgId: counters.msg + 1, sessionId: ensureActiveSession() })
+        const it = /** @type {any} */ (proposeWrite(w, { msgId: counters.msg + 1, sessionId: ensureActiveSession() }))
         if (it && !it.error) writeItems.push(it)
         else if (!firstError) firstError = (it && it.error) || '参数校验未通过'
       }
@@ -110,7 +112,7 @@ export function buildDirectTurn({ q, askText, roles, routeDecision, store, opts 
             suggest: []
           }
         } else {
-          const diffText = writeItems[0].diff.map(d => d.label + '：' + (d.old ? d.old + ' → ' : '') + d.new).join('；')
+          const diffText = writeItems[0].diff.map((/** @type {any} */ d) => d.label + '：' + (d.old ? d.old + ' → ' : '') + d.new).join('；')
           answer = {
             id: 'writeProposal',
             text: '我可以帮你' + writeItems[0].title + '：' + diffText + '。\n确认后才会真正写入，不点「确认」不会改任何数据。',

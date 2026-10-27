@@ -40,8 +40,10 @@ const KEY = 'wb:photos'
  * 有效性没有第二份判据：**所有写入都经过 saveAll**，所以缓存不会与 localStorage 分叉。
  * null = 还没读过。
  */
+/** @type {Record<string, string> | null} */
 let cache = null
 /** 缓存跟着哪个 storage 对象来的：换了 storage（测试替身、页面重载）就作废 */
+/** @type {any} */
 let cacheOwner = null
 
 /**
@@ -95,6 +97,7 @@ function readLocalBucket () {
  * 幂等：多次调用复用同一个在途 Promise。
  * @returns {Promise<void>}
  */
+/** @type {Promise<void> | null} */
 let _initPromise = null
 export function initPhotos () {
   if (_initPromise) return _initPromise
@@ -127,6 +130,7 @@ export function initPhotos () {
  * 「{ok:true} 上没有 error」。契约不变：ok=true 时 error 一定没有。
  * @returns {{ok:boolean, error?:string}}
  */
+/** @param {any} map */
 function saveAll (map) {
   let lsError = null
   try {
@@ -159,7 +163,7 @@ function saveAll (map) {
 }
 
 /** 读取照片。 */
-export function getPhoto (studentId) {
+export function getPhoto (/** @type {any} */ studentId) {
   if (!studentId) return ''
   return loadAll()[studentId] || ''
 }
@@ -217,6 +221,7 @@ export function photoBucketCount () {
 
 /** 导出整个桶的纯数据副本，供写进备份包。 */
 export function exportPhotoBucket () {
+  /** @type {Record<string, string>} */
   const out = {}
   for (const [id, dataUrl] of Object.entries(loadAll())) {
     if (id && typeof dataUrl === 'string' && dataUrl) out[id] = dataUrl
@@ -233,9 +238,10 @@ export function exportPhotoBucket () {
  *
  * @returns {{ok:boolean, count:number, skipped?:boolean, error?:string}}
  */
-export function importPhotoBucket (photos) {
+export function importPhotoBucket (/** @type {any} */ photos) {
   const src = (photos && typeof photos === 'object' && !Array.isArray(photos)) ? photos : null
   if (!src) return { ok: true, count: 0, skipped: true }
+  /** @type {Record<string, string>} */
   const clean = {}
   for (const [id, dataUrl] of Object.entries(src)) {
     if (id && typeof dataUrl === 'string' && dataUrl) clean[id] = dataUrl
@@ -257,7 +263,7 @@ export function importPhotoBucket (photos) {
  *
  * @returns {{ok:boolean, moved:number, cleared:number, error?:string}}
  */
-export function migratePhotoAssets (store) {
+export function migratePhotoAssets (/** @type {any} */ store) {
   if (!store || !Array.isArray(store.students)) return { ok: true, moved: 0, cleared: 0 }
   const map = loadAll()
   const toMove = []            // 桶里没有或内容已变，需要写入
