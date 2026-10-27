@@ -44,9 +44,10 @@ const APP_NAME = '辅导员工作平台'
 /** 设置项里出现这些词就**整个不导出**（连值带键都不写） */
 const SECRET_KEY_RE = /(license|secret|token|password|passwd|credential|key$|授权|激活|密钥|密码|口令|注册码)/i
 
-const pad2 = (n) => String(n).padStart(2, '0')
+const pad2 = (/** @type {any} */ n) => String(n).padStart(2, '0')
 
 /** 文件名里的时间戳：20261004_120000（本地时间，用户看文件名就知道什么时候导的） */
+/** @param {any} now */
 function stampFor(now) {
   return `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_`
     + `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
@@ -81,6 +82,7 @@ function feedbackPackageFileName({ version, now = new Date() } = {}) {
  * 只给"有几项"。设置里最危险的两处是 `backupDir`（含 Windows 用户名）和
  * 将来可能出现的授权字段 —— 前者留着（排查备份失败全靠它），后者由
  * `SECRET_KEY_RE` 整个挡在门外。
+ * @param {any} value
  */
 function safeSettingValue(value) {
   if (value == null) return value
@@ -95,9 +97,11 @@ function safeSettingValue(value) {
  *
  * 「未导出」那一份**要写出来**而不是悄悄跳过：用户看到摘要里少了授权相关的
  * 几项，应该能读到一句"这几项按设计不导出"，而不是以为导出漏了。
+ * @param {any} settings
  */
 function summarizeSettings(settings) {
   const src = settings && typeof settings === 'object' ? settings : {}
+  /** @type {Record<string, any>} */
   const out = {}
   const skipped = []
   for (const [k, v] of Object.entries(src)) {
@@ -181,7 +185,7 @@ function buildReadme({ version, tierLabel, now = new Date(), counts, withFeedbac
  *
  * @param {{now?:Date, version?:string, appInfo?:Record<string, any>,
  *   systemInfo?:Record<string, any>, mainInfo?:Record<string, any>,
- *   rendererInfo?:Record<string, any>, logs?:Array, settings?:object,
+ *   rendererInfo?:Record<string, any>, logs?:any[], settings?:object,
  *   modelInfo?:object, feedback?:Record<string, any>|null}} [p]
  *   version 是应用版本；appInfo 是应用侧信息（档位、运行时版本…）；
  *   systemInfo 是机器侧信息（系统、CPU、内存）；mainInfo 交给 buildDiagnosticsReport；
@@ -212,7 +216,7 @@ function buildPackageEntries({
     return feedbackEntries(feedback)
   }
 
-  const settingsSummary = summarizeSettings(settings)
+  const settingsSummary = /** @type {any} */ (summarizeSettings(settings))
   settingsSummary.导出时间 = now.toISOString()
 
   // 报错清单**脱敏后才交出去**：`buildDiagnosticsReport` 会把它原样写进 txt，
@@ -226,6 +230,7 @@ function buildPackageEntries({
     rendererInfo: { ...(rendererInfo || {}), version, errors: safeErrors }
   })
 
+  const fbScreenshots = feedback && Array.isArray(feedback.screenshots) ? feedback.screenshots : []
   return [
     ...feedbackEntries(feedback),
     { name: 'README.txt', data: buildReadme({
@@ -234,7 +239,7 @@ function buildPackageEntries({
       now,
       counts,
       withFeedback: !!(feedback && typeof feedback === 'object'),
-      screenshotCount: Array.isArray(feedback && feedback.screenshots) ? feedback.screenshots.length : 0
+      screenshotCount: fbScreenshots.length
     }) },
     { name: '诊断报告.txt', data: reportText },
     {
@@ -267,7 +272,9 @@ function buildPackageEntries({
   ]
 }
 
-/** 界面报错：消息与栈里可能夹着数字（学号、条数），过一遍兜底扫描 */
+/** 界面报错：消息与栈里可能夹着数字（学号、条数），过一遍兜底扫描
+ * @param {any} errors
+ */
 function scrubErrors(errors) {
   if (!Array.isArray(errors)) return []
   return errors.map((e) => {
@@ -294,11 +301,14 @@ function scrubErrors(errors) {
  * 截图按 `data:image/...;base64,` 解码。解码不了的**不写一个坏文件进去**，
  * 而是在 反馈.txt 末尾加一行说明 —— 用户回看时能知道少了一张，
  * 而不是打开一个打不开的 png。
+ * @param {any} feedback
  */
 function feedbackEntries(feedback) {
   if (!feedback || typeof feedback !== 'object') return []
-  const shots = Array.isArray(feedback.screenshots) ? feedback.screenshots : []
+  const shots = /** @type {any[]} */ (Array.isArray(feedback.screenshots) ? feedback.screenshots : [])
+  /** @type {any[]} */
   const out = []
+  /** @type {any[]} */
   const failed = []
   shots.forEach((dataUrl, i) => {
     const parsed = decodeDataUrl(dataUrl)
@@ -317,7 +327,9 @@ function feedbackEntries(feedback) {
   return [{ name: '反馈.txt', data: header.join('\n') + text + '\n' }, ...out]
 }
 
-/** `data:image/png;base64,xxxx` → { ext, buffer }；不是图片就是 null */
+/** `data:image/png;base64,xxxx` → { ext, buffer }；不是图片就是 null
+ * @param {any} dataUrl
+ */
 function decodeDataUrl(dataUrl) {
   const m = /^data:image\/([a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(String(dataUrl || ''))
   if (!m) return null
@@ -332,6 +344,7 @@ function decodeDataUrl(dataUrl) {
   }
 }
 
+/** @param {any} value */
 function json(value) {
   try {
     return JSON.stringify(value, null, 2)
@@ -346,7 +359,7 @@ function json(value) {
  * `withFeedback` 是**实现一直在返回、类型原先漏了**的（带了反馈内容 → 文件名与 README 都要变）。
  *
  * @param {Record<string, any>} [opts] 与 buildPackageEntries 收的是同一袋（多了 now/version/feedback）
- * @returns {{ fileName:string, entries:Array, buffer:Buffer, withFeedback:boolean }}
+ * @returns {{ fileName:string, entries:any[], buffer:Buffer, withFeedback:boolean }}
  */
 function buildDiagnosticPackage(opts = {}) {
   const now = opts.now instanceof Date ? opts.now : new Date()

@@ -50,11 +50,13 @@ const LICENSE_FILE = 'license.json'
  * 两档收敛：原 pro/flagship/team 激活码由 LEGACY_TIER_ALIAS 归一化到 standard，不失效。
  */
 const VALID_TIERS = ['basic', 'standard']
+/** @type {Record<string, string>} */
 const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standard' }
 /** 合法产品。激活码必须带 product；旧码（无 product）一律作废。 */
 const VALID_PRODUCTS = ['counselor', 'cadre']
 
 /** 内置公钥。genkeys 生成一次后提交（scripts/license-keys/private.pem 永不入库） */
+/** @type {string|null} */
 let PUBLIC_PEM = null
 function publicKey() {
   if (PUBLIC_PEM) return PUBLIC_PEM
@@ -64,6 +66,7 @@ function publicKey() {
 
 /* ────────────────────────── base64url ────────────────────────── */
 
+/** @param {any} s */
 function fromBase64Url(s) {
   const b64 = String(s).replace(/-/g, '+').replace(/_/g, '/')
   const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4))
@@ -74,6 +77,7 @@ function fromBase64Url(s) {
  * 净化激活码：只去掉空白（空格/换行/制表）。
  * 注意**不能**删连字符 —— base64url 字符集里 '-' 是合法字符（代替 '+'），
  * 删了它签名会解码错位。分段展示用空格，粘贴后这里合并回一整串。
+ * @param {any} code
  */
 function normalizeCode(code) {
   return String(code || '').replace(/\s+/g, '')
@@ -94,7 +98,7 @@ function normalizeCode(code) {
  */
 function localDate(d = new Date()) {
   const t = (d instanceof Date) ? d : new Date(d)
-  const p = (n) => String(n).padStart(2, '0')
+  const p = (/** @type {any} */ n) => String(n).padStart(2, '0')
   return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`
 }
 
@@ -166,6 +170,7 @@ function verifyLicense(code, deps = {}) {
 
 /* ────────────────────────── 落盘与状态 ────────────────────────── */
 
+/** @param {any} userDataDir */
 function licensePath(userDataDir) {
   return path.join(userDataDir, LICENSE_FILE)
 }
@@ -187,6 +192,7 @@ function licensePath(userDataDir) {
  * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, revoked?:any,
  *   device?:any, product?:string}} [deps]
  *   测试注入用，与 activateLicense 同一套
+ * @param {any} userDataDir
  */
 function loadLicense(userDataDir, deps = {}) {
   const fsImpl = deps.fsImpl || fs
@@ -247,7 +253,7 @@ function loadLicense(userDataDir, deps = {}) {
   // 查之前**归一**（审计 L3）：名单是人写的，可能带空格/大小写不一，
   // 精确认字会让本该吊销的激活码静默放行。两侧同源走 normalizeLicId。
   const revoked = deps.revoked || loadRevokedIds(userDataDir)
-  if (revoked.has(normalizeLicId(v.licenseInfo.lic))) {
+  if (revoked.has(normalizeLicId((/** @type {any} */ (v)).licenseInfo.lic))) {
     return {
       activated: false,
       reason: '此激活码已被吊销，请联系开发者',
@@ -268,9 +274,13 @@ function loadLicense(userDataDir, deps = {}) {
  * @param {string} code 原始激活码 —— 必须存下来，否则下次开机无从复验签名
  * @param {{fingerprint?:string, parts?:any}|null} [device] 激活时本机设备身份；存进文件用于
  *                          后续"是不是同一台机器"的判定。缺省（老调用/测试）则不写。
+ * @param {any} userDataDir
+ * @param {any} tier
+ * @param {any} licenseInfo
  */
 function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', device = null) {
   const p = licensePath(userDataDir)
+  /** @type {Record<string, any>} */
   const data = {
     schemaVersion: 1,
     activated: true,
@@ -303,6 +313,8 @@ function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', dev
  * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, device?:any, product?:string}} [deps] device 测试可注入；
  *                         缺省则现场采集本机设备身份
  * @returns {{ok:boolean, tier?:string, licenseInfo?:object, filePath?:string, reason?:string}}
+ * @param {any} userDataDir
+ * @param {any} code
  */
 function activateLicense(userDataDir, code, deps = {}) {
   const v = verifyLicense(code, deps)
@@ -314,7 +326,10 @@ function activateLicense(userDataDir, code, deps = {}) {
   return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs, code, device)
 }
 
-/** 状态查询（启动/渲染层每次刷新用） */
+/** 状态查询（启动/渲染层每次刷新用）
+ * @param {any} userDataDir
+ * @param {any} deps
+ */
 function licenseStatus(userDataDir, deps = {}) {
   const st = loadLicense(userDataDir, deps)
   const trial = trialStatus(userDataDir, Date.now(), deps.fsImpl || fs)
@@ -334,8 +349,8 @@ function licenseStatus(userDataDir, deps = {}) {
     tier: st.tier,
     trialActive: false,
     trialEndAt: '',
-    licenseInfo: st.licenseInfo,
-    expiresAt: st.licenseInfo.exp,
+    licenseInfo: (/** @type {any} */ (st)).licenseInfo,
+    expiresAt: (/** @type {any} */ (st)).licenseInfo.exp,
     filePath: st.filePath
   }
 }

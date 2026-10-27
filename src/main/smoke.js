@@ -45,9 +45,11 @@ const MARKER_KEY = 'edu-workbench:smoke'
  * `getElementById('app')` 是 null，localStorage 直接**拒绝访问**
  * （Access is denied for this document），所有检查假失败。
  * 换成轮询"#app 在不在"之后，问题就不存在了 —— 那才是真正要等的信号。
+ * @param {any} wc
+ * @param {any} timeout
  */
 function waitForApp (wc, timeout) {
-  const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+  const sleep = (/** @type {any} */ ms) => new Promise(r => setTimeout(r, ms))
   const deadline = Date.now() + timeout
   return (async () => {
     while (Date.now() < deadline) {
@@ -60,7 +62,10 @@ function waitForApp (wc, timeout) {
   })()
 }
 
-/** 在渲染层里跑一小段代码，把异常也当结果带回来（不让它炸掉整个自检） */
+/** 在渲染层里跑一小段代码，把异常也当结果带回来（不让它炸掉整个自检）
+ * @param {any} wc
+ * @param {any} code
+ */
 async function evalInPage (wc, code) {
   try {
     return await wc.executeJavaScript(code, true)
@@ -79,6 +84,7 @@ async function evalInPage (wc, code) {
 async function runSmoke ({ app, getWindow, userDataDir }) {
   const phase = String(process.env.EDU_SMOKE || '')
   const started = Date.now()
+  /** @type {Record<string, any>} */
   const report = {
     ok: false,
     phase,

@@ -46,6 +46,7 @@ const MASK = '[已脱敏]'
  * 一条读得出来的记录。
  *
  * 单字姓名整个打成 `*`：保留它就等于没打码（一个姓氏也是姓名）。
+ * @param {any} name
  */
 function maskName(name) {
   const s = String(name == null ? '' : name).trim()
@@ -59,6 +60,7 @@ function maskName(name) {
  *
  * 六位及以下整个打掉 —— 学号普遍是 8~12 位，"留头留尾"对短号来说什么也没挡住
  * （"202401" 变成 "2024*1"，剩下五位仍然能对号入座）。
+ * @param {any} no
  */
 function maskStudentNo(no) {
   const s = String(no == null ? '' : no).trim()
@@ -67,7 +69,9 @@ function maskStudentNo(no) {
   return `${s.slice(0, 4)}${'*'.repeat(s.length - 6)}${s.slice(-2)}`
 }
 
-/** 手机号：留头 3 位 + 尾 4 位。13812345678 → 138****5678 */
+/** 手机号：留头 3 位 + 尾 4 位。13812345678 → 138****5678
+ * @param {any} phone
+ */
 function maskPhone(phone) {
   const s = String(phone == null ? '' : phone).trim()
   if (!s) return ''
@@ -75,7 +79,9 @@ function maskPhone(phone) {
   return `${s.slice(0, 3)}${'*'.repeat(s.length - 7)}${s.slice(-4)}`
 }
 
-/** 身份证号：只留前 6 位（地址码）与后 4 位 */
+/** 身份证号：只留前 6 位（地址码）与后 4 位
+ * @param {any} id
+ */
 function maskIdCard(id) {
   const s = String(id == null ? '' : id).trim().replace(/\s+/g, '')
   if (!s) return ''
@@ -96,6 +102,7 @@ const RE_LONG_DIGITS = /\b\d{8,}\b/g
  * 这是**最后一道网**，用在两处：字段名认不出来的值，以及 target / detail
  * 这类本身就是拼出来的字符串。宁可把一串八位数字多打一次码（比如某个统计
  * 数字），也不能让学号因为"字段名没认出来"整串漏出去。
+ * @param {any} text
  */
 function maskText(text) {
   return String(text == null ? '' : text)
@@ -134,7 +141,10 @@ const LABEL_RULES = [
   ['content', /内容|备注|说明|情况|记录|地址|住址|宿舍|成绩|分数|处分|心理|家庭|银行卡|困难|资助|描述|原因/]
 ]
 
-/** 字段 → 'idcard' | 'phone' | 'studentno' | 'name' | 'content' | '' */
+/** 字段 → 'idcard' | 'phone' | 'studentno' | 'name' | 'content' | ''
+ * @param {any} field
+ * @param {any} label
+ */
 function classifyField(field, label) {
   const key = String(field == null ? '' : field)
   const lbl = String(label == null ? '' : label)
@@ -148,6 +158,8 @@ function classifyField(field, label) {
  *
  * 认不出来的字段走 `maskText` 而不是原样放行 —— 这是"默认不导出"那句
  * 在代码里的样子：只有**通过兜底扫描仍然不变的值**才会原样出现在报告里。
+ * @param {any} value
+ * @returns {any}
  */
 function desensitizeValue(value, { field = '', label = '' } = {}) {
   if (value == null) return value
@@ -155,6 +167,7 @@ function desensitizeValue(value, { field = '', label = '' } = {}) {
     // 对象 / 数组（如 tags: ['a','b']）逐项处理，不整体 JSON.stringify ——
     // 串起来再打码会把各段之间的边界抹掉，身份证号可能跨段被漏掉。
     if (Array.isArray(value)) return value.map((v) => desensitizeValue(v, { field, label }))
+    /** @type {Record<string, any>} */
     const out = {}
     for (const [k, v] of Object.entries(value)) out[k] = desensitizeValue(v, { field: k })
     return out
@@ -182,9 +195,12 @@ function desensitizeValue(value, { field = '', label = '' } = {}) {
  */
 const EXPORTED_LOG_KEYS = ['id', 'timestamp', 'actor', 'module', 'action', 'target', 'count', 'source']
 
-/** 一条操作日志 → 可以写进导出文件的副本（不改原对象） */
+/** 一条操作日志 → 可以写进导出文件的副本（不改原对象）
+ * @param {any} entry
+ */
 function desensitizeLog(entry) {
   if (!entry || typeof entry !== 'object') return null
+  /** @type {Record<string, any>} */
   const out = {}
   for (const k of EXPORTED_LOG_KEYS) {
     if (entry[k] !== undefined) out[k] = entry[k]
@@ -202,10 +218,11 @@ function desensitizeLog(entry) {
   }
 
   // diff / before / after：三者同源，字段名与 label 留着，值按字段归类处理。
+  /** @type {Record<string, any>} */
   const labels = {}
   if (Array.isArray(entry.diff)) {
     for (const d of entry.diff) if (d && d.field) labels[d.field] = d.label
-    out.diff = entry.diff.map((d) => {
+    out.diff = entry.diff.map((/** @type {any} */ d) => {
       if (!d || typeof d !== 'object') return { field: '', label: '', old: MASK, new: MASK }
       const opts = { field: d.field, label: d.label }
       return { field: d.field, label: d.label, old: desensitizeValue(d.old, opts), new: desensitizeValue(d.new, opts) }
@@ -214,6 +231,7 @@ function desensitizeLog(entry) {
   for (const side of ['before', 'after']) {
     const src = entry[side]
     if (!src || typeof src !== 'object') continue
+    /** @type {Record<string, any>} */
     const dst = {}
     for (const [k, v] of Object.entries(src)) dst[k] = desensitizeValue(v, { field: k, label: labels[k] })
     out[side] = dst
@@ -221,7 +239,9 @@ function desensitizeLog(entry) {
   return out
 }
 
-/** 一批日志 → 可以导出的副本（坏条目直接丢掉，不进包也不报错） */
+/** 一批日志 → 可以导出的副本（坏条目直接丢掉，不进包也不报错）
+ * @param {any} logs
+ */
 function desensitizeLogs(logs) {
   if (!Array.isArray(logs)) return []
   return logs.map(desensitizeLog).filter(Boolean)
