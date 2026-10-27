@@ -80,6 +80,7 @@ function modelRoots() {
  *   · 删除按钮该不该出现 —— 只有**下载副本**可删，随包的是只读资源；
  *   · 删掉之后档位还能不能用 —— 随包副本还在就依然可用，只是回到只读那份。
  */
+/** @param {any} tier */
 function installDetailFor(tier) {
   const loc = locateTier(tier, modelRoots())
   const bundled = loc.roots.find(r => r.dir === bundledModelsDir()) || { path: null }
@@ -165,6 +166,7 @@ async function getManifest() {
 // 下载器（断点续传 + 302 跟随 + SHA 校验）
 // ---------------------------------------------------------------------------
 
+/** @param {any} ms */
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)) }
 
 /**
@@ -177,6 +179,7 @@ const DEFAULT_HEADERS = {
   Referer: 'https://modelscope.cn/'
 }
 
+/** @param {any} url */
 function httpRequest(url, { method = 'GET', headers = {}, timeoutMs = 30000 } = {}) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https:') ? https : http
@@ -184,6 +187,7 @@ function httpRequest(url, { method = 'GET', headers = {}, timeoutMs = 30000 } = 
     // 正文要流好几分钟，总时长不能管到 body；它管的是"对方连 DNS/TLS/首字节都
     // 拖着"的挂死。首字节之后的慢滴另有 req.setTimeout 空闲超时兜着。
     let settled = false
+    /** @type {(err: any, val?: any) => void} */
     const finish = (err, val) => {
       if (settled) return
       settled = true
@@ -213,6 +217,10 @@ function httpRequest(url, { method = 'GET', headers = {}, timeoutMs = 30000 } = 
  *     真被替换时可能连最后那道都过不去。
  *   · 其它协议（`file:` / `data:` / `ftp:`）是解析异常，不该被当成普通下载跟。
  */
+/**
+ * @param {any} location
+ * @param {any} baseUrl
+ */
 function resolveRedirectTarget(location, baseUrl) {
   let next
   try {
@@ -229,7 +237,12 @@ function resolveRedirectTarget(location, baseUrl) {
   return next.toString()
 }
 
-/** 跟随重定向（保留 Range），返回最终 2xx/4xx 响应 */
+/**
+ * 跟随重定向（保留 Range），返回最终 2xx/4xx 响应
+ * @param {any} url
+ * @param {any} headers
+ * @param {any} redirectsLeft
+ */
 async function resolveWithRedirects(url, headers, redirectsLeft) {
   const res = await httpRequest(url, { headers })
   if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirectsLeft > 0) {
@@ -246,7 +259,7 @@ async function resolveWithRedirects(url, headers, redirectsLeft) {
  * 下载单个文件到 destFile（.part 续传）。
  *
  * @param {string} sourceUrl @param {string} destFile
- * @param {{onProgress?:Function, expectedSha?:string, expectedBytes?:number, retries?:number, shouldStop?:null|(()=>boolean)}} [o]
+ * @param {{onProgress?:Function, expectedSha?:string|null, expectedBytes?:number, retries?:number, shouldStop?:null|(()=>boolean)}} [o]
  *   expectedBytes = 档位声明的文件字节数（ModelRegistry.sizeBytes）。它有两处用途：
  *   开工前判断"残档是不是已经完整"（避免 416 死档）与下载中的体积上限。
  * @returns {Promise<{ok:boolean, sha256?:string, bytes?:number, total?:number}>}
@@ -279,6 +292,7 @@ async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, expec
  * 续传场景必须用它，不能用"边收边 hash"：那样只覆盖本次新到的字节（见 downloadAttempt）。
  * 470MB 约 1-2 秒，相对几分钟的下载可忽略。
  */
+/** @param {any} file */
 function sha256File(file) {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256')
@@ -289,6 +303,12 @@ function sha256File(file) {
   })
 }
 
+/**
+ * @param {any} sourceUrl
+ * @param {any} destFile
+ * @param {{onProgress?:Function, expectedSha?:string|null, expectedBytes?:number,
+ *   shouldStop?:null|(()=>boolean), retried?:boolean}} o
+ */
 async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, expectedBytes = 0, shouldStop = null, retried = false }) {
   const partFile = destFile + '.part'
   /**
@@ -385,7 +405,7 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, e
     let received = start
     let failed = false
 
-    res.on('data', (chunk) => {
+    res.on('data', (/** @type {any} */ chunk) => {
       // F7：下载中用户点了取消 —— 就地掐断流。.part 保留：断点续传的起点，
       // 下次下载接着这里继续，而不是把已收的字节全扔掉。
       if (typeof shouldStop === 'function' && shouldStop()) {
@@ -421,12 +441,12 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, e
         })
       }
     })
-    res.on('error', (err) => {
+    res.on('error', (/** @type {any} */ err) => {
       failed = true
       out.destroy()
       reject(err)
     })
-    out.on('error', (err) => {
+    out.on('error', (/** @type {any} */ err) => {
       failed = true
       res.destroy()
       reject(err)
@@ -494,6 +514,7 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, e
  * 这里登记"旧文件名 → 档位"，listModels 时若检测到旧文件存在，如实标记 legacy，
  * 渲染层据此提示"检测到旧版模型文件，请下载新版 Qwen3 模型，旧文件可删除"。
  */
+/** @type {Record<string, string[]>} */
 const LEGACY_MODEL_FILES = {
   plus: ['qwen2.5-3b-instruct-q4_k_m.gguf'],
   strong: ['qwen2.5-7b-instruct-q4_k_m.gguf']
@@ -535,7 +556,7 @@ function legacyModelsInfo() {
 async function listModels() {
   const manifest = await getManifest()
   const scanned = scanTiers(modelRoots())
-  const byTier = new Map((manifest.models || []).map((m) => [m.tier || m.id, m]))
+  const byTier = new Map((manifest.models || []).map((/** @type {any} */ m) => [m.tier || m.id, m]))
 
   // 反向核对：清单登记了档位表里没有的档位，说明两份定义被人为改歪了 —— 留痕但不出现在界面
   for (const id of byTier.keys()) {
@@ -546,10 +567,10 @@ async function listModels() {
 
   const out = TIERS.map((t) => {
     const m = byTier.get(t.id) || null
-    const local = scanned.find((s) => s.id === t.id)
+    const local = /** @type {any} */ (scanned.find((/** @type {any} */ s) => s.id === t.id))
     // v2.4：旧版模型文件是否残留在下载目录（换档后孤儿，需提示清理/替换）
     let legacyPath = null
-    const legacyNames = LEGACY_MODEL_FILES[t.id]
+    const legacyNames = LEGACY_MODEL_FILES[/** @type {string} */ (t.id)]
     if (legacyNames && legacyNames.length) {
       const dir = path.join(userModelsDir(), t.id)
       for (const name of legacyNames) {
@@ -635,6 +656,7 @@ async function cleanupLegacyModels({ rm = fs.rmSync } = {}) {
 }
 
 /** 下载模型档位到 userData/models/<tier>/；同一时间只允许一个下载 */
+/** @type {any} */
 let currentDownload = null
 
 /**
@@ -658,11 +680,12 @@ function isDownloading() {
  */
 async function downloadModel(id, { onProgress } = {}) {
   // 文件名/落点取自档位表，不取自清单 —— 清单只负责"从哪下"（见 FALLBACK_MANIFEST 注释）。
+  /** @type {any} */
   const tier = getTierMeta(id)
   if (!tier) throw new Error(`未知档位：${id}`)
 
   const manifest = await getManifest()
-  const m = (manifest.models || []).find((x) => (x.tier || x.id) === id)
+  const m = (manifest.models || []).find((/** @type {any} */ x) => (x.tier || x.id) === id)
   if (!m || !m.urls || !m.urls.length) throw new Error(`模型 ${id} 暂无可用下载地址`)
   if (currentDownload) throw new Error('已有模型正在下载，请稍候')
 
@@ -676,6 +699,7 @@ async function downloadModel(id, { onProgress } = {}) {
     // 多源自动切换：按清单 urls 顺序逐个尝试（hf-mirror → 魔搭 → HF 官方）。
     // 断点续传的 .part 跨源共享（源内容不一致时最终 SHA 校验会删残档换源重试，不产生坏文件）。
     let lastErr = null
+    /** @type {any} */
     let result = null
     for (const url of m.urls) {
       try {
@@ -734,6 +758,10 @@ function cancelDownload() {
  * 的竞态吃掉；真删不掉时把最后一次错误原样返回，由调用方如实转述。
  * 非占用类错误不重试，直接返回。
  */
+/**
+ * @param {any} dir
+ * @param {any} rm
+ */
 async function removeDirWithRetry(dir, rm, { attempts = 4, delayMs = 250 } = {}) {
   let last = null
   for (let i = 0; i < attempts; i++) {
@@ -750,7 +778,11 @@ async function removeDirWithRetry(dir, rm, { attempts = 4, delayMs = 250 } = {})
   return last
 }
 
-/** 把删除失败翻译成用户能照做的说法（原始报错保留在后面） */
+/**
+ * 把删除失败翻译成用户能照做的说法（原始报错保留在后面）
+ * @param {any} err
+ * @param {any} tier
+ */
 function rmFailureMessage(err, tier) {
   const code = (err && err.code) || ''
   const detail = (err && err.message) || String(err)
@@ -784,6 +816,7 @@ function rmFailureMessage(err, tier) {
  *          released?:boolean, current?:string|null, bundled?:boolean, error?:string}>}
  */
 async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
+  /** @type {any} */
   const tier = getTierMeta(id)
   if (!tier) return { ok: false, deleted: false, error: `未知档位：${id}` }
 
@@ -841,8 +874,8 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
  * 依赖写成**一条内联形状**：原先按位置参数写了几条 `@param`，而函数只收**一个**对象，
  * 于是 TS 报「没有名为 netGuard / getLicenseStatus 的参数」，`release` 还被错配成整个对象。
  *
- * @param {{ipcMain?:{handle:(channel:string, fn:Function)=>void}, assertTrusted?:Function,
- *   release?:Function, netGuard?:any, getLicenseStatus?:Function}} o
+ * @param {{ipcMain:any, assertTrusted:Function,
+ *   release?:Function, netGuard?:any, getLicenseStatus?:any}} o
  *   release 是删除前的会话释放钩子（index.js 传 llmEngine.releaseTierForRemoval）——
  *   不传也能跑，但删除正在使用的档位会因文件被映射而失败，功能就是坏的；
  *   netGuard 是联网开关（批次八 · 8B），不传就是不管，`models:download` 是唯一用到它的地方；
@@ -857,14 +890,14 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
    * 主进程读 `.id` 而**从未成功过**，且失败表现是"缺少档位 id"——像是参数校验，
    * 不像契约漂移，很难查到。两侧契约再次漂移时不该又变成一次静默失效。
    */
-  const pickId = (payload) => {
+  const pickId = (/** @type {any} */ payload) => {
     const raw = typeof payload === 'string' || typeof payload === 'number'
       ? String(payload)
       : String((payload && payload.id) || '')
     return raw || ''
   }
 
-  ipcMain.handle('models:list', async (event) => {
+  ipcMain.handle('models:list', async (/** @type {any} */ event) => {
     assertTrusted(event)
     try {
       return await listModels()
@@ -874,12 +907,12 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
   })
 
   // F7：取消当前下载。任何来源都可以调（取消不是"发起"，没有档位/联网闸门可绕）
-  ipcMain.handle('models:cancel', (event) => {
+  ipcMain.handle('models:cancel', (/** @type {any} */ event) => {
     assertTrusted(event)
     return { ok: true, canceled: cancelDownload() }
   })
 
-  ipcMain.handle('models:download', async (event, payload) => {
+  ipcMain.handle('models:download', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const id = pickId(payload)
     if (!id) return { ok: false, error: '缺少模型 id' }
@@ -904,7 +937,7 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     const sender = event.sender
     try {
       return await downloadModel(id, {
-        onProgress: (p) => {
+        onProgress: (/** @type {any} */ p) => {
           if (!sender.isDestroyed()) sender.send('models:progress', { id, ...p })
         }
       })
@@ -913,7 +946,7 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     }
   })
 
-  ipcMain.handle('models:delete', async (event, payload) => {
+  ipcMain.handle('models:delete', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const id = pickId(payload)
     if (!id) return { ok: false, error: '缺少模型 id' }
@@ -924,7 +957,7 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     }
   })
 
-  ipcMain.handle('models:cleanupLegacy', async (event) => {
+  ipcMain.handle('models:cleanupLegacy', async (/** @type {any} */ event) => {
     assertTrusted(event)
     try {
       return await cleanupLegacyModels()
@@ -942,7 +975,7 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
    * 而"打开一个目录"这件事只有这一个调用点，单独一个 handler 反而更好审。
    * （`docs:*` 那套有自己的 documents/ 边界，见 main/docsIpc.js。）
    */
-  ipcMain.handle('models:openDir', async (event) => {
+  ipcMain.handle('models:openDir', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const dir = userModelsDir()
     try {
