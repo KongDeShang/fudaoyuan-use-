@@ -38,15 +38,15 @@
  * **空词表返回永不匹配的正则**，不是 `new RegExp('')` —— 后者匹配一切，
  * 是最坏的失败方式：留白的域会去截走所有别人的问题（tests/entities.test.js 钉住这条）。
  */
-export function termsToRegex(words) {
+export function termsToRegex(/** @type {any} */ words) {
   const escaped = (words || [])
     .filter(Boolean)
-    .map(w => String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .map((/** @type {any} */ w) => String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .filter(Boolean)
   if (!escaped.length) return /(?!)/ // 永不匹配
   // 长词在前：正则交替在同一位置会取先匹配的分支，长词优先能少踩一次
   // 「平均」抢在「平均分」前面的坑（对 test 无影响，但抽取与将来高亮要用）
-  escaped.sort((a, b) => b.length - a.length)
+  escaped.sort((/** @type {any} */ a, /** @type {any} */ b) => b.length - a.length)
   return new RegExp(escaped.join('|'))
 }
 
@@ -263,12 +263,13 @@ export const ASKABLE_DOMAINS = Object.entries(DOMAINS)
   .map(([id]) => id)
 
 /** 取某个域的同义词；未登记的域返回空数组（调用方据此不匹配，而不是猜） */
-export function wordsOf(domain) {
-  const d = DOMAINS[domain]
+export function wordsOf(/** @type {any} */ domain) {
+  const d = (/** @type {any} */ (DOMAINS))[domain]
   return d && Array.isArray(d.words) ? d.words : []
 }
 
 /** 域是否已接入问一问 */
-export function isAskable(domain) {
-  return !!(DOMAINS[domain] && DOMAINS[domain].askable)
+export function isAskable(/** @type {any} */ domain) {
+  const d = (/** @type {any} */ (DOMAINS))[domain]
+  return !!(d && d.askable)
 }

@@ -49,6 +49,7 @@ const MAX_ITERATIONS = 5000000
 /** 盐与 IV 的长度也要卡：base64 解出一个几百 MB 的"盐"同样是内存炸弹。 */
 const MAX_SALT_BYTES = 64
 
+/** @param {any} bytes */
 function toBase64(bytes) {
   let s = ''
   const view = new Uint8Array(bytes)
@@ -56,6 +57,7 @@ function toBase64(bytes) {
   return btoa(s)
 }
 
+/** @param {any} str */
 function fromBase64(str) {
   const bin = atob(str)
   const out = new Uint8Array(bin.length)
@@ -68,12 +70,14 @@ export function isCryptoAvailable() {
   return typeof crypto !== 'undefined' && !!crypto.subtle && !!crypto.getRandomValues
 }
 
+/** @param {number} n */
 function randomBytes(n) {
   const buf = new Uint8Array(n)
   crypto.getRandomValues(buf)
   return buf
 }
 
+/** @param {any} password @param {any} salt @param {any} iterations */
 async function deriveKey(password, salt, iterations) {
   const material = await crypto.subtle.importKey(
     'raw',
@@ -92,7 +96,7 @@ async function deriveKey(password, salt, iterations) {
 }
 
 /** 判断一个已解析的 JSON 对象是不是本模块产出的加密备份信封。 */
-export function isEncryptedBackup(data) {
+export function isEncryptedBackup(/** @type {any} */ data) {
   return !!data && typeof data === 'object' && data.magic === MAGIC
 }
 
@@ -112,7 +116,7 @@ export function isEncryptedBackup(data) {
  * （本项目的第三条类型化定式，理由见 modelQuery.validateQuery）。
  * @returns {{ok:boolean, error?:string, iterations?:number, salt?:any, iv?:any}}
  */
-export function validateEnvelope(envelope) {
+export function validateEnvelope(/** @type {any} */ envelope) {
   if (!isEncryptedBackup(envelope)) return { ok: false, error: '不是加密备份文件' }
   const { kdf, cipher, ciphertext } = envelope
   if (!kdf?.salt || !kdf?.iterations || !cipher?.iv || !ciphertext) {
@@ -187,7 +191,7 @@ export async function encryptBackup(data, password) {
 
 /**
  * 解密备份。口令错误或文件被篡改都会抛错（GCM 认证标签校验失败）。
- * @param {Object} envelope - isEncryptedBackup() 通过的对象
+ * @param {any} envelope - isEncryptedBackup() 通过的对象
  * @param {string} password
  * @returns {Promise<Object>} 还原出的备份数据
  */

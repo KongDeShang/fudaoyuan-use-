@@ -61,6 +61,7 @@ const DEFAULT_TTL_MS = 60000
 const REFUSAL_TEXT = '「连接外部网络」是关闭的，这次请求没有发出去。'
 
 /** 读偏好：文件缺失、读不动、JSON 坏了、类型不对 —— 一律当"没开"。永不抛。 */
+/** @param {any} file @param {any} fs */
 function readPref(file, fs) {
   try {
     const raw = fs.readFileSync(file, 'utf8')
@@ -71,6 +72,7 @@ function readPref(file, fs) {
   }
 }
 
+/** @param {any} file @param {any} pref @param {any} fs */
 function writePref(file, pref, fs) {
   try {
     fs.writeFileSync(file, JSON.stringify(pref, null, 2), 'utf8')
@@ -123,6 +125,7 @@ function createNetGuard({
     return { enabled: isEnabled(), ttlMs, pending: [...pending.keys()] }
   }
 
+  /** @param {any} next */
   function setEnabled(next) {
     enabled = next === true
     // 关掉开关必须顺手把还活着的一次性放行清掉：否则"我刚关了它"之后
@@ -140,6 +143,7 @@ function createNetGuard({
     return { ok: true, enabled: isEnabled(), persisted: ok }
   }
 
+  /** @param {any} kind */
   function grantOnce(kind) {
     if (!NET_KINDS.includes(kind)) {
       return { ok: false, error: `不认识的网络动作：${String(kind)}` }
@@ -157,6 +161,7 @@ function createNetGuard({
    * handler 是原子的 —— 两次并发的 `models:download` 只会有一个拿到放行，
    * 另一个照常被拒。
    */
+  /** @param {any} kinds */
   function consumeOnce(kinds) {
     dropExpired()
     const list = Array.isArray(kinds) ? kinds : [kinds]
@@ -175,6 +180,7 @@ function createNetGuard({
    * @returns {null|{ok:false,reason:'net-off',kind:string,error:string}}
    *   放行时返回 null（照 `if (refusal) return refusal` 的写法用）。
    */
+  /** @param {any} kind */
   function refuseIfOff(kind) {
     if (isEnabled()) return null
     if (consumeOnce(kind)) return null

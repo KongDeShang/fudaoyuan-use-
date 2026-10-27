@@ -31,7 +31,7 @@ export function buildTimetableCreditResolver({
   fallbackTerm = ''
 } = {}) {
   const index = new Map()
-  for (const lesson of timetable || []) {
+  for (const lesson of /** @type {Array<any>} */ (timetable || [])) {
     const className = String(lesson?.className || '').trim()
     const course = normalizeCourseName(lesson?.course)
     const credit = Number(lesson?.credit)
@@ -42,7 +42,7 @@ export function buildTimetableCreditResolver({
     index.get(key).add(credit)
   }
 
-  return function resolveCredit(score) {
+  return function resolveCredit(/** @type {any} */ score) {
     if (!score) return null
     const className = String(score.className || classOf(score.studentName) || '').trim()
     const course = normalizeCourseName(score.subject || score.course)
@@ -59,9 +59,9 @@ export function buildTimetableCreditResolver({
  * 只认 courseId，或"学期 + 课程名/代码"的唯一匹配。旧成绩仍可在
  * `computeScoreStats` 里回退到自身学分与课表；这里不猜冲突课程。
  */
-export function buildCourseCreditResolver(courses) {
+export function buildCourseCreditResolver(/** @type {any} */ courses) {
   const index = buildCourseIndex(courses)
-  return function resolveCourseCredit(score) {
+  return function resolveCourseCredit(/** @type {any} */ score) {
     const course = findCourseForScore(index, score)
     if (!course) return null
     const credit = Number(course.credit)
