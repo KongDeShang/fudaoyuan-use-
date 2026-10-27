@@ -43,6 +43,7 @@
   "src/main/policyIpc.js",
   "src/main/preUpdateBackup.js",
   "src/main/recordFilesIpc.js",
+  "src/main/recoverScan.js",
   "src/main/reportIpc.js",
   "src/main/singleInstance.js",
   "src/main/smtpStore.js",

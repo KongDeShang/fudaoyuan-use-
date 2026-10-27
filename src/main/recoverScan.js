@@ -73,6 +73,7 @@ const KIND_PRE_UPDATE = 'pre-update' // pre-update-*.bak：更新前那一份
 const MAX_CANDIDATES = 20
 
 /** 这份文件是不是本应用写出来的备份？是就给出它是哪一类（不是就 null） */
+/** @param {any} name */
 function classifyRecoverableName(name) {
   const n = String(name == null ? '' : name)
   if (n === LATEST_BACKUP_NAME) return { kind: KIND_LATEST }
@@ -97,6 +98,7 @@ function classifyRecoverableName(name) {
  *
  * @returns {{arrays:number, rows:number, top:Array<{key:string,n:number}>}}
  */
+/** @param {any} data */
 function summarize(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { arrays: 0, rows: 0, top: [] }
   const entries = []
@@ -118,6 +120,7 @@ function summarize(data) {
  * 目录不存在、读不了一律返回空数组：这不是错误，"这台机器上没有备份"
  * 本来就是常态，让调用方去区分"目录不存在"和"目录空"只会多一处分支。
  */
+/** @param {any} dir */
 function listRecoverableFiles(dir, { fs = nodeFs } = {}) {
   let names
   try {
@@ -210,12 +213,12 @@ function createRecoveryTokens() {
   let seq = 0
   const map = new Map()
   return {
-    issue(entry) {
+    issue(/** @type {any} */ entry) {
       const token = `r${++seq}`
       map.set(token, { dir: entry.dir, name: entry.name })
       return token
     },
-    peek(token) {
+    peek(/** @type {any} */ token) {
       return map.get(String(token == null ? '' : token)) || null
     },
     clear() {
@@ -291,7 +294,7 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFileA
       result.items = result.items.map(item => ({ ...item, token: tokens.issue(item) }))
       return result
     },
-    read(token) {
+    read(/** @type {any} */ token) {
       return readRecoverableByToken(tokens, token, { dirs: dirsOf(), readFile, fs })
     }
   }
@@ -315,16 +318,17 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFileA
  */
 function registerRecoverIpc({ ipcMain, assertTrusted, dirs, readFile = readBackupFile, fs = nodeFs, limit } = {}) {
   const scanner = createRecoveryScan({ dirs, readFile, fs, limit })
+  const main = /** @type {any} */ (ipcMain)
 
-  ipcMain.handle('backup:scanRecoverable', async (event) => {
-    assertTrusted(event)
+  main.handle('backup:scanRecoverable', async (/** @type {any} */ event) => {
+    /** @type {any} */ (assertTrusted)(event)
     // 扫不动（目录权限等）也不该让界面停在那儿：每一项读不出来的原因都在 items 里，
     // 整个扫描本身没有"失败"这一说 —— 最坏情况是 items 为空 + dirs 里写着看过哪儿。
     return { ok: true, ...(await scanner.scan()) }
   })
 
-  ipcMain.handle('backup:readRecoverable', (event, token) => {
-    assertTrusted(event)
+  main.handle('backup:readRecoverable', (/** @type {any} */ event, /** @type {any} */ token) => {
+    /** @type {any} */ (assertTrusted)(event)
     return scanner.read(token)
   })
 }
