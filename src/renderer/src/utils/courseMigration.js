@@ -21,6 +21,7 @@ import {
 } from './courseModel'
 import { termOf } from './term'
 
+/** @param {any} value */
 function positiveNumber(value) {
   const n = Number(value)
   return Number.isFinite(n) && n > 0 ? n : null
@@ -40,9 +41,12 @@ export function bootstrapCourses(data = {}) {
   }
 
   const groups = new Map()
+  /** @type {string[]} */
   const scoreGroup = []
+  /** @type {string[]} */
   const lessonGroup = []
 
+  /** @param {{name:any, term:any, code:any}} o */
   function ensureGroup({ name, term, code }) {
     const normalized = normalizeCourseName(name)
     if (!normalized) return ''

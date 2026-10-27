@@ -29,6 +29,7 @@
  * 短名先试的话，扫到「小」时「小明」就先把这一截吃掉了。
  *
  * @param {string[]} names 全部姓名（可重复，内部去重）
+ * @param {Function|null} [lookup] 姓名 → 学生对象的查表（缺省回填姓名本身）
  * @returns {{names: string[], map: Map<string, any>}}
  */
 export function buildNameIndex(names, lookup = null) {
@@ -111,8 +112,9 @@ export function linkifyNames(text, index) {
  * 每个学生一条、标签带上姓名：同名同姓的两个人只写「打开档案」的话，
  * 用户点开才发现是另一个人的档案 —— 标签里带名字，点之前就知道会开到谁。
  */
-export function studentProfileRefs(students, section = '') {
-  return (students || []).filter(s => s && s.id).map(s => {
+export function studentProfileRefs(/** @type {any} */ students, section = '') {
+  return (students || []).filter((/** @type {any} */ s) => s && s.id).map((/** @type {any} */ s) => {
+    /** @type {any} */
     const ref = { label: `打开 ${s.name} 的档案`, route: '/students', studentId: String(s.id), studentName: String(s.name || '') }
     if (section) ref.section = section
     return ref
@@ -126,7 +128,8 @@ export function studentProfileRefs(students, section = '') {
  * 之后，下一个动作十有八九是"那我们班呢"。目标页读 `route.query.class` 自动展开
  * （Students.vue / Scores.vue），所以这里只负责把班名放进 query。
  */
-export function classRefs(students, kind = 'students') {
+export function classRefs(/** @type {any} */ students, kind = 'students') {
+  /** @type {string[]} */
   const seen = []
   for (const s of students || []) {
     const c = String((s && s.class) || '').trim()

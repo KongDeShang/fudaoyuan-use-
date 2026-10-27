@@ -34,7 +34,7 @@ import { checkInvariants } from './invariants'
  * @param {string} conclusionText 规则层结论的纯文本
  * @param {object} [opts]
  * @param {string[]} [opts.entities] 这次事实里允许出现的学生/班级名
- * @returns {{text:string, numbers:Array, entities:string[]}}
+ * @returns {{text:string, numbers:Array<any>, entities:string[]}}
  */
 export function buildAuthority(conclusionText, { entities = [] } = {}) {
   const text = String(conclusionText || '')
@@ -52,6 +52,7 @@ export function buildAuthority(conclusionText, { entities = [] } = {}) {
 }
 
 /** 值相同即算同一个数（15 与 15.0 是同一个），单位另算 */
+/** @param {any} a @param {any} b */
 function sameValue(a, b) {
   return Number.isFinite(a) && Number.isFinite(b) && a === b
 }
@@ -62,10 +63,10 @@ function sameValue(a, b) {
  * 参数写成「可缺省」是与实现对上的：签名里是 `= {}`，空调用会得到一份空结果，
  * 不会抛。类型上照实说，就能让 TS 去管**属性名写错**这类真问题（下面 authority.numbers 就是它抓的）。
  *
- * @param {{text?:string, authority?:{text?:string, numbers?:Array, entities?:string[]}, knownEntities?:string[]}} [o]
+ * @param {{text?:string, authority?:{text?:string, numbers?:Array<any>, entities?:string[]}, knownEntities?:string[]}} [o]
  *   text 模型生成的文本；authority 是 buildAuthority() 的产出；
  *   knownEntities 是数据里**全部**名字（用来发现「提到了不在本次事实里的人」）
- * @returns {{issues:Array, assertions:Array}}
+ * @returns {{issues:Array<any>, assertions:Array<any>}}
  */
 export function verifyNarration({ text, authority, knownEntities = [] } = {}) {
   const t = String(text || '')
@@ -122,7 +123,7 @@ export function verifyNarration({ text, authority, knownEntities = [] } = {}) {
  *
  * @returns {{text:string, used:number}} used = 成功回填了几个
  */
-export function applyPlaceholders(text, authority) {
+export function applyPlaceholders(/** @type {any} */ text, /** @type {any} */ authority) {
   const pool = (authority && authority.numbers) || []
   let used = 0
   const out = String(text || '').replace(/\{\{n(\d+)\}\}/gi, (m, d) => {
