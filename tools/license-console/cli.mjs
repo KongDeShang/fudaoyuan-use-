@@ -35,7 +35,7 @@ import {
 } from './lib/ledger.mjs'
 import {
   TIERS, MAX_BATCH, validateIssue, issueOne, batchId, verifyCode, normalizeCode,
-  keyInfo, decodePayload
+  keyInfo, decodePayload, TIER_LABELS, PRODUCT_LABELS
 } from './lib/signCore.mjs'
 
 /* ────────────────────────── 输出 ────────────────────────── */
@@ -184,6 +184,7 @@ function cmdIssue() {
     lic: m.payload.lic,
     kid: 'k1',
     tier: m.payload.tier,
+    product: m.payload.product,
     exp: m.payload.exp,
     seat: m.payload.seat,
     iss: m.payload.iss,
@@ -213,7 +214,7 @@ function cmdIssue() {
     }, null, 2))
   }
 
-  console.log(C.bold(`已签发 ${count} 枚`) + C.dim(`（批号 ${batch} · ${tier} · 有效期至 ${exp} · 席位 ${seat}）`))
+  console.log(C.bold(`已签发 ${count} 枚`) + C.dim(`（批号 ${batch} · ${product} · ${tier} · 有效期至 ${exp} · 席位 ${seat}）`))
   console.log(C.dim(`  台账：${path.relative(process.cwd(), path.join(LEDGER_DIR, FILES.licenses))}（已追加 ${count} 条）`))
   console.log(C.dim(`  密钥：${k.publicFingerprint}`))
   console.log('')
@@ -251,8 +252,8 @@ function cmdList() {
   console.log(table(rows.map(r => {
     const d = daysLeft(r.exp)
     const expCell = isExpired(r.exp) ? C.red(`${r.exp} 已过期`) : (d <= 60 ? C.yellow(`${r.exp} 剩${d}天`) : `${r.exp} 剩${d}天`)
-    return [r.lic, r.tier, expCell, r.customerId || '—', r.revokedAt ? C.red('已作废') : r.batch]
-  }), ['授权编号', '档位', '有效期', '客户', '批次/状态']))
+    return [r.lic, PRODUCT_LABELS[r.product] || '旧码', TIER_LABELS[r.tier] || r.tier, expCell, r.customerId || '—', r.revokedAt ? C.red('已作废') : r.batch]
+  }), ['授权编号', '产品', '档位', '有效期', '客户', '批次/状态']))
   console.log(C.dim(`  共 ${rows.length} 条${unknown.length ? `；另有 ${unknown.length} 条不认识的事件类型被跳过` : ''}`))
 }
 
@@ -271,8 +272,10 @@ function cmdRenew() {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(newExp || ''))) die(`--exp 格式应为 YYYY-MM-DD：${newExp}`)
   if (s.revokedAt) die(`${s.lic} 已作废（${s.revokedReason || '未写原因'}），先想清楚要不要复活它`)
 
-  // 续期 = 同客户同档位、新有效期，**重新签一枚码**（exp 在签名载荷里，改不了旧的）
-  const { code, payload } = issueOne({ tier: s.tier, exp: newExp, seat: s.seat })
+  // 续期 = 同客户同档位同产品、新有效期，**重新签一枚码**（exp 在签名载荷里，改不了旧的）
+  // product 必须继承：漏了会签成辅导员端码，班委续期后当场失效
+  const product = s.product || 'counselor'
+  const { code, payload } = issueOne({ tier: s.tier, exp: newExp, seat: s.seat, product })
   guardChain()
   appendLedger(LEDGER_DIR, FILES.licenses, [{
     t: 'renew',
@@ -280,13 +283,14 @@ function cmdRenew() {
     kid: 'k1',
     oldExp: s.exp,
     newExp,
+    product,
     code,
     actor: ACTOR,
     at: nowIso()
   }])
   if (!verifyCode(code).ok) die('续期签出的码验签失败 —— 不要发出，先查密钥')
   if (AS_JSON) return console.log(JSON.stringify({ ok: true, lic: s.lic, oldExp: s.exp, newExp, code }, null, 2))
-  console.log(C.green(`✓ ${s.lic} 续期：${s.exp} → ${newExp}`) + C.dim(`（档位不变 ${s.tier}，席位 ${s.seat}）`))
+  console.log(C.green(`✓ ${s.lic} 续期：${s.exp} → ${newExp}`) + C.dim(`（产品 ${product}、档位 ${s.tier} 不变，席位 ${s.seat}）`))
   console.log(C.dim('把下面这枚新码发给客户（旧码在旧有效期到点后自然失效）：'))
   console.log('')
   console.log(code)
@@ -388,9 +392,9 @@ function cmdHelp() {
 
   keys                                     看密钥指纹与配对结论
   selfcheck [--count 3] [--tier standard]  签一批、用随包公钥逐枚验签（发包前先跑这个）
-  issue --tier <档位> --exp <YYYY-MM-DD> [--seat 1] [--count 1]
+  issue --tier <档位> --exp <YYYY-MM-DD> [--product counselor|cadre] [--seat 1] [--count 1]
         [--customer C-001] [--order O-001] [--note "备注"] [--out 文件名]
-  list [--all] [--tier pro] [--customer C-001] [--expiring 60]
+  list [--all] [--product cadre] [--tier standard] [--customer C-001] [--expiring 60]
   renew --lic <授权编号> --exp <新有效期>
   revoke --lic <授权编号> [--reason "退款"]
   verify "<激活码>"                          用随包公钥验一枚码
@@ -400,7 +404,7 @@ function cmdHelp() {
 
   全局：--ledger <目录>  --json
 
-  档位：${TIERS.join(' / ')}     单批上限：${MAX_BATCH}
+  档位：${TIERS.join(' / ')}     产品：counselor（辅导员）/ cadre（班委）     单批上限：${MAX_BATCH}
 
   ${C.yellow('台账里含客户名与金额 —— 它是**独立私有仓**，不要提交进源码仓。')}`)
 }

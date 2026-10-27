@@ -29,6 +29,27 @@ export const TIERS = VALID_TIERS
 export const PRODUCTS = VALID_PRODUCTS
 export const MAX_BATCH = 200
 
+/**
+ * 档位/产品的显示名（只给签发端界面与 CLI 用，不参与签发/验签）。
+ *
+ * 档位中文名以渲染层 `featureFlags.js` 的 `TIER_NAMES` 为唯一口径 —— 这里再写一份
+ * 是因为主进程/Vue 模块在 Node 里 import 不了；`tests/tierDoc.test.js` 按源码文本
+ * 钉住两处一致，防止界面卖「专业版」而验签端只认「标准版」。
+ */
+export const TIER_LABELS = Object.freeze({ basic: '基础版', standard: '标准版' })
+export const PRODUCT_LABELS = Object.freeze({ counselor: '辅导员端', cadre: '班委端' })
+
+/** 签发页的档位/产品卡片文案（顺序即展示顺序；由 apiMeta 原样下发，界面不再手写） */
+export const TIER_META = Object.freeze([
+  { id: 'basic', name: TIER_LABELS.basic, desc: '基础功能 · 无 AI' },
+  { id: 'standard', name: TIER_LABELS.standard, desc: '标准档 · 含 AI（满血）' }
+])
+
+export const PRODUCT_META = Object.freeze([
+  { id: 'counselor', name: PRODUCT_LABELS.counselor, desc: '辅导员工作台激活码' },
+  { id: 'cadre', name: PRODUCT_LABELS.cadre, desc: '班干部工作台激活码（单班）' }
+])
+
 /* ────────────────────────── base64url ────────────────────────── */
 
 function fromBase64Url(s) {

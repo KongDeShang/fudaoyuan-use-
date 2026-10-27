@@ -208,6 +208,20 @@ describe('档位口径：验签/生成用的档位清单与档位定义一致（
   // "生成端造得出、验签端不认"或"界面卖着、验签说非法"就会同时发生。
   const FILES = ['../src/main/license.js', '../scripts/license-gen.mjs']
 
+  it('签发端的档位中文名与渲染层 TIER_NAMES 逐项一致（界面不许卖另一套名字）', async () => {
+    const { TIER_LABELS } = await import('../tools/license-console/lib/signCore.mjs')
+    expect(TIER_LABELS).toEqual(TIER_NAMES)
+  })
+
+  it('签发端产品清单与主进程 VALID_PRODUCTS 一致（辅导员/班委）', async () => {
+    const { PRODUCTS } = await import('../tools/license-console/lib/signCore.mjs')
+    // 与上面同一个文件、同一个读法：主进程是 CJS，签出去的 product 它认不认只能按源码文本比
+    const src = readFileSync(new URL(FILES[0], import.meta.url), 'utf8')
+    const m = /const VALID_PRODUCTS = \[([^\]]*)\]/.exec(src)
+    expect(m, `${FILES[0]} 里找不到 VALID_PRODUCTS`).toBeTruthy()
+    expect(PRODUCTS).toEqual([...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]))
+  })
+
   for (const rel of FILES) {
     it(`${rel} 的 VALID_TIERS 就是 TIER_IDS`, () => {
       const src = readFileSync(new URL(rel, import.meta.url), 'utf8')

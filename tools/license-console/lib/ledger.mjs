@@ -157,6 +157,8 @@ export function foldLicenses(records) {
         lic: r.lic,
         kid: r.kid || '',
         tier: r.tier,
+        // 产品（counselor/cadre）：2026-10-26 起签发才有；旧记录为空串，界面按「旧码」显示
+        product: r.product || '',
         exp: r.exp,
         seat: r.seat,
         customerId: r.customerId || '',
@@ -171,7 +173,11 @@ export function foldLicenses(records) {
       })
     } else if (r.t === 'renew') {
       const s = state.get(r.lic)
-      if (s) { s.exp = r.newExp; s.code = r.code; s.kid = r.kid || s.kid; s.renewedAt = r.at }
+      if (s) {
+        s.exp = r.newExp; s.code = r.code; s.kid = r.kid || s.kid; s.renewedAt = r.at
+        // 续期事件的 product 以新码为准（老台账里的续期事件没有这个字段，保持原值）
+        if (r.product) s.product = r.product
+      }
     } else if (r.t === 'revoke') {
       const s = state.get(r.lic)
       if (s) { s.revokedAt = r.at; s.revokedReason = r.reason || '' }

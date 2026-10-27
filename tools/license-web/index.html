@@ -129,13 +129,13 @@
     <h2>签发参数</h2>
     <div class="form-grid">
       <div class="field" style="grid-column:1/-1">
+        <label>产品（单选）</label>
+        <!-- 卡片由 /api/meta 下发：合法产品以签发内核为准，页面不再手写清单 -->
+        <div class="tier-cards" id="product-cards"><span class="muted">加载中…</span></div>
+      </div>
+      <div class="field" style="grid-column:1/-1">
         <label>档位（单选）</label>
-        <div class="tier-cards" id="tier-cards">
-          <div class="tier-card" data-tier="basic"><div class="t-name">basic</div><div class="t-desc">基础功能 · 无 AI</div></div>
-          <div class="tier-card" data-tier="standard"><div class="t-name">standard</div><div class="t-desc">标准档</div></div>
-          <div class="tier-card" data-tier="pro"><div class="t-name">pro</div><div class="t-desc">专业档</div></div>
-          <div class="tier-card" data-tier="flagship"><div class="t-name">flagship</div><div class="t-desc">旗舰档</div></div>
-        </div>
+        <div class="tier-cards" id="tier-cards"><span class="muted">加载中…</span></div>
       </div>
       <div class="field" style="grid-column:1/-1">
         <label>到期时间</label>
@@ -191,7 +191,8 @@
   </div>
   <div class="panel">
     <div class="toolbar">
-      <select id="f-tier"><option value="">全部档位</option><option>basic</option><option>standard</option><option>pro</option><option>flagship</option></select>
+      <select id="f-product"><option value="">全部产品</option></select>
+      <select id="f-tier"><option value="">全部档位</option></select>
       <select id="f-status"><option value="">全部状态</option><option value="active">有效</option><option value="expiring">快到期</option><option value="expired">已过期</option><option value="revoked">已作废</option></select>
       <input type="search" id="f-q" placeholder="搜编号 / 购买人 / 备注" style="padding:6px 10px;border:1px solid var(--border);border-radius:8px">
       <button class="btn small" id="export-csv">导出 CSV</button>
@@ -200,7 +201,7 @@
     </div>
     <div style="overflow:auto">
       <table id="lic-table">
-        <thead><tr><th>授权编号</th><th>档位</th><th>签发日期</th><th>到期</th><th>剩余</th><th>状态</th><th>购买人</th><th>备注</th><th>操作</th></tr></thead>
+        <thead><tr><th>授权编号</th><th>产品</th><th>档位</th><th>签发日期</th><th>到期</th><th>剩余</th><th>状态</th><th>购买人</th><th>备注</th><th>操作</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -222,8 +223,20 @@
 (function () {
   'use strict'
   var HEADERS = { 'X-Requested-With': 'license-web' }
-  var state = { summary: null, keys: null, lastResult: null }
+  var state = { summary: null, keys: null, lastResult: null, meta: { tiers: [], products: [] } }
   var currentTier = 'standard'
+  var currentProduct = 'counselor'
+
+  /** 显示名一律取 /api/meta 下发的清单；查不到（老台账里的空 product）显示「旧码」 */
+  function metaName(kind) {
+    return function (id) {
+      var hit = (state.meta[kind] || []).filter(function (x) { return x.id === id })[0]
+      if (hit) return hit.name
+      return id ? id : '旧码'
+    }
+  }
+  function tierName(id) { return metaName('tiers')(id) }
+  function productName(id) { return metaName('products')(id) }
 
   /* ── 基础工具 ── */
   function api(path, opts) {
@@ -304,16 +317,40 @@
   }
 
   /* ── 签发页 ── */
-  function initIssue() {
-    document.querySelectorAll('.tier-card').forEach(function (el) {
+  function cardHtml(kind, x) {
+    return '<div class="tier-card" data-' + kind + '="' + esc(x.id) + '"><div class="t-name">' + esc(x.name) +
+      '</div><div class="t-desc">' + esc(x.desc || x.id) + '</div></div>'
+  }
+  function bindChoiceCards(boxId, kind, current) {
+    var box = document.getElementById(boxId)
+    box.querySelectorAll('.tier-card').forEach(function (el) {
       el.addEventListener('click', function () {
-        document.querySelectorAll('.tier-card').forEach(function (x) { x.classList.remove('sel') })
+        box.querySelectorAll('.tier-card').forEach(function (x) { x.classList.remove('sel') })
         el.classList.add('sel')
-        currentTier = el.dataset.tier
+        if (kind === 'tier') currentTier = el.dataset.tier
+        else currentProduct = el.dataset.product
         renderIssuePreview()
       })
     })
-    document.querySelector('[data-tier="standard"]').classList.add('sel')
+    var sel = box.querySelector('[data-' + kind + '="' + current + '"]')
+    if (sel) sel.classList.add('sel')
+  }
+  function fillFilter(id, items, allLabel) {
+    document.getElementById(id).innerHTML = '<option value="">' + esc(allLabel) + '</option>' +
+      items.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>' }).join('')
+  }
+  function initIssue() {
+    document.getElementById('tier-cards').innerHTML = state.meta.tiers.map(function (x) { return cardHtml('tier', x) }).join('') ||
+      '<span class="muted">（签发内核未下发档位）</span>'
+    document.getElementById('product-cards').innerHTML = state.meta.products.map(function (x) { return cardHtml('product', x) }).join('') ||
+      '<span class="muted">（签发内核未下发产品）</span>'
+    // 默认「标准版 + 辅导员端」，与历史签发习惯一致；内核没这两项时退到清单第一项
+    currentTier = state.meta.tiers.some(function (x) { return x.id === 'standard' }) ? 'standard' : (state.meta.tiers[0] || {}).id
+    currentProduct = state.meta.products.some(function (x) { return x.id === 'counselor' }) ? 'counselor' : (state.meta.products[0] || {}).id
+    bindChoiceCards('tier-cards', 'tier', currentTier)
+    bindChoiceCards('product-cards', 'product', currentProduct)
+    fillFilter('f-tier', state.meta.tiers, '全部档位')
+    fillFilter('f-product', state.meta.products, '全部产品')
     var d = new Date(); d.setMonth(d.getMonth() + 6)
     document.getElementById('exp-input').value = toLocalDate(d)
     document.getElementById('exp-input').addEventListener('change', function () {
@@ -339,6 +376,7 @@
 
   function formParams() {
     return {
+      product: currentProduct,
       tier: currentTier,
       exp: document.getElementById('exp-input').value,
       count: Number(document.getElementById('count-input').value || 1),
@@ -352,14 +390,16 @@
   function renderIssuePreview() {
     var p = formParams()
     document.getElementById('issue-preview').textContent =
-      '即将签发：' + p.tier + ' × ' + p.count + '，有效期至 ' + (fmtExp(p.exp) || '（未选）') + (p.buyer ? '，购买人 ' + p.buyer : '')
+      '即将签发：' + productName(p.product) + ' · ' + tierName(p.tier) + ' × ' + p.count +
+      '，有效期至 ' + (fmtExp(p.exp) || '（未选）') + (p.buyer ? '，购买人 ' + p.buyer : '')
   }
   function confirmIssue() {
     var p = formParams()
     if (!p.exp) { toast('请先选择到期时间'); return }
     openModal(
       '<h3>确认签发并入库？</h3>' +
-      '<div class="row">档位：<b>' + esc(p.tier) + '</b> × ' + p.count + ' 枚</div>' +
+      '<div class="row">产品：<b>' + esc(productName(p.product)) + '</b></div>' +
+      '<div class="row">档位：<b>' + esc(tierName(p.tier)) + '</b> × ' + p.count + ' 枚</div>' +
       '<div class="row">有效期至：<b>' + esc(fmtExp(p.exp)) + '</b></div>' +
       '<div class="row">购买人：' + esc(p.buyer || '（未填）') + '</div>' +
       '<p class="muted" style="margin-top:8px">签发即写入哈希链台账，不可撤销。每枚码会用随包公钥当场验签，验不过整批不落库。</p>' +
@@ -376,7 +416,8 @@
       state.lastResult = r
       document.getElementById('issue-result').style.display = 'block'
       document.getElementById('issue-result-meta').textContent =
-        '批号 ' + r.batch + ' ｜ ' + r.tier + ' × ' + r.count + ' ｜ 有效期至 ' + fmtExp(r.exp) + ' ｜ 已逐枚验签 ✓ 已入库'
+        '批号 ' + r.batch + ' ｜ ' + productName(r.product) + ' · ' + tierName(r.tier) + ' × ' + r.count +
+        ' ｜ 有效期至 ' + fmtExp(r.exp) + ' ｜ 已逐枚验签 ✓ 已入库'
       document.getElementById('issue-codes').textContent = r.codes.join('\n')
       toast('已签发 ' + r.count + ' 枚并入库（批号 ' + r.batch + '）')
       loadHeader(); renderPresets()
@@ -387,7 +428,7 @@
   function showIssueResult(r) {
     openModal(
       '<h3>签发完成 · ' + esc(r.batch) + '</h3>' +
-      '<div class="row muted">' + esc(r.tier) + ' × ' + r.count + ' 枚 ｜ 有效期至 ' + esc(fmtExp(r.exp)) + ' ｜ 已验签并入库</div>' +
+      '<div class="row muted">' + esc(productName(r.product)) + ' · ' + esc(tierName(r.tier)) + ' × ' + r.count + ' 枚 ｜ 有效期至 ' + esc(fmtExp(r.exp)) + ' ｜ 已验签并入库</div>' +
       '<div class="codes-box">' + esc(r.codes.join('\n')) + '</div>' +
       '<p class="muted" style="margin-top:8px">点击码可选中；「复制激活码」= 纯码列表，一行一个，直接发给客户。</p>' +
       '<div class="modal-actions">' +
@@ -433,7 +474,7 @@
     list.forEach(function (cfg, i) {
       var b = document.createElement('button')
       b.className = 'btn small'
-      b.textContent = cfg.name + '（' + cfg.tier + ' × ' + cfg.count + ' → ' + cfg.exp + '）'
+      b.textContent = cfg.name + '（' + productName(cfg.product) + ' · ' + tierName(cfg.tier) + ' × ' + cfg.count + ' → ' + fmtExp(cfg.exp) + '）'
       b.title = '点击应用；右键删除'
       b.addEventListener('click', function () { applyPreset(cfg) })
       b.addEventListener('contextmenu', function (e) {
@@ -444,8 +485,11 @@
     })
   }
   function applyPreset(cfg) {
-    document.querySelectorAll('.tier-card').forEach(function (el) { el.classList.toggle('sel', el.dataset.tier === cfg.tier) })
-    currentTier = cfg.tier
+    // 老配置（档位收敛前存的 pro/flagship、没有 product）落到当前合法值上，不让死档位带进签发
+    if (state.meta.tiers.some(function (x) { return x.id === cfg.tier })) currentTier = cfg.tier
+    if (state.meta.products.some(function (x) { return x.id === cfg.product })) currentProduct = cfg.product
+    document.querySelectorAll('#tier-cards .tier-card').forEach(function (el) { el.classList.toggle('sel', el.dataset.tier === currentTier) })
+    document.querySelectorAll('#product-cards .tier-card').forEach(function (el) { el.classList.toggle('sel', el.dataset.product === currentProduct) })
     document.getElementById('exp-input').value = cfg.exp
     document.getElementById('count-input').value = cfg.count
     document.getElementById('buyer-input').value = cfg.buyer || cfg.customerId || ''
@@ -458,6 +502,7 @@
   function loadLicenses() {
     var qs = new URLSearchParams()
     var t = document.getElementById('f-tier').value; if (t) qs.set('tier', t)
+    var pr = document.getElementById('f-product').value; if (pr) qs.set('product', pr)
     var s = document.getElementById('f-status').value; if (s) qs.set('status', s)
     var q = document.getElementById('f-q').value.trim(); if (q) qs.set('q', q)
     return api('/api/licenses?' + qs.toString()).then(function (r) {
@@ -470,11 +515,12 @@
         var ops = (isPerm ? '' : '<button class="btn small" data-act="renew" data-lic="' + esc(x.lic) + '" data-exp="' + esc(x.exp) + '">续期</button> ') +
                   '<button class="btn small danger" data-act="revoke" data-lic="' + esc(x.lic) + '">作废</button>'
         return '<tr class="row-' + x.status + '"><td class="copyable" title="点击复制" data-copy="' + esc(x.code) + '">' + esc(x.lic) + '</td>' +
-          '<td>' + esc(x.tier) + '</td><td>' + esc(String(x.issuedAt || '').slice(0, 10)) + '</td><td>' + esc(fmtExp(x.exp)) + '</td><td>' + day + '</td>' +
+          '<td>' + esc(productName(x.product)) + '</td>' +
+          '<td>' + esc(tierName(x.tier)) + '</td><td>' + esc(String(x.issuedAt || '').slice(0, 10)) + '</td><td>' + esc(fmtExp(x.exp)) + '</td><td>' + day + '</td>' +
           '<td>' + statusTag(x.status) + '</td><td>' + esc(x.customerId || '—') + '</td>' +
           '<td>' + esc(x.note || '—') + ' <button class="btn small" data-act="note" data-lic="' + esc(x.lic) + '" data-note="' + esc(x.note || '') + '">改</button></td>' +
           '<td>' + ops + '</td></tr>'
-      }).join('') || '<tr><td colspan="9" class="muted">（暂无数据）</td></tr>'
+      }).join('') || '<tr><td colspan="10" class="muted">（暂无数据）</td></tr>'
       renderTimeline(r.list)
       bindRowActions()
       bindCopy()
@@ -569,6 +615,7 @@
   function exportFile(path, format) {
     var qs = new URLSearchParams()
     var t = document.getElementById('f-tier').value; if (t) qs.set('tier', t)
+    var pr = document.getElementById('f-product').value; if (pr) qs.set('product', pr)
     var s = document.getElementById('f-status').value; if (s) qs.set('status', s)
     var q = document.getElementById('f-q').value.trim(); if (q) qs.set('q', q)
     qs.set('format', format)
@@ -590,7 +637,7 @@
       if (b.dataset.tab === 'ledger') { loadLicenses(); loadActivity() }
     })
   })
-  ;['f-tier', 'f-status', 'f-q'].forEach(function (id) {
+  ;['f-tier', 'f-product', 'f-status', 'f-q'].forEach(function (id) {
     document.getElementById(id).addEventListener('change', loadLicenses)
     if (id === 'f-q') document.getElementById(id).addEventListener('input', debounce(loadLicenses, 300))
   })
@@ -651,7 +698,8 @@
     if (e.target === this) closeModal()
   })
 
-  loadHeader().then(function () {
+  Promise.all([loadHeader(), api('/api/meta')]).then(function (res) {
+    state.meta = { tiers: res[1].tiers || [], products: res[1].products || [] }
     initIssue()
     renderPresets()
     loadLicenses()

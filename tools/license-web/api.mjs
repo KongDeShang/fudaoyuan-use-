@@ -7,7 +7,10 @@
  * 台账事件形状与 cli.mjs 完全一致（actor 用 'web' 与 CLI 区分）。
  */
 
-import { keyInfo, issueOne, validateIssue, verifyCode, batchId } from '../license-console/lib/signCore.mjs'
+import {
+  keyInfo, issueOne, validateIssue, verifyCode, batchId,
+  TIER_META, PRODUCT_META
+} from '../license-console/lib/signCore.mjs'
 import {
   FILES, readLedger, appendLedger, chainCheck, foldLicenses, daysLeft, defaultLedgerDir
 } from '../license-console/lib/ledger.mjs'
@@ -104,6 +107,21 @@ export function apiHealth(ctx) {
   return { ok: true, ledgerDir: ctx.ledgerDir }
 }
 
+/**
+ * 界面元数据：合法档位与产品清单一律由签发内核下发，页面不再手写卡片。
+ *
+ * 2026-10-26 档位收敛两档 + 增加 product（辅导员/班委）后，页面里写死的
+ * pro/flagship 卡片成了两个点了必报「档位非法」的死按钮 —— 硬编码在界面上
+ * 就是口径漂移的入口，所以这里连名字一起下发。
+ */
+export function apiMeta() {
+  return {
+    ok: true,
+    tiers: TIER_META.map(t => ({ ...t })),
+    products: PRODUCT_META.map(p => ({ ...p }))
+  }
+}
+
 export function apiKeys(ctx) {
   return { ok: true, keys: keyInfo() }
 }
@@ -169,6 +187,7 @@ export function apiListLicenses(ctx, p = {}) {
   const { records } = readLedger(ctx.ledgerDir, FILES.licenses)
   let rows = foldLicenseRows(records)
   if (p.tier) rows = rows.filter(r => r.tier === p.tier)
+  if (p.product) rows = rows.filter(r => r.product === p.product)
   if (p.status) rows = rows.filter(r => r.status === p.status)
   if (p.customer) rows = rows.filter(r => r.customerId === p.customer)
   if (p.q) {
@@ -223,14 +242,15 @@ export function apiIssue(ctx, p = {}) {
 
   const entries = made.map(m => ({
     t: 'issue', batch, lic: m.payload.lic, kid: 'k1',
-    tier: m.payload.tier, exp: m.payload.exp, seat: m.payload.seat,
+    tier: m.payload.tier, product: m.payload.product,
+    exp: m.payload.exp, seat: m.payload.seat,
     iss: m.payload.iss, iat: m.payload.iat, ver: m.payload.ver,
     customerId, orderId,
     note: String(p.note || '').trim(), code: m.code, actor: ACTOR, at
   }))
   const written = appendLedger(ctx.ledgerDir, FILES.licenses, entries)
   return {
-    ok: true, batch, tier, exp, seat, count, verified: true,
+    ok: true, batch, tier, product, exp, seat, count, verified: true,
     codes: written.map(r => r.code), firstPayload: made[0].payload
   }
 }
@@ -241,8 +261,6 @@ export function apiRenew(ctx, p = {}) {
   const lic = String(p.lic || '').trim()
   const exp = p.exp
   if (!lic) bad('缺少授权编号')
-  const v = validateIssue({ tier: 'standard', exp, seat: 1, count: 1 })
-  if (!v.ok) bad('参数有问题：' + v.errors.join('；'))
 
   const { records } = readLedger(ctx.ledgerDir, FILES.licenses)
   const { state } = foldLicenses(records)
@@ -250,14 +268,19 @@ export function apiRenew(ctx, p = {}) {
   if (!s) notFound(`授权编号 ${lic} 不存在`)
   if (s.revokedAt) revoked(`${lic} 已作废（${s.revokedAt}），不能续期`)
 
+  // 续期必须沿用原码的档位与产品：漏传 product 会签成辅导员端码，班委续期后当场失效
+  const product = s.product || 'counselor'
+  const v = validateIssue({ tier: s.tier, exp, seat: s.seat, count: 1, product })
+  if (!v.ok) bad('参数有问题：' + v.errors.join('；'))
+
   guardChain(ctx.ledgerDir)
-  const m = issueOne({ tier: s.tier, exp, seat: s.seat })
+  const m = issueOne({ tier: s.tier, exp, seat: s.seat, product })
   const check = verifyCode(m.code)
   if (!check.ok) throw Object.assign(new Error(`续期码验签失败：${check.reason}`), { code: 'INTERNAL' })
   appendLedger(ctx.ledgerDir, FILES.licenses, [{
-    t: 'renew', lic, newExp: exp, code: m.code, kid: 'k1', actor: ACTOR, at: nowIso()
+    t: 'renew', lic, newExp: exp, product, code: m.code, kid: 'k1', actor: ACTOR, at: nowIso()
   }])
-  return { ok: true, lic, newExp: exp, code: m.code }
+  return { ok: true, lic, newExp: exp, product, code: m.code }
 }
 
 export function apiRevoke(ctx, p = {}) {
@@ -324,9 +347,9 @@ export function apiBackup(ctx) {
 export function apiExport(ctx, p = {}) {
   const list = apiListLicenses(ctx, p).list
   if (p.format === 'json') return { ok: true, format: 'json', list }
-  const headers = ['lic', 'tier', 'exp', 'daysLeft', 'status', 'customerId', 'orderId', 'note', 'code', 'issuedAt', 'renewedAt', 'revokedAt', 'revokedReason']
+  const headers = ['lic', 'tier', 'product', 'exp', 'daysLeft', 'status', 'customerId', 'orderId', 'note', 'code', 'issuedAt', 'renewedAt', 'revokedAt', 'revokedReason']
   const csv = '\uFEFF' + toCsv(headers, list.map(r => ({
-    lic: r.lic, tier: r.tier, exp: r.exp, daysLeft: r.daysLeft, status: r.status,
+    lic: r.lic, tier: r.tier, product: r.product, exp: r.exp, daysLeft: r.daysLeft, status: r.status,
     customerId: r.customerId, orderId: r.orderId, note: r.note || '',
     code: r.code,
     issuedAt: r.issuedAt, renewedAt: r.renewedAt, revokedAt: r.revokedAt, revokedReason: r.revokedReason
@@ -338,6 +361,7 @@ export function apiExport(ctx, p = {}) {
 
 export const ROUTES = {
   'GET /api/health': apiHealth,
+  'GET /api/meta': apiMeta,
   'GET /api/keys': apiKeys,
   'GET /api/summary': apiSummary,
   'GET /api/customers': apiListCustomers,

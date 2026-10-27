@@ -119,12 +119,13 @@ git add -A && git commit -m "台账初始化" && git push -u origin master
 | `chain` | 校验台账哈希链 |
 | `customer add` / `order add` | 客户与订单登记 |
 
-档位：`basic / standard / pro / team / flagship`（与 `license.js`、`featureFlags.js` 同源）。
+档位：`basic / standard` 两档（与 `license.js`、`featureFlags.js` 同源）。
+产品：`counselor`（辅导员工作台）/ `cadre`（班干部工作台）—— 用 `--product` 指定，默认 `counselor`。
 单批上限 200 枚 —— 防的是手误签出一大批。
 
-> 📌 档位表**即将收敛到 3 档**（见 [档位重构方案.md](../../产品化发布档位详细设计/档位重构方案.md)）。
-> 收敛之后，`team`/`flagship` 的**已发码会直接失效**（`license.js` 判"档位非法"，不是降级），
-> 所以那张表要在签发第一批正式码**之前**定下来。
+> ⚠️ 2026-10-26 起激活码载荷带 `product`，**没有 product 的旧码在客户端一律作废**
+>（`license.js`：`激活码缺少产品标识`）。此前签出、且仍在有效期内的码需要按产品补发。
+> 续期（`renew`）会继承原码的产品与档位；老台账里没有 product 的记录按辅导员端处理。
 
 ---
 

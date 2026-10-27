@@ -12,11 +12,11 @@ import http from 'node:http'
 import { mkdtempSync } from 'node:fs'
 
 import {
-  apiHealth, apiKeys, apiSummary, apiListCustomers, apiAddCustomer,
+  apiHealth, apiMeta, apiKeys, apiSummary, apiListCustomers, apiAddCustomer,
   apiListOrders, apiAddOrder, apiListLicenses, apiIssue, apiRenew,
   apiRevoke, apiNote, apiActivity, apiBackup, apiExport
 } from '../tools/license-web/api.mjs'
-import { verifyCode, keyInfo } from '../tools/license-console/lib/signCore.mjs'
+import { verifyCode, keyInfo, decodePayload } from '../tools/license-console/lib/signCore.mjs'
 import { readLedger, chainCheck, foldLicenses, FILES } from '../tools/license-console/lib/ledger.mjs'
 import { createApp } from '../tools/license-web/server.mjs'
 
@@ -54,6 +54,15 @@ describe('api 基础', () => {
     const r = apiHealth(ctx)
     expect(r.ok).toBe(true)
     expect(r.ledgerDir).toBe(tmpDir)
+  })
+
+  it('meta：档位与产品清单由签发内核下发（两档收敛 + 辅导员/班委）', () => {
+    const r = apiMeta()
+    expect(r.ok).toBe(true)
+    expect(r.tiers.map(t => t.id)).toEqual(['basic', 'standard'])
+    expect(r.tiers.map(t => t.name)).toEqual(['基础版', '标准版'])
+    expect(r.products.map(p => p.id)).toEqual(['counselor', 'cadre'])
+    expect(r.products.map(p => p.name)).toEqual(['辅导员端', '班委端'])
   })
 
   it('初始 summary：零码、零客户、链完整', () => {
@@ -130,6 +139,45 @@ describe.skipIf(!paired)('签发与台账', () => {
     // CLI 同源：折叠后能看到这批
     const state = foldedState()
     expect(state.size).toBe(3)
+  })
+
+  it('产品（角色）：班委码在载荷/台账/筛选三处一致；非法产品拒绝且不落库', () => {
+    const iso = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-product-'))
+    const c = { ledgerDir: iso }
+    try {
+      const r = apiIssue(c, { product: 'cadre', tier: 'standard', exp: '2027-12-31', count: 1, buyer: '一班班长' })
+      expect(r.product).toBe('cadre')
+      expect(r.firstPayload.product).toBe('cadre')
+      expect(readLedger(iso, FILES.licenses).records[0].product).toBe('cadre')
+
+      const cadreRows = apiListLicenses(c, { product: 'cadre' }).list
+      expect(cadreRows).toHaveLength(1)
+      expect(cadreRows[0].product).toBe('cadre')
+      expect(apiListLicenses(c, { product: 'counselor' }).list).toHaveLength(0)
+
+      expect(() => apiIssue(c, { product: 'teacher', tier: 'standard', exp: '2027-12-31', count: 1 }))
+        .toThrowError(/产品非法/)
+      expect(readLedger(iso, FILES.licenses).records).toHaveLength(1)
+    } finally {
+      fs.rmSync(iso, { recursive: true, force: true })
+    }
+  })
+
+  it('续期继承产品：班委码续期后仍是班委码（不回落成辅导员端）', () => {
+    const iso = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-renew-product-'))
+    const c = { ledgerDir: iso }
+    try {
+      const issued = apiIssue(c, { product: 'cadre', tier: 'standard', exp: '2027-12-31', count: 1 })
+      const lic = issued.firstPayload.lic
+      const r = apiRenew(c, { lic, exp: '2028-06-30' })
+      expect(r.product).toBe('cadre')
+      expect(verifyCode(r.code).ok).toBe(true)
+      expect(decodePayload(r.code).product).toBe('cadre')
+      const { state } = foldLicenses(readLedger(iso, FILES.licenses).records)
+      expect(state.get(lic).product).toBe('cadre')
+    } finally {
+      fs.rmSync(iso, { recursive: true, force: true })
+    }
   })
 
   it('订单档位与签发档位不一致 → 拒绝，台账零写入', () => {
@@ -303,7 +351,7 @@ describe.skipIf(!paired)('签发与台账', () => {
     expect(r.ok).toBe(true)
     expect(r.csv.startsWith('\uFEFF')).toBe(true)
     const lines = r.csv.replace(/^\uFEFF/, '').split('\n')
-    expect(lines[0]).toContain('lic,tier,exp')
+    expect(lines[0]).toContain('lic,tier,product,exp')
     expect(r.csv).toContain("'=1+1")
   })
 
