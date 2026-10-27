@@ -52,7 +52,7 @@ export const DATA_VERSION_FIELD = 'schemaVersion'
  * 缺失 → 1：与 backup.js 的 `migrateBackup` 同一口径。**不要**改成
  * "缺失就当最新" —— 那等于宣布"旧库永远不用迁移"，而旧库正是这里要救的东西。
  */
-export function dataVersionOf(data) {
+export function dataVersionOf(/** @type {any} */ data) {
   const v = Number(data && data.settings && data.settings[DATA_VERSION_FIELD])
   return Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1
 }
@@ -64,6 +64,7 @@ export function dataVersionOf(data) {
  * 而缺函数这件事只可能是"改了 SCHEMA_VERSION 却忘了补升级函数"，
  * 那是个必须当场暴露的开发错误，不是能糊过去的运行时状态。
  */
+/** @param {number} from @param {any} [migrations] */
 export function planMigration(from, to = SCHEMA_VERSION, migrations = SCHEMA_MIGRATIONS) {
   const steps = []
   for (let v = from; v < to; v++) {
@@ -75,7 +76,7 @@ export function planMigration(from, to = SCHEMA_VERSION, migrations = SCHEMA_MIG
 }
 
 /** 给数据盖上版本号（返回新对象，不动传进来的那份） */
-export function withDataVersion(data, version) {
+export function withDataVersion(/** @type {any} */ data, /** @type {number} */ version) {
   return { ...data, settings: { ...(data.settings || {}), [DATA_VERSION_FIELD]: version } }
 }
 
@@ -85,7 +86,7 @@ export function withDataVersion(data, version) {
  * @param {{settings?:Record<string, any>}|null} data  库里的原始数据（null = 全新安装，无数据）。
  *   这一层只碰 settings 里的版本号字段，其余原样搬运，所以形状只声明到 settings。
  * @param {object}   [opts]
- * @param {Function} [opts.backup]  迁移前的备份钩子：`async ({data,from,to,steps}) => void`，
+ * @param {Function|null} [opts.backup]  迁移前的备份钩子：`async ({data,from,to,steps}) => void`，
  *                                  抛错即中止迁移。只有在**真要跑迁移步骤**时才调用。
  * @param {any} [opts.migrations] 升级函数表（默认就是 backup.js 那份）。
  *   类型给 `any` 是**故意的**：表里有哪些键由 backup.js 那份对象字面量决定，
@@ -175,6 +176,7 @@ export async function migrateLoadedData(data, { backup = null, migrations = SCHE
   const done = []
   for (const step of steps) {
     try {
+      /** @type {any} */
       const next = await step.up(draft)
       // up 允许原地改（返回 undefined）或返回新对象，两种都收
       draft = next && typeof next === 'object' ? next : draft

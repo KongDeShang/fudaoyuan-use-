@@ -39,7 +39,7 @@ export const TYPE_LABELS = {
 }
 
 /** 学年（9 月为学年分界）：'2025-09-01' → '2025-2026学年' */
-export function yearOf(dateStr) {
+export function yearOf(/** @type {any} */ dateStr) {
   const y = Number(String(dateStr).slice(0, 4))
   if (!Number.isFinite(y) || y < 1970) return '未知学年'
   const m = Number(String(dateStr).slice(5, 7))
@@ -53,6 +53,7 @@ export function yearOf(dateStr) {
  */
 export function buildStudentTimeline(student, store) {
   if (!student) return []
+  /** @type {Record<string, any>} */
   const src = store || {}
   const events = []
 
@@ -91,7 +92,7 @@ export function buildStudentTimeline(student, store) {
 }
 
 /** 按学年分组（保持时间倒序：学年新→旧，学年内事件新→旧） */
-export function groupByYear(events) {
+export function groupByYear(/** @type {any} */ events) {
   const groups = []
   const map = new Map()
   for (const ev of events) {
@@ -106,8 +107,8 @@ export function groupByYear(events) {
 }
 
 /** 按类型筛选（types 为空 = 全部） */
-export function filterByTypes(events, types) {
+export function filterByTypes(/** @type {any} */ events, /** @type {any} */ types) {
   if (!types || types.length === 0) return events
   const set = new Set(types)
-  return events.filter((e) => set.has(e.type))
+  return events.filter((/** @type {any} */ e) => set.has(e.type))
 }

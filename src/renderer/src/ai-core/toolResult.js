@@ -24,6 +24,7 @@
 /** 单条观察结果的字符上界。500 字约等于 500 token 量级，是上下文里给工具留的那一份。 */
 export const MAX_OBSERVATION_CHARS = 500
 
+/** @param {any} list */
 function normNumbers(list) {
   const out = []
   for (const n of Array.isArray(list) ? list : []) {
@@ -45,6 +46,7 @@ function normNumbers(list) {
   return out
 }
 
+/** @param {any} list */
 function normNames(list) {
   const out = []
   const seen = new Set()
@@ -60,7 +62,7 @@ function normNames(list) {
 /**
  * 成功结果。
  * @param {string} toolId
- * @param {{text?:string, numbers?:Array, entities?:string[], meta?:object}} [o]
+ * @param {{text?:string, numbers?:Array<any>, entities?:string[], meta?:object|null}} [o]
  *   numbers 收裸数字或 {value, unit, raw, label}；非有限数一律丢弃（不做四舍五入）
  */
 export function ok(toolId, { text, numbers = [], entities = [], meta = null } = {}) {
@@ -94,7 +96,7 @@ export function fail(toolId, error, { hint = '' } = {}) {
  * 截断到上界，并**写明截了多少**。
  * 除省略号外不做任何改写：观察结果原样喂给模型，动它就等于伪造事实。
  */
-export function clampObservation(text, max = MAX_OBSERVATION_CHARS) {
+export function clampObservation(/** @type {any} */ text, max = MAX_OBSERVATION_CHARS) {
   const s = String(text == null ? '' : text)
   const limit = Number.isFinite(max) && max > 0 ? Math.floor(max) : MAX_OBSERVATION_CHARS
   if (s.length <= limit) return s
@@ -102,7 +104,7 @@ export function clampObservation(text, max = MAX_OBSERVATION_CHARS) {
 }
 
 /** 把结果序列化成给模型看的一段观察文本 */
-export function toObservation(result) {
+export function toObservation(/** @type {any} */ result) {
   if (!result || typeof result !== 'object') return clampObservation('（没有结果）')
   if (result.ok === false) {
     const hint = result.hint ? '（' + result.hint + '）' : ''
@@ -112,6 +114,6 @@ export function toObservation(result) {
 }
 
 /** 形状判断：调用方据此拒绝把任意对象当结果往下传 */
-export function isToolResult(x) {
+export function isToolResult(/** @type {any} */ x) {
   return !!x && typeof x === 'object' && typeof x.toolId === 'string' && typeof x.ok === 'boolean'
 }

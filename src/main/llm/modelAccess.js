@@ -27,10 +27,13 @@
  */
 
 /** 与 renderer/features/featureFlags.js 的 TIER_IDS 同序（高包含低）；两档收敛 */
+/** @type {Record<string, number>} */
 const TIER_RANK = { basic: 0, standard: 1 }
+/** @type {Record<string, string>} */
 const TIER_NAME = {
   basic: '基础版', standard: '标准版'
 }
+/** @type {Record<string, string>} */
 const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standard' }
 
 /**
@@ -39,6 +42,7 @@ const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standa
  * 这里写死一张小表而不是去 require ModelRegistry：Registry 只描述「模型是什么」，
  * 不描述「哪一档能下」，把定价策略塞进模型清单会让两件事以后互相绊住。
  */
+/** @type {Record<string, string>} */
 const MODEL_REQUIRES = { plus: 'standard', strong: 'standard' }
 
 /**
@@ -47,6 +51,7 @@ const MODEL_REQUIRES = { plus: 'standard', strong: 'standard' }
  */
 const UNACTIVATED_TIER = 'standard'
 
+/** @param {string} tier */
 function rankOf(tier) {
   const id = LEGACY_TIER_ALIAS[tier] || tier
   return Object.prototype.hasOwnProperty.call(TIER_RANK, id) ? TIER_RANK[id] : 0

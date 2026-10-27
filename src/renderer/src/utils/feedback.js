@@ -62,6 +62,7 @@ export const DEVELOPER_WECHAT = 'KDS18808748782'
 export function smtpForEmail(email) {
   const e = String(email || '').toLowerCase().trim()
   const domain = (e.split('@')[1] || '').toLowerCase()
+  /** @type {Record<string, {host:string, port:number, secure:boolean}>} */
   const MAP = {
     'qq.com': { host: 'smtp.qq.com', port: 465, secure: true },
     '163.com': { host: 'smtp.163.com', port: 465, secure: true },
@@ -99,7 +100,7 @@ export const MIN_DESCRIPTION = 5
  */
 export function validateFeedback({ type, description, contact } = {}) {
   const errors = {}
-  if (!FEEDBACK_TYPES.includes(type)) errors.type = '请选择一个反馈类型'
+  if (!FEEDBACK_TYPES.includes(String(type || ''))) errors.type = '请选择一个反馈类型'
   const desc = String(description || '').trim()
   if (!desc) errors.description = '请描述一下遇到的问题'
   else if (desc.length < MIN_DESCRIPTION) errors.description = `再写详细一点（至少 ${MIN_DESCRIPTION} 个字）`
@@ -189,7 +190,7 @@ export function buildMailtoUrl({ email, subject, body, limit = MAILTO_BODY_LIMIT
 
 /** 反馈文件 / 反馈包的名字：反馈_辅导员工作平台_v1.1.0_20261005_120000 */
 export function feedbackFileName({ version = APP_VERSION, now = new Date(), ext = 'txt' } = {}) {
-  const p = (n) => String(n).padStart(2, '0')
+  const p = (/** @type {number} */ n) => String(n).padStart(2, '0')
   const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()
   const v = String(version || '').replace(/^v/i, '')
   return `反馈_辅导员工作平台_v${v}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_`
@@ -203,7 +204,7 @@ export function feedbackFileName({ version = APP_VERSION, now = new Date(), ext 
  * 把别的字符串传进来（比如一条普通文本），返回 null 比"尽力解析"要安全 ——
  * 解析失败写进包里的会是一个损坏的图片文件。
  */
-export function dataUrlToBase64(dataUrl) {
+export function dataUrlToBase64(/** @type {any} */ dataUrl) {
   const s = String(dataUrl || '')
   const m = /^data:image\/([a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(s)
   if (!m) return null
@@ -212,7 +213,7 @@ export function dataUrlToBase64(dataUrl) {
 }
 
 /** 一张截图的体积（按 base64 反推原始字节）；算不出返回 0 */
-export function screenshotBytes(dataUrl) {
+export function screenshotBytes(/** @type {any} */ dataUrl) {
   const parsed = dataUrlToBase64(dataUrl)
   if (!parsed) return 0
   const padding = (parsed.base64.match(/=+$/) || [''])[0].length
@@ -220,7 +221,7 @@ export function screenshotBytes(dataUrl) {
 }
 
 /** 这个文件能不能加（类型 + 体积 + 张数），返回 `{ ok, error }` */
-export function canAddScreenshot(file, current = []) {
+export function canAddScreenshot(/** @type {any} */ file, /** @type {any[]} */ current = []) {
   if (current.length >= MAX_SCREENSHOTS) return { ok: false, error: `最多 ${MAX_SCREENSHOTS} 张截图` }
   if (!file) return { ok: false, error: '没有选中文件' }
   if (!/^image\//.test(String(file.type || ''))) return { ok: false, error: '只能添加图片文件' }
