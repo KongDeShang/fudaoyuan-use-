@@ -1498,6 +1498,95 @@ export function generateDemoData(store, options = {}) {
     demoWorkspace: true
   }
 
+  // DM-4：辅导员端空壳模块补齐——毕业就业/校友/政策/信息源/采集/工作总结/评议/党团会议/座位表/演示附件。
+  const inStudyNames = new Set(students.map(s => s.name))
+  const freshName = () => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const candidate = pick(SURNAMES) + pick(MALE_NAMES.concat(FEMALE_NAMES)) + (attempt < 60 ? '' : String(attempt - 59))
+      if (!inStudyNames.has(candidate)) {
+        inStudyNames.add(candidate)
+        return candidate
+      }
+    }
+    return `往届生${randInt(100, 999)}`
+  }
+  const GRAD_COMPANIES = ['石家庄铁道大学（升学）', '中国铁建集团', '中车唐山机车', '石家庄地铁', '本地建筑设计院', '灵活就业']
+  const GRAD_CITIES = ['石家庄', '北京', '天津', '唐山', '保定', '上海']
+  store.graduate = Array.from({ length: 20 }, (_, i) => ({
+    id: `demo-grad-${i + 1}`,
+    name: freshName(),
+    studentNo: `2020${String(randInt(10000, 99999))}`,
+    class: `2020级${pick(CLASSES)}`,
+    major: pick(DEPT_MAJORS)[1],
+    graduateYear: '2024',
+    employmentType: pick(GRAD_COMPANIES),
+    company: pick(GRAD_CITIES),
+    city: pick(GRAD_CITIES),
+    updatedAt: relativeDate(-randInt(10, 120))
+  }))
+  store.alumni = Array.from({ length: 12 }, (_, i) => ({
+    id: `demo-alumni-${i + 1}`,
+    name: freshName(),
+    class: `2019级${pick(CLASSES)}`,
+    graduateYear: String(2023 - randInt(0, 4)),
+    contact: randPhone(),
+    location: pick(GRAD_CITIES),
+    note: '演示校友档案'
+  }))
+  const POLICY_TITLES = ['家庭经济困难学生认定办法', '国家奖学金评审实施细则', '学生违纪处分规定', '心理健康教育实施办法', '毕业生就业工作流程', '班团组织建设指导意见']
+  store.policy = POLICY_TITLES.map((title, i) => ({
+    id: `demo-policy-${i + 1}`,
+    title,
+    category: pick(['资助', '评优', '日常管理', '心理', '就业', '组织']),
+    content: `${title}的演示条款正文：第一条……第二条……`,
+    addedAt: relativeDate(-randInt(30, 200))
+  }))
+  store.feedSources = [
+    { id: 'demo-feed-1', name: '学校官网', url: 'https://www.example.edu.cn', enabled: true },
+    { id: 'demo-feed-2', name: '就业信息网', url: 'https://job.example.edu.cn', enabled: true },
+    { id: 'demo-feed-3', name: '资助管理中心', url: 'https://aid.example.edu.cn', enabled: true }
+  ]
+  const FEED_TITLES = ['2026 届毕业生秋季双选会通知', '国家助学金名单公示', '宿舍安全大检查安排', '心理健康讲座报名', '学风建设月活动通知', '团组织关系转接说明', '四六级报名通知', '寒假留校申请通知']
+  store.feedItems = FEED_TITLES.map((title, i) => ({
+    id: `demo-feeditem-${i + 1}`,
+    sourceId: `demo-feed-${(i % 3) + 1}`,
+    title,
+    url: 'https://www.example.edu.cn/notice',
+    publishedAt: relativeDate(-randInt(1, 60))
+  }))
+  store.workSummaries = Array.from({ length: 3 }, (_, i) => ({
+    id: `demo-summary-${i + 1}`,
+    term: `202${5 - i}-202${6 - i}`,
+    summary: `第 ${i + 1} 学期工作总结：班级建设、学风引导与重点关注学生帮扶情况。`,
+    updatedAt: relativeDate(-randInt(1, 200))
+  }))
+  store.reviewRounds = Array.from({ length: 3 }, (_, i) => ({
+    id: `demo-review-${i + 1}`,
+    title: pick(['2025-2026 学年国家奖学金评议', '2025-2026 学年助学金评议', '2025 年度评优评先']),
+    module: pick(['honor', 'finance']),
+    className: pick(classNames),
+    term: '2025-2026',
+    reviewDate: relativeDate(-randInt(10, 120)),
+    status: 'reviewed'
+  }))
+  store.partyMeetings = Array.from({ length: 4 }, (_, i) => ({
+    id: `demo-pm-${i + 1}`,
+    title: pick(['入党积极分子推优会', '主题团日活动', '支部大会', '团员教育评议']),
+    date: relativeDate(-randInt(3, 90)),
+    attendees: Array.from({ length: randInt(3, 5) }, () => pick(students).name).join('、'),
+    summary: '演示会议记录'
+  }))
+  store.seatPlan = {
+    mode: 'fixed',
+    rows: Array.from({ length: 6 }, (_, i) => ({ label: `第 ${i + 1} 排`, capacity: 8 })),
+    updatedAt: relativeDate(-5)
+  }
+  store.attachments = [
+    { id: 'demo-att-1', name: '荣誉证书（示例）.png', category: 'cert', ownerType: 'honor', ownerId: (store.honor[0] && store.honor[0].id) || 'demo-honor', storedName: 'demo-att-cert.png', ext: 'png', bytes: 2400, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null },
+    { id: 'demo-att-2', name: '活动照片（示例）.jpg', category: 'photo', ownerType: 'meeting', ownerId: 'demo-meeting', storedName: 'demo-att-photo.jpg', ext: 'jpg', bytes: 3200, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null },
+    { id: 'demo-att-3', name: '资助说明（示例）.pdf', category: 'doc', ownerType: 'finance', ownerId: (store.finance[0] && store.finance[0].id) || 'demo-finance', storedName: 'demo-att-doc.pdf', ext: 'pdf', bytes: 1800, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null }
+  ]
+
   // 示例数据是**整体替换**（D9），不是合并：上面没生成到的集合一律清空。
   // 为什么必须清、清单怎么来的，见 generateDemoData 上方那张划分表。
   for (const key of DEMO_CLEARED_COLLECTIONS) store[key] = []

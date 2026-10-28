@@ -23,6 +23,17 @@
         </div>
       </section>
 
+      <!-- DM-6：演示班只本机体验——同步入口禁用，主进程同样拒绝。 -->
+      <el-alert
+        v-if="isDemoWorkspace"
+        title="演示班仅本机体验，不参与班内同步"
+        description="可以正常使用各页面与 Excel/CSV 导出；正式交接包与局域网同步不可用。"
+        type="info"
+        :closable="false"
+        show-icon
+        class="sync__demo-alert"
+      />
+
       <el-tabs v-model="tab">
         <el-tab-pane label="同步状态" name="status">
           <CadreSyncDiff
@@ -104,6 +115,7 @@ const lastResult = ref('')
 const deviceId = computed(() => tier.trialInfo?.deviceId || 'local-device')
 const classId = computed(() => String(workspace.value?.classId || ''))
 const isMonitor = computed(() => workspace.value?.isMonitor === true)
+const isDemoWorkspace = computed(() => workspace.value?.source === 'demo')
 const deviceName = computed(() => String(store.settings?.userName || '本机'))
 const pendingCount = computed(() => (store.mutations?.outbox?.() || []).filter(o => o.status === 'pending').length)
 
@@ -150,8 +162,10 @@ onMounted(async () => {
     deviceId: deviceId.value,
     classId: classId.value,
     name: deviceName.value,
-    isMonitor: isMonitor.value
+    isMonitor: isMonitor.value,
+    isDemo: isDemoWorkspace.value
   })
+  if (isDemoWorkspace.value) return
   // D-3：入站接线只注册一次、活到应用退出；离开本页不再退订。
   ensureSyncIncoming({ store, isMonitor })
   await refreshOutbox()
@@ -161,6 +175,7 @@ onMounted(async () => {
 })
 
 async function openPairCode() {
+  if (isDemoWorkspace.value) return ElMessage.info('演示班仅本机体验，不生成配对码')
   if (!running.value) {
     const started = await cadreSyncStart({ port: 0 })
     running.value = !!(started && started.ok)
@@ -303,6 +318,10 @@ async function syncAttachments(target) {
 }
 
 async function syncNow(peer) {
+  if (isDemoWorkspace.value) {
+    ElMessage.info('演示班仅本机体验，不参与班内同步')
+    return
+  }
   syncing.value = true
   try {
     await refreshOutbox()

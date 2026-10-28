@@ -32,15 +32,16 @@
 export const DEMO_GENERATED_COLLECTIONS = [
   'students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay',
   'discipline', 'node', 'focus', 'psych', 'warnhelp', 'courses', 'scores', 'zongce', 'timetable',
-  'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety'
+  'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety',
+  // DM-4：辅导员端空壳模块补齐——这些集合由生成器赋值，不再只清空。
+  'graduate', 'alumni', 'policy', 'feedSources', 'feedItems',
+  'workSummaries', 'reviewRounds', 'partyMeetings', 'attachments'
 ]
 export const DEMO_CLEARED_COLLECTIONS = [
-  'alumni', 'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments',
-  'reviewRounds', 'partyMeetings'
+  'logs', 'conversations', 'drafts'
 ]
-export const DEMO_GENERATED_OBJECTS = ['settings']
-export const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan', 'syncState']
+export const DEMO_GENERATED_OBJECTS = ['settings', 'seatPlan']
+export const DEMO_CLEARED_OBJECTS = ['custom', 'syncState']
 
 // 只在测试与自检里用得到，导出是为了让“划分成立”这件事可被断言
 export const DEMO_COLLECTION_PARTITION = {

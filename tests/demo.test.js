@@ -70,14 +70,17 @@ describe('generateDemoData —— 生成前先清干净', () => {
     }
   })
 
-  it('旧往届生不再污染 studentByName', () => {
+  it('旧往届生不再污染 studentByName（DM-4：校友与在读姓名去重）', () => {
     const store = makeJunkStore()
     store.alumni = [{ id: 'old_a1', name: '张三', class: '老班级' }]
     generate(store, { studentCount: 40 })
     // 生成的示例学生里可能有同名的人，但绝不能是那条残留的往届记录
     const hit = store.alumni.find(a => a.id === 'old_a1')
     expect(hit).toBeUndefined()
-    expect(store.alumni).toEqual([])
+    // DM-4：校友现在由生成器赋值，且姓名与在读学生去重。
+    expect(store.alumni.length).toBeGreaterThan(0)
+    const inStudy = new Set(store.students.map(s => s.name))
+    expect(store.alumni.every(a => !inStudy.has(a.name))).toBe(true)
   })
 
   it('settings 是合并而不是重置 —— 主题/隐私开关是用户偏好，不该被示例数据清掉', () => {

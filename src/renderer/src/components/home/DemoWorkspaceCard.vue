@@ -23,7 +23,7 @@
         </p>
         <p class="demo-workspace-card__hint">
           <template v-if="demoActive">
-            清除只删除演示记录，正式数据保留；学期事项模板将恢复内置默认。
+            {{ singleClass ? '清除只删除本班演示记录，工作区保留，回到空班。' : '清除只删除演示记录，正式数据保留；学期事项模板将恢复内置默认。' }}
           </template>
           <template v-else>
             当前没有可清除的演示数据；生成后可从这里一键移除。
@@ -70,6 +70,12 @@ import { useAppStore } from '../../stores/appStore'
 import { hasDemoData } from '../../utils/demoState'
 import { clearDemoWorkspace, generateDemoWorkspace } from '../../utils/demoWorkspaceFlow'
 
+const props = defineProps({
+  /** DM-3：班委单班口径——重新生成只重建本班，清除保留工作区。 */
+  singleClass: { type: Boolean, default: false },
+  className: { type: String, default: '' }
+})
+
 const store = useAppStore()
 const demoBusy = ref(false)
 
@@ -79,7 +85,15 @@ async function generate() {
   if (demoBusy.value) return
   demoBusy.value = true
   try {
-    await generateDemoWorkspace(store)
+    if (props.singleClass) {
+      await generateDemoWorkspace(store, {
+        studentCount: 40,
+        classCount: 1,
+        classNames: [props.className || '本班']
+      })
+    } else {
+      await generateDemoWorkspace(store)
+    }
   } finally {
     demoBusy.value = false
   }

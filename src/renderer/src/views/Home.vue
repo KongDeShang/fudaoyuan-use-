@@ -66,7 +66,22 @@
     </section>
 
     <!-- 班委端单班工作区：演示数据会生成 8 个班，属于多班内容，不提供 -->
-    <DemoWorkspaceCard v-if="store.students.length && !singleClass" />
+    <DemoWorkspaceCard
+      v-if="store.students.length && (!singleClass || demoActive)"
+      :single-class="singleClass"
+      :class-name="workspaceName"
+    />
+
+    <!-- T-1：班委首页「交接状态」——待同步/冲突一眼可见，点进同步中心。 -->
+    <section v-if="singleClass && hasWorkspaceAny" class="ws-handoff" aria-label="交接状态">
+      <span class="ws-handoff__icon" aria-hidden="true"><el-icon><Refresh /></el-icon></span>
+      <span class="ws-handoff__text">
+        <template v-if="pendingOutboxCount">还有 {{ pendingOutboxCount }} 条改动没有同步给班内设备</template>
+        <template v-else>本班改动已全部同步</template>
+        <template v-if="conflictCount"> · {{ conflictCount }} 条冲突待处理</template>
+      </span>
+      <el-button link type="primary" size="small" @click="navigate('/cadre-sync')">班内同步</el-button>
+    </section>
 
     <AiPromptBar v-if="aiChatOk && store.students.length" />
 
@@ -303,6 +318,10 @@ import { hasDemoData } from '../utils/demoState'
 const store = useAppStore()
 // 单班能力：班委端只展示当前班工作台，隐藏跨班卡片与多班统计（R8）。
 const { singleClass, showClassSummary } = useWorkspaceContext()
+const workspaceName = computed(() => (store.settings?.cadreWorkspace?.name || ''))
+const hasWorkspaceAny = computed(() => Boolean(store.settings?.cadreWorkspace))
+const pendingOutboxCount = computed(() => (store.mutations?.outbox?.() || []).filter((/** @type {any} */ o) => o.status === 'pending').length)
+const conflictCount = computed(() => (store.syncState?.conflicts || []).filter((/** @type {any} */ c) => c.status === 'open').length)
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
@@ -427,6 +446,7 @@ const backupNotice = computed(() => {
 /** 继续搭建：只从真实数据推导；演示工作区不催「补真实资料」。 */
 const setupSteps = computed(() => buildHomeSetupSteps(store, { singleClass }))
 const setupVisible = computed(() => !hasDemoData(store) && shouldShowHomeSetup(store, { singleClass }))
+const demoActive = computed(() => hasDemoData(store))
 
 /** 首次使用：两个版本各自的三步，避免班委端出现「补充成绩」这种不适用的引导。 */
 const onboardingSteps = computed(() => (
@@ -719,6 +739,21 @@ onMounted(() => {
   text-align: left;
 }
 .ws-backup-note:hover { border-color: var(--accent-line); color: var(--text-1); }
+
+.ws-handoff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.ws-handoff__icon { display: grid; place-items: center; color: var(--accent-ink, var(--text-2)); }
+.ws-handoff__text { flex: 1; }
 
 .ws-cap {
   display: flex;

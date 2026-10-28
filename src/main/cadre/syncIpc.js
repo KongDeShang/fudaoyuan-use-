@@ -37,6 +37,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     : () => {}
   /** 入站操作回执：requestId -> resolve/reject（渲染层 apply 完回填） */
   const pendingApplies = new Map()
+  /** DM-6：演示班锁定——init 被拒后 start/pair/push/pull 全部拒绝。 */
+  let demoBlocked = false
   /** 本机附件清单 + 按 sha256 读文件：供 `/attachments/*` 服务 */
   const attachmentStore = createSyncAttachmentStore({ dir: userDataDir })
 
@@ -92,6 +94,11 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
 
   ipcMain.handle('cadre-sync:init', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
+    // DM-6：演示班不参与班内同步——渲染层传 isDemo，主进程拒绝并锁定。
+    if ((payload && payload.isDemo) === true) {
+      demoBlocked = true
+      return { ok: false, reason: '演示班仅本机体验，不参与班内同步' }
+    }
     const deviceId = String((payload && payload.deviceId) || '')
     if (!deviceId) return { ok: false, reason: '缺少设备标识' }
     // 运行时 deviceId 在首次 init 时固定下来。
@@ -136,6 +143,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
 
   ipcMain.handle('cadre-sync:start', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
+    if (demoBlocked) return { ok: false, reason: '演示班仅本机体验，不参与班内同步' }
     const port = Number((payload && payload.port) || 0)
     const result = /** @type {any} */ (await runtime.start(port))
     logEvent({ operation: 'start', level: result.ok ? 'info' : 'error', message: result.ok ? `同步服务已启动 ${result.address && result.address.port}` : (result.reason || '启动失败') })
