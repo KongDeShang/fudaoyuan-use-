@@ -32,7 +32,7 @@ describe('F · 通用导入对话框', () => {
     // 顶层（缩进 0）只应出现一个元素开标签
     const top = tpl.split('\n').filter(l => /^<[a-z]/.test(l.trim()) && l.startsWith('<'))
     expect(top.filter(l => !l.startsWith('</')).length, `顶层元素：${top.join(' | ')}`).toBe(1)
-    expect(tpl).toMatch(/^\s*<div class="import-host">/m)
+    expect(tpl).toMatch(/^\s*<div\s+class="import-host"/m)
     expect(SRC).toMatch(/import-host[\s\S]*<el-dialog/)
   })
 

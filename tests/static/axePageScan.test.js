@@ -9,8 +9,8 @@ const axe = /** @type {any} */ (axeCore && typeof axeCore.run === 'function'
   : (axeCore.default && typeof axeCore.default.run === 'function' ? axeCore.default.run : axeCore.default))
 
 /**
- * T-7：axe 按页扫描（设置页冒烟）。critical / serious 违规直接失败；
- * 中低严重度仅报告不拦截（逐条治理由 O-6 跟进）。
+ * T-7/O-6：axe 按页扫描（8 个核心页冒烟）。critical / serious 违规直接失败；
+ * 中低严重度仅报告不拦截（逐条治理继续跟进）。
  */
 
 const state = makeStoreState({ students: [], settings: { userName: '王老师' } })
@@ -18,23 +18,37 @@ vi.mock('../../src/renderer/src/stores/appStore.js', () => ({ useAppStore: () =>
 installElectronApi()
 installCanvasStub()
 
-describe('T-7 axe 页面扫描', () => {
-  it('设置页没有 critical / serious 违规', async () => {
-    const Settings = (await import('../../src/renderer/src/views/Settings.vue')).default
-    const wrapper = mount(Settings, { global: appGlobal() })
-    document.body.appendChild(wrapper.element)
-    await wrapper.vm.$nextTick()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+const PAGES = [
+  { name: '设置', path: '../../src/renderer/src/views/Settings.vue' },
+  { name: '首页', path: '../../src/renderer/src/views/Home.vue' },
+  { name: '学生名单', path: '../../src/renderer/src/views/Students.vue' },
+  { name: '成绩', path: '../../src/renderer/src/views/Scores.vue' },
+  { name: '考勤', path: '../../src/renderer/src/views/Attendance.vue' },
+  { name: '谈话', path: '../../src/renderer/src/views/Talks.vue' },
+  { name: '待办', path: '../../src/renderer/src/views/Tasks.vue' },
+  { name: '评议', path: '../../src/renderer/src/views/Reviews.vue' }
+]
 
-    const results = await axe(document.body, {
-      resultTypes: ['violations'],
-      // Element Plus 的 el-collapse 头部按钮（role=command）在 jsdom 下被
-      // aria-command-name 误报（真实浏览器里文本内容可作可访问名）；键盘可达性
-      // 由 v-activate 源码守卫另行钉住，本规则在冒烟扫描中排除并记录。
-      rules: { 'aria-command-name': { enabled: false } }
-    })
-    const serious = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
-    expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([])
-    wrapper.unmount()
-  }, 30000)
+/** 规则级豁免（有说明才允许）：
+ *  aria-command-name：Element Plus el-collapse 头部按钮在 jsdom 下误报
+ *  （真实浏览器文本内容可作可访问名），键盘可达性由 v-activate 源码守卫钉住。
+ */
+const RULE_EXEMPTIONS = { 'aria-command-name': { enabled: false } }
+
+describe('T-7 axe 页面扫描（8 个核心页）', () => {
+  for (const page of PAGES) {
+    it(`${page.name}页没有 critical / serious 违规`, async () => {
+      const View = (await import(page.path)).default
+      const wrapper = mount(View, { global: appGlobal() })
+      document.body.appendChild(wrapper.element)
+      await wrapper.vm.$nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+
+      const results = await axe(document.body, { resultTypes: ['violations'], rules: RULE_EXEMPTIONS })
+      const serious = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+      expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([])
+      wrapper.unmount()
+      document.body.innerHTML = ''
+    }, 30000)
+  }
 })

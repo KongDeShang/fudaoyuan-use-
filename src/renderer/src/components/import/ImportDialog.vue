@@ -8,7 +8,12 @@
   <!-- 单根：整个对话框（含 el-dialog 自己）都在这个根 div 里。
        多一个顶层节点会让宿主视图变成多根组件，<transition mode="out-in"> 一亮
        就永久空白（见 tests/singleRootViews.test.js）。 -->
-  <div class="import-host">
+  <div
+    class="import-host"
+    @dragover.prevent="dragActive = true"
+    @dragleave="dragActive = false"
+    @drop.prevent="onDrop"
+  >
     <el-dialog
       :model-value="modelValue"
       :title="title"
@@ -58,7 +63,7 @@
       <!-- ① 选文件 -->
       <div v-else-if="step === 'pick'" class="imp-step">
         <p class="imp-lead">
-          选一份 CSV / Excel（.xlsx、.xls）文件。表头写「学号」「姓名」「科目」这类常见叫法就认得出来，
+          选一份 CSV / Excel（.xlsx、.xls）文件，也可以把文件直接拖进来。表头写「学号」「姓名」「科目」这类常见叫法就认得出来，
           认不准的下一步可以自己改。数据只在本机处理。
         </p>
         <div class="imp-file-row">
@@ -471,6 +476,8 @@ const scopeCount = computed(() => countInScope(target(), scopeFields.value, scop
 
 const step = ref(scopeFields.value.length ? 'scope' : 'pick')
 const fileName = ref('')
+// O-4：拖放导入（拖过时高亮、放下即读表）。
+const dragActive = ref(false)
 const fileInput = ref(null)
 const table = ref({ headers: [], rows: [], lines: [] })
 const objects = ref(null)          // JSON 那条路：本身就是记录数组，没有表头可对
@@ -865,6 +872,21 @@ function downloadRoster() {
 async function onFile(e) {
   const file = e.target.files?.[0]
   if (!file) return
+  await processFile(file)
+}
+
+/** O-4：拖放导入——只收一个文件，类型交给 readTable 校验。 */
+/** @param {any} e */
+async function onDrop(e) {
+  dragActive.value = false
+  const file = (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) || null
+  if (!file) return
+  await processFile(file)
+}
+
+/** O-4：把文件读成表格并推进流程（选择框与拖放共用同一条路）。 */
+/** @param {any} file */
+async function processFile(file) {
   fileName.value = file.name
   let t
   try {
