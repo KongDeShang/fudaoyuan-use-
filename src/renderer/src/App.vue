@@ -760,7 +760,7 @@ watch(todayTick, () => {
   } catch (_) { /* 与 dataRevision 那条同一纪律：失败不阻塞界面 */ }
 })
 
-// 自动备份：距上次成功备份超过 7 天则静默备份一次，防误删/库损坏后无备份可用。
+// 自动备份：距上次成功备份超过 1 天（R2-2 每日）则静默备份一次，防误删/库损坏后无备份可用。
 // 不弹对话框、不打扰；成功只出一条轻提示并更新首页「备份状态」。
 //
 // 失败必须**看得见**（F5）：以前这里是个空 catch，于是"自动备份停在某个只读盘上"
@@ -771,7 +771,7 @@ async function maybeAutoBackup() {
   try {
     const last = store.settings?.lastBackupAt
     const days = last ? (Date.now() - new Date(last).getTime()) / 86400000 : Infinity
-    if (days < 7) return
+    if (days < 1) return
     // 取调用前的失败时间：autoBackupFlow 失败时会把它刷成"现在"，
     // 事后再读就永远是今天，天天都判定成"刚提醒过"、一句话都不说。
     const lastNag = store.settings?.lastBackupFailedAt

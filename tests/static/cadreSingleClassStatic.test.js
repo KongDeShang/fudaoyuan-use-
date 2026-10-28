@@ -122,5 +122,8 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(setup).not.toContain('label="本班数据"')
     expect(setup).not.toContain('先用演示数据看看')
     expect(setup).not.toContain('seedDemo')
+    expect(setup).not.toContain('班长主节点')
+    expect(setup).not.toContain('本机局域网地址')
+    expect(setup).not.toContain('加入已有班级')
   })
 })
