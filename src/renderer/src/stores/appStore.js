@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -31,7 +31,7 @@ export const useAppStore = defineStore('app', () => {
     warnhelp, courses, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems, workSummaries, attachments,
-    reviewRounds, partyMeetings
+    reviewRounds, partyMeetings, majorScores
   } = createRecordSlices()
 
   const {
@@ -52,7 +52,7 @@ export const useAppStore = defineStore('app', () => {
     party, org, focus, psych, meeting, safety, tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
     settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts, workSummaries, attachments,
-    reviewRounds, partyMeetings
+    reviewRounds, partyMeetings, majorScores
   }
 
   /** @type {any} */

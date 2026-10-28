@@ -37,6 +37,10 @@
           <el-icon><Plus /></el-icon> 录入综测
         </el-button>
         <ImportAction v-if="ui.activeTab === 'academic'" collection="scores" @done="onImported" />
+        <el-radio-group v-if="singleClass" v-model="ui.scope" size="small" style="margin-right: 8px">
+          <el-radio-button value="class">本班</el-radio-button>
+          <el-radio-button value="major">专业视图</el-radio-button>
+        </el-radio-group>
         <ImportAction v-if="ui.activeTab === 'zongce'" collection="zongce" @done="onImported" />
         <el-dropdown v-if="ui.activeTab === 'academic'" trigger="click" @command="onHeaderMore">
           <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
@@ -114,6 +118,43 @@
             </template>
 
             <template v-else>
+              <!-- Q-5：班委端专业视图——跨班专业成绩池 + 本班成绩，同专业排名 -->
+              <template v-if="singleClass">
+                <div class="score-panel-head">
+                  <div>
+                    <h3>专业视图 · 同专业排名</h3>
+                    <p>{{ currentMajorLabel || '专业未填（按全部池内数据）' }} · {{ ui.filterSemester || '全部学期' }}</p>
+                  </div>
+                </div>
+                <el-alert
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  title="专业成绩仅用于同专业对比，不进入班级统计、不参与班内同步"
+                  class="score-major-note"
+                />
+                <el-card shadow="never">
+                  <el-table v-if="cadMajorRows.length" :data="cadMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight">
+                    <el-table-column label="排名" width="70">
+                      <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                    </el-table-column>
+                    <el-table-column label="科目" prop="subject" min-width="160" />
+                    <el-table-column label="学生" min-width="160">
+                      <template #default="{ row }">{{ row.studentName }}</template>
+                    </el-table-column>
+                    <el-table-column prop="className" label="班级" width="150" />
+                    <el-table-column label="来源" width="90">
+                      <template #default="{ row }"><el-tag :type="row.local ? 'success' : 'info'" effect="plain" size="small">{{ row.local ? '本班' : '外班' }}</el-tag></template>
+                    </el-table-column>
+                    <el-table-column label="平均分" width="100" sortable prop="avg">
+                      <template #default="{ row }"><b>{{ row.avg }}</b></template>
+                    </el-table-column>
+                  </el-table>
+                  <EmptyState v-else icon="DataLine" title="专业视图还没有数据" description="在「批量导入中心」导入「专业成绩」表（含本班之外的同学），这里就会出现同专业排名" />
+                </el-card>
+              </template>
+
+              <template v-else>
               <div class="score-panel-head">
                 <div>
                   <h3>专业排名</h3>
@@ -138,6 +179,7 @@
                 </el-table>
                 <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
               </el-card>
+              </template>
             </template>
           </section>
         </div>
@@ -456,7 +498,7 @@ function goImportScores() {
 const { semesterLabel: workspaceSemester, classOptions, canPickClass, singleClass } = useWorkspaceContext()
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
-const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '' })
+const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', scope: 'class' })
 
 // 当前页签与学期筛选都在 ui（上面的 useViewState）里 —— 这一层**不能再有**同名的
 // 本地 ref：页面切到综测/绩点页时，模板读的却是那份永不更新的本地 ref，
@@ -464,7 +506,7 @@ const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filte
 // C-4：班委端单班级维度——视图锁定「班级排名」，专业排名入口不可达也强制回退。
 const viewState = ref('class')       // class | major（班委端恒 class）
 const view = computed({
-  get: () => (singleClass ? 'class' : viewState.value),
+  get: () => (singleClass ? (ui.scope === 'major' ? 'major' : 'class') : viewState.value),
   set: (v) => { viewState.value = v }
 })
 const classDrawerName = ref('')
@@ -602,6 +644,49 @@ const classAcademicRanks = computed(() => buildRanks(
   })
 ))
 
+// Q-5：班委端专业视图——跨班专业成绩池 + 本班成绩，按「专业 + 科目」聚合排名。
+const currentMajorLabel = computed(() => String((store.students || []).map((/** @type {any} */ s) => s.major).find(Boolean) || ''))
+
+const cadMajorRows = computed(() => {
+  const term = String(ui.filterSemester || '')
+  const major = currentMajorLabel.value
+  const buckets = new Map()
+  const addRow = (/** @type {any} */ r, local) => {
+    const subject = String(r.subject || '未注明科目')
+    const cls = String(r.className || store.classOf(r.studentName) || '')
+    const no = String(r.studentNo || store.studentByName(r.studentName)?.studentNo || '')
+    const key = [subject, cls, no, local ? '1' : '0'].join('|')
+    const value = Number(r.score)
+    if (!Number.isFinite(value)) return
+    const bucket = buckets.get(key) || { subject, className: cls, studentNo: no, studentName: r.studentName || no, local, sum: 0, n: 0 }
+    bucket.sum += value
+    bucket.n += 1
+    buckets.set(key, bucket)
+  }
+  for (const r of (store.majorScores || [])) {
+    if (term && String(r.term || '') !== term) continue
+    if (major && String(r.major || '') && String(r.major) !== major) continue
+    addRow(r, false)
+  }
+  for (const r of (store.scores || [])) {
+    if (term && String(r.term || '') !== term) continue
+    addRow(r, true)
+  }
+  const rows = [...buckets.values()].map(b => ({ ...b, avg: Math.round((b.sum / b.n) * 10) / 10 }))
+  const bySubject = new Map()
+  for (const row of rows) {
+    const list = bySubject.get(row.subject) || []
+    list.push(row)
+    bySubject.set(row.subject, list)
+  }
+  const out = []
+  for (const list of bySubject.values()) {
+    list.sort((a, b) => (b.avg - a.avg) || String(a.studentNo).localeCompare(String(b.studentNo), 'zh-Hans-CN', { numeric: true }))
+    list.forEach((row, i) => out.push({ ...row, rank: i + 1 }))
+  }
+  return out
+})
+
 // 学业专业排名
 const academicMajorRows = computed(() => {
   const maj = academicMajor.value
@@ -611,8 +696,7 @@ const academicMajorRows = computed(() => {
     (n) => metrics.value.avg(n, ui.filterSemester),
     (n) => ({
       cls: store.classOf(n),
-      pct: metrics.value.pct(n, ui.filterSemester),
-      avg: metrics.value.avg(n, ui.filterSemester)
+      pct: metrics.value.pct(n, ui.filterSemester),      avg: metrics.value.avg(n, ui.filterSemester)
     })
   )
 })
@@ -969,7 +1053,7 @@ function onExamSubmit(data) {
   gap: 18px;
   align-items: start;
 }
-.score-master.is-single { grid-template-columns: minmax(0, 1fr); }
+.score-master.is-single { grid-template-columns: minmax(0, 1fr); }`n.score-major-note { margin-bottom: 12px; }
 .score-master__panel {
   min-width: 0;
   padding: 20px;

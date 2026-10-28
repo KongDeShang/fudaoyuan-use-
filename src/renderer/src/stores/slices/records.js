@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+﻿import { ref } from 'vue'
 
 /**
  * 业务集合 refs（T2-B5 第一刀）。
@@ -38,6 +38,7 @@ export function createRecordSlices() {
     feedSources: ref([]),
     feedItems: ref([]),
     workSummaries: ref([]),
+    majorScores: ref([]),
     attachments: ref([]),
     reviewRounds: ref([]),
     partyMeetings: ref([])

@@ -179,6 +179,8 @@ const SCORE_ALIASES = {
   score: ['分数', '成绩', '得分', 'score'],
   fullScore: ['满分', '总分', 'full_score', 'fullscore'],
   examName: ['考试名称', '考试', 'exam', 'exam_name'],
+  major: ['专业', '专业名称', 'major'],
+  className: ['班级', '班级名称', 'class_name'],
   // 学期：**可以留空**。留空的成绩按「考试名称里的学期 → 考试日期 → 空」推断
   // （见 utils/term.js），所以这张表里它不是必填列；但收集来的表格里常常有它，
   // 认不出来的话导入会把它当成多余的一列而丢掉。
@@ -1135,6 +1137,43 @@ export const DATA_SHEETS = {
       { key: 'fullScore', label: '满分' },
       { key: 'credit', label: '学分' },
       { key: 'date', label: '日期' },
+      { key: 'notes', label: '备注' }
+    ],
+    exportSensitive: []
+  },
+
+  // Q-5：专业成绩池——跨班成绩，仅专业视图使用（复用批量导入中心）。
+  // 不是学生档案成绩：文件里允许出现本班之外的学生，落独立集合 majorScores。
+  majorScores: {
+    collection: 'majorScores',
+    label: '专业成绩',
+    fields: null,
+    aliases: SCORE_ALIASES,
+    // 一条专业成绩的唯一身份 = 哪个班 + 谁 + 哪一科 + 哪个学期。
+    key: ['className', 'studentNo', 'term', 'subject'],
+    keyAll: true,
+    idPrefix: 'major',
+    template: [
+      { key: 'major', label: '专业', example: '计算机科学与技术' },
+      { key: 'className', label: '班级', example: '计算机1班', required: true },
+      { key: 'studentNo', label: '学号', example: '2024001', required: true },
+      { key: 'studentName', label: '姓名', example: '张三' },
+      { key: 'term', label: '学期', example: '2024-2025学年第一学期', required: true },
+      { key: 'subject', label: '科目', example: '高等数学（一）', required: true },
+      { key: 'score', label: '分数', example: '86' },
+      { key: 'fullScore', label: '满分', example: '100' },
+      { key: 'notes', label: '备注' }
+    ],
+    templateSensitive: [],
+    export: [
+      { key: 'major', label: '专业' },
+      { key: 'className', label: '班级' },
+      { key: 'studentNo', label: '学号' },
+      { key: 'studentName', label: '姓名' },
+      { key: 'term', label: '学期' },
+      { key: 'subject', label: '科目' },
+      { key: 'score', label: '分数' },
+      { key: 'fullScore', label: '满分' },
       { key: 'notes', label: '备注' }
     ],
     exportSensitive: []

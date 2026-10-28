@@ -1,4 +1,4 @@
-// @ts-check
+﻿// @ts-check
 import { migrateLoadedData } from '../utils/dataMigration'
 import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
 import { pruneLogs } from '../utils/operationLog'
@@ -195,6 +195,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     refs.attachments.value = data.attachments || []
     refs.reviewRounds.value = data.reviewRounds || []
     refs.partyMeetings.value = data.partyMeetings || []
+    refs.majorScores.value = data.majorScores || []
   }
 
   /**

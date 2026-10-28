@@ -44,6 +44,8 @@ export function buildWireOperations(store, deviceId) {
   }
   return outbox
     .filter((/** @type {any} */ item) => item && item.status === 'pending' && Number(item.sequence) > 0)
+    // Q-5：专业成绩池不参与班内同步（池内是邻班学生成绩，只在本机专业视图使用）。
+    .filter((/** @type {any} */ item) => item.collection !== 'majorScores')
     .map((/** @type {any} */ item) => {
       const record = (item.action === 'create' || item.action === 'update' || item.action === 'restore')
         ? collectionOf(store, item.collection).find((/** @type {any} */ r) =>
@@ -99,7 +101,10 @@ export function applyIncomingOperations(store, operations, sourceDeviceId) {
   if (!mutations || typeof mutations.applyBatch !== 'function') {
     return { ok: false, reason: 'no-mutation-service' }
   }
-  return mutations.applyBatch(toIncomingMutations(operations, sourceDeviceId), {
+  // Q-5：专业成绩池不进同步——对端即使发来也整批忽略。
+  const list = (Array.isArray(operations) ? operations : [])
+    .filter((/** @type {any} */ op) => op && op.collection !== 'majorScores')
+  return mutations.applyBatch(toIncomingMutations(list, sourceDeviceId), {
     reason: '局域网同步',
     notifyAudit: false
   })
