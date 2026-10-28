@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  DEMO_NOTE, demoModeOn, maskNameForDemo, maskStudentNoForDemo, maskPhoneForDemo,
+  DEMO_NOTE, DEMO_MASK, demoModeOn, maskNameForDemo, maskStudentNoForDemo, maskPhoneForDemo,
   maskIdCardForDemo, maskAddressForDemo, maskValueForDemo, maskDeepForDemo, withDemoNote,
   maskTextForDemo, maskStringsForDemo, demoNamesOf
 } from '../src/renderer/src/utils/demoMask.js'
@@ -156,5 +156,25 @@ describe('demoNamesOf：四处共用的那一份「该给谁打码」', () => {
   it('开关开着 → 名册里的姓名，去掉空值', () => {
     expect(demoNamesOf({ settings: { demoMode: true }, students: [{ name: '张伟' }, { name: '' }, null] }))
       .toEqual(['张伟'])
+  })
+})
+
+describe('DM-5：新增演示集合走同一份脱敏口径', () => {
+  it('毕业就业 / 政策 / 会议记录按字段名打码', () => {
+    const graduate = { id: 'g1', name: '张伟', studentNo: '20201234', contact: '13812340000', city: '石家庄' }
+    const masked = maskDeepForDemo([graduate])
+    expect(masked[0].name).toBe('张*')
+    expect(masked[0].studentNo).toBe('20****34')
+    expect(masked[0].contact).toBe('138****0000')
+    expect(masked[0].city).toBe('石家庄')
+
+    const policy = { id: 'p1', title: '国家奖学金办法', content: '第一条 申请条件……' }
+    expect(maskDeepForDemo(policy).content).toBe(DEMO_MASK)
+
+    const meeting = { id: 'm1', title: '推优会', summary: '讨论推优名单：张伟、李娜', attendees: '张伟、李娜' }
+    const m = maskDeepForDemo(meeting)
+    expect(m.summary).toBe(DEMO_MASK)
+    // attendees 不是内容类字段名，按姓名打码。
+    expect(m.attendees).toBe('张*、李*')
   })
 })

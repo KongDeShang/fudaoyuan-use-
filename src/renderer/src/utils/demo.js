@@ -1583,7 +1583,7 @@ export function generateDemoData(store, options = {}) {
   }
   store.attachments = [
     { id: 'demo-att-1', name: '荣誉证书（示例）.png', category: 'cert', ownerType: 'honor', ownerId: (store.honor[0] && store.honor[0].id) || 'demo-honor', storedName: 'demo-att-cert.png', ext: 'png', bytes: 2400, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null },
-    { id: 'demo-att-2', name: '活动照片（示例）.jpg', category: 'photo', ownerType: 'meeting', ownerId: 'demo-meeting', storedName: 'demo-att-photo.jpg', ext: 'jpg', bytes: 3200, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null },
+    { id: 'demo-att-2', name: '活动照片（示例）.jpg', category: 'photo', ownerType: 'meeting', ownerId: (store.meeting[0] && store.meeting[0].id) || 'demo-meeting', storedName: 'demo-att-photo.jpg', ext: 'jpg', bytes: 3200, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null },
     { id: 'demo-att-3', name: '资助说明（示例）.pdf', category: 'doc', ownerType: 'finance', ownerId: (store.finance[0] && store.finance[0].id) || 'demo-finance', storedName: 'demo-att-doc.pdf', ext: 'pdf', bytes: 1800, sha256: '', sensitive: false, addedAt: relativeDate(-3), addedBy: 'demo', deletedAt: null }
   ]
 
@@ -1781,6 +1781,36 @@ export function validateDemoData(store) {
   if (futureParty.length) {
     problems.push(`党团发展：${futureParty.length} 条记录日期在未来（如 ${futureParty[0].date}，今天 ${t}）`)
   }
+
+  // 5) DM-8：新增集合自检——校友/毕业生不跟在读重名、信息源引用存在、
+  //    演示附件归属可解析、评议/会议必备字段齐全。
+  const alumniNames = (store.alumni || []).map((/** @type {any} */ a) => a.name).filter(Boolean)
+  const gradNames = (store.graduate || []).map((/** @type {any} */ g) => g.name).filter(Boolean)
+  const clash = new Set(alumniNames.concat(gradNames).filter((/** @type {any} */ n) => nameSet.has(n)))
+  if (clash.size) problems.push(`校友/毕业生与在读学生重名：${[...clash].join('、')}`)
+
+  const sourceIds = new Set((store.feedSources || []).map((/** @type {any} */ s) => s.id))
+  const orphanFeed = (store.feedItems || []).filter((/** @type {any} */ r) => r.sourceId && !sourceIds.has(r.sourceId))
+  if (orphanFeed.length) problems.push(`信息采集：${orphanFeed.length} 条条目引用了不存在的来源`)
+
+  const attachmentOwners = new Map(
+    (store.attachments || []).map((/** @type {any} */ a) => [a.ownerType, a.ownerId])
+  )
+  for (const [ownerType, ownerId] of attachmentOwners.entries()) {
+    const list = Array.isArray(store[ownerType]) ? store[ownerType] : null
+    if (!list) {
+      problems.push(`演示附件：归属类型 ${ownerType} 不是业务集合`)
+      continue
+    }
+    if (!list.some((/** @type {any} */ r) => String(r.id) === String(ownerId))) {
+      problems.push(`演示附件：归属记录不存在（${ownerType}/${ownerId}）`)
+    }
+  }
+
+  const badReview = (store.reviewRounds || []).filter((/** @type {any} */ r) => !r.title || !r.reviewDate)
+  if (badReview.length) problems.push(`评议批次：${badReview.length} 条缺标题或评议日期`)
+  const badMeeting = (store.partyMeetings || []).filter((/** @type {any} */ r) => !r.title || !r.date)
+  if (badMeeting.length) problems.push(`党团会议：${badMeeting.length} 条缺标题或日期`)
 
   return {
     problems,

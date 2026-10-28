@@ -15,10 +15,57 @@
  */
 
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { isElectron } from './ebridge'
+import { isElectron, addAttachmentFile } from './ebridge'
 import { autoBackupFlow } from './backupFlow'
 
 const DEMO_STUDENT_COUNT = 240
+
+/** DM-7：1×1 透明 PNG 的 base64（证书/照片两份演示附件的最小真实字节）。 */
+const DEMO_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+/** DM-7：最小合法 PDF 文本（说明文件）。 */
+const DEMO_PDF_TEXT = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\nxref\n0 4\n0000000000 65535 f \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n0\n%%EOF\n'
+
+/**
+ * DM-7：给 demo.js 预置的 3 条演示附件元数据写入**真实小文件字节**，
+ * 走现有附件桶（addAttachmentFile）与清理通路（清演示数据时元数据随 source=demo 删除）。
+ * @param {any} store
+ */
+async function seedDemoAttachmentFiles(store) {
+  if (!isElectron()) return { ok: true, seeded: 0 }
+  const bytesOf = (/** @type {string} */ b64) => {
+    const bin = atob(b64)
+    const out = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+    return out
+  }
+  const plan = [
+    { id: 'demo-att-1', buffer: bytesOf(DEMO_PNG_B64) },
+    { id: 'demo-att-2', buffer: bytesOf(DEMO_PNG_B64) },
+    { id: 'demo-att-3', buffer: new TextEncoder().encode(DEMO_PDF_TEXT) }
+  ]
+  let seeded = 0
+  for (const item of plan) {
+    const meta = (store.attachments || []).find((/** @type {any} */ a) => a && a.id === item.id)
+    if (!meta) continue
+    try {
+      const saved = await addAttachmentFile({
+        ownerType: String(meta.ownerType || ''),
+        ownerId: String(meta.ownerId || ''),
+        name: String(meta.name || ''),
+        buffer: item.buffer
+      })
+      if (saved && saved.ok) {
+        meta.storedName = String(saved.storedName || '')
+        meta.ext = String(saved.ext || meta.ext)
+        meta.bytes = Number(saved.bytes) || meta.bytes
+        meta.sha256 = String(saved.sha256 || '')
+        seeded += 1
+      }
+    } catch (_) { /* 单个附件失败不阻断整体生成 */ }
+  }
+  if (seeded) store.markDirty('attachments')
+  return { ok: true, seeded }
+}
 
 /** @typedef {{ok?:boolean, skipped?:boolean, reason?:string, error?:string, canceled?:boolean, path?:string}} BackupResult */
 
@@ -150,7 +197,10 @@ export async function generateDemoWorkspace(store, options = {}) {
       ElMessage.success(`${base}${suffix}`)
     }
 
-    return { ok: true, result, backup }
+    // DM-7：数据就绪后补演示附件的真实字节（Electron 环境走附件桶）。
+    const attachments = await seedDemoAttachmentFiles(store)
+
+    return /** @type {any} */ ({ ok: true, result, backup, attachments })
   } catch (e) {
     const error = (e && e.message) || String(e)
     ElMessage.error(`生成演示数据失败：${error}`)

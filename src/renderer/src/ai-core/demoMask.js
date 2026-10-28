@@ -60,10 +60,16 @@ export function demoNamesOf (store) {
 }
 /** 姓名：保留姓氏（与界面上 AI 回答的姓名打码同一套规则）。单字姓名不动。
  * @param {any} name
+ * @returns {string}
  */
 export function maskNameForDemo (name) {
   const s = String(name == null ? '' : name)
   if (s.length <= 1) return s
+  // DM-5：多个人名（张伟、李娜）按顿号/逗号逐段打码；空格不算分隔符
+  // （带空格的整串仍按整名处理，保持 property 测试的整串语义）。
+  if (/[、,，]/.test(s)) {
+    return s.split(/([、,，])/).map(part => (part.trim() ? maskNameForDemo(part.trim()) : part)).join('')
+  }
   return s[0] + '*'.repeat(s.length - 1)
 }
 
@@ -105,12 +111,16 @@ const PERSON_PREFIX = 'student|guardian|member|contact|teacher|parent|user|real|
 // ⚠️ PERSON_PREFIX 里的 | 必须**自己再加一层括号**：
 // 写成 `'^(name|姓名|' + P + 'name|' + P + '_name)$'` 的话，name 只会接到**最后一个**
 // 前缀上（变成 ^(…|familyname|…)$），studentName 这种就漏掉了 —— 用例逮到的。
-const NAME_KEY = new RegExp('^(name|姓名|(' + PERSON_PREFIX + ')name|(' + PERSON_PREFIX + ')_name)$', 'i')
-const PHONE_KEY = /(phone|mobile|tel|电话|手机)/i
+// DM-5：会议记录的人名字段是 attendees/participants（不是 name 结尾），并入姓名判据。
+const NAME_KEY = new RegExp('^(name|姓名|(' + PERSON_PREFIX + ')name|(' + PERSON_PREFIX + ')_name|attendees|participants|成员|参与人)$', 'i')
+// DM-5：graduate 的联系方式字段叫 contact（不是 phone/mobile）；contactName / contactPerson
+// 是人名不是电话，用负向断言排掉。
+const PHONE_KEY = /(phone|mobile|tel|电话|手机|contact(?!name|person))/i
 const ID_KEY = /(idcard|idno|idcardno|身份证)/i
 const NO_KEY = /(studentno|examno|学号|考号)/i
 const ADDR_KEY = /(address|addr|homeaddr|住址|地址)/i
-const CONTENT_KEY = /(content|note|remark|detail|memo|desc|内容|备注|说明|记录正文)/i
+// DM-5：工作总结/党团会议的内容字段叫 summary / 纪要，与谈话内容同一口径。
+const CONTENT_KEY = /(content|note|remark|detail|memo|desc|summary|内容|备注|说明|记录正文|纪要)/i
 
 /**
  * 按字段名给一个值打码。认不出来就原样返回（演示要能讲下去）。
