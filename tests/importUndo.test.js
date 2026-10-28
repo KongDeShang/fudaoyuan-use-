@@ -390,7 +390,7 @@ describe('D · 页面接线', () => {
     expect(logs).toMatch(/v-else-if="log\.undoImport"/)
     expect(logs).toMatch(/@click\.stop="undoImport\(log\)"/)
     expect(logs).toMatch(/const r = store\.restoreImport\(log\.id\)/)
-    // 行首那个"可撤销"小标签要认两种台账，否则导入那条看起来不能撤
-    expect(logs).toMatch(/v-if="log\.undoDelete \|\| log\.undoImport \|\| log\.mergeUndo \|\| log\.undoBatchDelete"/)
+    // 行首那个"可撤销"小标签要认这些台账，否则导入/批量删除/批量登记那条看起来不能撤
+    expect(logs).toMatch(/v-if="log\.undoDelete \|\| log\.undoImport \|\| log\.mergeUndo \|\| log\.undoBatchDelete \|\| log\.undoBatchEntry"/)
   })
 })

@@ -53,21 +53,22 @@
 
     <div class="settings-stack">
       <div class="settings-content">
-        <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
+        <!-- U-3：分区首次进入才挂载，进设置页不再把四个分区全量初始化。 -->
+        <section v-if="visited.has('profile')" v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
           <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
         </section>
 
-        <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
+        <section v-if="visited.has('data')" v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
           <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
           <NetPanel />
           <SettingsDataPane :ctx="dataPaneCtx" />
         </section>
 
-        <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
+        <section v-if="visited.has('ai')" v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
           <SettingsAiPane />
         </section>
 
-        <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
+        <section v-if="visited.has('support')" v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
           <SettingsAboutPane :ctx="aboutPaneCtx" />
         </section>
       </div>
@@ -177,11 +178,11 @@ function goSection(s) {
     return
   }
   if (s.actionName) {
-    if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
+    selectSettingsTab(s.tab)
     nextTick(() => runSearchAction(s.actionName))
     return
   }
-  if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
+  selectSettingsTab(s.tab)
   // 折叠项先展开再滚动；监听在 SettingsDataPane（settings:expand）。
   window.dispatchEvent(new CustomEvent('settings:expand', { detail: s.key }))
   nextTick(() => {
@@ -287,6 +288,8 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
+// U-3：分区访问集合——首次进入才挂载对应分区，初始只挂当前 tab。
+const visited = reactive(new Set([activeSettingsTab.value]))
 const SECURITY_RESET_INFO = {
   label: '安全',
   changes: ['启动时要求解锁：开启', '休眠 / 唤醒后锁定：开启', '离开后自动锁定：10 分钟']
@@ -304,6 +307,7 @@ const currentSectionReset = computed(() => SECTION_RESET_INFO[activeSettingsTab.
 function selectSettingsTab(key) {
   const tab = normalizeTab(key)
   if (activeSettingsTab.value !== tab) activeSettingsTab.value = tab
+  visited.add(tab)
   if (route.query.tab !== tab || route.query.section) {
     const query = { ...route.query, tab }
     delete query.section

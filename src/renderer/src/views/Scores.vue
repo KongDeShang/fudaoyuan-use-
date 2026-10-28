@@ -139,13 +139,13 @@
         </div>
       </el-tab-pane>
 
-      <!-- 课程视图：按课程聚合，而不是按学生聚合 -->
-      <el-tab-pane label="课程视图" name="course">
+      <!-- 课程视图：按课程聚合，而不是按学生聚合。U-2：非首屏页签懒挂载。 -->
+      <el-tab-pane label="课程视图" name="course" lazy>
         <CourseView />
       </el-tab-pane>
 
       <!-- 综测成绩 -->
-      <el-tab-pane label="综测成绩" name="zongce">
+      <el-tab-pane label="综测成绩" name="zongce" lazy>
         <div class="score-master">
           <ScoreClassNav
             v-if="canPickClass"
@@ -219,7 +219,7 @@
       </el-tab-pane>
 
       <!-- 绩点 GPA（满绩点 4.0） -->
-      <el-tab-pane label="绩点 GPA" name="gpa">
+      <el-tab-pane label="绩点 GPA" name="gpa" lazy>
         <div class="filter-row">
           <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
             <el-option label="总成绩（全部学期）" value="" />

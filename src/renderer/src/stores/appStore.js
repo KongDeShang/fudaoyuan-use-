@@ -88,7 +88,7 @@ export const useAppStore = defineStore('app', () => {
   /** @type {any} */
   let mutations = null
   const {
-    restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, addLog
+    restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, restoreBatchEntry, addLog
   } = createActions({
     logs,
     settings,
@@ -139,7 +139,7 @@ export const useAppStore = defineStore('app', () => {
     // 方法
     markDirty, flushNow, saveNow, initStore, retryMigration,
     enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption,
-    getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, destroyStorage,
+    getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, restoreBatchEntry, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,
     studentByName: studentSlice.studentByName,

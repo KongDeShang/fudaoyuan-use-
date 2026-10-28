@@ -32,7 +32,8 @@ describe('Settings 页面壳', () => {
     expect(w.find('.settings-view').exists()).toBe(true)
     expect(w.find('.settings-tabs').exists()).toBe(true)
     expect(w.findAll('.settings-tab').length).toBe(4)
-    expect(w.findAll('.settings-pane').length).toBe(4)
+    // U-3：分区首次进入才挂载，初始只有当前 tab 一个分区。
+    expect(w.findAll('.settings-pane').length).toBe(1)
     expect(w.findAll('.settings-section-heading').length).toBe(0)
     expect(w.find('.settings-tabs__indicator').exists()).toBe(true)
     expect(w.find('.settings-recent').text()).toContain('修改个人资料与工作范围')
@@ -41,7 +42,7 @@ describe('Settings 页面壳', () => {
       expect(typeof row.props('value')).toBe('string')
     }
     expect(w.find('#settings-tab-profile').isVisible()).toBe(true)
-    expect(w.find('#settings-tab-data').isVisible()).toBe(false)
+    expect(w.find('#settings-tab-data').exists()).toBe(false)
 
     const search = w.find('.settings-search__input input')
     expect(search.exists()).toBe(true)

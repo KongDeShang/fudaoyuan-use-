@@ -986,7 +986,8 @@ const crisisStudents = computed(() => markedNames(store.psych, isPsychCrisis))
 // 倒序取前 2 条）。用 map 按姓名缓存，避免每张卡片重复聚合。
 // F4：单遍分桶取每生前 2 条动态（此前对每生各跑一遍 buildStudentProfile，
 // 任一数据变动都触发"学生数 × 全部集合"的全量重建），见 studentProfile.js
-const recentDynamicsMap = computed(() => recentDynamicsForAll(store.students, store, 2))
+// U-4：聚合范围收敛到当前页（翻页只算这一页的学生，不再按全库聚合）。
+const recentDynamicsMap = computed(() => recentDynamicsForAll(pagedStudents.value, store, 2))
 
 const filteredStudents = computed(() => {
   let list = store.students

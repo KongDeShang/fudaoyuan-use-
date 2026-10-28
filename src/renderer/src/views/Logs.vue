@@ -82,7 +82,7 @@
                   <!-- 这一行上挂着快照（删除）或台账（导入）时标出来：
                        不然"哪条能撤"要一行行点开看 -->
                   <span
-                    v-if="log.undoDelete || log.undoImport || log.mergeUndo || log.undoBatchDelete"
+                    v-if="log.undoDelete || log.undoImport || log.mergeUndo || log.undoBatchDelete || log.undoBatchEntry"
                     class="log-item__undo"
                     :class="{ 'log-item__undo--done': log.restoredAt }"
                   >{{ log.restoredAt ? '已撤销' : '可撤销' }}</span>
@@ -135,6 +135,18 @@
                       这次批量删除留了每条记录的快照，可以整体撤销。
                     </span>
                     <el-button size="small" type="primary" plain @click.stop="undoBatchDelete(log)">撤销批量删除</el-button>
+                  </template>
+                </div>
+
+                <div v-else-if="log.undoBatchEntry" class="log-undo">
+                  <span v-if="log.restoredAt" class="log-undo__done">
+                    已撤销批量登记：这批生成的记录已移除（{{ formatFullTime(log.restoredAt) }}）。
+                  </span>
+                  <template v-else>
+                    <span class="log-undo__text">
+                      这次批量登记生成了 {{ log.undoBatchEntry.recordIds.length }} 条记录，可以整体撤销。
+                    </span>
+                    <el-button size="small" type="primary" plain @click.stop="undoBatchEntry(log)">撤销批量登记</el-button>
                   </template>
                 </div>
 
@@ -380,6 +392,15 @@ function undoBatchDelete(log) {
     return
   }
   ElMessage.success(`已恢复 ${r.restored} 条记录`)
+}
+
+function undoBatchEntry(log) {
+  const r = store.restoreBatchEntry(log.id)
+  if (!r || !r.ok) {
+    ElMessage.warning((r && r.reason) || '撤销批量登记失败')
+    return
+  }
+  ElMessage.success(`已撤销批量登记：移除 ${r.restored} 条记录`)
 }
 
 function undoMerge(log) {

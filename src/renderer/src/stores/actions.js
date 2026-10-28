@@ -318,6 +318,45 @@ export function createActions({
     return { ok: true, restored }
   }
 
+  /** U-1：撤销一次批量登记——日志里存了这批 recordIds，经 mutation 整批软删。 */
+  /** @param {any} logId */
+  function restoreBatchEntry(logId) {
+    const log = logs.value.find((/** @type {any} */ l) => l && l.id === logId)
+    const u = log && log.undoBatchEntry
+    if (!u || !u.collection || !Array.isArray(u.recordIds) || !u.recordIds.length) {
+      return { ok: false, reason: '这条日志里没有可撤销的批量登记' }
+    }
+    const target = dataRefs[canonicalPart(u.collection)]
+    if (!target || !Array.isArray(target.value)) return { ok: false, reason: '找不到数据集合，无法撤销' }
+    const mutations = typeof getMutations === 'function' ? getMutations() : null
+    if (!mutations || typeof mutations.applyBatch !== 'function') {
+      return { ok: false, reason: '撤销服务不可用' }
+    }
+    const present = u.recordIds.filter((/** @type {any} */ id) =>
+      target.value.some((/** @type {any} */ r) => r && String(r.id) === String(id) && !r.deletedAt))
+    if (!present.length) return { ok: false, reason: '这批记录已经撤销过了' }
+    const applied = mutations.applyBatch(
+      present.map((/** @type {any} */ id, /** @type {number} */ index) => ({
+        type: 'delete',
+        collection: u.collection,
+        id: String(id),
+        operationId: `undo-batch-entry:${logId}:${index}`,
+        reason: '撤销批量登记'
+      })),
+      { notifyAudit: false, reason: 'undo-batch-entry' }
+    )
+    if (!applied.ok) return { ok: false, reason: (applied.conflict && applied.conflict.message) || '撤销失败' }
+    log.restoredAt = new Date().toISOString()
+    markDirty('logs')
+    addLog({
+      module: log.module,
+      action: '恢复',
+      detail: '撤销批量登记：移除 ' + present.length + ' 条记录',
+      source: 'manual'
+    })
+    return { ok: true, restored: present.length }
+  }
+
   /**
    * @param {any} entry
    * @param {any} options
@@ -340,5 +379,5 @@ export function createActions({
     return log
   }
 
-  return { restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, addLog }
+  return { restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, restoreBatchEntry, addLog }
 }

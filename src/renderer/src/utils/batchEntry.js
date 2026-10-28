@@ -110,7 +110,9 @@ export function applyBatchEntry(store, { collection, names, ids, values, make })
     action: '添加',
     before: /** @type {any} */ (null),
     after: { ...values, studentName: resolved.map(r => r.name).join('、') },
-    count: resolved.length
+    count: resolved.length,
+    // U-1：日志带这批造出来的 recordIds，日志页可整批撤销。
+    extra: { undoBatchEntry: { collection, recordIds: saved.map(r => r.id) } }
   })
   const logEntry = /** @type {Record<string, any>|null} */ (
     log && typeof log === 'object' ? log : null
