@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -85,7 +85,7 @@
         <div v-for="peer in peers" :key="peer.deviceId" class="collab__row">
           <span class="collab__row-name">{{ peer.name || peer.deviceId }}</span>
           <el-tag v-if="peer.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
-          <span class="collab__row-addr">{{ peer.address }}:{{ peer.port }}</span>
+          <span class="collab__row-addr">{{ peer.address }}:{{ peer.port }}</span>`n          <el-tag type="success" effect="plain" size="small">已上线</el-tag>
           <el-button link type="primary" size="small" @click="syncNow({ host: peer.address, port: peer.port, deviceId: peer.deviceId })">一键同步</el-button>
         </div>
       </section>
@@ -104,17 +104,28 @@
       </section>
 
       <section class="collab__section">
-        <h3>班委成员</h3>
-        <div class="collab__member-add">
-          <el-input v-model="memberName" placeholder="成员姓名" maxlength="20" style="width: 200px" />
-          <el-button type="primary" :disabled="!memberName.trim()" @click="addMember">添加成员</el-button>
-        </div>
-        <div v-for="member in identity.members.value" :key="member.id" class="collab__row">
-          <span class="collab__row-name">{{ member.name }}</span>
-          <el-tag :type="member.status === 'active' ? 'success' : 'info'" effect="plain" size="small">
-            {{ member.status === 'active' ? '在任' : '已离任' }}
+        <h3 class="collab__members-head">
+          班委成员
+          <el-button circle size="small" aria-label="添加班委成员" title="添加班委成员" @click="openMemberDialog()">
+            <el-icon><Plus /></el-icon>
+          </el-button>
+        </h3>
+        <!-- Q-9：成员以胶囊展示，点胶囊即可编辑；添加后长期保留（固定班子）。 -->
+        <div v-if="activeMembers.length" class="collab__member-chips">
+          <el-tag
+            v-for="member in activeMembers"
+            :key="member.id"
+            class="collab__member-chip"
+            effect="plain"
+            round
+            @click="openMemberDialog(member)"
+          >
+            {{ member.name }}<span v-if="member.position"> · {{ member.position }}</span>
           </el-tag>
-          <el-button v-if="member.status === 'active'" link type="warning" size="small" @click="leaveMember(member)">离任</el-button>
+        </div>
+        <p v-else class="collab__manual-hint">还没有班委成员，点右上角「+」添加，添加后长期保留。</p>
+        <div v-if="leftMembers.length" class="collab__member-left">
+          已离任：{{ leftMembers.map(m => m.name).join('、') }}
         </div>
       </section>
 
@@ -136,6 +147,24 @@
       </section>
     </template>
 
+    <el-dialog v-model="memberDialogOpen" :title="memberEditingId ? '编辑班委成员' : '添加班委成员'" width="420px">
+      <el-form label-width="64px">
+        <el-form-item label="姓名">
+          <el-input v-model="memberForm.name" maxlength="20" placeholder="成员姓名" />
+        </el-form-item>
+        <el-form-item label="职务">
+          <el-input v-model="memberForm.position" maxlength="20" placeholder="如：学习委员（可留空）" />
+        </el-form-item>
+        <el-form-item v-if="memberEditingId" label="状态">
+          <el-switch v-model="memberForm.active" active-text="在任" inactive-text="已离任" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="memberDialogOpen = false">取消</el-button>
+        <el-button type="primary" @click="saveMember">保存</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="helpOpen" title="怎么用班内协作" width="520px">
       <ol class="collab__help">
         <template v-if="isMonitor">
@@ -155,8 +184,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { useTierStore } from '../../features/tierStore'
@@ -187,7 +217,6 @@ const status = ref(null)
 const peers = ref([])
 const joinCode = ref('')
 const manualHost = ref('')
-const memberName = ref('')
 const localAddress = ref('')
 const localPort = ref('')
 const selfCheckResult = ref([])
@@ -304,16 +333,19 @@ async function openJoinCode() {
   if (result.ok) joinCode.value = result.code
 }
 
-async function discover() {
+async function discover(quiet = false) {
   discovering.value = true
   try {
     const result = await cadreSyncDiscover({ httpPort: localPort.value })
     peers.value = result.ok ? (result.peers || []) : []
-    ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
+    if (!quiet) ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
   } finally {
     discovering.value = false
   }
 }
+
+// Q-9：每 30 秒自动找一次同班电脑，成员电脑在列表里显示「已上线」（页面打开期间）。
+let presenceTimer = null
 
 /** C-9：手动连接——单框地址（自动补端口），加入后记住班长电脑并自动同步。 */
 async function joinManual() {
@@ -382,16 +414,39 @@ async function revokeSession(session) {
   await refreshStatus()
 }
 
-function addMember() {
-  const result = identity.addMember(memberName.value)
-  if (!result.ok) return ElMessage.warning(result.reason)
-  memberName.value = ''
-  ElMessage.success('成员已添加')
+// Q-9：成员胶囊 + 编辑弹窗（固定班子：添加一次长期保留）
+const activeMembers = computed(() => identity.members.value.filter((/** @type {any} */ m) => m.status === 'active'))
+const leftMembers = computed(() => identity.members.value.filter((/** @type {any} */ m) => m.status !== 'active'))
+const memberDialogOpen = ref(false)
+const memberEditingId = ref('')
+const memberForm = ref({ name: '', position: '', active: true })
+
+function openMemberDialog(member = null) {
+  memberEditingId.value = member ? member.id : ''
+  memberForm.value = member
+    ? { name: member.name || '', position: member.position || '', active: member.status === 'active' }
+    : { name: '', position: '', active: true }
+  memberDialogOpen.value = true
 }
 
-function leaveMember(member) {
-  identity.leaveMember(member.id)
-  ElMessage.success(`${member.name} 已标记离任`)
+function saveMember() {
+  const name = String(memberForm.value.name || '').trim()
+  if (!name) return ElMessage.warning('请填写成员姓名')
+  if (memberEditingId.value) {
+    const result = identity.updateMember(memberEditingId.value, {
+      name,
+      position: String(memberForm.value.position || '').trim(),
+      status: memberForm.value.active ? 'active' : 'left',
+      ...(memberForm.value.active ? {} : { leftAt: new Date().toISOString() })
+    })
+    if (!result.ok) return ElMessage.warning(result.reason)
+    ElMessage.success('成员已更新')
+  } else {
+    const result = identity.addMember(name, memberForm.value.position)
+    if (!result.ok) return ElMessage.warning(result.reason)
+    ElMessage.success('成员已添加，会一直保留')
+  }
+  memberDialogOpen.value = false
 }
 
 onMounted(async () => {
@@ -412,6 +467,14 @@ onMounted(async () => {
   await refreshStatus()
   const addr = await cadreSyncLocalAddress()
   if (addr.ok) localAddress.value = String(addr.address || '')
+  if (!isDemoWorkspace.value) {
+    presenceTimer = setInterval(() => { void discover(true) }, 30 * 1000)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (presenceTimer) clearInterval(presenceTimer)
+  presenceTimer = null
 })
 </script>
 
@@ -459,7 +522,7 @@ onMounted(async () => {
 }
 .collab__row-name { min-width: 120px; font-weight: 600; color: var(--text-1); }
 .collab__row-addr, .collab__row-time { margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }`n.collab__members-head { display: flex; align-items: center; gap: 8px; }`n.collab__member-chips { display: flex; flex-wrap: wrap; gap: 8px; }`n.collab__member-chip { cursor: pointer; }`n.collab__member-left { margin-top: 8px; font-size: var(--fs-xs); color: var(--text-3); }
 .collab__check { margin: 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-sm); line-height: 2; }
 .collab__help-note { color: var(--warn-ink); }
 .collab__alert { margin-bottom: 0; }

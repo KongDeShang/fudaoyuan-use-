@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -33,7 +33,7 @@
     />
 
     <!-- 分组卡片 -->
-    <ClassGrid v-if="!ui.drillIn" class="org-groups">
+    <ClassGrid v-if="!singleClass && !ui.drillIn" class="org-groups">
       <ClassCard
         v-for="g in groups"
         :key="g.key"
@@ -48,7 +48,7 @@
 
     <!-- 钻取详情 -->
     <template v-else>
-      <div class="sub-back">
+      <div v-if="!singleClass" class="sub-back">
         <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ ui.drillIn }} · 任职记录</span>
         <!-- 钻进某个职务之后班级筛选还在生效（detailRecords 走的是收窄过的
@@ -197,6 +197,15 @@ const groups = computed(() => groupCount(scopedRecords.value, groupKey, {
   sort: ui.viewMode === 'class' ? classGroupSort : byLabel
 }))
 const detailRecords = computed(() => {
+  // Q-3：班委端不分层——本班全部任职按学号平铺（在任在前）。
+  if (singleClass) {
+    const noOf = (/** @type {any} */ r) => String(store.studentByName(r.studentName)?.studentNo || 'zzzz')
+    return [...scopedRecords.value].sort((a, b) => {
+      const byNo = noOf(a).localeCompare(noOf(b), 'zh-Hans-CN', { numeric: true })
+      if (byNo !== 0) return byNo
+      return (a.endDate || 'z').localeCompare(b.endDate || 'z')
+    })
+  }
   if (!ui.drillIn) return []
   return scopedRecords.value
     .filter(r => groupKey(r) === ui.drillIn)

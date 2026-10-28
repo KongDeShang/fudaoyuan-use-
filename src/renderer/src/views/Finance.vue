@@ -32,7 +32,7 @@
     </ListToolbar>
 
     <!-- 分组卡片 -->
-    <ClassGrid v-if="!ui.drillIn" class="finance-groups">
+    <ClassGrid v-if="!singleClass && !ui.drillIn" class="finance-groups">
       <ClassCard
         v-for="g in groups"
         :key="g.key"
@@ -47,7 +47,7 @@
 
     <!-- 组内记录 -->
     <template v-else>
-      <div class="sub-back">
+      <div v-if="!singleClass" class="sub-back">
         <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
         <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
@@ -308,6 +308,11 @@ function classKey(r) { return classNameOf(store, r.studentName) }
 function levelKey(r) { return `${r.type || '其他'} · ${levelLabel(r) || '未定级'}` }
 
 const activeRecords = computed(() => {
+  // Q-6：班委端不分层——本班全部记录按学号排序，直接给列表。
+  if (singleClass) {
+    const noOf = (/** @type {any} */ r) => String(store.studentByName(r.studentName)?.studentNo || 'zzzz')
+    return [...scopedFinance.value].sort((a, b) => noOf(a).localeCompare(noOf(b), 'zh-Hans-CN', { numeric: true }))
+  }
   if (!ui.drillIn) return []
   const keyOf = ui.viewMode === 'class' ? classKey : levelKey
   return scopedFinance.value.filter(r => keyOf(r) === ui.drillIn)

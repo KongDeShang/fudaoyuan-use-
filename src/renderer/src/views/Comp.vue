@@ -97,7 +97,7 @@
       />
 
       <!-- 分组卡片 -->
-      <ClassGrid v-if="!drillIn" class="comp-groups">
+      <ClassGrid v-if="!singleClass && !drillIn" class="comp-groups">
         <ClassCard
           v-for="g in groups"
           :key="g.key"
@@ -112,7 +112,7 @@
 
       <!-- 组内记录 -->
       <template v-else>
-        <div class="sub-back">
+        <div v-if="!singleClass" class="sub-back">
           <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '赛事列表' }}</el-button>
           <span class="sub-back__title">{{ drillTitle }}</span>
           <!-- 分组页的学期筛选钻进来了仍在生效（scopedAwards 先被它收窄），
@@ -184,7 +184,7 @@
       />
 
       <!-- 分组卡片 -->
-      <ClassGrid v-if="!worksDrillIn" class="comp-groups">
+      <ClassGrid v-if="!singleClass && !worksDrillIn" class="comp-groups">
         <ClassCard
           v-for="g in worksGroups"
           :key="g.key"
@@ -199,7 +199,7 @@
 
       <!-- 组内记录 -->
       <template v-else>
-        <div class="sub-back">
+        <div v-if="!singleClass" class="sub-back">
           <el-button link @click="worksDrillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ worksViewMode === 'class' ? '班级列表' : '类型列表' }}</el-button>
           <span class="sub-back__title">{{ worksDrillTitle }}</span>
           <!-- 同上：成果页那份学期筛选钻进来了也还在生效 -->
@@ -611,6 +611,13 @@ const compGroups = computed(() => groupCount(scopedAwards.value, (r) => r.compNa
 const groups = computed(() => viewMode.value === 'class' ? classGroups.value : compGroups.value)
 
 const activeRecords = computed(() => {
+  // Q-3：班委端不分层——本班全部获奖按学号平铺。
+  if (singleClass) {
+    const noOf = (/** @type {any} */ r) => String(store.studentByName(r.studentName)?.studentNo || 'zzzz')
+    let list = scopedAwards.value
+    if (detailTerm.value) list = list.filter(r => termOf(r) === detailTerm.value)
+    return [...list].sort((a, b) => noOf(a).localeCompare(noOf(b), 'zh-Hans-CN', { numeric: true }))
+  }
   if (!drillIn.value) return []
   const keyOf = viewMode.value === 'class' ? classKey : (r) => r.compName || '未注明赛事'
   let list = scopedAwards.value.filter(r => keyOf(r) === drillIn.value)
@@ -656,6 +663,13 @@ const worksClassGroups = computed(() => groupCount(scopedWorks.value, classKey, 
 const worksTypeGroups = computed(() => groupCount(scopedWorks.value, (r) => r.type || '未分类'))
 const worksGroups = computed(() => worksViewMode.value === 'class' ? worksClassGroups.value : worksTypeGroups.value)
 const activeWorks = computed(() => {
+  // Q-3：班委端成果同样平铺（按学号）。
+  if (singleClass) {
+    const noOf = (/** @type {any} */ r) => String(store.studentByName(r.studentName)?.studentNo || 'zzzz')
+    let list = scopedWorks.value
+    if (worksDetailTerm.value) list = list.filter(r => worksTermOf(r) === worksDetailTerm.value)
+    return [...list].sort((a, b) => noOf(a).localeCompare(noOf(b), 'zh-Hans-CN', { numeric: true }))
+  }
   if (!worksDrillIn.value) return []
   const keyOf = worksViewMode.value === 'class' ? classKey : (r) => r.type || '未分类'
   let list = scopedWorks.value.filter(r => keyOf(r) === worksDrillIn.value)

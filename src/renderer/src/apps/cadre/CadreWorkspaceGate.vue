@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -6,12 +6,7 @@
 
 <template>
   <slot v-if="!isCadre" />
-  <CadreWorkspaceSetup
-    v-else-if="!hasWorkspace"
-    :create="createWorkspace"
-    :seed-demo="seedDemo"
-    :rollback="rollbackWorkspace"
-  />
+  <CadreWorkspaceSetup v-else-if="!hasWorkspace" :create="createWorkspace" />
   <div v-else class="cadre-bound">
     <div class="cadre-bound__bar">
       <span class="cadre-bound__name">{{ workspace.name }}</span>
@@ -27,33 +22,33 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useCadreWorkspace } from './cadreWorkspace'
 import CadreWorkspaceSetup from './CadreWorkspaceSetup.vue'
+import { useTierStore } from '../../features/tierStore'
+import { cadreSyncInit, cadreSyncStart } from '../../utils/cadreSyncBridge'
 
 const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
 const store = useAppStore()
 const { workspace, hasWorkspace, createWorkspace, ensureClassId, clearWorkspace } = useCadreWorkspace(store)
+const tier = useTierStore()
 
-onMounted(() => {
+onMounted(async () => {
   // 旧版工作区只有班名；在进入任何页面之前补一次稳定主键。
   ensureClassId()
+  // Q-9：工作区就绪即自动启动协作服务（不必先进协作页），成员电脑随后即可上线同步。
+  if (!hasWorkspace.value) return
+  if (workspace.value?.source === 'demo') return
+  try {
+    await cadreSyncInit({
+      deviceId: tier.trialInfo?.deviceId || 'local-device',
+      classId: String(workspace.value?.classId || ''),
+      name: String(store.settings?.userName || '本机'),
+      isMonitor: workspace.value?.isMonitor === true,
+      isDemo: false
+    })
+    await cadreSyncStart({ port: 0 })
+  } catch (_) {
+    // 自动启动失败不阻塞进入应用；用户到协作页仍可手动开启与自检。
+  }
 })
-
-/**
- * 演示班级的数据灌入：一个班、40 人、班级名沿用工作区名。
- * 生成器与备份流程按需动态加载，真实班级的首次使用不背演示数据那 1700 行。
- */
-async function seedDemo(workspaceValue) {
-  const { generateDemoWorkspace } = await import('../../utils/demoWorkspaceFlow')
-  return generateDemoWorkspace(store, {
-    studentCount: 40,
-    classCount: 1,
-    classNames: [workspaceValue?.name || '']
-  })
-}
-
-/** 演示数据没建成时撤销刚建的工作区，避免留下「有班无数据」 */
-function rollbackWorkspace() {
-  clearWorkspace()
-}
 
 async function confirmLeave() {
   try {

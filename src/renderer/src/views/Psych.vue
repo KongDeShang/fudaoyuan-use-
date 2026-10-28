@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -9,7 +9,7 @@
     <PageHeader title="心理摸排" />
     <ListToolbar>
       <template #filters>
-        <el-radio-group v-model="ui.viewMode" size="small">
+        <el-radio-group v-if="!singleClass" v-model="ui.viewMode" size="small">
           <el-radio-button value="risk">风险分层</el-radio-button>
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="period">按时间节点</el-radio-button>
@@ -35,7 +35,28 @@
       bar-legend="班级摸排覆盖率：已摸排人数 / 班级总人数"
     />
 
-    <div v-if="ui.viewMode === 'risk'" class="psych-risk-board">
+    <!-- Q-8：班委端只保留本班平铺（按学号），不提供视图切换与班级层级 -->
+    <div v-if="singleClass" class="psych-flat">
+      <StudentIdentityCard
+        v-for="item in flatList"
+        :key="item.record.id"
+        variant="compact"
+        :identity="{
+          name: item.record.studentName,
+          className: store.classOf(item.record.studentName),
+          studentNo: item.student?.studentNo,
+          gender: store.genderOf(item.record.studentName)
+        }"
+        :status-text="psychLevelLabel(item.record)"
+        :status-tone="psychLevelVariant(item.record)"
+        @open="openTimeline(item.record)"
+      >
+        <template #detail>{{ item.record.date }} · {{ item.record.mood || '晴' }}<template v-if="item.record.assessment"> · {{ item.record.assessment }}</template></template>
+      </StudentIdentityCard>
+      <EmptyState v-if="!flatList.length" icon="Cherry" title="尚无摸排记录" description="新增一条心理摸排记录后会显示在这里" />
+    </div>
+
+    <div v-else-if="ui.viewMode === 'risk'" class="psych-risk-board">
       <section v-for="column in riskColumns" :key="column.key" class="psych-risk-col">
         <header class="psych-risk-col__head">
           <span>{{ column.label }}</span>
@@ -217,7 +238,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { useWorkspaceClassSync, useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchUpdate } from '../utils/batchUpdate'
@@ -252,6 +273,7 @@ const store = useAppStore()
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量。drawerOpen / showPending 是临时 UI 态，保持本地。
 const ui = useViewState('psych', { viewMode: 'risk', filterClass: '', level1: '', level2: '', studentFocus: null })
 const { canPickClass } = useWorkspaceClassSync(ui)
+const { singleClass } = useWorkspaceCapabilities()
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -448,6 +470,19 @@ const scopedRecords = computed(() => {
   let list = [...store.psych]
   if (ui.filterClass) list = list.filter(p => store.classOf(p.studentName) === ui.filterClass)
   return list
+})
+
+// Q-8：班委端本班平铺——每人一条最新记录，按学号升序（无学号垫底）。
+const flatList = computed(() => {
+  const latest = new Map()
+  for (const record of store.psych || []) {
+    const key = record.studentId || record.studentName
+    const prev = latest.get(key)
+    if (!prev || String(record.date || '') > String(prev.date || '')) latest.set(key, record)
+  }
+  return [...latest.values()]
+    .map(record => ({ record, student: store.studentByName(record.studentName) }))
+    .sort((a, b) => String(a.student?.studentNo || 'zzzz').localeCompare(String(b.student?.studentNo || 'zzzz'), 'zh-Hans-CN', { numeric: true }))
 })
 
 const riskColumns = computed(() => {

@@ -31,8 +31,8 @@ export function useCadreIdentity(store) {
     return `${prefix}-${n}`
   }
 
-  /** @param {any} name */
-  function addMember(name) {
+  /** @param {any} name @param {any} position */
+  function addMember(name, position = '') {
     const memberName = String(name || '').trim()
     if (!memberName) return { ok: false, reason: '请填写成员姓名' }
     if (identity.value.members.some((/** @type {any} */ m) => m.status === 'active' && m.name === memberName)) {
@@ -41,11 +41,28 @@ export function useCadreIdentity(store) {
     const member = {
       id: nextId('member', identity.value.members),
       name: memberName,
+      position: String(position || '').trim(),
       status: 'active',
       joinedAt: new Date().toISOString()
     }
     write({ members: [...identity.value.members, member] })
     return { ok: true, member }
+  }
+
+  /** Q-9：编辑成员（姓名/职务/在任状态）。 */
+  /** @param {any} memberId @param {any} patch */
+  function updateMember(memberId, patch = {}) {
+    const target = identity.value.members.find((/** @type {any} */ m) => m.id === memberId)
+    if (!target) return { ok: false, reason: '成员不存在' }
+    const name = String(patch.name ?? target.name ?? '').trim()
+    if (!name) return { ok: false, reason: '请填写成员姓名' }
+    if (identity.value.members.some((/** @type {any} */ m) => m.id !== memberId && m.status === 'active' && m.name === name)) {
+      return { ok: false, reason: '在任成员姓名不能重复' }
+    }
+    const members = identity.value.members.map((/** @type {any} */ m) =>
+      m.id === memberId ? { ...m, ...patch, name, updatedAt: new Date().toISOString() } : m)
+    write({ members })
+    return { ok: true }
   }
 
   /** @param {any} memberId */
@@ -101,6 +118,7 @@ export function useCadreIdentity(store) {
     members: computed(() => identity.value.members),
     devices: computed(() => identity.value.devices),
     addMember,
+    updateMember,
     leaveMember,
     bindDevice,
     revokeDevice,
