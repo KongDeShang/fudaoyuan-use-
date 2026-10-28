@@ -1,4 +1,4 @@
-﻿import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { getMenus, getDomains, getRoutes, domainAt } from '../src/renderer/src/domains/registry.js'
 
@@ -137,12 +137,15 @@ describe('D4 · 政策与信息 独立成组', () => {
 })
 
 describe('双产品 edition 过滤', () => {
-  it('班委端保持与辅导员端完整功能一致，只多出班委协作域', () => {
+  it('班委端保持与辅导员端功能一致，只少谈心谈话/家长联系/往届毕业生、多班委协作域（Q-2）', () => {
     const counselor = getDomains({ edition: 'counselor' }).map(d => d.id)
     const cadre = getDomains({ edition: 'cadre' }).map(d => d.id)
 
     expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
-    expect(cadre).toEqual(expect.arrayContaining(counselor))
+    // Q-2：三个辅导员专属栏目从班委端移除（数据保留，仅不可见）。
+    const counselorOnly = ['talks', 'pcontact', 'alumni']
+    expect(cadre).toEqual(expect.arrayContaining(counselor.filter(id => !counselorOnly.includes(id))))
+    expect(counselor).toEqual(expect.arrayContaining(counselorOnly))
     // C-6：班委协作域收敛为「班内协作」；交接导出隐藏侧栏但域仍注册。
     expect(cadre).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings', 'cadre-collab', 'cadre-export']))
     expect(cadre).toEqual(expect.arrayContaining(['students', 'attendance', 'ai', 'help', 'logs', 'import-center']))

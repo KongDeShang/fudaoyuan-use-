@@ -8,7 +8,7 @@
 // 这里只注册"代码里真的用到的"图标，main.js 用它做全局注册，
 // 未使用的图标不再进包（此前是全量注册 293 个）。
 
-import { Aim, AlarmClock, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Avatar, Back, Bell, Box, Brush, Calendar, ChatDotRound, ChatLineRound, ChatLineSquare, CircleCheck, CircleClose, Clock, Close, Coin, Collection, Connection, CopyDocument, Cpu, DataAnalysis, DataLine, Delete, Document, DocumentCopy, Download, Edit, EditPen, Files, Finished, FirstAidKit, Flag, Fold, Folder, FolderOpened, Grid, HelpFilled, HomeFilled, House, InfoFilled, Key, Link, List, Loading, Location, Lock, MagicStick, Medal, Menu, Microphone, Money, Monitor, Moon, MoreFilled, Notebook, Odometer, OfficeBuilding, Paperclip, Phone, Picture, Plus, Position, Promotion, QuestionFilled, Reading, Refresh, RefreshLeft, RefreshRight, School, Search, SetUp, Setting, Stamp, Star, StarFilled, Suitcase, Sunny, Sunrise, Tickets, TrendCharts, Trophy, Upload, UploadFilled, User, UserFilled, VideoPause, View, Warning, WarningFilled } from '@element-plus/icons-vue'
+import { Aim, AlarmClock, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Avatar, Back, Bell, Box, Calendar, ChatDotRound, ChatLineRound, ChatLineSquare, Cherry, CircleCheck, CircleClose, Clock, Close, Coin, Collection, Connection, CopyDocument, Cpu, DataAnalysis, DataLine, Delete, Document, DocumentCopy, Download, Edit, EditPen, Files, Finished, FirstAidKit, Flag, Fold, Folder, FolderOpened, Grid, HelpFilled, HomeFilled, House, InfoFilled, Key, Link, List, Loading, Location, Lock, MagicStick, Medal, Menu, Microphone, Money, Monitor, Moon, MoreFilled, Notebook, Odometer, OfficeBuilding, Paperclip, Phone, Picture, Plus, Position, Printer, Promotion, QuestionFilled, Reading, Refresh, RefreshLeft, RefreshRight, School, Search, SetUp, Setting, Stamp, Star, StarFilled, Suitcase, Sunny, Sunrise, Switch, Tickets, TrendCharts, Trophy, Upload, UploadFilled, User, UserFilled, VideoPause, View, Warning, WarningFilled } from '@element-plus/icons-vue'
 
 export const ICONS = {
   Aim,
@@ -21,11 +21,11 @@ export const ICONS = {
   Back,
   Bell,
   Box,
-  Brush,
   Calendar,
   ChatDotRound,
   ChatLineRound,
   ChatLineSquare,
+  Cherry,
   CircleCheck,
   CircleClose,
   Clock,
@@ -77,6 +77,7 @@ export const ICONS = {
   Picture,
   Plus,
   Position,
+  Printer,
   Promotion,
   QuestionFilled,
   Reading,
@@ -93,6 +94,7 @@ export const ICONS = {
   Suitcase,
   Sunny,
   Sunrise,
+  Switch,
   Tickets,
   TrendCharts,
   Trophy,

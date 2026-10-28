@@ -67,7 +67,7 @@ export const COLLECTION_LABELS = {
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表',
   syncState: '本机变更流水', attachments: '记录材料',
-  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片'
+  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片', majorScores: '专业成绩'
 }
 
 /** 取中文名，表里没有就退回键名
@@ -84,7 +84,7 @@ export const BACKUP_COLLECTIONS = [
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments', 'reviewRounds', 'partyMeetings'
+  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments', 'reviewRounds', 'partyMeetings', 'majorScores'
 ]
 
 /** 对象型字段 */
