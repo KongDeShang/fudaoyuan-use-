@@ -311,7 +311,12 @@ const CONTENT_SEARCH_SOURCES = [
   { key: 'alumni', group: '往届毕业生', to: '/alumni', icon: 'Avatar', label: ['studentName', 'name', 'company'], hint: ['grade', 'major', 'phone'] },
   { key: 'policy', group: '政策文件', to: '/policy', icon: 'Reading', label: ['title', 'category'], hint: ['summary', 'content'] },
   { key: 'feedItems', group: '采集条目', to: '/feeds', icon: 'Download', label: ['title', 'sourceName'], hint: ['date', 'url', 'status'] },
-  { key: 'logs', group: '操作日志', to: '/logs', icon: 'Tickets', label: ['module', 'target', 'detail'], hint: ['action', 'actor', 'timestamp'] }
+  { key: 'logs', group: '操作日志', to: '/logs', icon: 'Tickets', label: ['module', 'target', 'detail'], hint: ['action', 'actor', 'timestamp'] },
+  // R2-8：评议批次与材料标题
+  { key: 'reviewRounds', group: '评议批次', to: '/reviews', icon: 'Stamp', label: ['title', 'className'], hint: ['reviewDate', 'term', 'status'] },
+  { key: 'workSummaries', group: '工作总结', to: '/docs', icon: 'Document', label: ['title', 'className'], hint: ['summary', 'period'] },
+  { key: 'attachments', group: '附件材料', to: '/docs', icon: 'Folder', label: ['name'], hint: ['type', 'ownerType'] },
+  { key: 'majorScores', group: '专业成绩', to: '/scores', icon: 'DataLine', label: ['studentName', 'subject', 'className'], hint: ['term', 'score', 'major'] }
 ]
 
 // ===== 内容搜索（谈话 / 任务 / 考勤 / 宿舍 / 心理 / 政策等） =====
@@ -331,6 +336,7 @@ const contentResults = computed(() => {
         type: 'content',
         sourceKey: source.key,
         id: record.id || '',
+        module: record.module || 'honor',
         group: source.group,
         label,
         hint: [source.group, String(hint).slice(0, 32)].filter(Boolean).join(' · '),
@@ -556,6 +562,8 @@ function runItem(item) {
       ? `/scores?tab=course&course=${encodeURIComponent(item.id || '')}`
       : item.sourceKey === 'talks'
       ? '/talks?q=' + encodeURIComponent(item.label)
+      : item.sourceKey === 'reviewRounds'
+      ? router.resolve({ name: 'ReviewRound', params: { module: item.module || 'honor', id: item.id } }).fullPath
       : item.to
     router.push(to)
     close()
