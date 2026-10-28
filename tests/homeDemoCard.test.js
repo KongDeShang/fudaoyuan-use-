@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+﻿import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const root = new URL('..', import.meta.url)
@@ -9,7 +9,7 @@ const card = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
 describe('首页固定演示数据管理块', () => {
   it('空库把演示收成文字链，有数据后才挂独立管理块', () => {
     // DM-3：班委端演示班同样显示管理卡（单班口径），非演示的班委工作区不显示。
-    expect(home).toContain('!singleClass || demoActive')
+    expect(home).toContain('(singleClass && hasWorkspaceAny)')
     expect(home).toContain('生成演示数据')
     expect(home).toContain('async function startDemo')
     expect(home).toContain("import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'")

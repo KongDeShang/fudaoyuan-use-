@@ -54,6 +54,12 @@ export async function cadreSyncHello(payload) {
   return await api().hello(payload)
 }
 
+/** C-7：本机局域网地址（私有网段 IPv4）。 */
+export async function cadreSyncLocalAddress() {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().localAddress()
+}
+
 /** @param {any} payload */
 export async function cadreSyncPush(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }

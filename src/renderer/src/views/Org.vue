@@ -10,7 +10,7 @@
     <ListToolbar>
       <template #filters>
           <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
-                    <el-radio-button value="class">按班级</el-radio-button>
+                    <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
                     <el-radio-button value="position">按职务</el-radio-button>
                   </el-radio-group>
           <el-select v-if="canPickClass && ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
@@ -91,7 +91,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { groupCount, byLabel } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { useWorkspaceClassSync, useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { uid, today } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
@@ -112,7 +112,9 @@ const store = useAppStore()
 
 // 视图状态走共享存储（模块 B）：跨「按班级/按等级」等双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量 —— 解构是一次性快照。
-const ui = useViewState('org', { viewMode: 'class', drillIn: '', filterClass: '' })
+// C-5：班委端单班——默认按职务，不提供按班级视图。
+const { singleClass } = useWorkspaceCapabilities()
+const ui = useViewState('org', { viewMode: singleClass ? 'position' : 'class', drillIn: '', filterClass: '' })
 const { canPickClass } = useWorkspaceClassSync(ui)
 const router = useRouter()
 

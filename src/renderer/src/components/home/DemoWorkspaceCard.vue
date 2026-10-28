@@ -13,7 +13,7 @@
       <div class="demo-workspace-card__text">
         <div class="demo-workspace-card__title-row">
           <h2>演示数据</h2>
-          <span class="demo-workspace-card__state">{{ demoActive ? '演示中' : '正式工作区' }}</span>
+          <span class="demo-workspace-card__state">{{ demoActive ? '本班包含演示数据' : '本班为正式数据' }}</span>
         </div>
         <p v-if="demoActive" class="demo-workspace-card__desc">
           当前包含演示数据，统计和问答可能包含演示记录。

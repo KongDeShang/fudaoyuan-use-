@@ -17,23 +17,26 @@
           <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
         </el-select>
       </el-form-item>
-      <el-form-item label="班级来源">
+      <el-form-item label="本班数据">
         <el-radio-group v-model="source">
-          <el-radio value="real">真实班级</el-radio>
-          <el-radio value="demo">演示班级</el-radio>
+          <el-radio value="real">正式使用</el-radio>
+          <el-radio value="demo">先用演示数据看看</el-radio>
         </el-radio-group>
       </el-form-item>
       <el-form-item label="班长主节点">
         <el-switch v-model="isMonitor" active-text="本机是班长" />
         <span class="cadre-setup__monitor-hint">班长是班内同步的权威节点，冲突以班长为准；一个班只应有一台班长节点。</span>
       </el-form-item>
+      <p v-if="localAddress" class="cadre-setup__local">
+        本机地址（同一 WiFi 下）：{{ localAddress }}<template v-if="localPort"> · 端口 {{ localPort }}</template>
+      </p>
       <el-form-item>
         <el-button type="primary" :disabled="!name.trim()" :loading="busy" @click="submit">创建工作区</el-button>
       </el-form-item>
     </el-form>
     <el-alert
       v-if="source === 'demo'"
-      title="演示班级不能导出正式交接包"
+      title="演示数据不能导出正式交接包"
       type="warning"
       :closable="false"
       show-icon
@@ -52,10 +55,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { CADRE_POSITIONS } from '../../utils/constants/status'
-import { cadreSyncHello, cadreSyncPair } from '../../utils/cadreSyncBridge'
+import { cadreSyncHello, cadreSyncPair, cadreSyncLocalAddress } from '../../utils/cadreSyncBridge'
 import { useTierStore } from '../../features/tierStore'
 
 const emit = defineEmits(['created'])
@@ -81,6 +84,14 @@ const joinPort = ref('')
 const joinCode = ref('')
 const joining = ref(false)
 const tier = useTierStore()
+
+// C-7：本机局域网地址展示（同一 WiFi 下其他电脑用它找到本机）。
+const localAddress = ref('')
+const localPort = ref('')
+onMounted(async () => {
+  const r = await cadreSyncLocalAddress()
+  if (r.ok) localAddress.value = String(r.address || '')
+})
 
 async function submit() {
   if (busy.value) return
@@ -109,7 +120,7 @@ async function submit() {
         }
         return
       }
-      ElMessage.success('演示班级已创建，数据已就绪')
+      ElMessage.success('本班演示数据已就绪')
     } finally {
       busy.value = false
     }
@@ -186,6 +197,7 @@ async function joinClass() {
 .cadre-setup p { margin: 0 0 18px; color: var(--text-3); font-size: var(--fs-sm); }
 .cadre-setup__form { max-width: 480px; }
 .cadre-setup__monitor-hint { margin-left: 10px; color: var(--text-3); font-size: var(--fs-xs); }
+.cadre-setup__local { margin: 4px 0 16px; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .cadre-setup__join { max-width: 560px; margin-top: 4px; }
 .cadre-setup__join-hint { margin: 0 0 10px; color: var(--text-3); font-size: var(--fs-xs); }
 .cadre-setup__join-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

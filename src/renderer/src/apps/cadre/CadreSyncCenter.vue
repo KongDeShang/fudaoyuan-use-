@@ -23,11 +23,11 @@
         </div>
       </section>
 
-      <!-- DM-6：演示班只本机体验——同步入口禁用，主进程同样拒绝。 -->
+      <!-- DM-6：包含演示数据时同步不可用——入口禁用，主进程同样拒绝。 -->
       <el-alert
         v-if="isDemoWorkspace"
-        title="演示班仅本机体验，不参与班内同步"
-        description="可以正常使用各页面与 Excel/CSV 导出；正式交接包与局域网同步不可用。"
+        title="本班包含演示数据，暂不参与班内同步"
+        description="可以正常使用各页面与 Excel/CSV 导出；正式交接包与班内同步暂不可用。"
         type="info"
         :closable="false"
         show-icon
@@ -175,7 +175,7 @@ onMounted(async () => {
 })
 
 async function openPairCode() {
-  if (isDemoWorkspace.value) return ElMessage.info('演示班仅本机体验，不生成配对码')
+  if (isDemoWorkspace.value) return ElMessage.info('本班包含演示数据，暂不生成加入码')
   if (!running.value) {
     const started = await cadreSyncStart({ port: 0 })
     running.value = !!(started && started.ok)
@@ -319,7 +319,7 @@ async function syncAttachments(target) {
 
 async function syncNow(peer) {
   if (isDemoWorkspace.value) {
-    ElMessage.info('演示班仅本机体验，不参与班内同步')
+    ElMessage.info('本班包含演示数据，暂不参与班内同步')
     return
   }
   syncing.value = true

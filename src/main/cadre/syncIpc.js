@@ -9,6 +9,7 @@ const { createSyncRuntime } = require('./syncRuntime')
 const { pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment, getAttachmentChunk } = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const dgram = require('dgram')
+const os = require('os')
 const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
 
 /**
@@ -246,6 +247,20 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     const operations = Array.isArray((payload && payload.operations)) ? payload.operations : []
     const result = runtime.store.appendOperations(operations, runtime.getIdentity().deviceId)
     return { ok: true, count: operations.length, total: result.total }
+  })
+
+  // C-7：本机局域网地址（只认私有网段 IPv4，跳过 VPN/虚拟适配器；不含端口，端口由 status 提供）。
+  ipcMain.handle('cadre-sync:local-address', (/** @type {any} */ event) => {
+    assertTrusted(event)
+    const candidates = []
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const item of Array.isArray(list) ? list : []) {
+        if (!item || item.internal || item.family !== 'IPv4') continue
+        const ip = String(item.address || '')
+        if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) candidates.push(ip)
+      }
+    }
+    return { ok: true, address: candidates[0] || '' }
   })
 
   // D-8：同步流水裁剪（按各设备游标丢弃已被全部对端追平的历史）。

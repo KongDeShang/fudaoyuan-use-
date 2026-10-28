@@ -89,10 +89,10 @@
       </EmptyState>
     </el-card>
 
-    <!-- 团员发展：按班级分类卡片视图 -->
+    <!-- 团员发展：C-5 班委端本班平铺列表，辅导员端按班级卡片视图 -->
     <template v-else>
-      <!-- 班级卡片 -->
-      <ClassGrid v-if="!leagueDrillIn" class="party-groups">
+      <!-- 班级卡片（仅辅导员端） -->
+      <ClassGrid v-if="!leagueDrillIn && !singleClass" class="party-groups">
         <ClassCard
           v-for="g in leagueGroups"
           :key="g.className"
@@ -104,6 +104,27 @@
           <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
         </EmptyState>
       </ClassGrid>
+
+      <!-- 班委端：直接本班平铺 -->
+      <el-card v-else-if="!leagueDrillIn && singleClass" shadow="hover">
+        <div v-if="leagueFlatRecords.length" class="party-list">
+          <div v-for="record in leagueFlatRecords" :key="record.id" class="party-item party-item--clickable" v-activate @click="openTimeline(record.studentName)">
+            <AvatarChip :name="record.studentName" size="small" />
+            <div class="party-item__info">
+              <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
+              <div v-if="record.note" class="party-item__note">{{ record.note }}</div>
+            </div>
+            <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
+            <div class="party-item__actions" @click.stop>
+              <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+              <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+            </div>
+          </div>
+        </div>
+        <EmptyState v-else icon="Flag" title="暂无团员发展记录" description="点击右上角按钮新增记录">
+          <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
+        </EmptyState>
+      </el-card>
 
       <!-- 班内记录 -->
       <template v-else>
@@ -197,7 +218,7 @@ import { useAppStore } from '../stores/appStore'
 import { uid, today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
-import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { useWorkspaceClassSync, useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { sortClasses, classStats, EMPTY_STATS } from '../utils/classList'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/status'
@@ -222,6 +243,7 @@ const store = useAppStore()
 const filterClass = ref('')
 // 班委端固定当前班（能力开关 canPickClass 同时隐藏上面的班级下拉）
 const { canPickClass } = useWorkspaceClassSync(filterClass)
+const { singleClass } = useWorkspaceCapabilities()
 const filterStage = ref('')
 
 // 党员发展 / 团员发展 两条流程。阶段词表来自 constants/status.js ——
@@ -335,6 +357,12 @@ const leagueRecords = computed(() => {
   const g = leagueClassGroups.value.find(x => x.className === leagueDrillIn.value)
   let list = g?.records || []
   if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
+  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
+// C-5：班委端单班——团员发展不分组，直接本班平铺。
+const leagueFlatRecords = computed(() => {
+  const all = leagueClassGroups.value.flatMap(g => g.records || [])
+  let list = onlyMissingMaterials.value ? all.filter(r => hasMissingMaterials(store, 'party', r.id)) : all
   return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 const onlyMissingMaterials = ref(false)

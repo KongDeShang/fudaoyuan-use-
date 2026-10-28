@@ -15,13 +15,6 @@
   <div v-else class="cadre-bound">
     <div class="cadre-bound__bar">
       <span class="cadre-bound__name">{{ workspace.name }}</span>
-      <el-tag
-        :type="workspace.source === 'demo' ? 'warning' : 'success'"
-        effect="plain"
-        size="small"
-      >
-        {{ workspace.source === 'demo' ? '演示班' : '真实班' }}
-      </el-tag>
       <el-button link type="warning" size="small" class="cadre-leave" @click="confirmLeave">退出班级</el-button>
     </div>
     <slot />

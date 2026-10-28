@@ -153,6 +153,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     generatePairCode: (payload) => ipcRenderer.invoke('cadre-sync:generate-pair-code', payload),
     pair: (payload) => ipcRenderer.invoke('cadre-sync:pair', payload),
     hello: (payload) => ipcRenderer.invoke('cadre-sync:hello', payload),
+    localAddress: () => ipcRenderer.invoke('cadre-sync:local-address'),
     push: (payload) => ipcRenderer.invoke('cadre-sync:push', payload),
     pull: (payload) => ipcRenderer.invoke('cadre-sync:pull', payload),
     revoke: (payload) => ipcRenderer.invoke('cadre-sync:revoke', payload),

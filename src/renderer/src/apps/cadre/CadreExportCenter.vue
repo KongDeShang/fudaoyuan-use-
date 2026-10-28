@@ -1,7 +1,7 @@
 <template>
   <div class="cadre-export">
     <h3>班级交接导出</h3>
-    <p v-if="workspace.source === 'demo'" class="cadre-export__warn">演示班级不能导出正式交接包。</p>
+    <p v-if="workspace.source === 'demo'" class="cadre-export__warn">本班包含演示数据，暂不能导出正式交接包。</p>
     <div class="cadre-export__form">
       <el-radio-group v-model="mode">
         <el-radio value="full">完整班级</el-radio>

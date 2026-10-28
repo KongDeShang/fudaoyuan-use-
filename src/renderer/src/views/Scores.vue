@@ -453,7 +453,7 @@ function goImportScores() {
 }
 // 班委端候选班只有当前班一个（utils/workspaceContext 的单班口径），
 // 班级导航随之只剩当前班；导航本身由 canPickClass 隐藏（R8）。
-const { semesterLabel: workspaceSemester, classOptions, canPickClass } = useWorkspaceContext()
+const { semesterLabel: workspaceSemester, classOptions, canPickClass, singleClass } = useWorkspaceContext()
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
 const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '' })
@@ -461,7 +461,12 @@ const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filte
 // 当前页签与学期筛选都在 ui（上面的 useViewState）里 —— 这一层**不能再有**同名的
 // 本地 ref：页面切到综测/绩点页时，模板读的却是那份永不更新的本地 ref，
 // 表现是"学业页才有的按钮一直在、录入综测永远不出现"，而切页器明明是 ui.activeTab。
-const view = ref('class')            // class | major
+// C-4：班委端单班级维度——视图锁定「班级排名」，专业排名入口不可达也强制回退。
+const viewState = ref('class')       // class | major（班委端恒 class）
+const view = computed({
+  get: () => (singleClass ? 'class' : viewState.value),
+  set: (v) => { viewState.value = v }
+})
 const classDrawerName = ref('')
 const zongceCardTerm = ref('')
 const academicMajor = ref('')

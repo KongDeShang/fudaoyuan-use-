@@ -65,9 +65,9 @@
       </aside>
     </section>
 
-    <!-- 班委端单班工作区：演示数据会生成 8 个班，属于多班内容，不提供 -->
+    <!-- C-3：班委端演示管理卡常驻（有工作区就显示），辅导员端有学生才显示。 -->
     <DemoWorkspaceCard
-      v-if="store.students.length && (!singleClass || demoActive)"
+      v-if="(!singleClass && store.students.length) || (singleClass && hasWorkspaceAny)"
       :single-class="singleClass"
       :class-name="workspaceName"
     />
@@ -446,7 +446,6 @@ const backupNotice = computed(() => {
 /** 继续搭建：只从真实数据推导；演示工作区不催「补真实资料」。 */
 const setupSteps = computed(() => buildHomeSetupSteps(store, { singleClass }))
 const setupVisible = computed(() => !hasDemoData(store) && shouldShowHomeSetup(store, { singleClass }))
-const demoActive = computed(() => hasDemoData(store))
 
 /** 首次使用：两个版本各自的三步，避免班委端出现「补充成绩」这种不适用的引导。 */
 const onboardingSteps = computed(() => (
