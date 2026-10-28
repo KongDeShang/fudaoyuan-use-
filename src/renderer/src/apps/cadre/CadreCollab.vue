@@ -97,7 +97,7 @@
 
       <section v-if="conflictsOpen.length" class="collab__section">
         <h3>有出入的记录（{{ conflictsOpen.length }}）</h3>
-        <!-- R2-1：冲突台账——每条显示双方值，班长定夺（本机/对方/手动合并）。 -->
+        <!-- R2-1：有出入的记录台账——每条显示双方值，班长定夺（本机/对方/手动合并）。 -->
         <div v-for="conflict in conflictsOpen" :key="conflict.id" class="collab__conflict">
           <div class="collab__conflict-head">
             <span class="collab__row-name">{{ conflict.collection }} / {{ conflict.recordId }}</span>
