@@ -19,6 +19,7 @@
 - [双端优化执行规格（开工版）](active/2026Q4-dual-edition-execution-spec.md)
 - [演示数据全覆盖计划（双端）](active/2026Q4-demo-data-coverage-plan.md)
 - [班委端体验与班内协作收口计划（C 系列）](active/2026Q4-cadre-ux-collaboration-plan.md)
+- [双端界面细节打磨计划（P 系列）](active/2026Q4-dual-edition-ui-polish-plan.md)
 
 已完成的计划（工程加固数据底座、班委边界收口、M3 验收、预警引擎深度增强、Phase 0/T1/T2/T3 执行记录等）已移入 [archive/](archive/README.md)。
 
