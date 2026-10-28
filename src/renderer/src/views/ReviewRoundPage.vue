@@ -11,6 +11,9 @@
         <el-icon><ArrowLeft /></el-icon> 返回评议
       </el-button>
       <h2 class="rr-page-title">{{ pageTitle }}</h2>
+      <el-button class="rr-page-print" size="small" @click="window.print()">
+        <el-icon><Printer /></el-icon> 打印
+      </el-button>
     </div>
     <ReviewRoundsDrawer
       embedded
@@ -27,7 +30,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { ArrowLeft, Printer } from '@element-plus/icons-vue'
 
 // P-4：评议批次全页（从评议时间线点入；honor/finance 也复用同一路由）。
 const props = defineProps({
@@ -57,4 +60,16 @@ function goBack() {
 .review-round-page { max-width: var(--content-max-wide); margin: 0 auto; }
 .rr-page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .rr-page-title { margin: 0; font-size: 18px; color: var(--text-1); }
+.rr-page-print { margin-left: auto; }
+
+/* R2-5：A4 打印——隐藏操作与导航，完整显示评议内容 */
+@media print {
+  .rr-page-head { display: none; }
+  .review-round-page { max-width: 100%; }
+  .rr-page-print { display: none; }
+  .review-round-page :deep(.rr-top .el-button),
+  .review-round-page :deep(.rr-head-actions),
+  .review-round-page :deep(.rr-form .el-button) { display: none !important; }
+  .review-round-page :deep(.rr-embedded) { width: 100%; }
+}
 </style>
