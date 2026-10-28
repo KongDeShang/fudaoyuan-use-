@@ -1,4 +1,4 @@
-<!-- 班级评议总览页（C3）：按评议 / 按班级双视图 + 未归入评议 -->
+﻿<!-- 班级评议总览页（C3）：按评议 / 按班级双视图 + 未归入评议 -->
 <template>
   <div class="reviews-view">
     <PageHeader title="班级评议">
@@ -11,24 +11,7 @@
       </template>
     </PageHeader>
 
-    <div class="rev-kpis">
-      <div class="rev-kpi">
-        <div class="rev-kpi__num">{{ totalRounds }}</div>
-        <div class="rev-kpi__label">评议批次</div>
-      </div>
-      <div class="rev-kpi">
-        <div class="rev-kpi__num">{{ reviewedRounds }}</div>
-        <div class="rev-kpi__label">已评议</div>
-      </div>
-      <div class="rev-kpi">
-        <div class="rev-kpi__num">{{ missingRounds }}</div>
-        <div class="rev-kpi__label">材料有缺项</div>
-      </div>
-      <div class="rev-kpi rev-kpi--warn">
-        <div class="rev-kpi__num">{{ unassignedCount }}</div>
-        <div class="rev-kpi__label">未归入评议的记录</div>
-      </div>
-    </div>
+    <!-- Q-7：顶部四张 KPI 卡已按用户要求删除（双端）。 -->
 
     <ListToolbar>
       <el-select v-if="viewMode === 'rounds'" v-model="moduleFilter" placeholder="模块" clearable size="small" style="width: 160px">
@@ -41,28 +24,31 @@
       </el-select>
     </ListToolbar>
 
-    <!-- 按评议 -->
+    <!-- 按评议：P-4 长条卡片 + 左侧时间线（日期最新在最上），点击进全页 -->
     <template v-if="viewMode === 'rounds'">
       <el-card v-if="filteredRounds.length" shadow="hover">
-        <div class="rev-rounds">
+        <div class="rev-timeline">
           <button
             v-for="r in filteredRounds"
             :key="r.id"
             type="button"
-            class="rev-round"
+            class="rev-tl-card"
             @click="openRound(r)"
           >
-            <div class="rev-round__top">
-              <span class="rev-round__title">{{ r.title || '未命名批次' }}</span>
-              <StatusBadge :label="moduleLabel(r.module)" :variant="r.module === 'honor' ? 'success' : 'warning'" />
+            <span class="rev-tl-dot" aria-hidden="true"></span>
+            <div class="rev-tl-body">
+              <div class="rev-tl__top">
+                <span class="rev-tl__date">{{ r.reviewDate || '未填日期' }}</span>
+                <span class="rev-tl__title">{{ r.title || '未命名批次' }}</span>
+                <StatusBadge :label="moduleLabel(r.module)" :variant="r.module === 'honor' ? 'success' : 'warning'" />
+              </div>
+              <div class="rev-tl__meta">
+                {{ r.className || '全部班级' }}<span v-if="r.term"> · {{ r.term }}</span>
+                · {{ (r.committeeMembers || []).length }} 名成员 · 关联 {{ linkedCount(r.id) }} 条 · 材料 {{ materialCount(r.id) }}
+                <span v-if="materialMissing(r.id).length" class="rev-tl__missing">缺 {{ materialMissing(r.id).map(m => m.label).join('、') }}</span>
+              </div>
             </div>
-            <div class="rev-round__meta">
-              {{ r.className || '全部班级' }}<span v-if="r.term"> · {{ r.term }}</span> · {{ r.reviewDate || '未填日期' }}
-            </div>
-            <div class="rev-round__meta">
-              {{ (r.committeeMembers || []).length }} 名成员 · 关联 {{ linkedCount(r.id) }} 条 · 材料 {{ materialCount(r.id) }}
-              <span v-if="materialMissing(r.id).length" class="rev-round__missing">缺 {{ materialMissing(r.id).map(m => m.label).join('、') }}</span>
-            </div>
+            <span class="rev-tl-arrow" aria-hidden="true">›</span>
           </button>
         </div>
       </el-card>
@@ -98,17 +84,12 @@
       <EmptyState v-else icon="Stamp" title="暂无评议相关数据" description="评议批次与学生记录关联后，会按班级汇总在这里" />
     </template>
 
-    <ReviewRoundsDrawer
-      v-model="drawerOpen"
-      :module="drawerModule"
-      :className="drawerClass"
-      :initial-round-id="drawerRoundId"
-    />
   </div>
+
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useViewState } from '../utils/useViewState'
@@ -119,7 +100,6 @@ import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
-import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 
 const store = useAppStore()
 const router = useRouter()
@@ -141,9 +121,6 @@ const classFilter = computed({
 })
 
 const allRounds = computed(() => roundsFor(store, {}))
-const totalRounds = computed(() => allRounds.value.length)
-const reviewedRounds = computed(() => allRounds.value.filter(r => (r.status || 'draft') === 'reviewed').length)
-const missingRounds = computed(() => allRounds.value.filter(r => roundMaterialStats(store, r.id).missing.length).length)
 
 function moduleLabel(m) { return m === 'honor' ? '评优' : m === 'finance' ? '资助' : m || '未分类' }
 function linkedCount(id) { return linkedRecords(store, id).length }
@@ -160,7 +137,6 @@ const unassigned = computed(() => {
   }
   return out
 })
-const unassignedCount = computed(() => unassigned.value.length)
 
 const filteredRounds = computed(() => {
   let list = allRounds.value
@@ -190,22 +166,16 @@ const classRoundGroups = computed(() => {
   return groups
 })
 
-// 抽屉：打开某批次（query batch= 直接定位）
-const drawerOpen = ref(false)
-const drawerModule = ref('honor')
-const drawerClass = ref('')
-const drawerRoundId = ref('')
+// P-4：点击批次直接进全页（不再打开右侧抽屉）
 function openRound(round) {
-  drawerModule.value = round.module === 'finance' ? 'finance' : 'honor'
-  drawerClass.value = round.className || ''
-  drawerRoundId.value = round.id
-  drawerOpen.value = true
+  const moduleName = round.module === 'finance' ? 'finance' : 'honor'
+  router.push({ name: 'ReviewRound', params: { module: moduleName, id: round.id } })
 }
 function openRecordPage(collection) {
   router.push({ path: collection === 'finance' ? '/finance' : '/honor' })
 }
 
-// 从详情抽屉「查看评议」跳来：?batch=<roundId> 直接定位
+// 从详情抽屉「查看评议」跳来：?batch=<roundId> 直接定位到全页
 onMounted(() => {
   const batch = String(router.currentRoute.value.query.batch || '')
   if (!batch) return
@@ -216,12 +186,50 @@ onMounted(() => {
 
 <style scoped>
 .reviews-view { max-width: 1200px; margin: 0 auto; }
-.rev-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-.rev-kpi { background: var(--card, #fff); border: 1px solid var(--line, #e4e3dd); border-radius: 10px; padding: 12px 16px; }
-.rev-kpi--warn { border-color: rgba(214, 149, 36, .45); }
-.rev-kpi__num { font-size: 22px; font-weight: 700; color: var(--text-1); }
-.rev-kpi--warn .rev-kpi__num { color: var(--warn, #b26a00); }
-.rev-kpi__label { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+/* P-4：长条卡片 + 左侧时间线 */
+.rev-timeline { display: flex; flex-direction: column; gap: 0; }
+.rev-tl-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 8px 12px 26px;
+  border: 0;
+  border-bottom: 1px solid var(--line-2, #eee);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.rev-tl-card::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line, #e4e3dd);
+}
+.rev-tl-card:last-child::before { bottom: 50%; }
+.rev-tl-dot {
+  position: absolute;
+  left: 2px;
+  top: 18px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent, #1f4f7a);
+  border: 2px solid var(--card, #fff);
+  box-shadow: 0 0 0 1px var(--accent, #1f4f7a);
+}
+.rev-tl-card:hover .rev-tl__title { color: var(--accent, #1f4f7a); }
+.rev-tl-body { flex: 1; min-width: 0; }
+.rev-tl__top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rev-tl__date { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-3); }
+.rev-tl__title { font-weight: 700; color: var(--text-1); }
+.rev-tl__meta { margin-top: 4px; font-size: 12px; color: var(--text-3); }
+.rev-tl__missing { color: var(--danger, #c0392b); }
+.rev-tl-arrow { margin-left: auto; align-self: center; color: var(--text-3); font-size: 20px; }
 .rev-rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .rev-round { text-align: left; background: var(--card, #fff); border: 1px solid var(--line, #e4e3dd); border-radius: 10px; padding: 12px 14px; cursor: pointer; }
 .rev-round:hover { border-color: var(--accent, #1f4f7a); }

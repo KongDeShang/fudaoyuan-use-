@@ -19,6 +19,13 @@ registerDomain({
       path: '/reviews',
       name: 'Reviews',
       component: () => import('../../views/Reviews.vue')
+    },
+    // P-4：评议批次详情全页（点击长条卡片进入，不再用抽屉）。
+    {
+      path: '/reviews/:module/:id?',
+      name: 'ReviewRound',
+      component: () => import('../../views/ReviewRoundPage.vue'),
+      props: true
     }
   ]
 })

@@ -1,9 +1,14 @@
 <template>
-  <el-drawer
-    :model-value="modelValue"
-    :title="`${module === 'honor' ? '评优' : '资助'}评议批次`"
-    size="min(760px, 94vw)"
-    append-to-body
+  <!-- P-4：embedded 时不再套抽屉，直接作为全页正文（评议详情页复用同一份逻辑）。 -->
+  <component
+    :is="embedded ? 'div' : 'el-drawer'"
+    v-bind="embedded ? {} : {
+      modelValue,
+      title: `${module === 'honor' ? '评优' : '资助'}评议批次`,
+      size: 'min(760px, 94vw)',
+      appendToBody: true
+    }"
+    :class="embedded ? 'rr-embedded' : ''"
     @update:model-value="$emit('update:modelValue', $event)"
   >
     <div class="rr">
@@ -21,7 +26,7 @@
       </div>
 
       <div v-else class="rr-layout">
-        <div class="rr-list">
+        <div v-if="!embedded || !editingId" class="rr-list">
           <button
             v-for="r in rounds"
             :key="r.id"
@@ -56,6 +61,7 @@
               <div class="rr-status">
                 <el-tag :type="statusTagType(form.status)" effect="plain">{{ statusLabel(form.status) }}</el-tag>
                 <el-button v-if="form.status === 'archived'" link size="small" @click="doReopen">解锁</el-button>
+                <el-button v-else-if="form.status === 'reviewed'" link size="small" type="warning" @click="doReopenReviewed">重新打开评议</el-button>
                 <el-button v-else-if="!isNew" link size="small" type="primary" @click="doArchive">归档</el-button>
               </div>
             </el-form-item>
@@ -156,12 +162,12 @@
         </div>
       </div>
     </div>
-  </el-drawer>
+  </component>
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
 import { useAppStore } from '../../stores/appStore'
 import { getMutationService } from '../../stores/mutation'
@@ -186,7 +192,9 @@ const props = defineProps({
   className: { type: String, default: '' },
   term: { type: String, default: '' },
   /** 打开时直接定位到这个批次（评议总览页从 ?batch= 跳入） */
-  initialRoundId: { type: String, default: '' }
+  initialRoundId: { type: String, default: '' },
+  /** P-4：true 时作为全页正文渲染（不套抽屉），用于 /reviews/:module/:id 页面 */
+  embedded: { type: Boolean, default: false }
 })
 defineEmits(['update:modelValue'])
 
@@ -197,8 +205,9 @@ const isNew = ref(false)
 const selectedIds = ref([])
 const form = reactive(emptyForm())
 
-/** 已评议/已归档只读；新建与草稿可编辑。 */
-const editable = computed(() => isNew.value || form.status === REVIEW_STATUS.DRAFT)
+/** P-6：草稿与已评议可编辑基本信息；已归档需先解锁（解锁后状态回到草稿）。 */
+const editable = computed(() =>
+  isNew.value || form.status === REVIEW_STATUS.DRAFT || form.status === REVIEW_STATUS.REVIEWED)
 
 function emptyForm() {
   return {
@@ -320,6 +329,41 @@ function doReopen() {
   ElMessage.success('已解锁')
 }
 
+/** P-6：已评议 → 重新打开（回到草稿，可继续修改名单与结论），留痕。 */
+async function doReopenReviewed() {
+  const round = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!round) return
+  const gate = canMutate(round, 'reopen')
+  if (!gate.allowed) {
+    ElMessage.warning(gate.message || '当前状态不能重新打开')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '重新打开后，这个批次回到草稿状态，可以继续修改名单与结论。确定重新打开？',
+      '重新打开评议',
+      { type: 'warning', confirmButtonText: '重新打开', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  const before = { ...round }
+  const result = mutation.updateRecord({
+    collection: 'reviewRounds',
+    id: round.id,
+    patch: { status: REVIEW_STATUS.DRAFT, reopenedAt: new Date().toISOString() },
+    expectedRevision: round.revision,
+    reason: 'review-round:reopen'
+  })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '重新打开失败')
+    return
+  }
+  form.status = REVIEW_STATUS.DRAFT
+  logChangeTo(store, { collection: 'reviewRounds', action: '编辑', before, after: { ...result.record }, detail: `重新打开评议批次：${result.record.title}` })
+  ElMessage.success('已重新打开，可以继续修改')
+}
+
 function bringWholeClass() {
   const round = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!round) return
@@ -396,7 +440,7 @@ function saveRound() {
   }
   const current = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!current) return
-  const gate = canMutate(current, 'basics')
+  const gate = canMutate(current, 'info')
   if (!gate.allowed) {
     ElMessage.warning(gate.message || '当前状态不可编辑')
     return
@@ -517,6 +561,9 @@ watch(() => props.modelValue, (v) => {
 .rr-sub { margin-top: 4px; font-size: 12px; color: var(--text-3); }
 .rr-empty { display: flex; align-items: center; gap: 8px; padding: 20px 0; color: var(--text-3); font-size: 13px; }
 .rr-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: start; }
+/* P-4：全页模式下列表让位给详情，避免 210px 占位把正文挤成一列。 */
+.rr-embedded .rr-layout { grid-template-columns: minmax(0, 1fr); }
+.rr-embedded { width: 100%; }
 .rr-list { display: flex; flex-direction: column; gap: 8px; }
 .rr-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); background: var(--card); cursor: pointer; }
 .rr-card.is-active { border-color: var(--accent); background: var(--accent-soft, rgba(79,124,255,.08)); }

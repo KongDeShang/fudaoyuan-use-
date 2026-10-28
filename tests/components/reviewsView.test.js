@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { ElementPlus } from 'element-plus'
 import { mount } from '@vue/test-utils'
@@ -33,28 +33,41 @@ function seedStore() {
 
 function mountReviews() {
   const g = appGlobal()
-  g.plugins = [ElementPlus, pinia, makeRouter()]
+  const router = makeRouter()
+  router.addRoute({ name: 'ReviewRound', path: '/reviews/:module/:id?', component: { template: '<div />' } })
+  g.plugins = [ElementPlus, pinia, router]
   return mount(Reviews, { global: g })
 }
 
-describe('Reviews 评议总览页（C3）', () => {
+describe('Reviews 评议总览页（P-4/Q-7）', () => {
   beforeEach(() => { seedStore() })
 
-  it('KPI 与按评议列表渲染批次', () => {
+  it('不再渲染顶部四张 KPI 卡', () => {
     const w = mountReviews()
-    expect(w.text()).toContain('评议批次')
+    expect(w.find('.rev-kpis').exists()).toBe(false)
+    expect(w.text()).not.toContain('材料有缺项')
+  })
+
+  it('按评议视图用长条卡片 + 时间线渲染批次', () => {
+    const w = mountReviews()
+    expect(w.find('.rev-timeline').exists()).toBe(true)
+    const cards = w.findAll('.rev-tl-card')
+    expect(cards.length).toBe(2)
     expect(w.text()).toContain('2026 励志奖学金评议')
     expect(w.text()).toContain('贫困认定评议')
     expect(w.text()).toContain('评优')
     expect(w.text()).toContain('资助')
   })
 
-  it('未归入评议 bucket 统计正确', () => {
+  it('点击长条卡片跳转全页路由（不再打开抽屉）', async () => {
     const w = mountReviews()
-    expect(w.text()).toContain('未归入评议的记录')
-    // KPI 数字：未归入 h-2 + f-1 = 2
-    const kpi = w.find('.rev-kpi--warn')
-    expect(kpi.text()).toContain('2')
+    const router = w.vm.$router
+    const push = vi.spyOn(router, 'push')
+    await w.findAll('.rev-tl-card')[0].trigger('click')
+    expect(push).toHaveBeenCalled()
+    const target = push.mock.calls[0][0]
+    expect(target.name).toBe('ReviewRound')
+    expect(target.params).toMatchObject({ module: 'honor', id: 'rd-1' })
   })
 
   it('按班级视图列出班级汇总与未归入', async () => {
@@ -66,4 +79,3 @@ describe('Reviews 评议总览页（C3）', () => {
     expect(w.text()).toContain('未归入')
   })
 })
-

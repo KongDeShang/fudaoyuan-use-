@@ -66,6 +66,19 @@ describe('评议命令层与状态机（§8.4/8.5）', () => {
     expect(canMutate({ status: 'archived' }, 'delete').allowed).toBe(true)
   })
 
+  it('P-6：已评议可改基本信息、可重新打开；已归档需先解锁', () => {
+    expect(canMutate({ status: 'reviewed' }, 'info').allowed).toBe(true)
+    expect(canMutate({ status: 'draft' }, 'info').allowed).toBe(true)
+    expect(canMutate({ status: 'archived' }, 'info').allowed).toBe(false)
+
+    expect(canMutate({ status: 'reviewed' }, 'reopen').allowed).toBe(true)
+    expect(canMutate({ status: 'draft' }, 'reopen').allowed).toBe(false)
+    expect(canMutate({ status: 'archived' }, 'reopen').allowed).toBe(false)
+    // 结论/名单仍按原规则锁住（重新打开后才可改）
+    expect(canMutate({ status: 'reviewed' }, 'decision').allowed).toBe(false)
+    expect(canMutate({ status: 'reviewed' }, 'roster').allowed).toBe(false)
+  })
+
   it('createRound 创建草稿并带齐新字段', () => {
     const { store } = setup()
     const result = createRound(store, { title: '助学金评议', module: 'finance' })

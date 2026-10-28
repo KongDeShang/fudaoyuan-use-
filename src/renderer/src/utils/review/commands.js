@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -43,7 +43,7 @@ function ok(data = null) {
  * link 关联与生成记录 / archive 归档 / unlock 解锁 / delete 软删除。
  *
  * @param {any} round
- * @param {'basics'|'roster'|'decision'|'materials'|'link'|'archive'|'unlock'|'delete'} kind
+ * @param {'basics'|'info'|'reopen'|'roster'|'decision'|'materials'|'link'|'archive'|'unlock'|'delete'} kind
  * @returns {{allowed:boolean, code:string, message:string}}
  */
 export function canMutate(round, kind) {
@@ -57,6 +57,18 @@ export function canMutate(round, kind) {
     return readable
       ? { allowed: false, code: 'LOCKED', message: '已评议/已归档的批次，基本信息只读' }
       : { allowed: true, code: '', message: '' }
+  }
+  // P-6：已评议批次允许修改基本信息（标题/日期/成员/备注）；归档仍需先解锁。
+  if (kind === 'info') {
+    return archived
+      ? { allowed: false, code: 'LOCKED', message: '已归档的批次请先解锁再编辑基本信息' }
+      : { allowed: true, code: '', message: '' }
+  }
+  // P-6：已评议批次可以「重新打开」回到草稿；归档先解锁。
+  if (kind === 'reopen') {
+    if (archived) return { allowed: false, code: 'LOCKED', message: '已归档的批次请先解锁' }
+    if (!readable) return { allowed: false, code: 'NOT_NEEDED', message: '草稿不需要重新打开' }
+    return { allowed: true, code: '', message: '' }
   }
   if (kind === 'roster' || kind === 'decision') {
     return readable
