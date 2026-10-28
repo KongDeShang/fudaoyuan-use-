@@ -70,11 +70,11 @@ test('R8 班委端不出现多班控件：顶栏/首页/学生页/设置', async
     await expect(page.locator('.students-view')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.students-class-rail')).toHaveCount(0)
 
-    // 设置：关于栏没有授权与升级 / 恢复出厂，软件更新保留
+    // 设置：关于栏没有授权与升级，恢复出厂（C-8）与软件更新保留
     await page.locator('button[aria-label="设置"]').click()
     await page.getByRole('tab', { name: '关于' }).click()
     await expect(page.getByText('授权与升级', { exact: true })).toHaveCount(0)
-    await expect(page.getByText('恢复出厂设置', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '恢复出厂设置' })).toBeVisible()
     await expect(page.getByText('软件更新', { exact: true })).toBeVisible()
   } finally {
     await ctx.close()
@@ -104,7 +104,7 @@ test('R8 班委端课表导入范围锁定当前班，不提供班级选择', as
   }
 })
 
-test('班委端可以维护成员并打开交接导出', async () => {
+test('班委端可以在班内协作页维护成员并打开交接导出', async () => {
   const ctx = await launchCadreApp()
   const page = ctx.page
   try {
@@ -113,12 +113,14 @@ test('班委端可以维护成员并打开交接导出', async () => {
     await page.getByRole('button', { name: '创建工作区' }).click()
     await expect(page.locator('.cadre-bound__name')).toHaveText('机械2403班')
 
-    await page.getByRole('link', { name: '成员设备' }).click()
+    // C-6：成员维护在「班内协作」页；交接导出为页内图标入口。
+    await page.getByRole('link', { name: '班内协作' }).click()
+    await expect(page.locator('.collab')).toBeVisible({ timeout: 15_000 })
     await page.getByPlaceholder('成员姓名').fill('张同学')
     await page.getByRole('button', { name: '添加成员' }).click()
     await expect(page.getByText('张同学').first()).toBeVisible()
 
-    await page.getByRole('link', { name: '交接导出' }).click()
+    await page.locator('button[aria-label="交接导出"]').click()
     await expect(page.getByRole('heading', { name: '班级交接导出' })).toBeVisible()
     await expect(page.getByRole('button', { name: '导出 .ewclass' })).toBeVisible()
   } finally {
