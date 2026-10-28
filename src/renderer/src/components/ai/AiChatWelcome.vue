@@ -50,7 +50,14 @@ defineEmits(['ask', 'dismiss', 'open-session', 'use-memory', 'clear-memory'])
 </script>
 
 <style scoped>
-.chat-welcome { animation: welcome-fade-in 0.24s var(--ease) both; }
+.chat-welcome {
+  animation: welcome-fade-in 0.24s var(--ease) both;
+  /* P-5：空态统一限宽居中，宽屏不再把标题/示例/提醒挤成一团 */
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding-inline: 8px;
+  box-sizing: border-box;
+}
 @keyframes welcome-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .chat-welcome__title { font-size: 24px; font-weight: 650; color: var(--text-1); margin-bottom: 8px; }
 .chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.65; margin-bottom: 18px; }

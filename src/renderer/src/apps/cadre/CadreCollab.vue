@@ -416,7 +416,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.collab { display: flex; flex-direction: column; gap: 14px; }
+.collab { display: flex; flex-direction: column; gap: 14px; max-width: 880px; margin-inline: auto; }
 .collab__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .collab__title { margin: 0; font-size: 20px; color: var(--text-1); }
 .collab__sub { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-sm); }
@@ -453,7 +453,7 @@ onMounted(async () => {
 .collab__guide ol, .collab__help { margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.9; }
 .collab__guide-note, .collab__manual-hint { margin: 8px 0 0; color: var(--text-3); font-size: var(--fs-xs); }
 .collab__row {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 0; border-top: 1px dashed var(--line-2);
   font-size: var(--fs-sm); color: var(--text-2);
 }
@@ -464,4 +464,14 @@ onMounted(async () => {
 .collab__help-note { color: var(--warn-ink); }
 .collab__alert { margin-bottom: 0; }
 .collab__empty { padding: 40px; text-align: center; color: var(--text-3); }
+
+/* P-5：窄屏适配——按钮组换行、地址与标题不挤压 */
+@media (max-width: 720px) {
+  .collab__actions { flex-direction: column; align-items: stretch; }
+  .collab__actions :deep(.el-button) { width: 100%; margin-left: 0; }
+  .collab__member-add, .collab__manual-row { flex-direction: column; align-items: stretch; }
+  .collab__member-add :deep(.el-input), .collab__manual-row :deep(.el-input) { width: 100% !important; }
+  .collab__row-name { min-width: 0; }
+  .collab__row-addr, .collab__row-time { margin-left: 0; }
+}
 </style>
