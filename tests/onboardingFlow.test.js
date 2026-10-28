@@ -29,10 +29,13 @@ describe('J4 首次引导：任务流与模型步降级', () => {
     expect(iAI).toBeGreaterThan(iBoard)
   })
 
-  it('名单步给两条路：批量导入中心 / 先生成演示数据看看', () => {
-    expect(onboarding).toContain('打开批量导入')
+  it('名单步给两条路（班委三条）：批量导入中心 / 先生成演示数据看看', () => {
+    expect(onboarding).toContain('导入{{ isCadre ? \'本班名单\' : \'学生名单\' }}')
     expect(onboarding).toContain("router.push('/import-center')")
     expect(onboarding).toContain('先生成演示数据看看')
+    // C-2：班委端多一条「加入班长班级」，且演示只生成本班。
+    expect(onboarding).toContain('加入班长班级')
+    expect(onboarding).toContain('studentCount: 40')
   })
 
   it('模型步明说可选，且不再自称"数据大屏"', () => {

@@ -93,13 +93,15 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(read('views/Students.vue')).toContain('导入本班学生名单')
   })
 
-  it('设置页通过 ctx 能力隐藏授权与恢复出厂', () => {
+  it('设置页通过 ctx 能力隐藏授权；恢复出厂按 C-8 对班委开放', () => {
     expect(read('views/Settings.vue')).toContain('isCadre: isCadreEdition')
     expect(read('views/Settings.vue')).toContain("'sec-license'")
     const about = read('components/settings/SettingsAboutPane.vue')
     expect(about).toContain('v-if="!isCadre"')
     expect(about).toContain('id="sec-license"')
+    // C-8：恢复出厂卡片不再被 isCadre 隐藏。
     expect(about).toContain('id="sec-reset"')
+    expect(about).not.toContain('id="sec-reset" shadow="never" class="settings-card" v-if="!isCadre"')
   })
 
   it('课表导入的班级范围走单班锁定声明，不复制第二份班级清单', () => {

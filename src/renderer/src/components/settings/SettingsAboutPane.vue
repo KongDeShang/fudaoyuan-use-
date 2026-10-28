@@ -117,11 +117,13 @@
     </el-collapse>
   </el-card>
 
-  <!-- 班委端不提供恢复出厂（R8）：清理本机数据走「退出班级 + 数据栏备份」路径 -->
-  <el-card v-if="!isCadre" id="sec-reset" shadow="never" class="settings-card">
+  <!-- C-8：班委端恢复「恢复出厂设置」——清除本机数据、模型、备份、附件、班级工作区与界面锁；保留已激活授权与试用记录。 -->
+  <el-card id="sec-reset" shadow="never" class="settings-card">
     <SettingsRow
       label="恢复出厂设置"
-      description="清除本机数据、模型、备份、附件与界面锁；保留已激活授权与试用记录。"
+      :description="isCadre
+        ? '清除本班数据、模型、备份、附件、班级工作区与界面锁；保留已激活授权与试用记录。退出班级只解除绑定，恢复出厂才是彻底清空。'
+        : '清除本机数据、模型、备份、附件与界面锁；保留已激活授权与试用记录。'"
       action-label="恢复出厂设置"
       action-aria-label="恢复出厂设置"
       tone="danger"

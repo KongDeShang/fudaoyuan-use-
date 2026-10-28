@@ -78,12 +78,12 @@ describe.skipIf(!cadreBuild)('R8 班委端单班行为（cadre 构建）', () =>
     w.unmount()
   })
 
-  it('设置关于栏：授权与升级、恢复出厂不渲染，软件更新保留', async () => {
+  it('设置关于栏：授权与升级不渲染，恢复出厂（C-8）与软件更新保留', async () => {
     const Settings = (await import('../../src/renderer/src/views/Settings.vue')).default
     const w = mount(Settings, { global: appGlobal() })
     await w.vm.$nextTick()
     expect(w.find('#sec-license').exists()).toBe(false)
-    expect(w.find('#sec-reset').exists()).toBe(false)
+    expect(w.find('#sec-reset').exists()).toBe(true)
     expect(w.find('#sec-update').exists()).toBe(true)
     w.unmount()
   })

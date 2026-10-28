@@ -158,8 +158,8 @@ const filteredSections = computed(() => {
   const q = String(settingsQuery.value || '').trim().toLowerCase()
   if (!q) return []
   return SETTINGS_SECTIONS.filter(s => {
-    // 班委端不提供授权/恢复出厂/添加班级（R8）：搜索也不露出这些入口。
-    if (isCadreEdition && ['sec-license', 'sec-reset', 'action-add-class'].includes(s.key)) return false
+    // 班委端不提供授权/添加班级（R8）；恢复出厂已按 C-8 对班委开放。
+    if (isCadreEdition && ['sec-license', 'action-add-class'].includes(s.key)) return false
     if (isCadreEdition && s.actionName === 'add-class') return false
     const hay = `${s.title} ${s.kw}`.toLowerCase()
     return q.split(/\s+/).every(part => hay.includes(part))
