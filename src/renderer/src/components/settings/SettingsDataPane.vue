@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -33,7 +33,23 @@
       <el-button type="primary" @click="exportArchiveData"><el-icon><Download /></el-icon> 完整备份（含全部数据）</el-button>
       <el-button @click="importArchiveData"><el-icon><Upload /></el-icon> 从完整备份恢复</el-button>
       <el-button link @click="importData">导入旧版 JSON</el-button>
+      <el-button link @click="migrationOpen = true"><el-icon><Switch /></el-icon> 换机迁移向导</el-button>
     </div>
+
+    <!-- R2-3：换机迁移——按步骤引导，不另做第二套导出/导入。 -->
+    <el-dialog v-model="migrationOpen" title="换机迁移向导" width="560px">
+      <ol class="migration-steps">
+        <li>在新电脑上安装同一版本的应用并打开；</li>
+        <li>回到这台电脑，点下方「现在完整备份」，把 ZIP 存到 U 盘或共享目录；</li>
+        <li>新电脑上点「从完整备份恢复」，选择那个 ZIP；</li>
+        <li>恢复完成后，在新电脑「设置 → 关于本程序」重新输入授权码；</li>
+        <li>确认新电脑数据齐全后，再考虑卸载旧电脑（卸载不会删数据，随时可回来再取）。</li>
+      </ol>
+      <template #footer>
+        <el-button @click="migrationOpen = false">关闭</el-button>
+        <el-button type="primary" @click="migrationOpen = false; exportArchiveData()">现在完整备份</el-button>
+      </template>
+    </el-dialog>
 
     <p class="data-note">
       完整备份是一个 ZIP：业务数据、设置偏好、上传的材料/照片/资料文件都在里面。
@@ -122,10 +138,13 @@ import { openPath } from '../../utils/ebridge'
 import DataCheckPanel from './DataCheckPanel.vue'
 import SettingsRow from './SettingsRow.vue'
 import DataEncryptionCard from './DataEncryptionCard.vue'
+import { Switch } from '@element-plus/icons-vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const router = useRouter()
 const storageOpen = ref(false)
+// R2-3：换机迁移向导
+const migrationOpen = ref(false)
 const cleanupBusy = ref('')
 const {
   isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError,
@@ -342,6 +361,7 @@ onBeforeUnmount(() => {
 .card-badge--warn { color: var(--warn-ink); background: var(--warn-soft); }
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .data-actions :deep(.el-button) { flex: 1 1 160px; margin: 0; }
+.migration-steps { margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-sm); line-height: 2; }
 .data-note { font-size: 12px; color: var(--text-3); margin: 12px 0 0; line-height: 1.7; }
 .storage-error { margin-top: 10px; font-size: 12px; color: var(--danger-ink); }
 .storage-toggle {
