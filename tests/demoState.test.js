@@ -22,8 +22,10 @@ describe('演示数据轻量状态', () => {
 
   it('对外暴露的仍是生成器与清理共用的完整划分', () => {
     expect(DEMO_COLLECTION_PARTITION.generatedCollections).toContain('students')
-    expect(DEMO_COLLECTION_PARTITION.clearedCollections).toContain('alumni')
-    expect(DEMO_COLLECTION_PARTITION.generatedObjects).toEqual(['settings'])
-    expect(DEMO_COLLECTION_PARTITION.clearedObjects).toEqual(['custom', 'seatPlan', 'syncState'])
+    // DM-4：alumni 等空壳模块已转由生成器赋值（不再只清空）。
+    expect(DEMO_COLLECTION_PARTITION.generatedCollections).toContain('alumni')
+    expect(DEMO_COLLECTION_PARTITION.clearedCollections).toEqual(['logs', 'conversations', 'drafts'])
+    expect(DEMO_COLLECTION_PARTITION.generatedObjects).toEqual(['settings', 'seatPlan'])
+    expect(DEMO_COLLECTION_PARTITION.clearedObjects).toEqual(['custom', 'syncState'])
   })
 })

@@ -348,6 +348,63 @@ function cmdChain() {
   console.log(C.dim(`  目录 ${LEDGER_DIR}`))
 }
 
+/**
+ * R-5：license doctor —— 签发端与客户端对账：哈希链 + 最近签发的码逐枚用
+ * 随包公钥复验（证明客户端会认），并可选把台账快照复制到仓库外留痕。
+ *   node tools/license-console/cli.mjs doctor [--snapshot <目录>]
+ */
+function cmdDoctor() {
+  const problems = []
+  const chain = Object.values(FILES).map(name => {
+    const r = chainCheck(LEDGER_DIR, name)
+    const { records } = readLedger(LEDGER_DIR, name)
+    if (!r.ok) problems.push(`${name} 哈希链异常：${r.reason}`)
+    return { file: name, ok: r.ok, count: records.length }
+  })
+  const { records: licenses } = readLedger(LEDGER_DIR, FILES.licenses)
+  const checkable = licenses.filter((/** @type {any} */ r) => r && r.code && r.revokedAt === undefined).slice(-50)
+  let verified = 0
+  for (const r of checkable) {
+    const v = verifyCode(r.code)
+    if (!v.ok) problems.push(`授权 ${r.id} 用随包公钥验签失败（客户端会拒收）`)
+    else verified += 1
+  }
+  if (AS_JSON) {
+    return console.log(JSON.stringify({
+      ok: problems.length === 0,
+      problems,
+      chain,
+      verified,
+      checkable: checkable.length
+    }, null, 2))
+  }
+  console.log(C.bold('授权对账（license doctor）'))
+  for (const r of chain) {
+    console.log(`  ${r.ok ? C.green('✓') : C.red('✗')} ${r.file.padEnd(16)} ${String(r.count).padStart(4)} 条`)
+  }
+  console.log(`  ${verified ? C.green('✓') : C.yellow('·')} 最近 ${checkable.length} 枚码已用随包公钥复验 ${verified} 枚`)
+  if (problems.length) {
+    for (const p of problems) console.log(C.red('  ✗ ' + p))
+    console.log(C.red('\n存在不一致：签过的码客户端可能不认，或台账被改过。先解决再发货。'))
+    process.exit(1)
+  }
+  console.log(C.green('对账通过：密钥配对、哈希链完整、客户端会认最近签发的码。'))
+
+  const snapshotDir = typeof flags.snapshot === 'string' ? flags.snapshot : ''
+  if (snapshotDir) {
+    fs.mkdirSync(snapshotDir, { recursive: true })
+    const stamped = path.join(snapshotDir, `license-ledger-${new Date().toISOString().slice(0, 10)}.json`)
+    const payload = {}
+    for (const name of Object.values(FILES)) {
+      payload[name] = readLedger(LEDGER_DIR, name).records
+    }
+    fs.writeFileSync(stamped, JSON.stringify(payload, null, 2))
+    console.log(C.green(`✓ 台账快照已留痕：${stamped}（仓库外副本）`))
+  } else {
+    console.log(C.yellow('提示：给 --snapshot <目录> 传一个仓库外位置，每次对账顺手留一份台账副本。'))
+  }
+}
+
 function cmdCustomer() {
   const sub = positional[1]
   if (sub === 'add') {
@@ -416,6 +473,7 @@ const cmd = positional[0]
 const COMMANDS = {
   keys: cmdKeys, selfcheck: cmdSelfcheck, issue: cmdIssue, list: cmdList,
   renew: cmdRenew, revoke: cmdRevoke, verify: cmdVerify, chain: cmdChain,
+  doctor: cmdDoctor,
   customer: cmdCustomer, order: cmdOrder, help: cmdHelp
 }
 
