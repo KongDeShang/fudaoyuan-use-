@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -137,6 +137,7 @@
   --bg: #F3F6FA;
   --bg-sunken: #EAF0F6;
   --card: #ffffff;
+  --canvas: #ffffff; /* 画布底色（班委建班页引入） */
   --card-2: #F8FAFC;
   /* 卡片纸张感：极浅纵向渐变 + 顶部内高光，打破纯白平面（见 .el-card 全局） */
   --card-grad: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
@@ -265,6 +266,7 @@
   --bg: #111722;
   --bg-sunken: #0D131C;
   --card: #18212C;
+  --canvas: #18212C;
   --card-2: #1D2834;
   /* 深色卡片保持半透明叠底，不套浅色渐变 */
   --card-grad: var(--card);

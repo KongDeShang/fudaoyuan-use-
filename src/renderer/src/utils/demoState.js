@@ -38,7 +38,9 @@ export const DEMO_GENERATED_COLLECTIONS = [
   'workSummaries', 'reviewRounds', 'partyMeetings', 'attachments'
 ]
 export const DEMO_CLEARED_COLLECTIONS = [
-  'logs', 'conversations', 'drafts'
+  'logs', 'conversations', 'drafts',
+  // Q-5：专业成绩池是导入数据，生成演示时一并清掉（演示班只体验本班）。
+  'majorScores'
 ]
 export const DEMO_GENERATED_OBJECTS = ['settings', 'seatPlan']
 export const DEMO_CLEARED_OBJECTS = ['custom', 'syncState']

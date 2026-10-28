@@ -12,15 +12,18 @@ const read = (p) => readFileSync(fileURLToPath(new URL('../../src/renderer/src/'
 describe('C-9 协作文案口语化守卫', () => {
   it('协作页没有中枢/节点/游标/会话/冲突等词，也不出现演示班/真实班', () => {
     const collab = read('apps/cadre/CadreCollab.vue')
+    // 只扫模板（界面文案）；脚本里的函数名/注释不算界面用词。
+    const template = collab.slice(0, collab.indexOf('<script'))
     for (const word of ['中枢', '节点', '游标', '会话', '冲突', '演示班', '真实班']) {
-      expect(collab, `协作页出现了专业词：${word}`).not.toContain(word)
+      expect(template, `协作页界面出现了专业词：${word}`).not.toContain(word)
     }
-    expect(collab).toContain('班长电脑')
-    expect(collab).toContain('已连接的设备')
-    expect(collab).toContain('待处理')
-    expect(collab).toContain('6 位加入码')
-    expect(collab).toContain('本机地址（同一 WiFi 下）')
-    expect(collab).toContain('仅在可信局域网')
+    expect(template).toContain('班长电脑')
+    expect(template).toContain('已连接的设备')
+    expect(template).toContain('待处理')
+    expect(template).toContain('有出入的记录')
+    expect(template).toContain('6 位加入码')
+    expect(template).toContain('本机地址（同一 WiFi 下）')
+    expect(template).toContain('仅在可信局域网')
   })
 
   it('顶栏芯片与首页交接卡也用新词', () => {

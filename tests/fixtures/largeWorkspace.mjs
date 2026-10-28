@@ -282,6 +282,7 @@ export function buildLargeWorkspace(options = {}) {
     attachments: [],
     reviewRounds: [],
     partyMeetings: [],
+    majorScores: [],
     settings: {
       userName: '测试辅导员',
       grade: '2026',
