@@ -563,6 +563,68 @@ export function analyzeDataQuality(store) {
     })
   }
 
+  // R2-4：专业成绩池专项——重复身份、越界分数、缺科目。
+  const majorRows = /** @type {any[]} */ (Array.isArray(src.majorScores) ? src.majorScores : [])
+  if (majorRows.length) {
+    const dupMajor = new Map()
+    for (const r of majorRows) {
+      const key = [r?.className, r?.studentNo, r?.term, r?.subject].map(v => String(v ?? '').trim()).join('·')
+      if (!key.includes('··')) {
+        const list = dupMajor.get(key) || []
+        list.push(r)
+        dupMajor.set(key, list)
+      }
+    }
+    const dupList = [...dupMajor.values()].filter(list => list.length > 1)
+    if (dupList.length) {
+      issues.push({
+        key: 'major-score-duplicate',
+        label: '专业成绩重复',
+        category: '专业成绩池',
+        severity: 'medium',
+        count: dupList.reduce((n, list) => n + list.length, 0),
+        unit: '条',
+        impact: `${dupList.length} 组重复身份`,
+        detail: '同班级同学号同科目同学期的专业成绩出现多条，排名会按其中一条计算。',
+        examples: dupList.slice(0, 3).map(list => ({ label: `${list[0].className || '未填班级'} · ${list[0].studentNo || '未填学号'}`, detail: `${list[0].subject}（${list[0].term}）` })),
+        manual: true
+      })
+    }
+    const badMajor = majorRows.filter(r => {
+      const score = Number(r?.score)
+      const full = Number(r?.fullScore) || 100
+      return Number.isFinite(score) && (score < 0 || score > full)
+    })
+    if (badMajor.length) {
+      issues.push({
+        key: 'major-score-range',
+        label: '专业成绩越界',
+        category: '专业成绩池',
+        severity: 'high',
+        count: badMajor.length,
+        unit: '条',
+        impact: `${badMajor.length} 条专业成绩`,
+        detail: '专业成绩低于 0 或超过满分，会污染同专业排名。',
+        examples: badMajor.slice(0, 3).map(r => ({ label: `${r.studentName || r.studentNo || '未填'} · ${r.subject || '未填科目'}`, detail: `${r.score}/${r.fullScore || 100}` })),
+        manual: true
+      })
+    }
+    const noSubject = majorRows.filter(r => !String(r?.subject || '').trim())
+    if (noSubject.length) {
+      issues.push({
+        key: 'major-score-no-subject',
+        label: '专业成绩缺科目',
+        category: '专业成绩池',
+        severity: 'low',
+        count: noSubject.length,
+        unit: '条',
+        impact: `${noSubject.length} 条专业成绩`,
+        detail: '没有科目的专业成绩无法进入排名。',
+        manual: true
+      })
+    }
+  }
+
   const summary = {
     total: issues.length,
     high: issues.filter(i => i.severity === 'high').length,

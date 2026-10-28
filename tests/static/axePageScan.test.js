@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { appGlobal, installCanvasStub, installElectronApi, makeStoreState } from '../components/helpers/mountView.js'
@@ -26,7 +26,16 @@ const PAGES = [
   { name: '考勤', path: '../../src/renderer/src/views/Attendance.vue' },
   { name: '谈话', path: '../../src/renderer/src/views/Talks.vue' },
   { name: '待办', path: '../../src/renderer/src/views/Tasks.vue' },
-  { name: '评议', path: '../../src/renderer/src/views/Reviews.vue' }
+  { name: '评议', path: '../../src/renderer/src/views/Reviews.vue' },
+  // R2-7：无障碍扩面（核心业务页）
+  { name: '评优榜样', path: '../../src/renderer/src/views/Honor.vue' },
+  { name: '家庭困难', path: '../../src/renderer/src/views/Finance.vue' },
+  { name: '党团发展', path: '../../src/renderer/src/views/Party.vue' },
+  { name: '假期动向', path: '../../src/renderer/src/views/Leave.vue' },
+  { name: '科创竞赛', path: '../../src/renderer/src/views/Comp.vue' },
+  { name: '班团组织', path: '../../src/renderer/src/views/Org.vue' },
+  { name: '批量导入', path: '../../src/renderer/src/views/ImportCenter.vue' },
+  { name: '操作日志', path: '../../src/renderer/src/views/Logs.vue' }
 ]
 
 /** 规则级豁免（有说明才允许）：
@@ -35,9 +44,9 @@ const PAGES = [
  */
 const RULE_EXEMPTIONS = { 'aria-command-name': { enabled: false } }
 
-describe('T-7 axe 页面扫描（8 个核心页）', () => {
+describe('T-7 axe 页面扫描（16 个核心页）', () => {
   for (const page of PAGES) {
-    it(`${page.name}页没有 critical / serious 违规`, async () => {
+    it(`${page.name}页没有 critical / serious 违规（R2-7 扩面）`, async () => {
       const View = (await import(page.path)).default
       const wrapper = mount(View, { global: appGlobal() })
       document.body.appendChild(wrapper.element)
