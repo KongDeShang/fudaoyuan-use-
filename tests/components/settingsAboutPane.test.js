@@ -112,4 +112,21 @@ describe('设置页关于栏目', () => {
     expect(aboutIndex).toBe(resetIndex + 1)
     wrapper.unmount()
   })
+
+  it('P-2：关于本程序默认折叠，展开后才看到详细信息', async () => {
+    const wrapper = mount(SettingsAboutPane, {
+      props: { ctx: makeCtx() },
+      global: appGlobal(),
+      attachTo: document.body
+    })
+    await wrapper.vm.$nextTick()
+    const header = wrapper.find('.about-details .el-collapse-item__header')
+    expect(header.exists()).toBe(true)
+    expect(header.attributes('aria-expanded')).toBe('false')
+    await header.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.about-details .el-collapse-item__header').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).toContain('开发者')
+    wrapper.unmount()
+  })
 })

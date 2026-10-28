@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     cleanupStorageCategory: (category) => ipcRenderer.invoke('app:cleanupStorageCategory', category),
     openPath: (p) => ipcRenderer.invoke('app:openPath', p),
     factoryReset: () => ipcRenderer.invoke('app:factoryReset'),
+    uninstallInfo: () => ipcRenderer.invoke('app:uninstallInfo'),
+    uninstall: () => ipcRenderer.invoke('app:uninstall'),
     // 恢复出厂会清什么 / 会留什么：确认框照着它说话（清单本体在主进程 appIpc）
     factoryResetInfo: () => ipcRenderer.invoke('app:factoryResetInfo'),
     // 导出诊断信息：渲染层只传"界面侧"的一点点信息（版本、当前页、集合条数、

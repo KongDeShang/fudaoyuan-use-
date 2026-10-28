@@ -101,6 +101,22 @@
 
     <el-alert v-if="updateErrorText" :title="updateErrorText" type="error" :closable="false" show-icon class="update-error" />
 
+    <!-- P-1：下载进度条（下载中才出现；空/无总大小也能显示） -->
+    <div v-if="isDownloading && updateProgress" class="update-progress" aria-live="polite">
+      <el-progress
+        :percentage="updateProgress.percent"
+        :indeterminate="updateProgress.indeterminate"
+        :stroke-width="10"
+        :show-text="false"
+        aria-label="更新下载进度"
+      />
+      <div class="update-progress__meta">
+        <span v-if="!updateProgress.indeterminate">已下载 {{ updateProgress.percent }}%</span>
+        <span>{{ updateProgress.detail }}</span>
+        <span v-if="updateProgress.speed"> · {{ updateProgress.speed }}</span>
+      </div>
+    </div>
+
     <el-collapse class="update-details">
       <el-collapse-item title="更新详情" name="details">
         <SettingsRow label="最近检查" :value="updateCheckedAtText" />
@@ -135,25 +151,40 @@
     <template #header>
       <div class="card-head"><span class="card-title">关于本程序</span></div>
     </template>
-    <SettingsRow
-      label="版本"
-      :description="advancedUnlocked ? '高级入口已解锁' : '连点版本号 5 次可打开高级入口'"
-    >
-      <template #value>
-        <button type="button" class="detail-version" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</button>
-      </template>
-    </SettingsRow>
-    <SettingsRow label="开发者" value="石家庄铁道大学 · 机械工程学院 · 孔德尚" />
-    <SettingsRow label="版权" value="Copyright © 2026 保留所有权利" />
-    <SettingsRow label="运行方式" :value="isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据'" />
-    <SettingsRow
-      label="隐私政策"
-      description="数据保存在哪里、什么情况下会联网、诊断与加密的默认做法"
-      value="本地优先 · 不上传学生数据"
-      action-label="查看"
-      action-aria-label="查看隐私政策"
-      @action="privacyOpen = true"
-    />
+    <!-- P-2：详细内容默认折叠，下拉才展开（搜索定位到本卡时自动展开）。 -->
+    <el-collapse v-model="detailsOpen" class="about-details">
+      <el-collapse-item title="详细信息" name="details">
+        <SettingsRow
+          label="版本"
+          :description="advancedUnlocked ? '高级入口已解锁' : '连点版本号 5 次可打开高级入口'"
+        >
+          <template #value>
+            <button type="button" class="detail-version" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</button>
+          </template>
+        </SettingsRow>
+        <SettingsRow label="开发者" value="石家庄铁道大学 · 机械工程学院 · 孔德尚" />
+        <SettingsRow label="版权" value="Copyright © 2026 保留所有权利" />
+        <SettingsRow label="运行方式" :value="isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据'" />
+        <SettingsRow
+          label="隐私政策"
+          description="数据保存在哪里、什么情况下会联网、诊断与加密的默认做法"
+          value="本地优先 · 不上传学生数据"
+          action-label="查看"
+          action-aria-label="查看隐私政策"
+          @action="privacyOpen = true"
+        />
+        <!-- P-3：卸载程序（仅安装版显示；开发环境自动隐藏）。 -->
+        <SettingsRow
+          v-if="uninstallAvailable"
+          label="卸载程序"
+          description="打开卸载向导；本机数据不会随卸载删除，可在卸载前先备份"
+          action-label="卸载"
+          action-aria-label="卸载程序"
+          tone="danger"
+          @action="confirmUninstall"
+        />
+      </el-collapse-item>
+    </el-collapse>
   </el-card>
 
   <PrivacyPolicyDialog v-model="privacyOpen" />
@@ -161,11 +192,13 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { relativeTime } from '../../utils/dates'
 import SettingsRow from './SettingsRow.vue'
 import SupportFeedbackDialog from '../feedback/SupportFeedbackDialog.vue'
 import PrivacyPolicyDialog from './PrivacyPolicyDialog.vue'
+import { formatUpdateProgress } from '../../utils/updateProgress'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const route = useRoute()
@@ -200,6 +233,46 @@ const {
   tapVersion,
   factoryReset
 } = toRefs(props.ctx)
+
+// P-1：更新下载进度。
+const isDownloading = computed(() => String(updateS.value?.status || '') === 'downloading')
+const updateProgress = computed(() => formatUpdateProgress(updateS.value?.progress))
+
+// P-2：关于本程序默认折叠；搜索/深链定位到本卡时自动展开。
+const detailsOpen = ref(route.query.section === 'sec-details' ? ['details'] : [])
+
+// P-3：卸载程序（只在安装版可用；开发环境隐藏）。
+const uninstallAvailable = ref(false)
+onMounted(async () => {
+  const info = window.electronAPI?.app?.uninstallInfo
+    ? await window.electronAPI.app.uninstallInfo()
+    : null
+  uninstallAvailable.value = !!(info && info.available)
+})
+
+async function confirmUninstall() {
+  try {
+    await ElMessageBox.confirm(
+      '将打开卸载向导，卸载后本机数据不会自动删除（可先在「数据」页备份）。确定继续？',
+      '卸载程序',
+      { type: 'warning', confirmButtonText: '打开卸载向导', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  const result = window.electronAPI?.app?.uninstall
+    ? await window.electronAPI.app.uninstall()
+    : { ok: false, reason: 'no-electron' }
+  if (result && result.ok && result.available) {
+    ElMessage.success('正在退出并打开卸载向导…')
+  } else if (result && result.reason === 'dev') {
+    ElMessage.info('开发环境不提供卸载')
+  } else if (result && result.reason === 'not-installed') {
+    ElMessage.info('当前不是安装版，无需卸载')
+  } else {
+    ElMessage.warning(`卸载没有启动：${(result && result.reason) || '未知原因'}`)
+  }
+}
 
 const updateDescription = computed(() => {
   const version = updateS.value.currentVersion || props.ctx.appVersion
@@ -255,6 +328,15 @@ onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAc
 .about-row__meta { font-size: 12px; color: var(--text-3); line-height: 1.6; }
 .about-row__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .about-note { margin: 10px 0 2px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
+.about-details { margin: 0 -4px; border-top: 0; }
+.about-details :deep(.el-collapse-item__header) {
+  min-height: 40px;
+  padding: 0 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.about-details :deep(.el-collapse-item__wrap) { background: transparent; }
+.about-details :deep(.el-collapse-item__content) { padding-bottom: 4px; }
 .detail-version {
   padding: 4px 6px;
   border: 0;
@@ -267,6 +349,8 @@ onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAc
 .license-dialog__tip { font-size: 12px; color: var(--text-3); line-height: 1.6; margin: 0 0 10px; }
 .license-dialog__error { margin-top: 8px; font-size: 12px; color: var(--danger-ink); }
 .update-error { margin-top: 8px; }
+.update-progress { margin-top: 10px; }
+.update-progress__meta { margin-top: 6px; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .update-actions { display: flex; align-items: center; gap: 10px; }
 .update-details { margin-top: 8px; border-top: 1px solid var(--line-2); }
 .update-details :deep(.el-collapse-item__header) {

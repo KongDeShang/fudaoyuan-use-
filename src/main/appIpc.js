@@ -20,6 +20,7 @@
  */
 const defaultFs = require('fs')
 const defaultPath = require('path')
+const { spawn: defaultSpawn } = require('child_process')
 const os = require('os')
 const { isInsideDir } = require('./trust')
 const { buildDiagnosticsReport, summarizeDir, diagnosticsFileName, tailLines } = require('./diagnostics')
@@ -283,7 +284,9 @@ function registerAppIpc({
   path = defaultPath,
   userDataDir,
   getAbnormalExit = () => false,
-  now = () => new Date()
+  now = () => new Date(),
+  spawn = defaultSpawn,
+  execPath = process.execPath
 }) {
   ipcMain.handle('app:version', (/** @type {any} */ event) => {
     assertTrusted(event)
@@ -387,6 +390,48 @@ function registerAppIpc({
     // shell.openPath 返回空串表示成功、非空表示系统打不开的原因；吞掉它，
     // 界面就永远不知道“打开目录”到底成没成（备份子目录尚未创建时尤其常见）。
     return await shell.openPath(path.resolve(String(p || '')))
+  })
+
+  /**
+   * P-3：卸载程序。只对安装版可用（开发/未安装返回不可用，界面据此隐藏按钮）。
+   * 卸载器由安装目录里的 Uninstall*.exe 提供；先让应用退出，再拉起卸载向导。
+   */
+  function findUninstaller() {
+    try {
+      const dir = path.dirname(execPath)
+      const hit = fs.readdirSync(dir).find(/** @param {string} n */ n => /^Uninstall.*\.exe$/i.test(n))
+      return hit ? path.join(dir, hit) : ''
+    } catch (_) {
+      return ''
+    }
+  }
+  function uninstallState() {
+    if (app.isPackaged === false) return { ok: true, available: false, reason: 'dev' }
+    const uninstaller = findUninstaller()
+    return uninstaller
+      ? { ok: true, available: true, reason: '' }
+      : { ok: true, available: false, reason: 'not-installed' }
+  }
+
+  ipcMain.handle('app:uninstallInfo', async (/** @type {any} */ event) => {
+    assertTrusted(event)
+    return uninstallState()
+  })
+
+  ipcMain.handle('app:uninstall', async (/** @type {any} */ event) => {
+    assertTrusted(event)
+    const state = uninstallState()
+    if (!state.available) return state
+    const uninstaller = findUninstaller()
+    try {
+      // 不传 /S：让用户看到卸载向导；先退出应用，避免文件占用导致卸载失败。
+      const child = spawn(uninstaller, [], { detached: true, stdio: 'ignore' })
+      if (child && typeof child.unref === 'function') child.unref()
+      setTimeout(() => { try { app.quit() } catch (_) { /* 退出失败也把结果交给界面 */ } }, 300)
+      return { ok: true, available: true, reason: '' }
+    } catch (error) {
+      return { ok: false, available: true, reason: String((error && error.message) || error) }
+    }
   })
 
   ipcMain.handle('app:factoryReset', async (/** @type {any} */ event) => {

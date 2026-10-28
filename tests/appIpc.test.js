@@ -59,7 +59,7 @@ function collector() {
   }
 }
 
-function setup({ userData, opened = [], now, session } = {}) {
+function setup({ userData, opened = [], now, session, packaged = false, spawn, execPath } = {}) {
   const c = collector()
   registerAppIpc({
     ipcMain: c.ipcMain,
@@ -69,15 +69,18 @@ function setup({ userData, opened = [], now, session } = {}) {
     },
     app: {
       getVersion: () => '1.1.0',
-      isPackaged: false,
+      isPackaged: packaged,
       getPath: () => userData,
-      getLocale: () => 'zh-CN'
+      getLocale: () => 'zh-CN',
+      quit: () => {}
     },
     shell: { openPath: async (p) => { opened.push(p) } },
     dialog: {},
     session,
     userDataDir: () => userData,
-    now: now || (() => new Date('2026-10-04T08:00:00.000Z'))
+    now: now || (() => new Date('2026-10-04T08:00:00.000Z')),
+    spawn,
+    execPath
   })
   return c
 }
@@ -625,5 +628,54 @@ describe('app:exportDiagnosticPackage：真落一个 zip，且里面没有学生
     expect(fs.existsSync(a.path)).toBe(true)
     expect(fs.existsSync(b.path)).toBe(true)
     expect(path.basename(b.path)).toMatch(/-1\.zip$/)
+  })
+})
+
+/**
+ * P-3：卸载程序。
+ * - 开发环境（isPackaged=false）不可用，界面据此隐藏按钮；
+ * - 安装版但目录里找不到 Uninstall*.exe 时同样不可用；
+ * - 都满足时拉起卸载器（不传 /S，交给向导），随后退出应用。
+ */
+describe('P-3 app:uninstall 卸载程序', () => {
+  function installDir() {
+    const dir = tmpDir('uninstall')
+    return dir
+  }
+
+  it('开发环境不可用（reason=dev）', async () => {
+    const c = setup({ userData: tmpDir(), packaged: false })
+    const info = await c.call('app:uninstallInfo')
+    expect(info).toMatchObject({ ok: true, available: false, reason: 'dev' })
+    expect(await c.call('app:uninstall')).toMatchObject({ available: false, reason: 'dev' })
+  })
+
+  it('安装版但找不到卸载器时不可用（reason=not-installed）', async () => {
+    const dir = installDir()
+    fs.writeFileSync(path.join(dir, 'app.exe'), '')
+    const c = setup({ userData: tmpDir(), packaged: true, execPath: path.join(dir, 'app.exe') })
+    const info = await c.call('app:uninstallInfo')
+    expect(info).toMatchObject({ ok: true, available: false, reason: 'not-installed' })
+  })
+
+  it('安装版 + 有卸载器：拉起卸载器并安排退出', async () => {
+    const dir = installDir()
+    fs.writeFileSync(path.join(dir, 'app.exe'), '')
+    fs.writeFileSync(path.join(dir, 'Uninstall 辅导员工作平台.exe'), '')
+    const spawned = []
+    const c = setup({
+      userData: tmpDir(),
+      packaged: true,
+      execPath: path.join(dir, 'app.exe'),
+      spawn: (cmd, args, opts) => { spawned.push({ cmd, args, opts }); return { unref() {} } }
+    })
+    const info = await c.call('app:uninstallInfo')
+    expect(info).toMatchObject({ ok: true, available: true })
+    const result = await c.call('app:uninstall')
+    expect(result.ok).toBe(true)
+    expect(spawned).toHaveLength(1)
+    expect(spawned[0].cmd).toContain('Uninstall')
+    expect(spawned[0].args).toEqual([])
+    expect(spawned[0].opts.detached).toBe(true)
   })
 })
