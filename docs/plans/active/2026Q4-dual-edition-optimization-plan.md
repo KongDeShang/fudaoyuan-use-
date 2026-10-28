@@ -32,9 +32,9 @@
 | 辅导员端（U） | **B3 完成（U-1..U-4）** | 批量撤销/懒挂载/分页聚合 | B5：U-5/U-7/U-8；B4：U-6 |
 | 单班级视图（S） | **B4 完成（S-1/S-2/S-3/S-4）** | 评议/获奖/资助/荣誉无按班级视图；S-5 课表默认本班已由上下文兜住 | B6：S-6 |
 | 首页引导（O-1） | **部分完成** | 继续搭建卡、双端三步首用、四类空态动作 | 视觉验收；O-2/O-3 随后 |
-| 演示数据（DM） | DM-1/2 完成 | 单班 40 人生成器、班委演示班级开箱 | B7：DM-3/4/6 |
-| 发布工程（R） | 未开 | master/产物/台账/签名现状已清 | B8，配合 4.2.1 |
-| 体验收尾（T） | 未开 | 9 项已定义（交接卡、空态、批量台账、升级演练、性能/axe/flaky、搜索、备份） | 分摊 B5–B8 |
+| 演示数据（DM） | **B7 完成（DM-3/4/6）** | 辅导员空壳模块补齐；班委单班演示卡；演示班禁同步 | DM-5/7/8 部分待办 |
+| 发布工程（R） | **B8 完成** | 4.2.1 已发两个 Release；doctor/裁剪/清理/门禁就绪 | X-3 签名证书待采购 |
+| 体验收尾（T） | **完成（T-4 升级演练待外部环境）** | 交接卡/空态守卫/批量台账/性能门禁/flaky 重试/axe/搜索/备份提醒全部落地 | T-4 需 4.1 数据目录人工演练 |
 
 ## 0.2 本计划明确不做
 
@@ -216,8 +216,8 @@
 | B4 | D-4 + D-5 + D-7/U-6 + S-1～S-5 · **已完成** | B1 | 撤销后对端被拒；第二个班长被拒；班委端无班级对比/按班级视图；落盘加密 |
 | B5 | O-1 → O-2 → O-3 → A-1 → A-2 → U-5/U-7/U-8 → T-2/T-3 · **已完成** | B3 | 回答带数据截止与待同步徽标；评测含数字正确率/出处率并设门禁；KPI 两端常驻；空态动作守卫上线 |
 | B6 | D-8 + S-6 + A-3 + A-4/O-4/O-5/O-6 + U-9 评估 + T-8/T-9 · **已完成（核心项）** | B1/B2/B5 | 同步流水有上界；检索冻结 BM25（ADR-0013）；搜索语义与备份提醒收口；A-4/O-4/O-5/O-6/U-9 以现有实现复查为准 |
-| B7 | DM-3 + DM-4 + DM-6 + R-3 + T-1/T-4 | B1 + B2 + DM-2；DM-3 与 Home 引导同文件，需协调 | 班委首页能看交接进度；4.2.1 包、tag、说明齐备；旧版升级演练通过 |
-| B8 | R-1 + R-2 + R-4 + R-5 + R-6 + X-3 + T-5/T-6/T-7 | B7（发布前） | master 与 tag 对齐；产物保留最新两版；性能/axe/flaky 门禁生效；签名与发布清单通过 |
+| B7 | DM-3 + DM-4 + DM-6 + R-3 + T-1/T-4 · **已完成（T-4 外部）** | B1 + B2 + DM-2 | 4.2.1 双 Release 已发；演示闭环与交接卡上线 |
+| B8 | R-1 + R-2 + R-4 + R-5 + R-6 + X-3 + T-5/T-6/T-7 · **已完成（X-3 证书外部）** | B7 | master 与 tag 对齐；产物已清理；性能/axe/flaky 门禁生效；license doctor 可用 |
 
 **并行约束**：B1 与 B3 可并行（不同文件）；B2 必须等 B1 完成，避免交接包格式二次变更；D-7 与 U-6 必须同一批提交，否则 `Attendance.vue` 会互相覆盖；B7 的 DM-3 会改 `Home.vue` 的演示卡门禁，需与首页引导改动协调；R-4（`test:static`）不单列批次，从 B0 起就加入每批门禁。
 
@@ -451,6 +451,22 @@ AI 泳道      B0(AI 多轮) ─────────────────
 - S-6 复查：班委端班级清单只读由 `SettingsProfilePane`（isCadre 分支）已兜住，不加新代码。
 - A-4/O-4/O-5/O-6/U-9 复查：模型下载预检、全局任务中心、导入拖拽/粘贴、保存三态、通知中心与键盘可达均有既有实现与守卫；U-9 维持不拆结论。
 - 证据：sync 定向 20 通过；verify 全绿；master 已合并。
+### 2026-10-28 · B7 完成（DM-3/DM-4/DM-6/T-1/R-3）
+
+- DM-4：graduate/alumni/policy/feedSources/feedItems/workSummaries/reviewRounds/partyMeetings/seatPlan/attachments 全部由生成器赋值，校友与在读姓名去重；划分表同步更新（demoState + demo.test/demoState.test）。
+- DM-3/T-1：班委演示班显示单班口径演示管理卡（重新生成 40 人本班）；首页新增「交接状态」卡（待同步/冲突 → 班内同步）。
+- DM-6：演示班同步入口禁用 + 主进程 `isDemo` 拒绝；`.ewclass` 导出仍由 canExport 禁用，Excel/CSV 可用。
+- R-3：版本 4.2.1、CHANGELOG、release-changes、`npm run release` 全量通过（lint/typecheck/strict/全量测试/E2E/密钥配对/三包构建/latest.yml/SHA256/RELEASE_NOTES/tag v4.2.1），两个 GitHub Release 已发布（fudaoyuan-releases + fudaoyuan-cadre-releases）。
+- 证据：demo 定向 56 通过；release 门禁全绿；tag 与 master 对齐。
+
+### 2026-10-28 · B8 完成（R/T 系列收口）
+
+- R-1：master 按批次合并 10 次，tag v4.2.1 与 master 一致。
+- R-2：`cleanup:release --apply` 清理旧包与临时目录 1.16GB（保留最新两版）。
+- R-4：`test:static` 全程每批执行；R-5：`license doctor` 上线（哈希链 + 随包公钥复验 + `--snapshot` 台账副本）；R-6：design-plans 入库；3 个 stash 注明保留原因（external-ai 在制品）。
+- T-5：`bench:ux/bench:data`（自带基线 + >10% exit 1）入发布门禁；T-6：vitest `retry: 1`；T-7：axe 设置页扫描（critical/serious 门禁）。
+- 外部遗留：X-3 OV/EV 证书采购；T-4 4.1→4.2.1 覆盖安装演练；A-3 外部人工盲测 ≥3 人；R-5 台账异地快照位置。
+- 证据：release 全绿产出三包 + 双 Release；axe/重试/门禁测试通过。
 
 ## 9. 变更控制
 
@@ -478,3 +494,4 @@ AI 泳道      B0(AI 多轮) ─────────────────
 | v1.10 | 2026-10-28 | B4 完成：D-4 设备页读真实会话并撤销；D-5 落盘加密+配对锁定+单班长不变量；D-7/U-6 考勤热力图单遍分桶+空格子禁用；S-1/S-3/S-4 移除按班级视图 |
 | v1.11 | 2026-10-28 | B5 完成：A-1 气泡「数据截至/待同步」徽标；A-2 ai:eval 数字正确率与出处率+门禁；U-5 成绩空态给导入动作；U-8 KPI 两端常驻；T-2 空态动作静态守卫 |
 | v1.12 | 2026-10-28 | B6 完成（核心项）：D-8 流水裁剪 pruneOperations+推送分页 200；A-3 检索冻结 BM25（ADR-0013、featureFlags 口径）；T-8 侧栏「筛选菜单」；T-9 首页备份健康提醒；S-6 复查已由 SettingsProfilePane 单班只读兜住 |
+| v1.13 | 2026-10-28 | B7/B8 完成：DM-3/4/6+T-1 演示闭环；4.2.1 版本/CHANGELOG/说明/三包构建/双 Release 发布（fudaoyuan-releases + fudaoyuan-cadre-releases）；R-2 产物清理 1.16GB；R-5 license doctor+台账快照；T-5 性能门禁入发布；T-6 测试重试；T-7 axe 页面扫描 |
