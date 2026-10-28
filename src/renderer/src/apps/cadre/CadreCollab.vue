@@ -51,6 +51,11 @@
           <span v-if="conflictCount" class="collab__chip is-warn">{{ conflictCount }} 处待处理</span>
           <span v-if="sessionCount" class="collab__chip">{{ sessionCount }} 台设备已连接</span>
         </div>
+        <!-- R2-6：附件同步进度 -->
+        <div v-if="attachmentProgress" class="collab__att-progress" aria-live="polite">
+          <span class="collab__att-name">附件：{{ attachmentProgress.name || '…' }}（{{ attachmentProgress.done }}/{{ attachmentProgress.total }}）</span>
+          <el-progress :percentage="attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0" :stroke-width="8" :show-text="false" aria-label="附件同步进度" />
+        </div>
         <div class="collab__actions">
           <el-button type="primary" :loading="syncing" @click="syncNow()">一键同步</el-button>
           <el-button v-if="isMonitor" :loading="joining" @click="openJoinCode">生成 6 位加入码</el-button>
@@ -202,8 +207,10 @@ import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncHello, cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncPrune,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
-  cadreSyncLocalAddress
+  cadreSyncLocalAddress, cadreSyncListAttachments, cadreSyncGetAttachmentChunk, cadreSyncSetAttachments
 } from '../../utils/cadreSyncBridge'
+import { attachmentSyncPlan } from './attachmentSync'
+import { addAttachmentFile } from '../../utils/ebridge'
 
 const store = useAppStore()
 const router = useRouter()
@@ -222,6 +229,8 @@ const localAddress = ref('')
 const localPort = ref('')
 const selfCheckResult = ref([])
 const helpOpen = ref(false)
+// R2-6：附件同步进度（同步期间显示，完成置空）。
+const attachmentProgress = ref(null)
 
 const deviceId = computed(() => tier.trialInfo?.deviceId || 'local-device')
 const classId = computed(() => String(workspace.value?.classId || ''))
@@ -274,6 +283,71 @@ async function refreshOutbox() {
   await cadreSyncSetOutbox(buildWireOperations(store, deviceId.value))
 }
 
+/** R2-6：同步附件——按清单找缺失，分块拉取落盘，进度写进 attachmentProgress。 */
+async function syncAttachments(target) {
+  const listed = await cadreSyncListAttachments({ host: target.host, port: target.port, peerDeviceId: target.deviceId })
+  const entries = listed.ok && listed.body && Array.isArray(listed.body.entries) ? listed.body.entries : []
+  const plan = attachmentSyncPlan(store.attachments || [], entries)
+  if (!plan.total) return 0
+  attachmentProgress.value = { done: 0, total: plan.total, name: '' }
+  let fetched = 0
+  try {
+    for (const entry of plan.missing) {
+      attachmentProgress.value.name = String(entry.name || entry.sha256 || '').slice(0, 40)
+      const b64s = []
+      const CHUNK = 512 * 1024
+      let offset = 0
+      for (;;) {
+        const part = await cadreSyncGetAttachmentChunk({
+          host: target.host, port: target.port, peerDeviceId: target.deviceId,
+          sha256: String(entry.sha256), offset, length: CHUNK
+        })
+        const data = String(part && part.ok && part.body ? (part.body.data || part.body.buffer || '') : '')
+        if (!data) break
+        b64s.push(data)
+        const bin = atob(data)
+        offset += bin.length
+        if (bin.length < CHUNK) break
+      }
+      if (b64s.length) {
+        const bytes = Uint8Array.from(atob(b64s.join('')), /** @param {string} c */ c => c.charCodeAt(0))
+        const meta = (entry.meta && typeof entry.meta === 'object') ? entry.meta : {}
+        const saved = await addAttachmentFile({
+          ownerType: String(meta.ownerType || ''),
+          ownerId: String(meta.ownerId || ''),
+          name: String(entry.name || ''),
+          buffer: bytes
+        })
+        if (saved && saved.ok) {
+          const record = {
+            id: String(entry.id || `att-sync-${Date.now()}-${fetched}`),
+            ownerType: String(meta.ownerType || ''),
+            ownerId: String(meta.ownerId || ''),
+            name: String(entry.name || ''),
+            storedName: String(saved.storedName || ''),
+            sha256: String(entry.sha256 || ''),
+            bytes: Number(saved.bytes) || Number(entry.size) || 0,
+            ext: String(saved.ext || ''),
+            source: 'sync'
+          }
+          if (store.mutations && typeof store.mutations.applyBatch === 'function') {
+            store.mutations.applyBatch([{
+              collection: 'attachments', action: 'create', recordId: record.id,
+              operationId: `att-${Date.now()}-${fetched}-${Math.floor(Math.random() * 1e6)}`,
+              record, revision: 1, deviceId: target.deviceId
+            }], { reason: '附件同步', notifyAudit: false })
+          }
+          fetched += 1
+        }
+      }
+      attachmentProgress.value.done += 1
+    }
+  } finally {
+    attachmentProgress.value = null
+  }
+  return fetched
+}
+
 /** C-9：一键同步（可选目标设备；失败自动重试一次并给原因与下一步）。 */
 async function syncNow(peer) {
   if (isDemoWorkspace.value) {
@@ -283,6 +357,13 @@ async function syncNow(peer) {
   syncing.value = true
   try {
     await refreshOutbox()
+    // R2-6：发布本机附件清单，让对端能拉取缺失文件。
+    await cadreSyncSetAttachments({
+      manifest: (store.attachments || []).filter((/** @type {any} */ a) => a && a.sha256).map((/** @type {any} */ a) => ({
+        sha256: String(a.sha256), name: String(a.name || ''), size: Number(a.bytes) || 0,
+        meta: { ownerType: String(a.ownerType || ''), ownerId: String(a.ownerId || '') }
+      }))
+    })
     const statusNow = await cadreSyncStatus()
     const target = peer
       ? { host: String(peer.host || ''), port: Number(peer.port) || 0, deviceId: String(peer.deviceId || '') }
@@ -318,7 +399,15 @@ async function syncNow(peer) {
       }
     }
     await cadreSyncPrune({})
-    ElMessage.success(`同步完成：收到 ${(pulled.body?.operations || []).length} 条，送出 ${pushedTotal} 条`)
+    // R2-6：附件同步（含进度条；失败不阻塞已完成的记录同步）。
+    let attCount = 0
+    try {
+      attCount = await syncAttachments(target)
+    } catch (_) {
+      // 附件同步失败时给一条提示，但不推翻记录同步结果。
+      ElMessage.warning('记录已同步；附件同步未完成，可稍后重试')
+    }
+    ElMessage.success(`同步完成：收到 ${(pulled.body?.operations || []).length} 条，送出 ${pushedTotal} 条${attCount ? `，附件 ${attCount} 个` : ''}`)
   } finally {
     syncing.value = false
     await refreshStatus()
