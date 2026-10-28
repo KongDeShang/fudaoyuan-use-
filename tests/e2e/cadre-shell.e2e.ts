@@ -7,6 +7,8 @@ test('首次创建单班工作区后进入共享学生页', async () => {
   try {
     await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('创建单班工作区', { exact: false })).toBeVisible()
+    await expect(page.getByText('本班数据', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('先用演示数据看看', { exact: true })).toHaveCount(0)
 
     await page.getByPlaceholder('例如：机械2401班').fill('机械2401班')
     await page.getByRole('button', { name: '创建工作区' }).click()

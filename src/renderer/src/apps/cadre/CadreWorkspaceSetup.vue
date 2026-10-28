@@ -17,12 +17,6 @@
           <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
         </el-select>
       </el-form-item>
-      <el-form-item label="本班数据">
-        <el-radio-group v-model="source">
-          <el-radio value="real">正式使用</el-radio>
-          <el-radio value="demo">先用演示数据看看</el-radio>
-        </el-radio-group>
-      </el-form-item>
       <el-form-item label="班长主节点">
         <el-switch v-model="isMonitor" active-text="本机是班长" />
         <span class="cadre-setup__monitor-hint">班长是班内同步的权威节点，冲突以班长为准；一个班只应有一台班长节点。</span>
@@ -31,16 +25,9 @@
         本机地址（同一 WiFi 下）：{{ localAddress }}<template v-if="localPort"> · 端口 {{ localPort }}</template>
       </p>
       <el-form-item>
-        <el-button type="primary" :disabled="!name.trim()" :loading="busy" @click="submit">创建工作区</el-button>
+        <el-button type="primary" :disabled="!name.trim()" @click="submit">创建工作区</el-button>
       </el-form-item>
     </el-form>
-    <el-alert
-      v-if="source === 'demo'"
-      title="演示数据不能导出正式交接包"
-      type="warning"
-      :closable="false"
-      show-icon
-    />
     <div class="cadre-setup__join">
       <el-divider content-position="left">普通班委 · 加入已有班级</el-divider>
       <p class="cadre-setup__join-hint">班长在同步中心生成 6 位配对码，并告诉你他的地址与端口。</p>
@@ -63,11 +50,7 @@ import { useTierStore } from '../../features/tierStore'
 
 const emit = defineEmits(['created'])
 const props = defineProps({
-  create: { type: Function, required: true },
-  /** 演示班级：建好工作区后灌入单班演示数据（由外层注入，内部按需动态加载生成器） */
-  seedDemo: { type: Function, default: null },
-  /** 演示数据生成失败/取消时撤销工作区，不留「有班无数据」的半成品 */
-  rollback: { type: Function, default: null }
+  create: { type: Function, required: true }
 })
 
 const name = ref('')
@@ -75,8 +58,6 @@ const selfName = ref('')
 const studentNo = ref('')
 const position = ref('')
 const isMonitor = ref(false)
-const source = ref('real')
-const busy = ref(false)
 
 // D-1：普通班委加入已有班级（配对码 + 班长地址）。
 const joinHost = ref('')
@@ -93,11 +74,9 @@ onMounted(async () => {
   if (r.ok) localAddress.value = String(r.address || '')
 })
 
-async function submit() {
-  if (busy.value) return
+function submit() {
   const result = props.create({
     name: name.value,
-    source: source.value,
     isMonitor: isMonitor.value,
     profile: { name: selfName.value, studentNo: studentNo.value, position: position.value }
   })
@@ -106,27 +85,7 @@ async function submit() {
     return
   }
 
-  // 演示班级：先建工作区再灌数据；生成器按工作区班级名生成单班 40 人。
-  if (source.value === 'demo' && props.seedDemo) {
-    busy.value = true
-    try {
-      const seeded = await props.seedDemo(result.workspace)
-      if (!seeded || seeded.ok !== true) {
-        props.rollback?.()
-        if (seeded && seeded.canceled) {
-          ElMessage.info('已取消生成演示数据，工作区未创建')
-        } else {
-          ElMessage.error('演示数据生成失败，已撤销工作区：' + (seeded?.error || '未知原因'))
-        }
-        return
-      }
-      ElMessage.success('本班演示数据已就绪')
-    } finally {
-      busy.value = false
-    }
-  } else {
-    ElMessage.success('班级工作区已创建')
-  }
+  ElMessage.success('班级工作区已创建')
   emit('created', result.workspace)
 }
 
@@ -169,7 +128,6 @@ async function joinClass() {
     }
     const created = props.create({
       name: hubName,
-      source: 'real',
       isMonitor: false,
       classId: hubClassId,
       profile: { name: selfName.value, studentNo: studentNo.value, position: position.value }

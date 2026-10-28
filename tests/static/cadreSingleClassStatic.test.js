@@ -116,4 +116,11 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(exp).toContain('.ewclass')
     expect(exp).toContain('辅导员端')
   })
+
+  it('首次建班只创建工作区，演示数据统一从进入后的空态入口生成', () => {
+    const setup = read('apps/cadre/CadreWorkspaceSetup.vue')
+    expect(setup).not.toContain('label="本班数据"')
+    expect(setup).not.toContain('先用演示数据看看')
+    expect(setup).not.toContain('seedDemo')
+  })
 })
