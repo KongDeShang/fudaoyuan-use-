@@ -1053,7 +1053,8 @@ function onExamSubmit(data) {
   gap: 18px;
   align-items: start;
 }
-.score-master.is-single { grid-template-columns: minmax(0, 1fr); }`n.score-major-note { margin-bottom: 12px; }
+.score-master.is-single { grid-template-columns: minmax(0, 1fr); }
+.score-major-note { margin-bottom: 12px; }
 .score-master__panel {
   min-width: 0;
   padding: 20px;
