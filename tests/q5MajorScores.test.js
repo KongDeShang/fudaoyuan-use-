@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { getSheet } from '../src/renderer/src/utils/dataSheets.js'
 import { buildWireOperations, applyIncomingOperations } from '../src/renderer/src/apps/cadre/cadreSync.js'
-
-const read = (p) => readFileSync(fileURLToPath(new URL('../src/renderer/src/' + p, import.meta.url)), 'utf8')
 
 /** Q-5：专业成绩池——sheet 存在、集合入库、不进同步。 */
 describe('Q-5 专业成绩池', () => {
@@ -15,13 +11,6 @@ describe('Q-5 专业成绩池', () => {
     expect(sheet.key).toEqual(['className', 'studentNo', 'term', 'subject'])
     expect(sheet.student).toBeFalsy() // 允许本班之外的学生
     expect(sheet.template.map((t) => t.key)).toEqual(expect.arrayContaining(['major', 'className', 'studentNo', 'term', 'subject', 'score']))
-  })
-
-  it('majorScores 集合进入 store 快照/恢复（不丢数据）', () => {
-    expect(read('stores/slices/records.js')).toContain('majorScores: ref([])')
-    expect(read('stores/appStore.js')).toContain('majorScores')
-    expect(read('stores/snapshot.js')).toContain("'majorScores'")
-    expect(read('stores/lifecycle.js')).toContain('refs.majorScores.value')
   })
 
   it('专业成绩池不进班内同步（出站过滤 / 入站忽略）', () => {

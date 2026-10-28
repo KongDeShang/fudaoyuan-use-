@@ -24,7 +24,7 @@ describe('演示数据轻量状态', () => {
     expect(DEMO_COLLECTION_PARTITION.generatedCollections).toContain('students')
     // DM-4：alumni 等空壳模块已转由生成器赋值（不再只清空）。
     expect(DEMO_COLLECTION_PARTITION.generatedCollections).toContain('alumni')
-    expect(DEMO_COLLECTION_PARTITION.clearedCollections).toEqual(['logs', 'conversations', 'drafts'])
+    expect(DEMO_COLLECTION_PARTITION.clearedCollections).toEqual(['logs', 'conversations', 'drafts', 'majorScores'])
     expect(DEMO_COLLECTION_PARTITION.generatedObjects).toEqual(['settings', 'seatPlan'])
     expect(DEMO_COLLECTION_PARTITION.clearedObjects).toEqual(['custom', 'syncState'])
   })
