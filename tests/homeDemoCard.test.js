@@ -8,8 +8,8 @@ const card = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
 
 describe('首页固定演示数据管理块', () => {
   it('空库把演示收成文字链，有数据后才挂独立管理块', () => {
-    // R8：演示数据会生成 8 个班，班委端单班工作区不提供（能力开关 singleClass）
-    expect(home).toContain('<DemoWorkspaceCard v-if="store.students.length && !singleClass" />')
+    // DM-3：班委端演示班同样显示管理卡（单班口径），非演示的班委工作区不显示。
+    expect(home).toContain('!singleClass || demoActive')
     expect(home).toContain('生成演示数据')
     expect(home).toContain('async function startDemo')
     expect(home).toContain("import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'")

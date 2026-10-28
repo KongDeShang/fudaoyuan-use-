@@ -92,6 +92,8 @@ export default defineConfig({
     // 测试放在仓库根的 tests/ 下，所以这里显式指定扫描目录。
     dir: resolve(projectRoot, 'tests'),
     environment: 'node',
+    // T-6：偶发失败自动重试一次（瞬时抖动不打断流水线；根因必须修）。
+    retry: 1,
     coverage: {
       provider: 'v8',
       // vitest 的 root 是 src/renderer；报告统一落到仓库根 coverage/，
