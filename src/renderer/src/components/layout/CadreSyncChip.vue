@@ -11,7 +11,7 @@
     type="button"
     class="sync-chip"
     :title="title"
-    @click="router.push('/cadre-sync')"
+    @click="router.push('/cadre-collab')"
   >
     <el-icon :size="14" aria-hidden="true"><component :is="syncSignal.running ? 'Connection' : 'Refresh'" /></el-icon>
     <span>{{ label }}</span>

@@ -80,7 +80,7 @@
         <template v-else>本班改动已全部同步</template>
         <template v-if="conflictCount"> · {{ conflictCount }} 条冲突待处理</template>
       </span>
-      <el-button link type="primary" size="small" @click="navigate('/cadre-sync')">班内同步</el-button>
+      <el-button link type="primary" size="small" @click="navigate('/cadre-collab')">班内协作</el-button>
     </section>
 
     <AiPromptBar v-if="aiChatOk && store.students.length" />

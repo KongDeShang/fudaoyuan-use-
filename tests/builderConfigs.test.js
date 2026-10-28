@@ -88,6 +88,16 @@ describe('打包配置', () => {
     expect(cfg.appId).toBe('com.edu.workbench')
     expect(cfg.productName).toBe('辅导员工作平台')
   })
+
+  it('C-1：班委安装器身份与快捷方式名固定为「班干部工作平台」，不出现「辅导员」', () => {
+    const cadre = load('electron-builder.cadre.yml')
+    expect(cadre.appId).toBe('com.edu.workbench.cadre')
+    expect(cadre.productName).toBe('班干部工作平台')
+    expect(cadre.nsis.shortcutName).toBe('班干部工作平台')
+    expect(cadre.productName).not.toContain('辅导员')
+    expect(cadre.nsis.shortcutName).not.toContain('辅导员')
+    expect(cadre.win.artifactName).toContain('class-cadre-workbench')
+  })
 })
 
 /**

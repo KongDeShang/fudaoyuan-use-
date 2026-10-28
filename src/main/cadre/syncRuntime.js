@@ -163,6 +163,9 @@ function createSyncRuntime(options) {
     if (!consumePairCode(text(body && body.pairCode))) return { ok: false, reason: '配对码错误或已过期' }
     const deviceId = text(body && body.deviceId)
     if (!deviceId) return { ok: false, reason: '缺少设备标识' }
+    // C-10：加入码单次使用——配对成功即作废，同一码第二次必被拒。
+    pairCode = ''
+    pairExpiresAt = 0
     const token = generateToken()
     const session = createSession(
       {

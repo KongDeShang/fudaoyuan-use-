@@ -168,7 +168,7 @@ export default {
     function joinMonitor() {
       saveIdentity()
       emit('done')
-      router.push('/cadre-sync')
+      router.push('/cadre-collab')
     }
 
     // —— ④（可选）AI 与本地模型：体检 → 推荐 → 下载（逻辑保持原样）——

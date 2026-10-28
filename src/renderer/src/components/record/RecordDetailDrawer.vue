@@ -15,6 +15,11 @@
           <span class="rd__name">{{ headline }}</span>
         </div>
         <div v-if="studentName" class="rd__meta">{{ studentName }}<span v-if="recordClass"> · {{ recordClass }}</span></div>
+        <!-- C-12：谁最后改的、什么时候改的（同步来的显示原作者，不显示成「本机」）。 -->
+        <div v-if="lastChange" class="rd__meta rd__meta--muted">
+          最后修改：{{ lastChange.actor }}<span v-if="lastChange.originNote"> · {{ lastChange.originNote }}</span>
+          <time v-if="lastChange.atText"> · {{ lastChange.atText }}</time>
+        </div>
       </div>
 
       <div class="rd__fields">
@@ -48,6 +53,8 @@
 
 <script setup>
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
+import { useAppStore } from '../../stores/appStore'
+import { computed } from 'vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -70,6 +77,28 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'open-review', 'open-timeline', 'edit', 'delete'])
 
 const resolvedOwner = props.ownerType || props.collection
+
+// C-12：最后修改人与时间（同步来的改动优先显示原作者 originActor）。
+const store = useAppStore()
+const lastChange = computed(() => {
+  const log = store.mutations && typeof store.mutations.changeLog === 'function'
+    ? store.mutations.changeLog()
+    : []
+  const hit = log.find((/** @type {any} */ c) =>
+    c && String(c.collection) === props.collection && String(c.recordId) === props.recordId)
+  if (!hit) return null
+  const actor = String(hit.originActor || hit.actor || '未记录')
+  const at = String(hit.timestamp || '')
+  const d = at ? new Date(at) : null
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, '0')
+  return {
+    actor,
+    originNote: hit.originDeviceId ? '由对方修改' : '',
+    atText: d && !Number.isNaN(d.getTime())
+      ? `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+      : ''
+  }
+})
 
 function textOf(key, rec) {
   const v = rec?.[key]

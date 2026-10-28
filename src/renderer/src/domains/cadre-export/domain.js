@@ -14,6 +14,8 @@ registerDomain({
   group: '班委协作',
   order: 2,
   editions: ['cadre'],
+  // C-6：交接导出只留图标入口（协作页右上角），不再占侧栏一行。
+  sidebarHidden: true,
   routes: [
     {
       path: '/cadre-export',

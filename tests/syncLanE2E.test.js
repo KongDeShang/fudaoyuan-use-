@@ -40,16 +40,16 @@ describe('班内同步多设备集成（真实 HTTP 传输）', () => {
   it('配对 → 增量推送 → 拉取 → 游标推进，三台设备一致', async () => {
     const hub = makeRuntime('hub')
     const hubPort = await startOn(hub, 'cls_1', '班长机', true)
-    const { code } = hub.generatePairCodeNow()
 
-    // 节点 A、B 分别配对到班长
+    // 节点 A、B 分别配对到班长（C-10：加入码单次使用，每台要一个新码）。
     for (const device of [['node-a', '班委A'], ['node-b', '班委B']]) {
       const node = makeRuntime(device[0])
       const nodePort = await startOn(node, 'cls_1', device[1], false)
+      const { code: nodeCode } = hub.generatePairCodeNow()
       const paired = await pairWith({
         host: '127.0.0.1',
         port: hubPort,
-        payload: { deviceId: device[0], classId: 'cls_1', name: device[1], isMonitor: false, pairCode: code }
+        payload: { deviceId: device[0], classId: 'cls_1', name: device[1], isMonitor: false, pairCode: nodeCode }
       })
       expect(paired.ok).toBe(true)
       node.store.putSession({
@@ -175,6 +175,13 @@ describe('班内同步多设备集成（真实 HTTP 传输）', () => {
 
     // 中枢侧应已为入班设备建立会话（D-5 会在后续批次收紧配对码单次使用）。
     expect(hub.store.getSession('node-join')).toMatchObject({ isMonitor: false, classId: 'cls_join' })
+
+    // C-10：加入码单次使用——同一个码再来一次必须失败。
+    const again = await pairWith({
+      host: '127.0.0.1', port: hubPort,
+      payload: { deviceId: 'node-join2', classId: 'cls_join', name: '班委E', isMonitor: false, pairCode: code }
+    })
+    expect(again.ok).toBe(false)
   })
 
   it('D-2：后加入的第三台设备能从班长日志补齐全历史（不再只给待发队列）', async () => {

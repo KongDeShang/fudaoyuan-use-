@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+﻿import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { getMenus, getDomains, getRoutes, domainAt } from '../src/renderer/src/domains/registry.js'
 
@@ -39,9 +39,8 @@ import '../src/renderer/src/domains/logs/domain'
 import '../src/renderer/src/domains/models/domain'
 import '../src/renderer/src/domains/help/domain'
 import '../src/renderer/src/domains/import-center/domain'
-import '../src/renderer/src/domains/cadre-members/domain'
 import '../src/renderer/src/domains/cadre-export/domain'
-import '../src/renderer/src/domains/cadre-sync/domain'
+import '../src/renderer/src/domains/cadre-collab/domain'
 import '../src/renderer/src/domains/reviews/domain'
 
 /**
@@ -144,9 +143,10 @@ describe('双产品 edition 过滤', () => {
 
     expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
     expect(cadre).toEqual(expect.arrayContaining(counselor))
-    expect(cadre).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings', 'cadre-members', 'cadre-export']))
+    // C-6：班委协作域收敛为「班内协作」；交接导出隐藏侧栏但域仍注册。
+    expect(cadre).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings', 'cadre-collab', 'cadre-export']))
     expect(cadre).toEqual(expect.arrayContaining(['students', 'attendance', 'ai', 'help', 'logs', 'import-center']))
-    expect(counselor).not.toEqual(expect.arrayContaining(['cadre-members', 'cadre-export']))
+    expect(counselor).not.toEqual(expect.arrayContaining(['cadre-collab', 'cadre-export']))
   })
 
   it('班委端设置保留共享能力，但班级管理锁定单班', () => {
@@ -159,11 +159,14 @@ describe('双产品 edition 过滤', () => {
     expect(pane).toContain('班委端只绑定当前班级')
   })
 
-  it('班委端菜单与路由包含共享能力，并保留班委协作入口', () => {
-    const menuPaths = getMenus({ edition: 'cadre' }).flatMap(g => g.items.map(i => i.path))
+  it('班委端菜单与路由包含共享能力，并保留班内协作入口（C-6）', () => {
+    // 与侧边栏同口径：sidebarHidden 的项不进菜单（navigationPrefs 的过滤）。
+    const menuPaths = getMenus({ edition: 'cadre' }).flatMap(g => g.items.filter(i => !i.sidebarHidden).map(i => i.path))
     const routePaths = getRoutes({ edition: 'cadre' }).map(r => r.path)
-    expect(menuPaths).toEqual(expect.arrayContaining(['/policy', '/feeds', '/students', '/cadre-members', '/cadre-export']))
-    expect(routePaths).toEqual(expect.arrayContaining(['/policy', '/feeds', '/students', '/cadre-members', '/cadre-export']))
+    expect(menuPaths).toEqual(expect.arrayContaining(['/policy', '/feeds', '/students', '/cadre-collab']))
+    // 交接导出侧栏隐藏但仍注册路由（协作页图标入口）。
+    expect(menuPaths).not.toContain('/cadre-export')
+    expect(routePaths).toEqual(expect.arrayContaining(['/policy', '/feeds', '/students', '/cadre-collab', '/cadre-export']))
     expect(domainAt('/policy', { edition: 'cadre' })?.id).toBe('policy')
     expect(domainAt('/students', { edition: 'cadre' })?.id).toBe('students')
   })

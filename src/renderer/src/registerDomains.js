@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -43,7 +43,6 @@ import './domains/logs/domain'
 import './domains/models/domain'
 import './domains/help/domain'
 import './domains/import-center/domain'
-import './domains/cadre-members/domain'
 import './domains/cadre-export/domain'
-import './domains/cadre-sync/domain'
+import './domains/cadre-collab/domain'
 import './domains/reviews/domain'

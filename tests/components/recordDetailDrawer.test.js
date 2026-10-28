@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import RecordDetailDrawer from '../../src/renderer/src/components/record/RecordDetailDrawer.vue'
 
 function mountDrawer(props = {}) {
@@ -12,6 +13,7 @@ function mountDrawer(props = {}) {
       ...props
     },
     global: {
+      plugins: [createPinia()],
       stubs: {
         AttachmentPanel: true,
         'el-drawer': { template: '<div><div class="drawer-title">{{ title }}</div><slot /></div>', props: ['title'] },

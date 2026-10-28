@@ -63,8 +63,8 @@ describe('双产品构建入口', () => {
     expect(drawer).not.toContain('isCadre')
   })
 
-  it('班委端独有域（成员设备/交接导出）只对班委端可见', () => {
-    expect(read('src/renderer/src/domains/cadre-members/domain.js')).toContain("editions: ['cadre']")
+  it('班委端独有域（班内协作/交接导出）只对班委端可见', () => {
+    expect(read('src/renderer/src/domains/cadre-collab/domain.js')).toContain("editions: ['cadre']")
     expect(read('src/renderer/src/domains/cadre-export/domain.js')).toContain("editions: ['cadre']")
   })
 

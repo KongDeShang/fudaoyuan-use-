@@ -5,20 +5,4 @@
  * ================================================== */
 // @ts-check
 
-import { registerDomain } from '../registry'
-
-registerDomain({
-  id: 'cadre-members',
-  label: '成员设备',
-  icon: 'UserFilled',
-  group: '班委协作',
-  order: 1,
-  editions: ['cadre'],
-  routes: [
-    {
-      path: '/cadre-members',
-      name: 'CadreMembers',
-      component: () => import('../../apps/cadre/CadreMembersDevices.vue')
-    }
-  ]
-})
+// C-6：成员设备并入「班内协作」页，不再单独注册域（路由与入口由协作页接管）。
