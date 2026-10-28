@@ -27,6 +27,7 @@ function text(v) {
  *   dir?: string,
  *   deviceId: string,
  *   now?: ()=>string,
+ *   secret?: string,
  *   http?: any,
  *   applyOperations?: (operations:any[], sourceDeviceId:string)=> Promise<any>,
  *   operationsSince?: (cursors:Record<string, number>)=> Promise<any[]>,
@@ -39,11 +40,14 @@ function text(v) {
  * }} options
  */
 function createSyncRuntime(options) {
-  const store = createSyncStore({ dir: options.dir, now: options.now })
+  const store = createSyncStore({ dir: options.dir, now: options.now, secret: options.secret })
   const identity = { deviceId: text(options.deviceId), name: '', isMonitor: false }
 
   let pairCode = ''
   let pairExpiresAt = 0
+  /** D-5：配对失败计数与锁定时间。 */
+  let pairFailures = 0
+  let pairLockedUntil = 0
   /** @type {any} */
   let server = null
   let running = false
@@ -114,22 +118,43 @@ function createSyncRuntime(options) {
 
   /** @param {string} code */
   function consumePairCode(code) {
+    // D-5：连续错 5 次锁 60 秒，防局域网枚举 6 位配对码。
+    if (pairLockedUntil && Date.now() < pairLockedUntil) return false
     if (!pairCode || !code) return false
     if (Date.now() > pairExpiresAt) return false
     const a = String(code)
     const b = String(pairCode)
-    if (a.length !== b.length) return false
+    if (a.length !== b.length) {
+      registerPairFailure()
+      return false
+    }
     let diff = 0
     for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-    return diff === 0
+    if (diff !== 0) {
+      registerPairFailure()
+      return false
+    }
+    return true
+  }
+
+  /** D-5：失败计数与锁定。 */
+  function registerPairFailure() {
+    pairFailures += 1
+    if (pairFailures >= 5) {
+      pairLockedUntil = Date.now() + 60 * 1000
+      pairFailures = 0
+    }
   }
 
   /** 中枢侧：校验配对码与班级后，为节点签发会话 token。 */
   /** @param {any} body */
   function pair(body) {
+    // D-5：一个班只有一个班长节点——班长不需要「加入」，第二台自称班长的直接拒。
+    if ((body && body.isMonitor) === true) return { ok: false, reason: '班级已有班长节点，不能加入第二台班长' }
     const classId = getClassId()
     const incomingClassId = text(body && body.classId)
     if (classId && incomingClassId !== classId) return { ok: false, reason: '班级不一致，拒绝配对' }
+    if (pairLockedUntil && Date.now() < pairLockedUntil) return { ok: false, reason: '配对尝试过多，请一分钟后再试' }
     if (!consumePairCode(text(body && body.pairCode))) return { ok: false, reason: '配对码错误或已过期' }
     const deviceId = text(body && body.deviceId)
     if (!deviceId) return { ok: false, reason: '缺少设备标识' }

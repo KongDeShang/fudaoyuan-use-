@@ -52,8 +52,9 @@
       </template>
     </ListToolbar>
 
-    <!-- P9：考勤数据分析面板（默认折叠，不占首屏） -->
+    <!-- P9：考勤数据分析面板（默认折叠，不占首屏）。S-2：单班口径下无班级对比，整块不渲染。 -->
     <DataPanel
+      v-if="!singleClass"
       title="考勤数据分析"
       :brief="panelBrief"
       :kpis="panelKpis"
@@ -88,7 +89,7 @@
       <template #header>
         <div class="schedule-card__head">
           <span>本周异常热力图</span>
-          <span class="schedule-card__week">{{ filterClass || '全部班级' }} · 点击格子看名单</span>
+          <span class="schedule-card__week">{{ filterClass || (singleClass ? workspaceClassName : '全部班级') }} · 点击格子看名单</span>
         </div>
       </template>
       <div class="attend-heat-grid">
@@ -104,6 +105,7 @@
             type="button"
             class="attend-heat-cell"
             :class="`is-level-${heatLevel(row.cells[day.value - 1].count)}`"
+            :disabled="!row.cells[day.value - 1].count"
             :aria-label="`${day.label}第 ${row.period.value} 节，${row.cells[day.value - 1].count} 条异常`"
             @click="openHeatCell(row, day)"
           >
@@ -319,7 +321,7 @@ import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
  import { getMutationService } from '../stores/mutation'
 import { sortStudentsByNo } from '../utils/studentSort'
-import { useWorkspaceClassSync, useWorkspaceContext } from '../utils/workspaceContext'
+import { useWorkspaceClassSync, useWorkspaceContext, useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -349,6 +351,9 @@ function downloadTemplate() {
 
 const filterClass = ref('')
 const { canPickClass } = useWorkspaceClassSync(filterClass)
+// S-2/D-7：班委端单班口径——不渲染班级对比，热力图标题显示本班名。
+const { singleClass } = useWorkspaceCapabilities()
+const workspaceClassName = computed(() => (store.settings?.cadreWorkspace?.name || '本班'))
 
 // （类型枚举 ATT_TYPES 已挪到 utils/attendanceFields.js，与预警规则、记录编辑器共用一份）
 
@@ -607,18 +612,27 @@ const heatGrid = computed(() => {
     if (filterClass.value) return (a.className || store.classOf(a.studentName)) === filterClass.value
     return true
   })
-  return PERIODS.map(period => ({
+  // U-6：单遍分桶（此前每条记录 × 每格各 filter 一遍，PERIODS×DAYS 次全表扫）。
+  const buckets = PERIODS.map(period => ({
     period,
-    cells: days.map(day => {
-      const matched = records.filter(record => {
-        if (day.date < attStartDate(record) || day.date > attEndDate(record)) return false
-        const start = attStartPeriod(record) ?? 1
-        const end = attEndPeriod(record) ?? PERIODS.length
-        return period.value >= start && period.value <= end
-      })
-      return { count: matched.length, records: matched }
-    })
+    cells: days.map(() => ({ count: 0, records: [] }))
   }))
+  for (const record of records) {
+    const start = attStartPeriod(record) ?? 1
+    const end = attEndPeriod(record) ?? PERIODS.length
+    const startDate = attStartDate(record)
+    const endDate = attEndDate(record)
+    days.forEach((day, dayIndex) => {
+      if (day.date < startDate || day.date > endDate) return
+      buckets.forEach(row => {
+        if (row.period.value >= start && row.period.value <= end) {
+          row.cells[dayIndex].count += 1
+          row.cells[dayIndex].records.push(record)
+        }
+      })
+    })
+  }
+  return buckets
 })
 
 function heatLevel(count) {

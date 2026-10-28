@@ -60,9 +60,23 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     })
   }
 
+  // D-5：会话 token、冲突快照与操作日志的落盘加密密钥（用户数据目录独立文件，
+  // 缺失则生成一次；密钥不进诊断包、不进日志）。
+  const crypto = require('crypto')
+  const fsSync = require('fs')
+  const path = require('path')
+  const secretFile = path.join(userDataDir, 'cadre-sync.key')
+  let secret = ''
+  try { secret = fsSync.readFileSync(secretFile, 'utf8').trim() } catch (_) { /* 首次生成 */ }
+  if (!/^[0-9a-f]{64}$/.test(secret)) {
+    secret = crypto.randomBytes(32).toString('hex')
+    try { fsSync.writeFileSync(secretFile, secret, { mode: 0o600 }) } catch (_) { /* 尽力而为 */ }
+  }
+
   const runtime = createSyncRuntime({
     dir: userDataDir,
     deviceId: '',
+    secret,
     applyOperations: (operations, sourceDeviceId) => applyViaRenderer(operations, sourceDeviceId),
     // D-2：/pull 的同步历史改由主进程 append-only 操作日志提供（不再注入 outboxCache）。
     attachments: attachmentStore

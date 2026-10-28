@@ -68,4 +68,21 @@ describe('班内同步运行时（ADR-011）', () => {
     // stop 后地址仍在（渲染层要展示本机端口给成员手工连接）。
     expect(runtime.status().address.port).toBe(started.address.port)
   })
+
+  it('D-5：第二个自称班长的配对被拒；连续错码 5 次锁定一分钟', () => {
+    const runtime = createSyncRuntime({ dir: 'C:/tmp', deviceId: 'hub' })
+    runtime.init({ classId: 'cls_1', name: '班长机', isMonitor: true })
+    const { code } = runtime.generatePairCodeNow()
+
+    expect(runtime.pair({ deviceId: 'dev-m', classId: 'cls_1', isMonitor: true, pairCode: code }).ok).toBe(false)
+
+    for (let i = 0; i < 4; i += 1) {
+      expect(runtime.pair({ deviceId: 'dev-a', classId: 'cls_1', pairCode: '000000' }).ok).toBe(false)
+    }
+    // 第 5 次错误后进入锁定，即使码对了也被拒。
+    expect(runtime.pair({ deviceId: 'dev-a', classId: 'cls_1', pairCode: '000000' }).ok).toBe(false)
+    expect(runtime.pair({ deviceId: 'dev-a', classId: 'cls_1', pairCode: code })).toMatchObject({
+      ok: false, reason: expect.stringContaining('一分钟')
+    })
+  })
 })

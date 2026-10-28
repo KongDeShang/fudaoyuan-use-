@@ -99,4 +99,29 @@ describe('班内同步持久化 store（ADR-011）', () => {
     const reloaded = createSyncStore({ dir: 'C:/tmp', fs, now: () => '2026-10-26T00:00:00.000Z' })
     expect(reloaded.getHub()).toMatchObject({ deviceId: 'hub', port: 41234 })
   })
+
+  it('D-5：有 secret 时 token/冲突快照/操作日志密文落盘，读取还原为明文', () => {
+    const fs = makeFs()
+    const secret = 'ab'.repeat(32)
+    const store = createSyncStore({ dir: 'C:/tmp', fs, secret, now: () => '2026-10-26T00:00:00.000Z' })
+    store.putSession({ deviceId: 'dev-a', classId: 'cls_1', token: 'tok-plain' })
+    store.enqueueConflict({ collection: 'scores', recordId: 'sc1', local: { score: 90 }, remote: { score: 88 }, peerDeviceId: 'dev-b' })
+    store.appendOperations([{ operationId: 'op-1', deviceId: 'dev-a', sequence: 1, collection: 'students', recordId: 's1', action: 'create', record: { id: 's1', name: '张三' }, revision: 1 }], 'dev-a')
+
+    const raw = [...fs.files.values()][0]
+    expect(raw).not.toContain('tok-plain')
+    expect(raw).not.toContain('"score":90')
+    expect(raw).not.toContain('张三')
+
+    // 读取路径还原明文：会话 token、冲突快照、增量操作都可用。
+    expect(store.getSession('dev-a').token).toBe('tok-plain')
+    expect(store.listConflicts()[0].local).toEqual({ score: 90 })
+    expect(store.operationsSince({})[0].record.name).toBe('张三')
+    // 列表不外泄 token。
+    expect(store.listSessions()[0].token).toBeUndefined()
+
+    // 重启（同 secret）后仍能解密。
+    const reloaded = createSyncStore({ dir: 'C:/tmp', fs, secret, now: () => '2026-10-26T00:00:00.000Z' })
+    expect(reloaded.getSession('dev-a').token).toBe('tok-plain')
+  })
 })

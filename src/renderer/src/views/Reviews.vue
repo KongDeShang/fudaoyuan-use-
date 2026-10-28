@@ -6,7 +6,7 @@
       <template #actions>
         <el-radio-group v-model="viewMode" size="small">
           <el-radio-button value="rounds">按评议</el-radio-button>
-          <el-radio-button value="classes">按班级</el-radio-button>
+          <el-radio-button v-if="!singleClass" value="classes">按班级</el-radio-button>
         </el-radio-group>
       </template>
     </PageHeader>
@@ -112,6 +112,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { roundsFor, linkedRecords, roundMaterialStats } from '../utils/reviewRounds'
 import { classGroupSort, classNameOf } from '../utils/classList'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -122,10 +123,12 @@ import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 
 const store = useAppStore()
 const router = useRouter()
+// S-1：班委端单班口径——不渲染「按班级」视图，只留「按评议」。
+const { singleClass } = useWorkspaceCapabilities()
 const ui = useViewState('reviews', { viewMode: 'rounds', moduleFilter: '', classFilter: '' })
 
 const viewMode = computed({
-  get: () => ui.viewMode,
+  get: () => (singleClass ? 'rounds' : ui.viewMode),
   set: (v) => { ui.viewMode = v }
 })
 const moduleFilter = computed({

@@ -6,6 +6,7 @@
 // @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
 
 const path = require('path')
+const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
 
 /**
  * 班内同步的本地持久化（ADR-011）：设备会话、远端游标、待裁定冲突、删除墓碑。
@@ -39,11 +40,14 @@ function normalizeState(value) {
 
 /**
  * 建立一个持久化 store。fs 注入默认真实 node:fs；now 注入便于测试。
+ * secret（十六进制字符串）存在时，会话 token、冲突快照与操作日志载荷按
+ * AES-256-GCM 加密落盘（D-5：整文件明文不再出现敏感值）。
  *
  * @param {{
  *   dir?: string,
  *   fs?: { readFileSync:(p:string)=>string, writeFileSync:(p:string,d:string)=>void },
- *   now?: ()=>string
+ *   now?: ()=>string,
+ *   secret?: string
  * }} [options]
  */
 function createSyncStore(options = {}) {
@@ -52,6 +56,31 @@ function createSyncStore(options = {}) {
   const nodeFs = require('fs')
   const fs = options.fs || nodeFs
   const now = options.now || (() => new Date().toISOString())
+  const secret = String(options.secret || '')
+
+  /** @returns {Buffer|null} */
+  function keyOf() {
+    return secret ? deriveKey(secret) : null
+  }
+
+  /** @param {any} value */
+  function enc(value) {
+    const key = keyOf()
+    if (!key) return value
+    return encryptEnvelope(key, { p: value })
+  }
+
+  /** @param {any} value */
+  function dec(value) {
+    const key = keyOf()
+    if (!key) return value
+    if (!value || typeof value !== 'object' || value.v !== 2) return value
+    try {
+      return decryptEnvelope(key, value).p
+    } catch (_) {
+      return value
+    }
+  }
 
   let state = normalizeState(null)
 
@@ -83,11 +112,17 @@ function createSyncStore(options = {}) {
   /** @param {string} deviceId */
   function getSession(deviceId) {
     const session = state.sessions[String(deviceId || '')]
-    return session ? { ...session } : null
+    return session ? { ...session, token: dec(session.token) } : null
   }
 
+  /** @returns {Array<Record<string, any>>} */
   function listSessions() {
-    return Object.entries(state.sessions).map(([deviceId, value]) => ({ ...value, deviceId }))
+    // D-5：会话列表不外泄 token（撤销/展示只认 deviceId 与身份）。
+    return Object.entries(state.sessions).map(([deviceId, value]) => {
+      const { token, ...rest } = /** @type {Record<string, any>} */ (value)
+      void token
+      return { ...rest, deviceId }
+    })
   }
 
   /** D-3：中枢地址（手动/发现配对后记住）。 */
@@ -117,7 +152,7 @@ function createSyncStore(options = {}) {
       ...session,
       deviceId,
       classId: String(session.classId || ''),
-      token: String(session.token || ''),
+      token: enc(String(session.token || '')),
       isMonitor: session.isMonitor === true,
       name: String(session.name || ''),
       createdAt: String(session.createdAt || now()),
@@ -178,9 +213,10 @@ function createSyncStore(options = {}) {
       collection: String(input.collection || ''),
       recordId: String(input.recordId || ''),
       field: input.field === undefined ? null : String(input.field),
-      local: input.local,
-      remote: input.remote,
-      base: input.base === undefined ? null : input.base,
+      // D-5：冲突快照按整字段加密落盘，与数据加密同保护级。
+      local: input.local === undefined ? null : enc(input.local),
+      remote: input.remote === undefined ? null : enc(input.remote),
+      base: input.base === undefined ? null : enc(input.base),
       peerDeviceId: String(input.peerDeviceId || ''),
       createdAt: now(),
       resolvedAt: null,
@@ -191,7 +227,12 @@ function createSyncStore(options = {}) {
   }
 
   function listConflicts() {
-    return state.conflicts.map((/** @type {any} */ item) => ({ ...item }))
+    return state.conflicts.map((/** @type {any} */ item) => ({
+      ...item,
+      local: item.local === null ? null : dec(item.local),
+      remote: item.remote === null ? null : dec(item.remote),
+      base: item.base === null ? null : dec(item.base)
+    }))
   }
 
   /**
@@ -231,7 +272,7 @@ function createSyncStore(options = {}) {
         action: String(op.action || ''),
         revision: Number(op.revision) || 0,
         appliedAt: now(),
-        payload: op
+        payload: enc(op)
       })
       added += 1
     }
@@ -244,7 +285,10 @@ function createSyncStore(options = {}) {
   function operationsSince(cursors = {}) {
     return state.operations
       .filter((/** @type {any} */ op) => Number(op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
-      .map((/** @type {any} */ op) => ({ ...op.payload, appliedAt: op.appliedAt }))
+      .map((/** @type {any} */ op) => {
+        const payload = dec(op.payload)
+        return { ...(payload && typeof payload === 'object' ? payload : {}), appliedAt: op.appliedAt }
+      })
   }
 
   /** @param {string} collection @param {string} recordId @param {string} operationId */

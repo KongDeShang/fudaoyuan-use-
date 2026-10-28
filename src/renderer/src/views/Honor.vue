@@ -13,7 +13,7 @@
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="ui.viewMode" size="small" @change="switchView">
-          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
         <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
@@ -175,6 +175,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { uid, today } from '../utils/dates'
 import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
@@ -206,6 +207,8 @@ import { useRouter } from 'vue-router'
 
 const store = useAppStore()
 const router = useRouter()
+// S-4：班委端单班口径——不渲染「按班级」，默认按荣誉奖项。
+const { singleClass } = useWorkspaceCapabilities()
 const importOpen = ref(false)
 const detailOpen = ref(false)
 const detailRecord = ref(null)
@@ -233,7 +236,7 @@ function downloadImportTemplate() {
 
 // 视图状态走共享存储（模块 B）：跨「按班级/按荣誉奖项」双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性）。timelineOpen / timelineStudent 是抽屉临时态，保持本地。
-const ui = useViewState('honor', { viewMode: 'class', drillIn: '', filterTerm: '', detailTerm: '' })
+const ui = useViewState('honor', { viewMode: singleClass ? 'type' : 'class', drillIn: '', filterTerm: '', detailTerm: '' })
 
 // 分组页学期筛选
 // 组内详情学期筛选

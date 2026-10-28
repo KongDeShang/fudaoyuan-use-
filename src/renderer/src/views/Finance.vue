@@ -13,7 +13,7 @@
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="ui.viewMode" size="small" @change="switchView">
-          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
         <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
@@ -166,6 +166,7 @@ import { groupCount } from '../utils/group'
 import { today } from '../utils/dates'
 import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -193,6 +194,8 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
 const router = useRouter()
+// S-4：班委端单班口径——不渲染「按班级」，默认按评定等级。
+const { singleClass } = useWorkspaceCapabilities()
 const importOpen = ref(false)
 function downloadImportTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.finance)) ElMessage.success('模板已下载')
@@ -203,7 +206,7 @@ function downloadImportTemplate() {
 // 不会再出现「班级视图筛了学期、等级视图还是全量」的假性不同步。
 // 注意：模板与脚本一律用 ui.xxx（reactive 属性），不要解构成普通变量 ——
 // 解构拿到的是一次性快照，computed 闭包就再也收不到状态变化了。
-const ui = useViewState('finance', { viewMode: 'class', drillIn: '', filterTerm: '' })
+const ui = useViewState('finance', { viewMode: singleClass ? 'level' : 'class', drillIn: '', filterTerm: '' })
 
 // 切换视图时清空钻取状态，避免班级视图的 drillIn 残留到等级视图
 function switchView() {

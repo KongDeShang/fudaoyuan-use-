@@ -80,7 +80,7 @@
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="viewMode" size="small" @change="switchView">
-          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="comp">按赛事</el-radio-button>
         </el-radio-group>
         <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
@@ -167,7 +167,7 @@
           <el-option v-for="t in worksTermOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="worksViewMode" size="small" @change="switchWorksView">
-          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="type">按成果类型</el-radio-button>
         </el-radio-group>
         <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
@@ -336,8 +336,10 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { exportCSV } from '../utils/exportSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { useWorkspaceCapabilities } from '../utils/workspaceContext'
 
 const store = useAppStore()
+const { singleClass } = useWorkspaceCapabilities()
 
 const filterClass = ref('')
 function compClassOf(compName) {
@@ -415,14 +417,14 @@ function openWorkDetail(record) {
   detailOpen.value = true
 }
 
-// 获奖双视图
-const viewMode = ref('class')
+// 获奖双视图（S-3：班委端单班口径，默认按赛事，不渲染按班级）
+const viewMode = ref(singleClass ? 'comp' : 'class')
 const drillIn = ref('')
 const filterTerm = ref('')
 const detailTerm = ref('')
 
 // 成果双视图
-const worksViewMode = ref('class')
+const worksViewMode = ref(singleClass ? 'type' : 'class')
 const worksDrillIn = ref('')
 const worksFilterTerm = ref('')
 const worksDetailTerm = ref('')
