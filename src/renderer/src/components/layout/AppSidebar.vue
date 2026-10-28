@@ -40,8 +40,9 @@
     <transition name="slide-fade">
       <div v-show="!collapsed" class="nav-search">
         <el-icon class="nav-search-icon" aria-hidden="true"><Search /></el-icon>
-        <!-- placeholder 不算可访问名（输进去就没了，读屏也未必播报），所以另给 aria-label -->
-        <input v-model="navQuery" class="nav-search-input" placeholder="搜索功能…" aria-label="搜索功能" />
+        <!-- placeholder 不算可访问名（输进去就没了，读屏也未必播报），所以另给 aria-label。
+             T-8：这里只过滤菜单；全局内容搜索在 Ctrl+K（命令面板），文案分开避免混用。 -->
+        <input v-model="navQuery" class="nav-search-input" placeholder="筛选菜单…" aria-label="筛选菜单" title="筛选左侧菜单；全局内容搜索请按 Ctrl+K" />
       </div>
     </transition>
 

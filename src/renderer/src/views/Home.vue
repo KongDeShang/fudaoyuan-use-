@@ -89,6 +89,12 @@
       </button>
     </section>
 
+    <!-- T-9：备份健康提醒——失败或超过 30 天没备份，首页给一行可点提示。 -->
+    <button v-if="backupNotice" type="button" class="ws-backup-note" @click="navigate('/settings?tab=data')">
+      <el-icon aria-hidden="true"><WarningFilled /></el-icon>
+      <span>{{ backupNotice }}</span>
+    </button>
+
     <section v-if="hasDashboardData" class="home-grid">
       <article class="home-panel home-panel--tasks">
         <header class="panel-head">
@@ -289,6 +295,7 @@ import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import SetupProgress from '../components/home/SetupProgress.vue'
+import { backupStateOf } from '../utils/backup'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 import { buildHomeSetupSteps, shouldShowHomeSetup } from '../utils/homeSetup'
 import { hasDemoData } from '../utils/demoState'
@@ -404,6 +411,17 @@ const visibleKpiItems = computed(() => {
   // U-8：两端统一常驻四卡——0 值也显示，给次级动作；不再只展示非零项。
   if (singleClass) return cadreKpiItems.value
   return kpiItems.value
+})
+
+// T-9：备份健康提醒——失败告警，或超过 30 天没备份给温和提醒。
+const backupNotice = computed(() => {
+  const backup = backupStateOf(store.settings)
+  if (backup.failing) return '最近一次备份失败了，点击去设置检查备份'
+  if (backup.lastBackupAt) {
+    const days = Math.floor((Date.now() - new Date(backup.lastBackupAt).getTime()) / 86400000)
+    if (days >= 30) return `已经 ${days} 天没有备份，建议尽快备份一次`
+  }
+  return ''
 })
 
 /** 继续搭建：只从真实数据推导；演示工作区不催「补真实资料」。 */
@@ -685,6 +703,22 @@ onMounted(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
+
+.ws-backup-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.ws-backup-note:hover { border-color: var(--accent-line); color: var(--text-1); }
 
 .ws-cap {
   display: flex;

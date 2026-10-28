@@ -110,6 +110,11 @@ function createSyncRuntime(options) {
     return store.snapshot().classId
   }
 
+  /** D-8：同步流水上界——按各设备游标剪掉已被全部对端追平的历史。 */
+  function pruneSyncLog(maxEntries = 2000) {
+    return store.pruneOperations({ minSeqPerDevice: store.snapshot().cursors, maxEntries })
+  }
+
   function generatePairCodeNow(ttlMs = 5 * 60 * 1000) {
     pairCode = generatePairCode()
     pairExpiresAt = Date.now() + Number(ttlMs)
@@ -281,7 +286,8 @@ function createSyncRuntime(options) {
     stop,
     status,
     store,
-    consumePairCode
+    consumePairCode,
+    pruneSyncLog
   }
 }
 

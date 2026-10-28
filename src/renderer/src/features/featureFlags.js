@@ -148,12 +148,12 @@ export const FEATURE_FLAGS = [
   {
     key: 'ai.rag',
     name: '知识库检索',
-    desc: '政策文件、制度条目按语义检索，回答带出处',
+    // A-3（ADR-0013）：检索路线冻结为 BM25 关键词检索；embedding 能力不接线、不宣传。
+    desc: '政策文件、制度条目按关键词检索，回答带出处',
     category: 'AI',
-    // 基础版不提供 AI；标准版起给完整语义检索
     tiers: from('standard'),
     fallback: 'hide',
-    upgradeHint: '升级到标准版，政策检索从"对关键词"升级成"懂意思"'
+    upgradeHint: '升级到标准版，政策检索支持关键词与同义词匹配，回答带出处'
   },
   {
     key: 'ai.modelTier',

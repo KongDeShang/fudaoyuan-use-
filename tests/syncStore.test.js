@@ -100,6 +100,23 @@ describe('班内同步持久化 store（ADR-011）', () => {
     expect(reloaded.getHub()).toMatchObject({ deviceId: 'hub', port: 41234 })
   })
 
+  it('D-8：pruneOperations 按各设备游标裁历史，并有总条数上界', () => {
+    const store = createSyncStore({ dir: 'C:/tmp', fs: makeFs(), now: () => '2026-10-26T00:00:00.000Z' })
+    const mk = (operationId, deviceId, sequence) => ({ operationId, deviceId, sequence, collection: 'students', recordId: 's1', action: 'update', revision: sequence })
+    store.appendOperations([mk('a1', 'dev-a', 1), mk('a2', 'dev-a', 2), mk('b1', 'dev-b', 1), mk('b2', 'dev-b', 2)], 'hub')
+
+    // dev-a 追平到 2、dev-b 追平到 1：a1/a2/b1 都被追平，只剩 b2。
+    const pruned = store.pruneOperations({ minSeqPerDevice: { 'dev-a': 2, 'dev-b': 1 } })
+    expect(pruned).toMatchObject({ before: 4, kept: 1, removed: 3 })
+    expect(store.operationsSince({})[0].operationId).toBe('b2')
+
+    // 总量上界：超过 maxEntries 时保留最新。
+    const many = []
+    for (let i = 0; i < 120; i += 1) many.push(mk(`m${i}`, 'dev-c', i + 1))
+    store.appendOperations(many, 'hub')
+    expect(store.pruneOperations({ minSeqPerDevice: {}, maxEntries: 50 })).toMatchObject({ kept: 50 })
+  })
+
   it('D-5：有 secret 时 token/冲突快照/操作日志密文落盘，读取还原为明文', () => {
     const fs = makeFs()
     const secret = 'ab'.repeat(32)

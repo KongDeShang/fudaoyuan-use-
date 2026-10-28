@@ -78,6 +78,12 @@ export async function cadreSyncSetOutbox(operations) {
   return await api().setOutbox({ operations })
 }
 
+/** D-8：同步流水裁剪。 @param {{maxEntries?:number}} [payload] */
+export async function cadreSyncPrune(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().prune(payload || {})
+}
+
 /** @param {any[]} manifest */
 export async function cadreSyncSetAttachments(manifest) {
   if (!api()) return { ok: false, reason: 'no-electron' }

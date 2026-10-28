@@ -240,6 +240,14 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return { ok: true, count: operations.length, total: result.total }
   })
 
+  // D-8：同步流水裁剪（按各设备游标丢弃已被全部对端追平的历史）。
+  ipcMain.handle('cadre-sync:prune', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const result = runtime.pruneSyncLog(Number((payload && payload.maxEntries) || 2000))
+    logEvent({ operation: 'prune', level: 'info', message: `同步流水 ${result.before} → ${result.kept}（移除 ${result.removed}）` })
+    return result
+  })
+
   ipcMain.handle('cadre-sync:set-attachments', (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     return attachmentStore.setManifest((payload && payload.manifest) || [])

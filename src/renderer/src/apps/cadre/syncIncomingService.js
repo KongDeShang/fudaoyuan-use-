@@ -14,7 +14,8 @@
 
 import { applyIncomingOperations, detectLocalConflicts, maxSequenceByDevice } from './cadreSync'
 import {
-  cadreSyncAdvanceCursor, cadreSyncApplyResult, cadreSyncConflict, cadreSyncResolveConflict, onCadreSyncIncoming
+  cadreSyncAdvanceCursor, cadreSyncApplyResult, cadreSyncConflict, cadreSyncPrune,
+  cadreSyncResolveConflict, onCadreSyncIncoming
 } from '../../utils/cadreSyncBridge'
 
 let wired = false
@@ -50,6 +51,8 @@ export function ensureSyncIncoming({ store, isMonitor }) {
         for (const [dev, sequence] of Object.entries(byDevice)) {
           await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
         }
+        // D-8：收完一批就顺手裁一次流水，历史不会无限增长。
+        await cadreSyncPrune({})
       }
     } catch (error) {
       result = { ok: false, reason: (error && error.message) || String(error) }

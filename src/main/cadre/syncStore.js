@@ -291,6 +291,21 @@ function createSyncStore(options = {}) {
       })
   }
 
+  /**
+   * D-8：同步流水上界——每个来源设备只保留「游标之后」的操作（所有对端都
+   * 追平的历史可以安全丢弃），总条数再压到 maxEntries（保留最新）。
+   * @param {{minSeqPerDevice?:Record<string, number>, maxEntries?:number}} [input]
+   */
+  function pruneOperations({ minSeqPerDevice = {}, maxEntries = 2000 } = {}) {
+    const before = state.operations.length
+    const kept = state.operations.filter((/** @type {any} */ op) =>
+      Number(op.sequence) > Number((minSeqPerDevice && minSeqPerDevice[op.deviceId]) || 0))
+    const trimmed = kept.length > maxEntries ? kept.slice(kept.length - maxEntries) : kept
+    state.operations = trimmed
+    if (trimmed.length !== before) save()
+    return { ok: true, before, kept: trimmed.length, removed: before - trimmed.length }
+  }
+
   /** @param {string} collection @param {string} recordId @param {string} operationId */
   function addTombstone(collection, recordId, operationId) {
     const key = tombstoneKey(collection, recordId)
@@ -330,7 +345,8 @@ function createSyncStore(options = {}) {
     addTombstone,
     isTombstoned,
     appendOperations,
-    operationsSince
+    operationsSince,
+    pruneOperations
   }
 }
 

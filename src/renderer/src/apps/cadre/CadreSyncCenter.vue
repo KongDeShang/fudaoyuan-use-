@@ -77,7 +77,7 @@ import {
   cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncResolveConflict,
   cadreSyncSetOutbox, cadreSyncSetAttachments, cadreSyncListAttachments, cadreSyncGetAttachment,
   cadreSyncStatAttachment, cadreSyncGetAttachmentChunk,
-  cadreSyncStart, cadreSyncStatus, cadreSyncRevoke
+  cadreSyncStart, cadreSyncStatus, cadreSyncRevoke, cadreSyncPrune
 } from '../../utils/cadreSyncBridge'
 import { addAttachmentFile } from '../../utils/ebridge'
 import { uid } from '../../utils/dates'
@@ -331,18 +331,35 @@ async function syncNow(peer) {
     if (pulled.ok && Array.isArray(pulled.body?.operations)) {
       await receiveIncoming(pulled.body.operations, target.deviceId)
     }
-    const pushed = await cadreSyncPush({
-      host: target.host,
-      port: target.port,
-      peerDeviceId: target.deviceId,
-      operations: buildWireOperations(store, deviceId.value)
-    })
-    if (pushed.ok && Array.isArray(pushed.body?.ack)) {
-      store.mutations?.markOutboxSynced?.(pushed.body.ack)
+    // D-8：推送分页——每批最多 200 条，逐批 ack，避免单请求过大。
+    const allOps = buildWireOperations(store, deviceId.value)
+    const PUSH_PAGE = 200
+    let pushedTotal = 0
+    let pushedOk = true
+    let pushReason = ''
+    for (let i = 0; i < allOps.length; i += PUSH_PAGE) {
+      const chunk = allOps.slice(i, i + PUSH_PAGE)
+      const page = await cadreSyncPush({
+        host: target.host,
+        port: target.port,
+        peerDeviceId: target.deviceId,
+        operations: chunk
+      })
+      if (page.ok && Array.isArray(page.body?.ack)) {
+        pushedTotal += page.body.ack.length
+        store.mutations?.markOutboxSynced?.(page.body.ack)
+      } else {
+        pushedOk = false
+        pushReason = page.reason || page.body?.reason || '同步未完成'
+        break
+      }
+    }
+    if (pushedOk) {
       const attFetched = await syncAttachments(target)
-      lastResult.value = `同步完成：接收 ${(pulled.body?.operations || []).length} 条，送达 ${pushed.body.ack.length} 条，附件 ${attFetched} 个`
+      await cadreSyncPrune({})
+      lastResult.value = `同步完成：接收 ${(pulled.body?.operations || []).length} 条，送达 ${pushedTotal} 条，附件 ${attFetched} 个`
     } else {
-      lastResult.value = pushed.reason || pushed.body?.reason || '同步未完成'
+      lastResult.value = pushReason
     }
     await refreshStatus()
   } catch (error) {
