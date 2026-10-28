@@ -56,6 +56,12 @@ function main() {
     return
   }
   console.log(formatAiEvalMarkdown(report, meta))
+  // A-2：数字正确率与出处率低于基线直接失败（发布门禁）。
+  const s = report.summary
+  if (s.numericAccuracy < 100 || s.sourceCoverage < 40) {
+    console.error(`\n[ai:eval] 未达标：数字正确 ${s.numericAccuracy}%（要求 100）· 出处覆盖 ${s.sourceCoverage}%（要求 ≥40）`)
+    process.exitCode = 1
+  }
 }
 
 main()

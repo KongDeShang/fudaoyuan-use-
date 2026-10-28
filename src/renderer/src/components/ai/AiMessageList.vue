@@ -32,7 +32,7 @@
           <div class="chat-msg__bubble">
           <!-- 回答上方只留一个小三角。证据和执行过程默认收起，需要核对时再展开。 -->
           <div
-            v-if="!msg.failure && (msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || hasEvidence(msg))"
+            v-if="!msg.failure && (msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || hasEvidence(msg) || msg.dataAt || (syncSignal.bound && syncSignal.pending))"
             class="ans-bubble__meta"
             :class="{ 'ans-bubble__meta--toggle': hasEvidence(msg) }"
           >
@@ -52,6 +52,9 @@
             </span>
             <span v-else-if="msg.isEmpty" class="ans-badge ans-badge--gap">本机暂无这类记录</span>
             <span v-else-if="msg.isHelp && msg.tierGap" class="ans-badge ans-badge--unknown">这条暂时无法确认</span>
+            <!-- A-1：数字的时效与同步状态可见：数据截至工具执行时刻；班委端另有待同步数。 -->
+            <span v-if="msg.dataAt" class="ans-badge ans-badge--cutoff">数据截至 {{ shortClock(msg.dataAt) }}</span>
+            <span v-if="syncSignal.bound && syncSignal.pending" class="ans-badge ans-badge--cutoff">待同步 {{ syncSignal.pending }} 条</span>
           </div>
           <!-- 证据与执行过程折叠面板（依据/执行过程/相关页面三节）已抽到
                AiEvidencePanel：只传 msg 与 ctx，helper 仍回到父组件的状态。 -->
@@ -388,6 +391,15 @@
 <script setup>
 import AiEvidencePanel from './AiEvidencePanel.vue'
 import AiAnswerChart from './AiAnswerChart.vue'
+import { syncSignal } from '../../apps/cadre/syncStatusSignal'
+
+/** A-1：ISO 时间 → HH:MM（数据截至的轻量展示，不引入完整格式化）。 */
+function shortClock(iso) {
+  const d = new Date(String(iso || ''))
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 /**
  * 消息列表（从 AiChatPanel 抽出的多轮渲染区，含忙态占位与「最新」浮标）。

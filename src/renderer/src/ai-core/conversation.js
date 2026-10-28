@@ -45,6 +45,8 @@ const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
   // 路由与轮次只用于诊断/恢复，不含问题原文。partial 记录“这条是部分结果”。
   'turnId', 'route', 'routeIntent', 'routeReasons', 'partial', 'partialNote', 'failure',
+  // A-1：这条回答的数字截至哪个时点。存下来，重开会话后「数据截至」徽标还在。
+  'dataAt',
   // 界面上打出来的那几行（`answerLayout` 排版后的正文）。**存它，但读回来时
   // 一律现算覆盖**（见 withShown）：磁盘上这份只能是"写盘那一刻打字机的进度"，
   // 恰好在那时关窗就是半句话。

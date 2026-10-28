@@ -401,12 +401,9 @@ const cadreKpiItems = computed(() => {
 })
 
 const visibleKpiItems = computed(() => {
+  // U-8：两端统一常驻四卡——0 值也显示，给次级动作；不再只展示非零项。
   if (singleClass) return cadreKpiItems.value
-  return kpiItems.value.filter((item) => {
-    if (typeof item.trend === 'number' && item.trend !== 0) return true
-    const numbers = String(item.value ?? '').match(/\d+/g) || []
-    return numbers.some((n) => Number(n) > 0)
-  })
+  return kpiItems.value
 })
 
 /** 继续搭建：只从真实数据推导；演示工作区不催「补真实资料」。 */

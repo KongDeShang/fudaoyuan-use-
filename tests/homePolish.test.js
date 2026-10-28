@@ -36,8 +36,9 @@ describe('首次空状态与首屏密度', () => {
     expect(home).toContain('<DemoWorkspaceCard v-if="store.students.length && !singleClass" />')
   })
 
-  it('KPI 只展示非零项，首页班级默认最多 4 个', () => {
+  it('U-8：KPI 两端常驻四卡（0 值也给次级动作），首页班级默认最多 4 个', () => {
     expect(home).toContain('v-for="item in visibleKpiItems"')
+    expect(home).toContain('return kpiItems.value')
     expect(home).toContain('myClasses.slice(0, 4)')
     expect(home).toContain('全部班级')
   })

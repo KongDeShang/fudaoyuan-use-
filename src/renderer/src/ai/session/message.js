@@ -123,6 +123,8 @@ export function buildAssistantMessage({
       .filter(Boolean).join(' '),
     partial: !!answer.partial,
     partialNote: answer.partialNote || '',
+    // A-1：这条回答的数字截至哪个时点（工具执行时刻），界面据此展示「数据截至」。
+    dataAt: new Date().toISOString(),
     failure,
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。
     // 规则层不设 engine —— 界面据此只给模型路径挂「模型提议 · 算法核验」徽标。

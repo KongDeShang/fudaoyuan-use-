@@ -105,7 +105,11 @@
                     <template #default><span class="detail-link">查看 →</span></template>
                   </el-table-column>
                 </el-table>
-                <EmptyState v-else icon="DataLine" title="该班暂无学业成绩" />
+                <EmptyState v-else icon="DataLine" title="该班暂无学业成绩">
+                  <template #action>
+                    <el-button size="small" type="primary" plain @click="goImportScores">导入学业成绩</el-button>
+                  </template>
+                </EmptyState>
               </el-card>
             </template>
 
@@ -183,7 +187,11 @@
                     <template #default><span class="detail-link">查看 →</span></template>
                   </el-table-column>
                 </el-table>
-                <EmptyState v-else icon="DataLine" title="该班暂无综测成绩" />
+                <EmptyState v-else icon="DataLine" title="该班暂无综测成绩">
+                  <template #action>
+                    <el-button size="small" type="primary" plain @click="goImportScores">导入综测成绩</el-button>
+                  </template>
+                </EmptyState>
               </el-card>
             </template>
 
@@ -438,6 +446,11 @@ import { buildCreditResolvers } from '../utils/creditResolver'
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+
+/** U-5：成绩空态的主路径——去导入中心。 */
+function goImportScores() {
+  router.push('/import-center')
+}
 // 班委端候选班只有当前班一个（utils/workspaceContext 的单班口径），
 // 班级导航随之只剩当前班；导航本身由 canPickClass 隐藏（R8）。
 const { semesterLabel: workspaceSemester, classOptions, canPickClass } = useWorkspaceContext()

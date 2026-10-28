@@ -101,6 +101,12 @@ export function runAiEval(questions = AI_EVAL_CORE_QUESTIONS, store = makeStore(
       .filter(s => answerText.includes(String(s)))
     const contains = Array.isArray(c.expected?.contains) ? c.expected.contains : []
     const containsMisses = contains.filter(s => !answerText.includes(String(s)))
+    // A-2：数字正确率 —— 期望句里的每一个数字都必须原样出现在答案里
+    // （模型心算/漏数都会在这里现形）；出处率 —— 答案带依据（sources）占比。
+    const expectedNumbers = [...new Set(
+      contains.flatMap(s => String(s).match(/\d+(?:\.\d+)?/g) || [])
+    )]
+    const numericMisses = expectedNumbers.filter(n => !answerText.includes(String(n)))
     results.push({
       id: c.id,
       familyId: c.familyId,
@@ -121,6 +127,11 @@ export function runAiEval(questions = AI_EVAL_CORE_QUESTIONS, store = makeStore(
       forbiddenHits,
       containsPass: containsMisses.length === 0,
       containsMisses,
+      numericPass: numericMisses.length === 0,
+      numericMisses,
+      sourcesCount: Array.isArray(answer?.sources) ? answer.sources.length : 0,
+      cardsCount: Array.isArray(answer?.cards) ? answer.cards.length : 0,
+      stepsCount: Array.isArray(answer?.steps) ? answer.steps.length : 0,
       durationMs: round(durationMs)
     })
   }
@@ -136,6 +147,11 @@ export function summarizeAiEval(results) {
   const routeMatches = results.filter(r => r.routeMatch).length
   const forbiddenFailures = results.filter(r => r.forbiddenPass === false).length
   const containsFailures = results.filter(r => r.containsPass === false).length
+  // A-2：数字正确率 / 出处率（出处 = 答案带依据 sources 或结构化卡片，即数字有来路）。
+  const numericFailures = results.filter(r => r.numericPass === false).length
+  const numericTotal = results.filter(r => r.numericPass === true).length + numericFailures
+  const sourceEligible = results.filter(r => r.outcome === 'answered')
+  const sourceCovered = sourceEligible.filter(r => r.sourcesCount > 0 || r.cardsCount > 0 || r.stepsCount > 0).length
   const categories = {}
   const engines = {}
   const severities = {}
@@ -152,6 +168,12 @@ export function summarizeAiEval(results) {
     routeMatches,
     forbiddenFailures,
     containsFailures,
+    numericFailures,
+    numericTotal,
+    numericAccuracy: numericTotal ? round((numericTotal - numericFailures) / numericTotal * 100) : 100,
+    sourceCovered,
+    sourceEligible: sourceEligible.length,
+    sourceCoverage: sourceEligible.length ? round(sourceCovered / sourceEligible.length * 100) : 0,
     routeAccuracy: total ? round((routeMatches / total) * 100) : 0,
     helpRate: total ? round((help / total) * 100) : 0,
     p50Ms: round(pct(durations, 50)),
@@ -173,6 +195,7 @@ export function formatAiEvalMarkdown(report, meta = {}) {
   lines.push(`- 题库：${s.total} 条`)
   lines.push(`- 路由匹配：${s.routeMatches}/${s.total}（${s.routeAccuracy}%）`)
   lines.push(`- 已回答：${s.answered} · 兜底：${s.help} · 异常：${s.errors}`)
+  lines.push(`- 数字正确：${s.numericTotal - s.numericFailures}/${s.numericTotal}（${s.numericAccuracy}%） · 出处覆盖：${s.sourceCovered}/${s.sourceEligible}（${s.sourceCoverage}%）`)
   lines.push(`- 耗时：P50 ${s.p50Ms}ms · P95 ${s.p95Ms}ms · 最大 ${s.maxMs}ms`)
   lines.push('')
   lines.push('## 分类覆盖')
