@@ -90,7 +90,8 @@
         <div v-for="peer in peers" :key="peer.deviceId" class="collab__row">
           <span class="collab__row-name">{{ peer.name || peer.deviceId }}</span>
           <el-tag v-if="peer.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
-          <span class="collab__row-addr">{{ peer.address }}:{{ peer.port }}</span>`n          <el-tag type="success" effect="plain" size="small">已上线</el-tag>
+          <span class="collab__row-addr">{{ peer.address }}:{{ peer.port }}</span>
+          <el-tag type="success" effect="plain" size="small">已上线</el-tag>
           <el-button link type="primary" size="small" @click="syncNow({ host: peer.address, port: peer.port, deviceId: peer.deviceId })">一键同步</el-button>
         </div>
       </section>
@@ -678,7 +679,16 @@ onBeforeUnmount(() => {
 }
 .collab__row-name { min-width: 120px; font-weight: 600; color: var(--text-1); }
 .collab__row-addr, .collab__row-time { margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }`n.collab__members-head { display: flex; align-items: center; gap: 8px; }`n.collab__member-chips { display: flex; flex-wrap: wrap; gap: 8px; }`n.collab__member-chip { cursor: pointer; }`n.collab__member-left { margin-top: 8px; font-size: var(--fs-xs); color: var(--text-3); }`n.collab__conflict { padding: 10px 0; border-top: 1px dashed var(--line-2); }`n.collab__conflict-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }`n.collab__conflict-vals { display: flex; flex-wrap: wrap; gap: 16px; font-size: var(--fs-sm); color: var(--text-2); }`n.collab__conflict-side b { color: var(--text-1); }`n.collab__conflict-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.collab__members-head { display: flex; align-items: center; gap: 8px; }
+.collab__member-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.collab__member-chip { cursor: pointer; }
+.collab__member-left { margin-top: 8px; font-size: var(--fs-xs); color: var(--text-3); }
+.collab__conflict { padding: 10px 0; border-top: 1px dashed var(--line-2); }
+.collab__conflict-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.collab__conflict-vals { display: flex; flex-wrap: wrap; gap: 16px; font-size: var(--fs-sm); color: var(--text-2); }
+.collab__conflict-side b { color: var(--text-1); }
+.collab__conflict-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 .collab__check { margin: 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-sm); line-height: 2; }
 .collab__help-note { color: var(--warn-ink); }
 .collab__alert { margin-bottom: 0; }
