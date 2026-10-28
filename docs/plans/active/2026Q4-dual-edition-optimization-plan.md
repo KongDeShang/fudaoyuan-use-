@@ -498,3 +498,4 @@ AI 泳道      B0(AI 多轮) ─────────────────
 | v1.13 | 2026-10-28 | B7/B8 完成：DM-3/4/6+T-1 演示闭环；4.2.1 版本/CHANGELOG/说明/三包构建/双 Release 发布（fudaoyuan-releases + fudaoyuan-cadre-releases）；R-2 产物清理 1.16GB；R-5 license doctor+台账快照；T-5 性能门禁入发布；T-6 测试重试；T-7 axe 页面扫描 |
 | v1.14 | 2026-10-28 | 收尾：DM-5 新增集合纳入脱敏口径（contact/summary/attendees 判据）；DM-7 演示附件真实字节入附件桶；DM-8 validateDemoData 扩展（重名/归属/引用/必备字段）；T-4 `scripts/upgrade-drill.mjs` 升级预检；R-5 台账快照已留痕到桌面 `license-ledger-snapshots` |
 | v1.15 | 2026-10-28 | 收尾二轮：X-2 README 两档口径清零（专业版/旗舰版移除）；落地页版本 v4.2.1 与 check:landing 全绿；O-4 导入对话框拖放读表；O-6 axe 扫描扩展到 8 个核心页；O-5 复查结论（通知中心已收敛到首页/任务，分组不适用）；R-2 产物目录保留最新两版 |
+| v1.16 | 2026-10-28 | C 系列发布：v4.2.2 三包构建 + 双 Release 上传 + tag；演示卡空态口径（有真实数据即隐藏）；产物清理 |
