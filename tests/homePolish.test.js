@@ -33,7 +33,7 @@ describe('首次空状态与首屏密度', () => {
     expect(home).toContain('先设置学校与班级')
     expect(home).not.toContain('focusDemoCard')
     // DM-3：班委端演示班也显示演示管理卡（单班口径，重新生成本班数据）。
-    expect(home).toContain('(singleClass && hasWorkspaceAny)')
+    expect(home).toContain('!store.students.length || demoActive')
   })
 
   it('U-8：KPI 两端常驻四卡（0 值也给次级动作），首页班级默认最多 4 个', () => {

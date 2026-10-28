@@ -1,4 +1,4 @@
-# 辅导员工作平台 v4.2.1 发布说明
+﻿# 辅导员工作平台 v4.2.2 发布说明
 
 - 版本：4.2.1
 - 构建时间：2026/10/28 13:32:54
@@ -26,7 +26,7 @@
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v4.2.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+gh release create v4.2.2 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
   release/edu-workbench-4.2.1-setup.exe release/latest.yml release/edu-workbench-4.2.1-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/edu-workbench-unified-setup.exe release/SHA256SUMS.txt
 ```
@@ -41,7 +41,7 @@ gh release create v4.2.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELE
 把班委端安装包同样上传到 KongDeShang/fudaoyuan-cadre-releases 的 Release（存量班委端安装靠它更新）：
 
 ```
-gh release create v4.2.1-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v4.2.1" \
+gh release create v4.2.2-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v4.2.2" \
   release-cadre/class-cadre-workbench-4.2.1-setup.exe release-cadre/latest.yml \
   release-cadre/class-cadre-workbench-4.2.1-setup.exe.blockmap release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt
 ```
