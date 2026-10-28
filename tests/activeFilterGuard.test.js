@@ -25,8 +25,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const TAG = 'ActiveFilterTag'
 
 function drillBars(src) {
-  // 钻取视图的返回条：.sub-back 里的整段模板
-  return [...src.matchAll(/<div class="sub-back">([\s\S]*?)<\/div>/g)].map(m => m[1])
+  // 钻取视图的返回条：.sub-back 里的整段模板（Q-3 起班委端带 v-if，正则要兼容）
+  return [...src.matchAll(/<div[^>]*class="sub-back">([\s\S]*?)<\/div>/g)].map(m => m[1])
 }
 
 describe('B8 · 钻取后仍在生效的筛选必须看得见、点得掉', () => {

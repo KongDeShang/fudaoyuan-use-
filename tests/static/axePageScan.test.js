@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { appGlobal, installCanvasStub, installElectronApi, makeStoreState } from '../components/helpers/mountView.js'
@@ -9,8 +9,8 @@ const axe = /** @type {any} */ (axeCore && typeof axeCore.run === 'function'
   : (axeCore.default && typeof axeCore.default.run === 'function' ? axeCore.default.run : axeCore.default))
 
 /**
- * T-7/O-6：axe 按页扫描（8 个核心页冒烟）。critical / serious 违规直接失败；
- * 中低严重度仅报告不拦截（逐条治理继续跟进）。
+ * T-7/R2-7：axe 按页扫描（16 个核心页冒烟）。critical / serious 违规直接失败；
+ * 中低严重度仅报告不拦截。
  */
 
 const state = makeStoreState({ students: [], settings: { userName: '王老师' } })
@@ -44,9 +44,9 @@ const PAGES = [
  */
 const RULE_EXEMPTIONS = { 'aria-command-name': { enabled: false } }
 
-describe('T-7 axe 页面扫描（16 个核心页）', () => {
+describe('T-7 axe 页面扫描（16 个核心页，R2-7 扩面）', () => {
   for (const page of PAGES) {
-    it(`${page.name}页没有 critical / serious 违规（R2-7 扩面）`, async () => {
+    it(`${page.name}页没有 critical / serious 违规`, async () => {
       const View = (await import(page.path)).default
       const wrapper = mount(View, { global: appGlobal() })
       document.body.appendChild(wrapper.element)
