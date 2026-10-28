@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -14,7 +14,7 @@
                     <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
                   </el-radio-group>
           <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
-            材料待补
+            缺材料筛选
           </el-button>
       </template>
       <template #actions>

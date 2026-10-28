@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -60,7 +60,7 @@
       </div>
     </div>
 
-    <div v-if="store.students.length" class="students-layout">
+    <div v-if="store.students.length" class="students-layout" :class="{ 'is-single': !canPickClass }">
       <!-- 班委端只有一个班，没有可切换的班级导航 -->
       <aside v-if="canPickClass" class="students-class-rail" aria-label="班级导航">
         <div class="students-class-rail__head">
@@ -1331,6 +1331,8 @@ function onExport (cmd) {
   font-variant-numeric: tabular-nums;
 }
 .students-main { min-width: 0; }
+/* Q-1：单班端隐藏班级导航后不再保留 210px 空列 */
+.students-layout.is-single { grid-template-columns: minmax(0, 1fr); }
 .students-empty {
   padding: 18px 0 40px;
   border: 1px solid var(--line);

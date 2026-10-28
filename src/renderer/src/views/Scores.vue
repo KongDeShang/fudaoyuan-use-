@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -62,7 +62,7 @@
     <el-tabs v-model="ui.activeTab" class="score-tabs">
       <!-- 学业成绩 -->
       <el-tab-pane label="学业成绩" name="academic">
-        <div class="score-master">
+        <div class="score-master" :class="{ 'is-single': !canPickClass }">
           <ScoreClassNav
             v-if="canPickClass"
             :items="academicNavItems"
@@ -150,7 +150,7 @@
 
       <!-- 综测成绩 -->
       <el-tab-pane label="综测成绩" name="zongce" lazy>
-        <div class="score-master">
+        <div class="score-master" :class="{ 'is-single': !canPickClass }">
           <ScoreClassNav
             v-if="canPickClass"
             :items="zongceNavItems"
@@ -239,7 +239,7 @@
           <span class="gpa-max-tip">满绩点 4.0</span>
         </div>
 
-        <div class="score-master">
+        <div class="score-master" :class="{ 'is-single': !canPickClass }">
           <ScoreClassNav
             v-if="canPickClass"
             :items="gpaNavItems"
@@ -969,6 +969,7 @@ function onExamSubmit(data) {
   gap: 18px;
   align-items: start;
 }
+.score-master.is-single { grid-template-columns: minmax(0, 1fr); }
 .score-master__panel {
   min-width: 0;
   padding: 20px;

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <!-- P-4：embedded 时不再套抽屉，直接作为全页正文（评议详情页复用同一份逻辑）。 -->
   <component
     :is="embedded ? 'div' : 'el-drawer'"
@@ -56,6 +56,9 @@
             </el-form-item>
             <el-form-item label="评议日期">
               <el-date-picker v-model="form.reviewDate" :disabled="!editable" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="学期">
+              <el-input v-model="form.term" :disabled="!editable" placeholder="如：2026-2027学年第一学期" />
             </el-form-item>
             <el-form-item label="状态">
               <div class="rr-status">
@@ -213,6 +216,7 @@ function emptyForm() {
   return {
     title: '',
     reviewDate: today(),
+    term: '',
     status: 'draft',
     committeeMembers: [],
     notes: ''
@@ -275,6 +279,7 @@ function selectRound(r) {
   Object.assign(form, {
     title: r.title || '',
     reviewDate: r.reviewDate || today(),
+    term: r.term || '',
     status: r.status || 'draft',
     committeeMembers: (r.committeeMembers || []).map(m => ({ ...m })),
     notes: r.notes || ''
@@ -421,7 +426,7 @@ function saveRound() {
     notes: String(form.notes || ''),
     module: props.module,
     className: props.className,
-    term: props.term,
+    term: String(form.term || props.term || '').trim(),
     scope: 'class',
     updatedAt: new Date().toISOString()
   }

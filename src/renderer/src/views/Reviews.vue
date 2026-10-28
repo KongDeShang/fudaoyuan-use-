@@ -19,6 +19,10 @@
         <el-option label="评优" value="honor" />
         <el-option label="资助" value="finance" />
       </el-select>
+      <el-select v-model="termFilter" placeholder="学期" clearable size="small" style="width: 200px">
+        <el-option label="全部学期" value="" />
+        <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
+      </el-select>
       <el-select v-if="viewMode === 'classes'" v-model="classFilter" placeholder="班级" clearable filterable size="small" style="width: 200px">
         <el-option v-for="c in allClasses" :key="c" :label="c || '未分班'" :value="c" />
       </el-select>
@@ -105,7 +109,7 @@ const store = useAppStore()
 const router = useRouter()
 // S-1：班委端单班口径——不渲染「按班级」视图，只留「按评议」。
 const { singleClass } = useWorkspaceCapabilities()
-const ui = useViewState('reviews', { viewMode: 'rounds', moduleFilter: '', classFilter: '' })
+const ui = useViewState('reviews', { viewMode: 'rounds', moduleFilter: '', classFilter: '', termFilter: '' })
 
 const viewMode = computed({
   get: () => (singleClass ? 'rounds' : ui.viewMode),
@@ -118,6 +122,10 @@ const moduleFilter = computed({
 const classFilter = computed({
   get: () => ui.classFilter,
   set: (v) => { ui.classFilter = v }
+})
+const termFilter = computed({
+  get: () => ui.termFilter,
+  set: (v) => { ui.termFilter = v }
 })
 
 const allRounds = computed(() => roundsFor(store, {}))
@@ -138,9 +146,12 @@ const unassigned = computed(() => {
   return out
 })
 
+const termOptions = computed(() => [...new Set(allRounds.value.map(r => r.term).filter(Boolean))].sort())
+
 const filteredRounds = computed(() => {
   let list = allRounds.value
   if (ui.moduleFilter) list = list.filter(r => r.module === ui.moduleFilter)
+  if (ui.termFilter) list = list.filter(r => (r.term || '') === ui.termFilter)
   return list
 })
 
