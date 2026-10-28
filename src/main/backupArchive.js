@@ -39,6 +39,9 @@ const MANIFEST_NAME = 'manifest.json'
 const DATA_NAME = 'backup.json'
 const STAGING_ROOT = '.backup-import'
 const AUTO_BACKUP_NAME = '最新完整备份.zip'
+// R2-2：按日期命名的历史副本（保留最近 5 份）
+const AUTO_DATED_PREFIX = '自动备份-'
+const AUTO_KEEP = 5
 
 /** @param {any} buf */
 function sha256(buf) {
@@ -386,6 +389,20 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
         const result = await buildArchiveToFile({ userDataDir: userDataDir(), payload, filePath: temp })
         stats = result.stats
         await fs.promises.rename(temp, file)
+        // R2-2：除同名最新份外，再留一份按日期命名的副本，保留最近 5 份——
+        // 最新份永远可恢复，历史份兜住"今天这份恰好坏了"的情况。
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+        const dated = path.join(targetDir, `${AUTO_DATED_PREFIX}${stamp}.zip`)
+        try { fs.copyFileSync(file, dated) } catch (_) {}
+        try {
+          const datedFiles = fs.readdirSync(targetDir)
+            .filter((/** @type {string} */ n) => n.startsWith(AUTO_DATED_PREFIX) && n.endsWith('.zip'))
+            .sort()
+            .reverse()
+          for (const name of datedFiles.slice(AUTO_KEEP)) {
+            try { fs.unlinkSync(path.join(targetDir, name)) } catch (_) {}
+          }
+        } catch (_) {}
       } catch (error) {
         try { fs.rmSync(temp, { force: true }) } catch (_) {}
         throw error
