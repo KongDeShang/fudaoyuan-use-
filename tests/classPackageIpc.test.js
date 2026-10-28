@@ -103,4 +103,21 @@ describe('class-package IPC', () => {
     expect(r.modules.students).toEqual([{ id: 's1', name: '张三' }])
     expect(zip.length).toBe(built.entries.length)
   })
+
+  it('X-1：打开带附件的包时，附件按 sha256 取回字节', async () => {
+    const crypto = await import('node:crypto')
+    const bytes = Buffer.from([1, 2, 3, 0xff, 0x00, 9])
+    const sha = crypto.createHash('sha256').update(bytes).digest('hex')
+    const p = payload()
+    p.manifest.attachments = [{ name: '证书.png', sha256: sha, size: bytes.length, ownerType: 'honor', ownerId: 'h1' }]
+    const built = buildClassPackageEntries({ manifest: p.manifest, modules: p.modules, attachments: { [sha]: { name: '证书.png', data: bytes } } })
+    const filePath = path.join(tmpDir, 'with-attachments.ewclass')
+    fs.writeFileSync(filePath, makeZip(built.entries))
+    const { handler } = openHarness(filePath)
+    const r = await handler({ sender: {} }, undefined)
+    expect(r.ok).toBe(true)
+    expect(r.manifest.attachments).toHaveLength(1)
+    expect(r.attachments[sha].name).toBe('证书.png')
+    expect(Buffer.from(r.attachments[sha].data).equals(bytes)).toBe(true)
+  })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
 import {
   buildClassPackageEntries,
   validateClassPackageEntries,
@@ -75,6 +76,64 @@ describe('D3 · .ewclass 包定义与校验', () => {
     const checked = validateClassPackageEntries(built.entries)
     expect(checked.ok).toBe(true)
     expect(checked.manifest.packageId).toBe('pkg-class-a')
+  })
+
+  it('X-1：附件字节随包往返，哈希与大小可核对', () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 0xff, 0x00])
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const m = manifest({
+      attachments: [{
+        name: '证书.png', sha256: sha, size: bytes.length,
+        ownerType: 'honor', ownerId: 'h1', category: 'cert', sensitive: false
+      }]
+    })
+    const built = buildClassPackageEntries({
+      manifest: m,
+      modules: modules(),
+      attachments: { [sha]: { name: '证书.png', data: bytes } }
+    })
+    expect(built.ok).toBe(true)
+    expect(built.entries.map(entry => entry.name)).toContain(`attachments/${sha}`)
+
+    const checked = validateClassPackageEntries(built.entries)
+    expect(checked.ok).toBe(true)
+    expect(checked.manifest.attachments[0]).toMatchObject({ sha256: sha, size: bytes.length })
+  })
+
+  it('X-1：附件声明了但没有字节/哈希不符/大小不符都拒绝', () => {
+    const bytes = Buffer.from('hello attachment')
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const m = manifest({
+      attachments: [{ name: 'a.png', sha256: sha, size: bytes.length, ownerType: 'honor', ownerId: 'h1' }]
+    })
+    expect(buildClassPackageEntries({ manifest: m, modules: modules(), attachments: {} })).toMatchObject({
+      ok: false, reason: expect.stringContaining('没有对应字节')
+    })
+    const bad = Buffer.from('tampered!')
+    expect(buildClassPackageEntries({
+      manifest: m, modules: modules(), attachments: { [sha]: { name: 'a.png', data: bad } }
+    })).toMatchObject({ ok: false, reason: expect.stringContaining('哈希与内容不符') })
+    const wrongSize = m.attachments[0].size + 10
+    expect(buildClassPackageEntries({
+      manifest: manifest({ attachments: [{ ...m.attachments[0], size: wrongSize }] }),
+      modules: modules(), attachments: { [sha]: { data: bytes } }
+    })).toMatchObject({ ok: false, reason: expect.stringContaining('大小与声明不符') })
+  })
+
+  it('X-1：附件清单缺归属/缺哈希/重复哈希在 manifest 校验层拒绝', () => {
+    expect(validateManifest(manifest({
+      attachments: [{ name: 'a.png', sha256: 'a'.repeat(64), size: 3, ownerType: '', ownerId: 'h1' }]
+    }))).toMatchObject({ ok: false, reason: expect.stringContaining('归属类型') })
+    expect(validateManifest(manifest({
+      attachments: [{ name: 'a.png', sha256: 'bad', size: 3, ownerType: 'honor', ownerId: 'h1' }]
+    }))).toMatchObject({ ok: false, reason: expect.stringContaining('sha256') })
+    const sha = 'a'.repeat(64)
+    expect(validateManifest(manifest({
+      attachments: [
+        { name: 'a.png', sha256: sha, size: 3, ownerType: 'honor', ownerId: 'h1' },
+        { name: 'b.png', sha256: sha, size: 3, ownerType: 'honor', ownerId: 'h2' }
+      ]
+    }))).toMatchObject({ ok: false, reason: expect.stringContaining('重复哈希') })
   })
 
   it('版本不兼容时明确拒绝', () => {

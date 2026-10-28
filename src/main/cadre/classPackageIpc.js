@@ -86,16 +86,23 @@ function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi 
       if (!checked.ok) return { ok: false, error: checked.reason || '班级包校验失败' }
 
       const modules = /** @type {Record<string, any>} */ ({})
+      /** X-1：附件按 sha256 取出字节（元数据在 manifest.attachments）。 */
+      const attachments = /** @type {Record<string, {name:string, data:Buffer}>} */ ({})
       for (const entry of entries) {
-        if (!entry.name.startsWith('data/') || !entry.name.endsWith('.json')) continue
-        const moduleName = entry.name.slice('data/'.length, -'.json'.length)
-        try {
-          modules[moduleName] = JSON.parse(entry.data.toString('utf8'))
-        } catch (_) {
-          return { ok: false, error: `模块 ${moduleName} 不是有效 JSON` }
+        if (entry.name.startsWith('data/') && entry.name.endsWith('.json')) {
+          const moduleName = entry.name.slice('data/'.length, -'.json'.length)
+          try {
+            modules[moduleName] = JSON.parse(entry.data.toString('utf8'))
+          } catch (_) {
+            return { ok: false, error: `模块 ${moduleName} 不是有效 JSON` }
+          }
+        } else if (entry.name.startsWith('attachments/')) {
+          const sha = entry.name.slice('attachments/'.length)
+          const item = (checked.manifest.attachments || []).find((/** @type {any} */ a) => a.sha256 === sha)
+          attachments[sha] = { name: String(item && item.name || sha), data: entry.data }
         }
       }
-      return { ok: true, path: filePath, manifest: checked.manifest, modules }
+      return { ok: true, path: filePath, manifest: checked.manifest, modules, attachments }
     } catch (error) {
       return { ok: false, error: (error && error.message) || String(error) }
     }

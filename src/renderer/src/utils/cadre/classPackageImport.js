@@ -7,6 +7,7 @@
 
 import { getSheet, sheetFieldOptions } from '../dataSheets'
 import { getMutationService } from '../../stores/mutation'
+import { addAttachmentFile } from '../ebridge'
 
 const META_KEYS = new Set(['id', 'createdAt', 'revision'])
 
@@ -143,7 +144,11 @@ export function buildClassPackageImport(store, manifest, modules = {}, options =
     }
   }
   const suggestedDeletes = []
+  // D-6：建议删除只覆盖「包内声明过的模块」——包没带成绩/综测/党建时，
+  // 辅导员端这些模块的一条都不能被建议删除。
+  const declaredModules = new Set(Array.isArray(manifest?.moduleList) ? manifest.moduleList : [])
   for (const collection of Object.keys(store)) {
+    if (!declaredModules.has(collection)) continue
     if (!Array.isArray(store[collection]) || collection === 'students' || collection === 'alumni') continue
     for (const record of store[collection]) {
       if (!record || !record.id) continue
@@ -190,4 +195,51 @@ export function applyClassPackageImport(store, plan) {
       journals: plan.journals
     }
   })
+}
+
+/**
+ * X-1：把包里的附件字节落回本机附件库（按 sha256 去重，已有不重传）。
+ * 数据记录由 applyClassPackageImport 负责；附件是文件，走附件通道而不是 mutation。
+ *
+ * @param {Record<string, any>} store
+ * @param {any} manifest
+ * @param {Record<string, {name?:string, data?:Uint8Array|string}>} attachments
+ */
+export async function importClassPackageAttachments(store, manifest, attachments = {}) {
+  const local = Array.isArray(store.attachments) ? store.attachments : []
+  const have = new Set(local.filter((/** @type {any} */ a) => a && a.sha256).map((/** @type {any} */ a) => a.sha256))
+  let imported = 0
+  for (const item of Array.isArray(manifest?.attachments) ? manifest.attachments : []) {
+    const sha = String(item && item.sha256 || '')
+    if (!sha || have.has(sha)) continue
+    const blob = attachments[sha]
+    if (!blob || !blob.data) continue
+    const saved = await addAttachmentFile({
+      ownerType: String(item.ownerType || ''),
+      ownerId: String(item.ownerId || ''),
+      name: String(item.name || ''),
+      buffer: blob.data
+    })
+    if (!saved || saved.ok !== true) continue
+    local.push({
+      id: `att-pkg-${sha.slice(0, 12)}`,
+      ownerType: String(item.ownerType || ''),
+      ownerId: String(item.ownerId || ''),
+      category: String(item.category || 'other'),
+      name: String(item.name || ''),
+      storedName: String(saved.storedName || ''),
+      ext: String(saved.ext || ''),
+      bytes: Number(item.size) || 0,
+      sha256: sha,
+      caption: '',
+      sensitive: item.sensitive === true,
+      sort: local.length + 1,
+      addedAt: new Date().toISOString(),
+      addedBy: 'class-package',
+      deletedAt: null
+    })
+    imported += 1
+  }
+  if (imported) store.markDirty('attachments')
+  return { ok: true, imported }
 }

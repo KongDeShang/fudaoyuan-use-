@@ -12,6 +12,7 @@
     <div v-else class="cp-body">
       <p class="cp-source">
         来源：{{ pkg.manifest.exportedBy || '未知导出人' }} · {{ pkg.manifest.exportedAt || '' }}
+        · 模块 {{ pkg.manifest.moduleList?.length || 0 }} 个 · 附件 {{ (pkg.manifest.attachments || []).length }} 个
       </p>
       <div v-for="m in plan.modules" :key="m.collection" class="cp-row">
         <span class="cp-collection">{{ m.collection }}</span>
@@ -55,7 +56,7 @@ import { openClassPackage } from '../../utils/ebridge'
 import { createImportRecoveryPoint } from '../../utils/importRecovery'
 import { decryptBackup } from '../../utils/crypto'
 import {
-  applyClassPackageImport, buildClassPackageImport
+  applyClassPackageImport, buildClassPackageImport, importClassPackageAttachments
 } from '../../utils/cadre/classPackageImport'
 
 defineOptions({ name: 'ClassPackageImportDialog' })
@@ -113,7 +114,7 @@ async function choose() {
       return
     }
   }
-  pkg.value = { manifest: opened.manifest, modules }
+  pkg.value = { manifest: opened.manifest, modules, attachments: opened.attachments || {} }
   approvedKeys.value = []
   refreshPlan()
 }
@@ -138,7 +139,9 @@ async function confirmImport() {
       ElMessage.error(applied.conflict?.message || '班级包导入失败，现有数据没有改变')
       return
     }
-    ElMessage.success('班级交接包已导入')
+    // X-1：数据落地后把随包附件写回附件库（按 sha256 去重）。
+    const attachmentResult = await importClassPackageAttachments(store, pkg.value.manifest, pkg.value.attachments)
+    ElMessage.success(`班级交接包已导入（附件 ${attachmentResult.imported} 个）`)
     visible.value = false
   } finally {
     importing.value = false

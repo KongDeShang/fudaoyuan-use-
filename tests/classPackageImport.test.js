@@ -67,6 +67,25 @@ describe('D4 · 班级包导入计划', () => {
     expect(plan.operations.some(op => op.type === 'delete')).toBe(false)
   })
 
+  it('D-6：建议删除只覆盖包内声明的模块，未带模块的记录不动', () => {
+    const store = {
+      students: [],
+      talks: [
+        { id: 't0', studentId: 's1', studentName: '张三', content: '包内已缺失的旧谈话' }
+      ],
+      scores: [
+        { id: 'sc0', studentId: 's1', studentName: '张三', score: 90 },
+        { id: 'sc1', studentId: 's2', studentName: '李四', score: 80 }
+      ],
+      zongce: [{ id: 'zc0', studentId: 's1', studentName: '张三' }]
+    }
+    const p = payload() // moduleList: students + talks；成绩/综测不在包里。
+    const plan = buildClassPackageImport(store, p.manifest, p.modules)
+
+    expect(plan.suggestedDeletes.map(d => d.collection)).toEqual(['talks'])
+    expect(plan.suggestedDeletes.some(d => d.collection === 'scores' || d.collection === 'zongce')).toBe(false)
+  })
+
   it('学生模块的新字段进入审批清单', () => {
     const store = { students: [], talks: [] }
     const p = payload()

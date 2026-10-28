@@ -39,13 +39,14 @@ function isObject(v) {
   return !!v && typeof v === 'object' && !Array.isArray(v)
 }
 
-/** @param {string} data */
+/** @param {string|Buffer} data */
 function sha256(data) {
-  return crypto.createHash('sha256').update(data, 'utf8').digest('hex')
+  return crypto.createHash('sha256').update(data).digest('hex')
 }
 
 /**
- * ZIP 内部只允许三层固定路径：manifest.json、SHA256SUMS、data/<module>.json。
+ * ZIP 内部只允许三层固定路径：manifest.json、SHA256SUMS、data/<module>.json、
+ * attachments/<sha256>（X-1：材料附件真的随包走）。
  * 拒绝绝对路径、盘符、`..`、反斜杠与 NUL。
  *
  * @param {any} name
@@ -56,8 +57,11 @@ function safePackageEntryName(name) {
   const parts = raw.split('/')
   if (parts.some(p => !p || p === '.' || p === '..')) return ''
   if (raw === 'manifest.json' || raw === 'SHA256SUMS') return raw
-  if (parts.length !== 2 || parts[0] !== 'data') return ''
-  return raw
+  if (parts.length !== 2) return ''
+  if (parts[0] === 'data' && parts[1].endsWith('.json')) return raw
+  // X-1：附件条目按 sha256 寻址，不携带原始文件名（文件名在 manifest.attachments 里）。
+  if (parts[0] === 'attachments' && /^[0-9a-f]{64}$/.test(parts[1])) return raw
+  return ''
 }
 
 /** @param {any} name */
@@ -115,11 +119,22 @@ function validateManifest(manifest) {
   }
 
   const attachments = Array.isArray(manifest.attachments) ? manifest.attachments : []
+  const seenShas = new Set()
   for (const item of attachments) {
     const name = text(item && item.name)
     if (!name || name.split('/').some(p => !p || p === '.' || p === '..') || isForbiddenName(name)) {
       return { ok: false, reason: `附件清单里有非法文件名：${name || '（空）'}` }
     }
+    // X-1：附件元数据必须完整（哈希 64 位十六进制、大小与归属可核对），重复 sha256 拒绝。
+    const sha = text(item && item.sha256)
+    if (!/^[0-9a-f]{64}$/.test(sha)) return { ok: false, reason: `附件 ${name} 缺少合法 sha256` }
+    if (seenShas.has(sha)) return { ok: false, reason: `附件清单里有重复哈希：${sha}` }
+    seenShas.add(sha)
+    if (!Number.isInteger(Number(item && item.size)) || Number(item.size) < 0) {
+      return { ok: false, reason: `附件 ${name} 的大小不合法` }
+    }
+    if (!text(item && item.ownerId)) return { ok: false, reason: `附件 ${name} 缺少归属记录` }
+    if (!text(item && item.ownerType)) return { ok: false, reason: `附件 ${name} 缺少归属类型` }
   }
   return { ok: true, manifest }
 }
@@ -131,9 +146,10 @@ function serializeModule(value) {
 
 /**
  * 由 manifest 与模块数据生成 ZIP 条目。模块数据会先 JSON 序列化并计算 SHA256，
- * manifest 与 SHA256SUMS 一并参与哈希。
+ * manifest 与 SHA256SUMS 一并参与哈希；X-1：附件字节随包走 `attachments/<sha256>`。
  *
- * @param {{manifest:any, modules?:Record<string, any>}} payload
+ * @param {{manifest:any, modules?:Record<string, any>,
+ *   attachments?:Record<string, {name?:string, data?:Buffer|Uint8Array|string}>}} payload
  * @returns {{ok:boolean, reason?:string, manifest?:any,
  *   entries?:Array<{name:string, data:Buffer}>}}
  */
@@ -142,6 +158,7 @@ function buildClassPackageEntries(payload) {
   if (!checked.ok) return { ok: false, reason: checked.reason }
   const manifest = checked.manifest
   const modules = /** @type {Record<string, any>} */ (payload && isObject(payload.modules) ? payload.modules : {})
+  const attachmentData = /** @type {Record<string, any>} */ (payload && isObject(payload.attachments) ? payload.attachments : {})
 
   const moduleEntries = []
   const sums = []
@@ -160,11 +177,35 @@ function buildClassPackageEntries(payload) {
     sums.push(`${sha256(serialized)}  ${name}`)
   }
 
+  // X-1：附件真的打包——manifest 声明元数据，字节按 sha256 落条目并参与哈希。
+  const attachmentEntries = []
+  for (const item of Array.isArray(manifest.attachments) ? manifest.attachments : []) {
+    const sha = text(item && item.sha256)
+    const blob = attachmentData[sha]
+    if (!blob || blob.data === undefined) {
+      return { ok: false, reason: `附件清单声明了 ${item.name || '（无名）'}，但没有对应字节` }
+    }
+    const buffer = Buffer.isBuffer(blob.data)
+      ? blob.data
+      : blob.data instanceof Uint8Array
+        ? Buffer.from(blob.data.buffer, blob.data.byteOffset, blob.data.byteLength)
+        : Buffer.from(String(blob.data), 'utf8')
+    const actual = sha256(buffer)
+    if (actual !== sha) return { ok: false, reason: `附件 ${item.name} 的哈希与内容不符` }
+    if (Number(item.size) >= 0 && buffer.length !== Number(item.size)) {
+      return { ok: false, reason: `附件 ${item.name} 的大小与声明不符` }
+    }
+    const entryName = `attachments/${sha}`
+    attachmentEntries.push({ name: entryName, data: buffer })
+    sums.push(`${sha}  ${entryName}`)
+  }
+
   const manifestSerialized = JSON.stringify(manifest, null, 2)
   sums.unshift(`${sha256(manifestSerialized)}  manifest.json`)
   const entries = [
     { name: 'manifest.json', data: Buffer.from(manifestSerialized, 'utf8') },
     ...moduleEntries,
+    ...attachmentEntries,
     { name: 'SHA256SUMS', data: Buffer.from(sums.join('\n') + '\n', 'utf8') }
   ]
   return { ok: true, entries, manifest }
@@ -218,7 +259,7 @@ function validateClassPackageEntries(entries) {
   const actual = new Map()
   for (const [name, data] of byName.entries()) {
     if (name === 'SHA256SUMS') continue
-    actual.set(name, sha256(data.toString('utf8')))
+    actual.set(name, sha256(data))
   }
   if (actual.size !== expected.size) return { ok: false, reason: '包内文件与 SHA256SUMS 清单不一致' }
   for (const [name, hash] of expected.entries()) {
@@ -233,6 +274,12 @@ function validateClassPackageEntries(entries) {
   const declared = [...manifest.moduleList].sort()
   if (dataModules.join('\u0000') !== declared.join('\u0000')) {
     return { ok: false, reason: 'manifest 模块清单与包内数据文件不一致' }
+  }
+
+  // X-1：manifest 声明的附件必须逐字节随包、且哈希与清单一致（上面已按名核对）。
+  for (const item of Array.isArray(manifest.attachments) ? manifest.attachments : []) {
+    const entryName = `attachments/${text(item && item.sha256)}`
+    if (!byName.has(entryName)) return { ok: false, reason: `附件 ${item.name} 没有随包携带` }
   }
   return { ok: true, manifest }
 }

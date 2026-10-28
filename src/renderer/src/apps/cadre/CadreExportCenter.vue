@@ -31,7 +31,7 @@ import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useCadreWorkspace } from './cadreWorkspace'
-import { saveClassPackage } from '../../utils/ebridge'
+import { saveClassPackage, readAttachmentFile } from '../../utils/ebridge'
 import { uid, today } from '../../utils/dates'
 import { encryptBackup } from '../../utils/crypto'
 
@@ -139,6 +139,34 @@ async function doExport() {
         modules[key] = await encryptBackup(modules[key], password)
       }
     }
+    // X-1：材料附件真的随包走——按导出范围收集元数据并读出字节。
+    const exportedModules = new Set(Object.keys(modules))
+    const selected = new Set(selectedIds.value.map(String))
+    const attachmentItems = []
+    const attachmentBytes = {}
+    let missingFiles = 0
+    for (const meta of (store.attachments || [])) {
+      if (!meta || meta.deletedAt || !meta.sha256 || !meta.storedName) continue
+      if (!exportedModules.has(meta.ownerType)) continue
+      // 单模块勾选模式下，附件必须属于被勾选的记录。
+      if (mode.value === 'single' && selected.size && !(meta.ownerType === module.value && selected.has(String(meta.ownerId)))) continue
+      const read = await readAttachmentFile({ storedName: meta.storedName })
+      if (!read.ok || !read.data) {
+        missingFiles += 1
+        continue
+      }
+      attachmentItems.push({
+        name: meta.name,
+        sha256: meta.sha256,
+        size: Number(read.size ?? meta.bytes) || 0,
+        ownerType: String(meta.ownerType || ''),
+        ownerId: String(meta.ownerId || ''),
+        category: String(meta.category || 'other'),
+        sensitive: meta.sensitive === true
+      })
+      attachmentBytes[meta.sha256] = { name: meta.name, data: read.data }
+    }
+
     const manifest = {
       schemaVersion: 1,
       packageId: uid('pkg'),
@@ -152,16 +180,18 @@ async function doExport() {
       recordIds: mode.value === 'single' && selectedIds.value.length
         ? { [module.value]: selectedIds.value }
         : {},
-      attachments: [],
+      attachments: attachmentItems,
       encrypted: sensitiveModules.length > 0,
       sensitiveModules
     }
     const result = await saveClassPackage({
       fileName: `${workspace.value.name}_${today()}.ewclass`,
       manifest,
-      modules
+      modules,
+      attachments: attachmentBytes
     })
     if (!result.ok) ElMessage.error(result.error || '导出失败')
+    else if (missingFiles) ElMessage.warning(`已导出：${result.path}（${missingFiles} 个附件文件缺失，未随包）`)
     else ElMessage.success(`已导出：${result.path}`)
   } catch (error) {
     ElMessage.error(error?.message || '导出失败，请重试')
