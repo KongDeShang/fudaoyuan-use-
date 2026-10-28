@@ -78,7 +78,7 @@
       <span class="ws-handoff__text">
         <template v-if="pendingOutboxCount">还有 {{ pendingOutboxCount }} 条改动没有同步给班内设备</template>
         <template v-else>本班改动已全部同步</template>
-        <template v-if="conflictCount"> · {{ conflictCount }} 条冲突待处理</template>
+        <template v-if="conflictCount"> · {{ conflictCount }} 处待处理</template>
       </span>
       <el-button link type="primary" size="small" @click="navigate('/cadre-collab')">班内协作</el-button>
     </section>
@@ -311,6 +311,7 @@ import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import SetupProgress from '../components/home/SetupProgress.vue'
 import { backupStateOf } from '../utils/backup'
+import { syncSignal } from '../apps/cadre/syncStatusSignal'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 import { buildHomeSetupSteps, shouldShowHomeSetup } from '../utils/homeSetup'
 import { hasDemoData } from '../utils/demoState'
@@ -321,7 +322,7 @@ const { singleClass, showClassSummary } = useWorkspaceContext()
 const workspaceName = computed(() => (store.settings?.cadreWorkspace?.name || ''))
 const hasWorkspaceAny = computed(() => Boolean(store.settings?.cadreWorkspace))
 const pendingOutboxCount = computed(() => (store.mutations?.outbox?.() || []).filter((/** @type {any} */ o) => o.status === 'pending').length)
-const conflictCount = computed(() => (store.syncState?.conflicts || []).filter((/** @type {any} */ c) => c.status === 'open').length)
+const conflictCount = computed(() => syncSignal.conflicts)
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)

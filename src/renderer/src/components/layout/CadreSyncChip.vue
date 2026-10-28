@@ -26,16 +26,16 @@ import { syncSignal } from '../../apps/cadre/syncStatusSignal'
 const router = useRouter()
 
 const label = computed(() => {
-  if (!syncSignal.running) return '同步未启动'
+  if (!syncSignal.running) return '协作未开启'
   const parts = []
   if (syncSignal.pending) parts.push(`${syncSignal.pending} 待同步`)
-  if (syncSignal.conflicts) parts.push(`${syncSignal.conflicts} 冲突`)
-  return parts.length ? parts.join(' · ') : '已连接'
+  if (syncSignal.conflicts) parts.push(`${syncSignal.conflicts} 待处理`)
+  return parts.length ? parts.join(' · ') : '已同步'
 })
 
 const title = computed(() => {
-  const portText = syncSignal.port ? `本机端口 ${syncSignal.port}` : '本机端口未知'
-  return `班内同步：${label.value}（${portText}）`
+  const portText = syncSignal.port ? `本机地址端口 ${syncSignal.port}` : '本机地址端口未知'
+  return `班内协作：${label.value}（${portText}）`
 })
 </script>
 
