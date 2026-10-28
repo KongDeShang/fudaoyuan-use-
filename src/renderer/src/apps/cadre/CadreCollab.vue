@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -93,6 +93,27 @@
           <span class="collab__row-addr">{{ peer.address }}:{{ peer.port }}</span>`n          <el-tag type="success" effect="plain" size="small">已上线</el-tag>
           <el-button link type="primary" size="small" @click="syncNow({ host: peer.address, port: peer.port, deviceId: peer.deviceId })">一键同步</el-button>
         </div>
+      </section>
+
+      <section v-if="conflictsOpen.length" class="collab__section">
+        <h3>有出入的记录（{{ conflictsOpen.length }}）</h3>
+        <!-- R2-1：冲突台账——每条显示双方值，班长定夺（本机/对方/手动合并）。 -->
+        <div v-for="conflict in conflictsOpen" :key="conflict.id" class="collab__conflict">
+          <div class="collab__conflict-head">
+            <span class="collab__row-name">{{ conflict.collection }} / {{ conflict.recordId }}</span>
+            <el-tag size="small" effect="plain" type="warning">{{ conflict.field || '整条记录' }}</el-tag>
+          </div>
+          <div class="collab__conflict-vals">
+            <span class="collab__conflict-side">本机：<b>{{ valueText(conflict.local, conflict.field) }}</b></span>
+            <span class="collab__conflict-side">对方：<b>{{ valueText(conflict.remote, conflict.field) }}</b></span>
+          </div>
+          <div class="collab__conflict-actions">
+            <el-button size="small" type="primary" plain @click="resolveConflict(conflict, 'local')">保留本机</el-button>
+            <el-button size="small" type="primary" plain @click="resolveConflict(conflict, 'remote')">保留对方</el-button>
+            <el-button size="small" @click="resolveConflict(conflict, 'merge')">手动合并</el-button>
+          </div>
+        </div>
+        <p class="collab__manual-hint">保留对方会把这台电脑上的该字段改成对方的值并留痕；手动合并请先在对应页面改好，再回来点「手动合并」记录处理。</p>
       </section>
 
       <section v-if="sessions.length" class="collab__section">
@@ -191,7 +212,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
@@ -241,6 +262,51 @@ const pendingCount = computed(() => (store.mutations?.outbox?.() || []).filter((
 const sessions = computed(() => (status.value && Array.isArray(status.value.sessions)) ? status.value.sessions : [])
 const sessionCount = computed(() => sessions.value.filter((/** @type {any} */ s) => !s.revokedAt).length)
 const conflictCount = computed(() => (status.value && Array.isArray(status.value.conflicts)) ? status.value.conflicts.filter((/** @type {any} */ c) => c.status === 'open').length : 0)
+const conflictsOpen = computed(() => (status.value && Array.isArray(status.value.conflicts)) ? status.value.conflicts.filter((/** @type {any} */ c) => c.status === 'open') : [])
+
+/** R2-1：把冲突快照的某个字段显示成人话（整条冲突显示摘要）。 */
+function valueText(snapshot, field) {
+  if (!snapshot || typeof snapshot !== 'object') return '—'
+  if (field && snapshot[field] !== undefined) return String(snapshot[field])
+  const title = snapshot.title || snapshot.name || snapshot.studentName || ''
+  return title ? `整条记录（${title}）` : '整条记录'
+}
+
+/** R2-1：班长定夺冲突（本机/对方/手动合并），全部留痕。 */
+async function resolveConflict(conflict, resolution) {
+  if (resolution === 'merge') {
+    try {
+      await ElMessageBox.confirm(
+        '手动合并 = 你先在对应页面把字段改成合并结果并保存，再确认处理这条记录。确认前请保证页面上的值已经是合并后的值。',
+        '手动合并',
+        { type: 'info', confirmButtonText: '已改好，记录处理', cancelButtonText: '取消' }
+      )
+    } catch (_) {
+      return
+    }
+  }
+  if (resolution === 'remote' && conflict.remote && conflict.field) {
+    const current = (store[conflict.collection] || []).find((/** @type {any} */ r) => r && String(r.id) === String(conflict.recordId))
+    if (current) {
+      const patch = { [conflict.field]: conflict.remote[conflict.field] }
+      const result = await store.mutations?.updateRecord?.({
+        collection: conflict.collection,
+        id: current.id,
+        patch,
+        expectedRevision: current.revision,
+        reason: '冲突裁定：保留对方'
+      })
+      if (!result || !result.ok) {
+        ElMessage.error(result?.conflict?.message || '写入对方的值失败')
+        return
+      }
+    }
+  }
+  const done = await cadreSyncResolveConflict({ id: conflict.id, resolution })
+  if (!done.ok) return ElMessage.warning(done.reason || '处理失败')
+  ElMessage.success(resolution === 'merge' ? '已记录为手动合并' : resolution === 'local' ? '已保留本机' : '已保留对方')
+  await refreshStatus()
+}
 
 /** C-12：每台已连接设备最近一次同步时间。 */
 function recentSyncText(deviceIdValue) {
@@ -612,7 +678,7 @@ onBeforeUnmount(() => {
 }
 .collab__row-name { min-width: 120px; font-weight: 600; color: var(--text-1); }
 .collab__row-addr, .collab__row-time { margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }`n.collab__members-head { display: flex; align-items: center; gap: 8px; }`n.collab__member-chips { display: flex; flex-wrap: wrap; gap: 8px; }`n.collab__member-chip { cursor: pointer; }`n.collab__member-left { margin-top: 8px; font-size: var(--fs-xs); color: var(--text-3); }
+.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }`n.collab__members-head { display: flex; align-items: center; gap: 8px; }`n.collab__member-chips { display: flex; flex-wrap: wrap; gap: 8px; }`n.collab__member-chip { cursor: pointer; }`n.collab__member-left { margin-top: 8px; font-size: var(--fs-xs); color: var(--text-3); }`n.collab__conflict { padding: 10px 0; border-top: 1px dashed var(--line-2); }`n.collab__conflict-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }`n.collab__conflict-vals { display: flex; flex-wrap: wrap; gap: 16px; font-size: var(--fs-sm); color: var(--text-2); }`n.collab__conflict-side b { color: var(--text-1); }`n.collab__conflict-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 .collab__check { margin: 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-sm); line-height: 2; }
 .collab__help-note { color: var(--warn-ink); }
 .collab__alert { margin-bottom: 0; }

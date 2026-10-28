@@ -3,8 +3,10 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { appGlobal, installElectronApi } from './helpers/mountView.js'
 
+let conflictState = []
+const resolveCalls = []
 vi.mock('../../src/renderer/src/utils/cadreSyncBridge.js', () => ({
-  cadreSyncStatus: async () => ({ ok: true, status: { running: true, address: { port: 41234 }, sessions: [], conflicts: [], cursors: {}, classId: 'cls_1' } }),
+  cadreSyncStatus: async () => ({ ok: true, status: { running: true, address: { port: 41234 }, sessions: [], conflicts: conflictState, cursors: {}, classId: 'cls_1' } }),
   cadreSyncLocalAddress: async () => ({ ok: true, address: '192.168.1.9' }),
   cadreSyncInit: async () => ({ ok: true, status: { running: true } }),
   cadreSyncStart: async () => ({ ok: true, address: { port: 41234 } }),
@@ -19,8 +21,11 @@ vi.mock('../../src/renderer/src/utils/cadreSyncBridge.js', () => ({
   cadreSyncSetOutbox: async () => ({ ok: true }),
   cadreSyncAdvanceCursor: async () => ({ ok: true }),
   cadreSyncConflict: async () => ({ ok: false }),
-  cadreSyncResolveConflict: async () => ({ ok: true }),
+  cadreSyncResolveConflict: async (payload) => { resolveCalls.push(payload); return { ok: true } },
   cadreSyncApplyResult: async () => ({ ok: true }),
+  cadreSyncListAttachments: async () => ({ ok: true, body: { entries: [] } }),
+  cadreSyncGetAttachmentChunk: async () => ({ ok: false, body: {} }),
+  cadreSyncSetAttachments: async () => ({ ok: true }),
   onCadreSyncIncoming: () => () => {}
 }))
 
@@ -40,11 +45,13 @@ function mountCollab({ isMonitor = true, name = '机械2401班' } = {}) {
     students: [],
     attachments: [],
     logs: [],
+    talks: [{ id: 't1', content: '本机内容', revision: 1 }],
     markDirty: () => {}
   }
   const mutations = {
     outbox: () => [],
-    changeLog: () => []
+    changeLog: () => [],
+    updateRecord: vi.fn(async (input) => ({ ok: true, record: { ...input, revision: (input.expectedRevision || 0) + 1 } }))
   }
   state.mutations = mutations
   installElectronApi()
@@ -80,6 +87,34 @@ describe('CadreCollab 班内协作页', () => {
     await w.vm.$nextTick()
     expect(w.findAll('button[aria-label="怎么用"]').length).toBe(1)
     expect(w.findAll('button[aria-label="交接导出"]').length).toBe(1)
+    w.unmount()
+  })
+
+  it('R2-1：冲突台账显示双方值，保留本机/保留对方分别留痕', async () => {
+    conflictState = [{
+      id: 'c1', status: 'open', collection: 'talks', recordId: 't1', field: 'content',
+      local: { content: '本机内容' }, remote: { content: '对方内容' }
+    }]
+    resolveCalls.length = 0
+    const w = mountCollab()
+    await w.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(w.text()).toContain('有出入的记录')
+    expect(w.text()).toContain('本机内容')
+    expect(w.text()).toContain('对方内容')
+
+    const buttons = w.findAll('.collab__conflict-actions .el-button')
+    await buttons[0].trigger('click') // 保留本机
+    await w.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(resolveCalls.some(c => c.id === 'c1' && c.resolution === 'local')).toBe(true)
+
+    await buttons[1].trigger('click') // 保留对方
+    await w.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(resolveCalls.some(c => c.id === 'c1' && c.resolution === 'remote')).toBe(true)
+    const updates = state.mutations.updateRecord.mock.calls
+    expect(updates.some(u => u[0].collection === 'talks' && u[0].patch.content === '对方内容')).toBe(true)
     w.unmount()
   })
 })
