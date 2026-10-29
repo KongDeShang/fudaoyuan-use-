@@ -8,7 +8,7 @@
 
 
 const electron = require('electron')
-const { app, BrowserWindow, shell, dialog, session } = electron
+const { app, BrowserWindow, shell, dialog, session, crashReporter } = electron
 /** @type {any} */
 const ipcMain = electron.ipcMain
 /** @type {any} */
@@ -27,6 +27,7 @@ const { registerBackupArchiveIpc } = require('./backupArchive')
 const { registerClassArchiveIpc } = require('./classArchiveIpc')
 const { registerClassPackageIpc } = require('./cadre/classPackageIpc')
 const { registerCadreSyncIpc } = require('./cadre/syncIpc')
+const { isPermissionAllowed } = require('./permissionPolicy')
 /** D-3：班内同步控制器（whenReady 里注册，退出时在主进程收口）。 */
 let cadreSyncController = /** @type {any} */ (null)
 const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
@@ -260,6 +261,26 @@ function registerIpc() {
   // **同一份实现**，验的是真的路径闸门与真的删除循环，而不是一份抄来的副本。
   const diagnostics = createDiagnostics({ userDataDir: app.getPath('userData') })
   registerDiagnosticsIpc({ ipcMain, kit: diagnostics, assertTrusted })
+  // G-8：默认拒绝摄像头/麦克风/定位/通知等所有权限，只放行明确的剪贴板读取。
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    const allowed = isPermissionAllowed(permission)
+    if (!allowed) {
+      diagnostics.recordEvent({ feature: 'security', type: 'permission-denied', permission: String(permission || '') })
+    }
+    callback(allowed)
+  })
+  // G-8：本地 minidump 崩溃记录；不上传、不依赖外网。
+  try {
+    crashReporter.start({
+      productName: PRODUCT_CONFIG.productName,
+      companyName: 'edu-workbench',
+      submitURL: '',
+      uploadToServer: false,
+      ignoreSystemCrashHandler: true
+    })
+  } catch (_) {
+    // 某些受限环境可能不支持 crashReporter；崩溃报告失败不阻塞启动。
+  }
   // B5-1：启动后开始轻量内存采样（进诊断日志，不阻塞退出）。
   startPerfSampler(diagnostics.recordEvent).start()
 
@@ -313,15 +334,17 @@ function registerIpc() {
   })
 
   // 班内局域网增量同步（ADR-011）：网络/密钥/游标在主进程，数据应用经渲染层 mutation。
-  // 只在班委端被调用；注册本身是幂等的，辅导员端不会绑任何端口。
-  const cadreSync = registerCadreSyncIpc({
-    ipcMain,
-    assertTrusted,
-    getWindow: () => mainWindow,
-    userDataDir: app.getPath('userData'),
-    recordEvent: diagnostics.recordEvent
-  })
-  cadreSyncController = cadreSync
+  // G-8：辅导员端不注册班委同步 IPC，攻击面随 edition 收紧。
+  if (PRODUCT_CONFIG.edition === 'cadre') {
+    const cadreSync = registerCadreSyncIpc({
+      ipcMain,
+      assertTrusted,
+      getWindow: () => mainWindow,
+      userDataDir: app.getPath('userData'),
+      recordEvent: diagnostics.recordEvent
+    })
+    cadreSyncController = cadreSync
+  }
 
   // 更新前备份的过期清理（批次六 · 8a）：清掉"版本确实换过、且已超过 7 天"的旧份。
   // 放在启动时做，是因为只有这时才拿得到"现在跑的是哪一版"这个事实 ——
