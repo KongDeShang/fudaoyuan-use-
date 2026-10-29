@@ -99,7 +99,10 @@ function conflictFields(local, remote, base) {
 }
 
 /**
- * 冲突裁定：班内以班长（monitor）为准；非班长设备间按时间戳较新者为准。
+ * 冲突裁定：班内以班长（monitor）为准；非班长设备之间一律交人工/班长裁定。
+ *
+ * ADR-0015 起禁止用本机时间戳在非班长设备之间静默选胜者：两台设备时钟不一致时，
+ * 时间戳并不能证明谁的业务事实更新，而且失败方会被无痕覆盖。
  * @param {{isMonitor:boolean}} localPeer 本地设备身份
  * @param {{isMonitor:boolean}} remotePeer 远端设备身份
  * @param {Record<string, any>} local 本地记录
@@ -109,9 +112,6 @@ function conflictFields(local, remote, base) {
 function resolveConflict(localPeer, remotePeer, local, remote) {
   if (localPeer.isMonitor) return 'local'
   if (remotePeer.isMonitor) return 'remote'
-  const lt = String(local && local.timestamp || local && local._updatedAt || '')
-  const rt = String(remote && remote.timestamp || remote && remote._updatedAt || '')
-  if (lt && rt && lt !== rt) return lt > rt ? 'local' : 'remote'
   return 'conflict'
 }
 

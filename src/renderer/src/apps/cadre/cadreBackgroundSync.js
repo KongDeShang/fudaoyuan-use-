@@ -9,6 +9,7 @@ import { cadreSyncInit, cadreSyncStart, cadreSyncStatus } from '../../utils/cadr
 import {
   DEFAULT_CADRE_SYNC_PORT, isCadreSyncCycleActive, runCadreSyncCycle
 } from './cadreSyncCycle'
+import { beginSyncAttempt, completeSync, failSync, updateSyncSignal } from './syncStatusSignal'
 
 const defaultDeps = {
   init: cadreSyncInit,
@@ -48,6 +49,7 @@ export function createCadreBackgroundSync({
     }
     if (running) return { ok: false, skipped: true, reason: '同步进行中' }
     running = true
+    beginSyncAttempt()
     try {
       const initialized = await deps.init({
         deviceId: String(deviceId() || ''),
@@ -56,16 +58,35 @@ export function createCadreBackgroundSync({
         isMonitor: current.isMonitor === true,
         isDemo: current.source === 'demo'
       })
-      if (!initialized?.ok) return { ok: false, reason: initialized?.reason || '同步运行环境初始化失败' }
+      if (!initialized?.ok) {
+        const reason = initialized?.reason || '同步运行环境初始化失败'
+        failSync(reason)
+        return { ok: false, reason }
+      }
       let started = await deps.start({ port: DEFAULT_CADRE_SYNC_PORT })
       if (!started?.ok) started = await deps.start({ port: 0 })
-      if (!started?.ok) return { ok: false, reason: started?.reason || '同步服务启动失败' }
+      if (!started?.ok) {
+        const reason = started?.reason || '同步服务启动失败'
+        failSync(reason)
+        return { ok: false, reason }
+      }
       const currentStatus = await deps.status()
       if (!currentStatus?.ok || !currentStatus.status?.hub?.deviceId) {
-        return { ok: false, skipped: true, reason: '尚未加入班长电脑' }
+        const reason = '尚未加入班长电脑'
+        failSync(reason, { monitorOffline: true })
+        return { ok: false, skipped: true, reason }
       }
+      const pending = typeof store.mutations?.outbox === 'function'
+        ? store.mutations.outbox().length
+        : 0
+      updateSyncSignal(currentStatus.status, pending, {
+        isMonitor: current.isMonitor === true,
+        monitorOnline: true
+      })
       if (isCadreSyncCycleActive(String(deviceId() || ''))) {
-        return { ok: false, skipped: true, reason: '同步进行中' }
+        const reason = '同步进行中'
+        failSync(reason)
+        return { ok: false, skipped: true, reason }
       }
       const result = await deps.runCycle({
         store,
@@ -73,9 +94,23 @@ export function createCadreBackgroundSync({
         isMonitor: current.isMonitor === true
       })
       onResult?.(result)
+      if (result?.ok) {
+        completeSync(result, {
+          isMonitor: current.isMonitor === true,
+          remoteHead: result.monitorHead,
+          remoteBusy: result.monitorBusy
+        })
+      } else {
+        const reason = String(result?.reason || '同步失败')
+        failSync(reason, {
+          monitorOffline: !current.isMonitor && /班长|连接|没回应|超时|offline/i.test(reason)
+        })
+      }
       return result
     } catch (error) {
-      return { ok: false, reason: (error && error.message) || String(error) }
+      const reason = (error && error.message) || String(error)
+      failSync(reason, { monitorOffline: !current?.isMonitor })
+      return { ok: false, reason }
     } finally {
       running = false
     }

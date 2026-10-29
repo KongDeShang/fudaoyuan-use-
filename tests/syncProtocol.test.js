@@ -34,12 +34,12 @@ describe('同步协议纯核心', () => {
     expect(conflictFields(local2, remote2, base)).toEqual(['name'])
   })
 
-  it('班长裁定：班长胜；无班长时按时间戳较新者；都不行进人工冲突', () => {
+  it('班长裁定：班长胜；非班长之间一律进人工冲突', () => {
     const local = { timestamp: '2026-01-02', value: 1 }
     const remote = { timestamp: '2026-01-03', value: 2 }
     expect(resolveConflict({ isMonitor: true }, { isMonitor: false }, local, remote)).toBe('local')
     expect(resolveConflict({ isMonitor: false }, { isMonitor: true }, local, remote)).toBe('remote')
-    expect(resolveConflict({ isMonitor: false }, { isMonitor: false }, local, remote)).toBe('remote')
+    expect(resolveConflict({ isMonitor: false }, { isMonitor: false }, local, remote)).toBe('conflict')
     expect(resolveConflict({ isMonitor: false }, { isMonitor: false }, { value: 1 }, { value: 2 })).toBe('conflict')
   })
 })

@@ -29,7 +29,7 @@ describe('C-9 协作文案口语化守卫', () => {
   it('顶栏芯片与首页交接卡也用新词', () => {
     const chip = read('components/layout/CadreSyncChip.vue')
     expect(chip).toContain('班内协作')
-    expect(chip).toContain('待处理')
+    expect(chip).toContain('待班长确认')
     const home = read('views/Home.vue')
     expect(home).toContain('班内协作')
     expect(home).toContain('处待处理')

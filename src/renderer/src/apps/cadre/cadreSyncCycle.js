@@ -18,7 +18,7 @@ import { manifestOf, primaryOwner } from './syncAttachments'
 import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDownloadBlob, cadreSyncListAttachments,
   cadreSyncDownloadSmallBlobs, cadreSyncPrune, cadreSyncPull, cadreSyncPush,
-  cadreSyncResolveConflict, cadreSyncSetAttachments, cadreSyncStatus, cadreSyncUploadBlob,
+  cadreSyncHello, cadreSyncResolveConflict, cadreSyncSetAttachments, cadreSyncStatus, cadreSyncUploadBlob,
   cadreSyncUploadSmallBlobs
 } from '../../utils/cadreSyncBridge'
 
@@ -26,6 +26,7 @@ export const DEFAULT_CADRE_SYNC_PORT = 41234
 
 const defaultDeps = {
   status: cadreSyncStatus,
+  hello: cadreSyncHello,
   setAttachments: cadreSyncSetAttachments,
   pull: cadreSyncPull,
   push: cadreSyncPush,
@@ -393,6 +394,19 @@ async function runCadreSyncCycleOnce({
     return { ok: false, reason: '先找到或加入班长电脑，再发起同步' }
   }
 
+  const greeted = await deps.hello({
+    host: selected.host,
+    port: selected.port,
+    deviceId,
+    classId: String(current.status.classId || ''),
+    protocolVersion: 1
+  })
+  if (!greeted.ok || !greeted.body) {
+    return { ok: false, reason: greeted.reason || greeted.body?.reason || '班长电脑没有回应' }
+  }
+  const monitorHead = greeted.body.head || null
+  const monitorBusy = greeted.body.activity?.active === true
+
   let cursors = current.status.cursors || {}
   let pulled = 0
   for (let page = 0; page < 100; page += 1) {
@@ -405,7 +419,7 @@ async function runCadreSyncCycleOnce({
       maxBytes: 512 * 1024
     })
     if (!response.ok || !Array.isArray(response.body?.operations)) {
-      return { ok: false, reason: response.reason || response.body?.reason || '拉取记录失败' }
+      return { ok: false, reason: response.reason || response.body?.reason || '拉取记录失败', monitorHead, monitorBusy }
     }
     if (response.body.operations.length) {
       const applied = await receiveIncomingOperations({
@@ -415,7 +429,7 @@ async function runCadreSyncCycleOnce({
         isMonitor,
         deps
       })
-      if (!applied.ok) return { ok: false, reason: applied.reason || '入站记录写入失败' }
+      if (!applied.ok) return { ok: false, reason: applied.reason || '入站记录写入失败', monitorHead, monitorBusy }
       pulled += response.body.operations.length
     }
     if (!response.body.hasMore) break
@@ -442,7 +456,7 @@ async function runCadreSyncCycleOnce({
       })
     }
     if (!response.ok || !Array.isArray(response.body?.ack)) {
-      return { ok: false, reason: response.reason || response.body?.reason || '推送记录失败', pulled, pushed }
+      return { ok: false, reason: response.reason || response.body?.reason || '推送记录失败', pulled, pushed, monitorHead, monitorBusy }
     }
     store.mutations?.markOutboxSynced?.(response.body.ack)
     pushed += response.body.ack.length
@@ -461,6 +475,8 @@ async function runCadreSyncCycleOnce({
     ...attachments,
     ok: attachments.ok !== false,
     targetDeviceId: selected.deviceId,
+    monitorHead,
+    monitorBusy,
     pulled,
     pushed
   }

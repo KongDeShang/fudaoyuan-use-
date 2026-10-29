@@ -24,6 +24,13 @@ function makeDeps(overrides = {}) {
         cursors: {}
       }
     })),
+    hello: vi.fn(async () => ({
+      ok: true,
+      body: {
+        head: { count: 0, updatedAt: '', lastOperationId: '' },
+        activity: { active: false }
+      }
+    })),
     setAttachments: vi.fn(async () => ({ ok: true })),
     pull: vi.fn(async () => ({ ok: true, body: { operations: [], hasMore: false } })),
     push: vi.fn(async () => ({ ok: true, body: { ack: [] } })),

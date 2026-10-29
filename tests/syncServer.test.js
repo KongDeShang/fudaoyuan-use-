@@ -56,6 +56,21 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
     expect(res.body.peer.deviceId).toBe('hub')
   })
 
+  it('hello：同步协议主版本不兼容时明确拒绝', async () => {
+    const res = await routeRequest(deps(), {
+      method: 'POST',
+      url: '/hello',
+      body: { classId: 'cls_1', protocolVersion: 99 }
+    })
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({
+      ok: false,
+      protocolVersion: 1,
+      requestedProtocolVersion: 99
+    })
+    expect(res.body.reason).toContain('协议版本不兼容')
+  })
+
   it('v2 关闭时 hello 降级到 v1，批量端点返回 404 供旧链路回退', async () => {
     const d = deps({ getBlobTransferMode: () => 'off' })
     const helloResult = await routeRequest(d, { method: 'POST', url: '/hello', body: {} })

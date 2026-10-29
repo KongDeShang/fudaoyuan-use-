@@ -15,28 +15,10 @@ import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildPolicyCorpus, buildTokenIndex, searchPolicy } from '../src/renderer/src/utils/ai/policyIndex.js'
 import { hybridSearch } from '../src/renderer/src/utils/ai/hybridMerge.js'
+import { GOLDEN, POLICY_STORE as STORE } from '../tests/fixtures/retrievalGolden.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const EMBED_DIR = join(ROOT, 'resources', 'embeddings')
-
-// 与 tests/retrievalEval.test.js 的 GOLDEN 同源（保持两份一致，改动时同步改）。
-const STORE = {
-  policy: [
-    { id: 'p1', title: '家庭经济困难学生认定办法', category: '资助', summary: 'A 等为特别困难', content: '家庭经济困难可申请助学金，按 A/B/C 三等认定，建档立卡学生优先。' },
-    { id: 'p2', title: '评优评奖实施细则', category: '评优', summary: '综合测评前 30% 可参评', content: '学年综合测评成绩前 30% 的学生可申请评优，不得有处分记录。' },
-    { id: 'p3', title: '学业预警与帮扶办法', category: '学业', summary: '挂科 2 门进入预警', content: '一学期不及格课程达 2 门进入学业预警，安排学业帮扶与谈话。' },
-    { id: 'p4', title: '考勤管理规定', category: '考勤', summary: '连续缺勤 3 次约谈', content: '连续缺勤 3 次由辅导员约谈，5 次报学院处理。' },
-    { id: 'p5', title: '心理危机干预预案', category: '心理', summary: '高危立即报告', content: '发现自残、自杀等危机信号，立即报告并启动心理危机干预。' }
-  ]
-}
-
-const GOLDEN = [
-  { query: '家庭困难能申请什么资助', expect: 'policy:p1' },
-  { query: '挂科几门会学业预警', expect: 'policy:p3' },
-  { query: '连续缺勤怎么处理', expect: 'policy:p4' },
-  { query: '学生有自残倾向怎么办', expect: 'policy:p5' },
-  { query: '评优有什么条件', expect: 'policy:p2' }
-]
 
 function l2Normalize(vec) {
   let sum = 0

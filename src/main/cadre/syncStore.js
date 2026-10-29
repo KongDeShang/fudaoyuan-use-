@@ -328,6 +328,19 @@ function createSyncStore(options = {}) {
     return { operations, hasMore, pageBytes: bytes }
   }
 
+  /**
+   * 班级同步头：给 `/hello` 和 UI 提供可比较的正式水位摘要。
+   * 只暴露条数、最后应用时间和最后操作 ID，不暴露业务内容。
+   */
+  function getHead() {
+    const last = state.operations.length ? state.operations[state.operations.length - 1] : null
+    return {
+      count: state.operations.length,
+      updatedAt: last ? String(last.appliedAt || '') : '',
+      lastOperationId: last ? String(last.operationId || '') : ''
+    }
+  }
+
   /** @param {any} value */
   function cursorSequence(value) {
     if (value && typeof value === 'object') return Number(value.sequence) || 0
@@ -390,6 +403,7 @@ function createSyncStore(options = {}) {
     appendOperations,
     operationsSince,
     operationsSincePage,
+    getHead,
     pruneOperations
   }
 }

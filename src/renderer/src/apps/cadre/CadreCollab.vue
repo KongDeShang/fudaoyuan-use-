@@ -359,7 +359,9 @@ import { useCadreWorkspace } from './cadreWorkspace'
 import CollabConflictLedger from './CollabConflictLedger.vue'
 import { useCadreIdentity } from './cadreIdentity'
 import { ensureSyncIncoming } from './syncIncomingService'
-import { updateSyncSignal } from './syncStatusSignal'
+import {
+  beginSyncAttempt, completeSync, failSync, recordDiscoveredPeers, recordMonitorHello, updateSyncSignal
+} from './syncStatusSignal'
 import { buildWireOperations } from './cadreSync'
 import {
   cadreSyncDiagnostics, cadreSyncDiscover, cadreSyncGeneratePairCode,
@@ -666,7 +668,7 @@ async function refreshStatus() {
   if (result.ok && result.status) {
     status.value = result.status
     localPort.value = Number(result.status.address?.port) || 0
-    updateSyncSignal(result.status, pendingCount.value)
+    updateSyncSignal(result.status, pendingCount.value, { isMonitor: isMonitor.value })
   }
 }
 
@@ -682,6 +684,7 @@ async function syncNow(peer, options = {}) {
     return
   }
   syncing.value = true
+  beginSyncAttempt()
   try {
     await refreshOutbox()
     const result = await runCadreSyncCycle({
@@ -702,8 +705,16 @@ async function syncNow(peer, options = {}) {
           ? result.reason
           : `同步没完成：${result.reason || '对方没回应'}。可以点「连接自检」看卡在哪一步`)
       }
+      failSync(String(result.reason || '同步失败'), {
+        monitorOffline: /班长|连接|没回应|超时|offline/i.test(String(result.reason || ''))
+      })
       return
     }
+    completeSync(result, {
+      isMonitor: isMonitor.value,
+      remoteHead: result.monitorHead,
+      remoteBusy: result.monitorBusy
+    })
     recordSyncTrace('sync', `完成：收 ${result.pulled} 送 ${result.pushed} 附件收 ${result.downloaded || 0} 发 ${result.uploaded || 0}` + (result.failed ? ` 失败 ${result.failed}` : ''))
     if (!quiet) {
       ElMessage.success(
@@ -714,6 +725,10 @@ async function syncNow(peer, options = {}) {
         + (result.failed ? `，${result.failed} 个附件未完成` : '')
       )
     }
+  } catch (error) {
+    const reason = (error && error.message) || String(error)
+    failSync(reason, { monitorOffline: true })
+    if (!quiet) ElMessage.error('同步没完成：' + reason)
   } finally {
     syncing.value = false
     attachmentProgress.value = null
@@ -742,6 +757,7 @@ async function discover(quiet = false) {
   try {
     const result = await cadreSyncDiscover({ httpPort: localPort.value })
     peers.value = result.ok ? (result.peers || []) : []
+    recordDiscoveredPeers(peers.value)
     if (!quiet) {
       recordSyncTrace('discover', `发现 ${peers.value.length} 台同班电脑`)
       if (peers.value.length) ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
@@ -773,6 +789,7 @@ async function joinManual() {
       return
     }
     const hubClassId = String(greeted.body?.classId || '')
+    recordMonitorHello(greeted.body)
     if (!hubClassId) return ElMessage.error('班长电脑还没有绑定班级')
     const paired = await cadreSyncPair({
       host, port: port || 41234, deviceId: deviceId.value, classId: hubClassId,

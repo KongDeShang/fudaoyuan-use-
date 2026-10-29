@@ -58,6 +58,8 @@ function createSyncRuntime(options) {
   /** @type {any} */
   let server = null
   let running = false
+  /** 正在处理的入站同步请求数：只用于状态可见性，不参与权限判断。 */
+  let activeSyncRequests = 0
   /** D-3：最近一次 listen 到的地址（stop 后仍可展示给渲染层）。 */
   let lastAddress = /** @type {any} */ (null)
 
@@ -208,23 +210,30 @@ function createSyncRuntime(options) {
   /** `/push` 依赖：应用成功后进日志、再推进对端游标；失败不落日志不推游标（可重试）。 */
   /** @param {any[]} operations @param {string} sourceDeviceId */
   async function applyAndAck(operations, sourceDeviceId) {
-    const result = await applyOperations(operations, sourceDeviceId)
-    if (result && result.ok !== false) {
-      store.appendOperations(operations, sourceDeviceId)
-      let maxSeq = 0
-      for (const op of operations) {
-        const sequence = Number(op && op.sequence) || 0
-        if (sequence > maxSeq) maxSeq = sequence
+    activeSyncRequests += 1
+    try {
+      const result = await applyOperations(operations, sourceDeviceId)
+      if (result && result.ok !== false) {
+        store.appendOperations(operations, sourceDeviceId)
+        let maxSeq = 0
+        for (const op of operations) {
+          const sequence = Number(op && op.sequence) || 0
+          if (sequence > maxSeq) maxSeq = sequence
+        }
+        if (maxSeq > 0) store.advanceCursor(sourceDeviceId, maxSeq)
       }
-      if (maxSeq > 0) store.advanceCursor(sourceDeviceId, maxSeq)
+      return result
+    } finally {
+      activeSyncRequests = Math.max(0, activeSyncRequests - 1)
     }
-    return result
   }
 
   function serverDeps() {
     return {
       getIdentity,
       getClassId,
+      getHead: () => store.getHead(),
+      getActivity: () => ({ active: activeSyncRequests > 0 }),
       pair,
       authorize: auth,
       getSessionToken: (/** @type {string} */ deviceId) => {
@@ -290,6 +299,8 @@ function createSyncRuntime(options) {
       capabilities: transfer.capabilities,
       identity: getIdentity(),
       classId: getClassId(),
+      head: store.getHead(),
+      activity: { active: activeSyncRequests > 0 },
       hasPairCode: !!pairCode && Date.now() <= pairExpiresAt,
       sessions: store.listSessions().map(({ token, ...rest }) => rest),
       conflicts: store.listConflicts(),

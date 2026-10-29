@@ -13,7 +13,7 @@
     :title="title"
     @click="router.push('/cadre-collab')"
   >
-    <el-icon :size="14" aria-hidden="true"><component :is="syncSignal.running ? 'Connection' : 'Refresh'" /></el-icon>
+    <el-icon :size="14" aria-hidden="true"><component :is="syncSignal.inFlight || syncSignal.running ? 'Connection' : 'Refresh'" /></el-icon>
     <span>{{ label }}</span>
   </button>
 </template>
@@ -21,21 +21,20 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { syncSignal } from '../../apps/cadre/syncStatusSignal'
+import { shortSyncTime, syncSignal, syncStatusLabel } from '../../apps/cadre/syncStatusSignal'
 
 const router = useRouter()
 
-const label = computed(() => {
-  if (!syncSignal.running) return '协作未开启'
-  const parts = []
-  if (syncSignal.pending) parts.push(`${syncSignal.pending} 待同步`)
-  if (syncSignal.conflicts) parts.push(`${syncSignal.conflicts} 待处理`)
-  return parts.length ? parts.join(' · ') : '已同步'
-})
+const label = computed(() => syncStatusLabel(syncSignal))
 
 const title = computed(() => {
   const portText = syncSignal.port ? `本机地址端口 ${syncSignal.port}` : '本机地址端口未知'
-  return `班内协作：${label.value}（${portText}）`
+  const last = shortSyncTime(syncSignal.lastSuccessAt)
+  const lines = [`班内协作：${label.value}`, portText]
+  if (last) lines.push(`上次成功 ${last}`)
+  if (syncSignal.pending) lines.push(`待班长确认 ${syncSignal.pending} 条`)
+  if (syncSignal.error) lines.push(syncSignal.error)
+  return lines.join(' · ')
 })
 </script>
 

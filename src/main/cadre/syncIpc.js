@@ -228,7 +228,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
       port: Number((payload && payload.port) || 0),
       payload: {
         deviceId: String((payload && payload.deviceId) || ''),
-        classId: String((payload && payload.classId) || '')
+        classId: String((payload && payload.classId) || ''),
+        protocolVersion: Number(payload && payload.protocolVersion) || 1
       }
     })
     logEvent({ operation: 'hello', level: result.ok ? 'info' : 'warn', message: result.ok ? `已连接中枢 ${(result.body && result.body.peer && result.body.peer.deviceId) || '?'}` : (result.reason || '连接失败') })

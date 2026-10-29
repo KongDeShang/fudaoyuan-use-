@@ -26,10 +26,18 @@ const { createBlobChunkHandler, createBlobUploadHandlers } = require('./syncBlob
 const MAX_BINARY_UPLOAD_BYTES = 4 * 1024 * 1024 + 4096
 const MAX_SMALL_BLOB_BYTES = 256 * 1024
 const MAX_SMALL_BLOB_ITEMS = 200
+const CORE_PROTOCOL_VERSION = 1
 
 /** @param {any} v @returns {string} */
 function text(v) {
   return String(v == null ? '' : v)
+}
+
+/** @param {any} value */
+function protocolMajor(value) {
+  const raw = String(value == null ? '' : value).trim()
+  const major = Number.parseInt(raw.split('.')[0], 10)
+  return Number.isFinite(major) ? major : 0
 }
 
 /**
@@ -38,6 +46,8 @@ function text(v) {
  * @param {{
  *   getIdentity: ()=> {deviceId:string, name?:string, isMonitor?:boolean},
  *   getClassId: ()=> string|null,
+ *   getHead?: ()=> {count:number, updatedAt:string, lastOperationId:string},
+ *   getActivity?: ()=> {active:boolean},
  *   pair: (body:any)=> Promise<any>|any,
  *   authorize: (body:any)=> Promise<any>|any,
  *   getSessionToken: (deviceId:string)=> string|null,
@@ -77,6 +87,19 @@ async function routeRequest(deps, req) {
     if (body.classId && classId && body.classId !== classId) {
       return { status: 409, body: { ok: false, reason: '不同班级，拒绝连接' } }
     }
+    // 缺省视作 v1，兼容旧客户端；明确带主版本时只接受相同主版本。
+    const requestedProtocol = body.protocolVersion == null ? 1 : body.protocolVersion
+    if (protocolMajor(requestedProtocol) !== CORE_PROTOCOL_VERSION) {
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          reason: '同步协议版本不兼容，请先更新另一台电脑',
+          protocolVersion: CORE_PROTOCOL_VERSION,
+          requestedProtocolVersion: requestedProtocol
+        }
+      }
+    }
     const peer = deps.getIdentity()
     const capabilities = blobTransferCapabilities(transferMode)
     return {
@@ -84,7 +107,10 @@ async function routeRequest(deps, req) {
       body: {
         ok: true,
         peer,
+        protocolVersion: CORE_PROTOCOL_VERSION,
         classId: classId || null,
+        head: typeof deps.getHead === 'function' ? deps.getHead() : null,
+        activity: typeof deps.getActivity === 'function' ? deps.getActivity() : { active: false },
         blobTransferMode: capabilities.mode,
         protocolVersions: capabilities.protocolVersions,
         blobProtocol: capabilities.blobProtocol,
@@ -488,4 +514,4 @@ function createSyncServer(options) {
   }
 }
 
-module.exports = { routeRequest, readJsonBody, readRawBody, createSyncServer }
+module.exports = { routeRequest, readJsonBody, readRawBody, createSyncServer, CORE_PROTOCOL_VERSION }
