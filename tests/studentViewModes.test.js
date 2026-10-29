@@ -37,7 +37,7 @@ describe('学生页：名单优先、卡片可选', () => {
     expect(students).toContain('const studentFilterChips = computed')
     expect(students).toContain('@remove="removeStudentFilter"')
     expect(students).toContain('clearStudentFilters')
-    expect(students).toContain('筛选\n                <span v-if="studentFilterCount"')
+    expect(students).toMatch(/筛选\r?\n\s+<span v-if="studentFilterCount"/)
     expect(students).not.toContain('class="view-filters"')
   })
 })
