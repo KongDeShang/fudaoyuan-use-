@@ -11,7 +11,7 @@
         <el-option v-for="m in MODULES" :key="m" :label="m" :value="m" />
       </el-select>
       <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" />
-      <el-button type="primary" :disabled="!canExport" @click="doExport">导出 .ewclass</el-button>
+      <el-button type="primary" :loading="exporting" :disabled="!canExport" @click="doExport">导出 .ewclass</el-button>
     </div>
     <div v-if="mode === 'single'" class="cadre-export__records">
       <div class="cadre-export__records-title">勾选记录（不勾 = 导出该模块全部）</div>
@@ -34,6 +34,7 @@ import { useCadreWorkspace } from './cadreWorkspace'
 import { saveClassPackage, readAttachmentFile } from '../../utils/ebridge'
 import { uid, today } from '../../utils/dates'
 import { encryptBackup } from '../../utils/crypto'
+import { withBusy } from '../../utils/busyFeedback'
 
 const MODULES = ['students', 'talks', 'attendance', 'leave', 'dorm', 'psych', 'discipline', 'finance', 'honor']
 const store = useAppStore()
@@ -135,69 +136,73 @@ async function doExport() {
       } catch (_) {
         return
       }
+    }
+    // 口令确认之后的「加密 + 读附件字节 + 落包」可能要好一会——统一进行中反馈（A-4）。
+    const result = await withBusy(async () => {
       for (const key of sensitiveModules) {
         modules[key] = await encryptBackup(modules[key], password)
       }
-    }
-    // X-1：材料附件真的随包走——按导出范围收集元数据并读出字节。
-    const exportedModules = new Set(Object.keys(modules))
-    const selected = new Set(selectedIds.value.map(String))
-    const attachmentItems = []
-    const attachmentBytes = {}
-    let missingFiles = 0
-    for (const meta of (store.attachments || [])) {
-      if (!meta || meta.deletedAt || !meta.sha256 || !meta.storedName) continue
-      if (!exportedModules.has(meta.ownerType)) continue
-      // 单模块勾选模式下，附件必须属于被勾选的记录。
-      if (mode.value === 'single' && selected.size && !(meta.ownerType === module.value && selected.has(String(meta.ownerId)))) continue
-      const read = await readAttachmentFile({
-        storedName: meta.storedName,
-        fileId: meta.id,
-        name: meta.name,
-        sha256: meta.sha256
-      })
-      if (!read.ok || !read.data) {
-        missingFiles += 1
-        continue
+      // X-1：材料附件真的随包走——按导出范围收集元数据并读出字节。
+      const exportedModules = new Set(Object.keys(modules))
+      const selected = new Set(selectedIds.value.map(String))
+      const attachmentItems = []
+      const attachmentBytes = {}
+      let missingFiles = 0
+      for (const meta of (store.attachments || [])) {
+        if (!meta || meta.deletedAt || !meta.sha256 || !meta.storedName) continue
+        if (!exportedModules.has(meta.ownerType)) continue
+        // 单模块勾选模式下，附件必须属于被勾选的记录。
+        if (mode.value === 'single' && selected.size && !(meta.ownerType === module.value && selected.has(String(meta.ownerId)))) continue
+        const read = await readAttachmentFile({
+          storedName: meta.storedName,
+          fileId: meta.id,
+          name: meta.name,
+          sha256: meta.sha256
+        })
+        if (!read.ok || !read.data) {
+          missingFiles += 1
+          continue
+        }
+        attachmentItems.push({
+          name: meta.name,
+          sha256: meta.sha256,
+          size: Number(read.size ?? meta.bytes) || 0,
+          ownerType: String(meta.ownerType || ''),
+          ownerId: String(meta.ownerId || ''),
+          category: String(meta.category || 'other'),
+          sensitive: meta.sensitive === true
+        })
+        attachmentBytes[meta.sha256] = { name: meta.name, data: read.data }
       }
-      attachmentItems.push({
-        name: meta.name,
-        sha256: meta.sha256,
-        size: Number(read.size ?? meta.bytes) || 0,
-        ownerType: String(meta.ownerType || ''),
-        ownerId: String(meta.ownerId || ''),
-        category: String(meta.category || 'other'),
-        sensitive: meta.sensitive === true
-      })
-      attachmentBytes[meta.sha256] = { name: meta.name, data: read.data }
-    }
 
-    const manifest = {
-      schemaVersion: 1,
-      packageId: uid('pkg'),
-      classId,
-      sourceDevice: '本机',
-      exportedBy: store.settings?.userName || '本机用户',
-      exportedAt: new Date().toISOString(),
-      timeRange: { from: range.value?.[0] || '', to: range.value?.[1] || '' },
-      moduleList: Object.keys(modules),
-      recordCounts,
-      recordIds: mode.value === 'single' && selectedIds.value.length
-        ? { [module.value]: selectedIds.value }
-        : {},
-      attachments: attachmentItems,
-      encrypted: sensitiveModules.length > 0,
-      sensitiveModules
-    }
-    const result = await saveClassPackage({
-      fileName: `${workspace.value.name}_${today()}.ewclass`,
-      manifest,
-      modules,
-      attachments: attachmentBytes
-    })
-    if (!result.ok) ElMessage.error(result.error || '导出失败')
-    else if (missingFiles) ElMessage.warning(`已导出：${result.path}（${missingFiles} 个附件文件缺失，未随包）`)
-    else ElMessage.success(`已导出：${result.path}`)
+      const manifest = {
+        schemaVersion: 1,
+        packageId: uid('pkg'),
+        classId,
+        sourceDevice: '本机',
+        exportedBy: store.settings?.userName || '本机用户',
+        exportedAt: new Date().toISOString(),
+        timeRange: { from: range.value?.[0] || '', to: range.value?.[1] || '' },
+        moduleList: Object.keys(modules),
+        recordCounts,
+        recordIds: mode.value === 'single' && selectedIds.value.length
+          ? { [module.value]: selectedIds.value }
+          : {},
+        attachments: attachmentItems,
+        encrypted: sensitiveModules.length > 0,
+        sensitiveModules
+      }
+      const saved = await saveClassPackage({
+        fileName: `${workspace.value.name}_${today()}.ewclass`,
+        manifest,
+        modules,
+        attachments: attachmentBytes
+      })
+      return { saved, missingFiles }
+    }, { text: '正在打包交接文件…' })
+    if (!result.saved.ok) ElMessage.error(result.saved.error || '导出失败')
+    else if (result.missingFiles) ElMessage.warning(`已导出：${result.saved.path}（${result.missingFiles} 个附件文件缺失，未随包）`)
+    else ElMessage.success(`已导出：${result.saved.path}`)
   } catch (error) {
     ElMessage.error(error?.message || '导出失败，请重试')
   } finally {
