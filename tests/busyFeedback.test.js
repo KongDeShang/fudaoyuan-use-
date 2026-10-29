@@ -37,4 +37,10 @@ describe('withBusy 接线（源码守卫）', () => {
     expect(read('src/renderer/src/components/import/ImportDialog.vue')).toContain("withBusy(() => readTable(file)")
     expect(read('src/renderer/src/views/Students.vue')).toContain("withBusy(\n      () => exportPrintPDF(")
   })
+
+  it('交接包导出与诊断导出也走统一反馈（A-4）', () => {
+    expect(read('src/renderer/src/apps/cadre/CadreExportCenter.vue')).toContain("await withBusy(async () => {")
+    expect(read('src/renderer/src/apps/cadre/CadreExportCenter.vue')).toContain(":loading=\"exporting\"")
+    expect(read('src/renderer/src/views/Settings.vue')).toContain("withBusy(() => exportDiagnostics(")
+  })
 })

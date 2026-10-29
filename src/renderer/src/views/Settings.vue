@@ -94,6 +94,7 @@ import NetPanel from '../components/settings/NetPanel.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { exportBackupFlow, importBackupFlow, exportArchiveFlow, importArchiveFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
+import { withBusy } from '../utils/busyFeedback'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, peekMigrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
@@ -1228,13 +1229,13 @@ async function exportDiagnosticsInfo() {
   try {
     const counts = {}
     for (const [k, v] of Object.entries(dataStats.value)) counts[k] = v
-    const r = await exportDiagnostics({
+    const r = await withBusy(() => exportDiagnostics({
       version: appVersion.value,
       route: route.path,
       storage: storageStatus.value,
       counts,
       errors: getRuntimeErrors()
-    })
+    }), { text: '正在整理诊断信息…' })
     if (!r?.ok) {
       ElMessage.error(`导出失败：${r?.error || '非桌面端环境'}`)
       return
