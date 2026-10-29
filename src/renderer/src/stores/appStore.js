@@ -77,7 +77,7 @@ export const useAppStore = defineStore('app', () => {
   })
   const {
     markDirty, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart,
-    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption
+    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption, resetDataEncryption
   } = lifecycle
 
   const studentSlice = createStudentSlice({ students, alumni, markDirty })
@@ -138,7 +138,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore, retryMigration,
-    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption,
+    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption, resetDataEncryption,
     getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, restoreBatchEntry, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,

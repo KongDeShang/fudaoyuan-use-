@@ -1,4 +1,4 @@
-﻿// @ts-check
+// @ts-check
 import { migrateLoadedData } from '../utils/dataMigration'
 import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
 import { pruneLogs } from '../utils/operationLog'
@@ -310,6 +310,23 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
   }
 
   /**
+   * 忘记口令时的「重置加密」（ADR-014 §2）：无法解开 DEK → 受保护集合的密文
+   * 等同不可读，按明示后果**清空**；删 vault、回到未加密状态。
+   * 调用方必须先做 danger 确认（清空范围必须让用户看见）。
+   */
+  async function resetDataEncryption() {
+    persistence.setEncryptionSession(null)
+    refs.cryptoVault.value = {}
+    for (const part of STATIC_SENSITIVE_COLLECTIONS) {
+      if (Array.isArray(refs[part]?.value)) refs[part].value = []
+      else if (refs[part]?.value) refs[part].value = []
+    }
+    for (const part of [...STATIC_SENSITIVE_COLLECTIONS, 'cryptoVault']) markDirty(part)
+    await flushNow({ strict: true })
+    return { ok: true }
+  }
+
+  /**
    * 改口令：重包裹 DEK（不重加密数据），新 vault 落盘。
    * @param {string} newPassphrase
    */
@@ -387,6 +404,6 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
 
   return {
     markDirty, markRestored, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart,
-    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption
+    enableDataEncryption, disableDataEncryption, changeDataPassphrase, verifyDataPassphrase, unlockDataEncryption, resetDataEncryption
   }
 }

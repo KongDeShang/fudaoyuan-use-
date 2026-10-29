@@ -27,7 +27,7 @@ import { isElectron, exportBackupNative, importBackupNative,
   commitBackupArchiveNative, discardBackupArchiveNative } from './ebridge'
 import { toDateStr } from './dates'
 import { readableIpcError } from './ipcError'
-import { STATIC_SENSITIVE_COLLECTIONS } from './staticCrypto'
+import { STATIC_SENSITIVE_COLLECTIONS, isStaticVault, unlockStaticVault } from './staticCrypto'
 import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
@@ -405,6 +405,21 @@ export async function exportArchiveFlow(store) {
     return { ok: false, error: '非 Electron 环境' }
   }
   const payload = buildBackupPayload(store)
+  // B-2（ADR-014 §3）：静态加密启用时，备份里会带上 vault 信封——恢复时除了
+  // 这份 ZIP 的口令，还要「数据口令」才能解锁数据。先提醒，别等换机才发现记不住。
+  const vaultEnabled = !!(payload.cryptoVault && payload.cryptoVault.__eduEnc)
+  if (vaultEnabled) {
+    try {
+      await ElMessageBox.confirm(
+        '本机已开启数据加密。这份备份会带上加密信封；将来在新电脑恢复时，除了本备份的口令，'
+        + '还需要你现在的「数据口令」才能解锁数据。请确认记得数据口令，再继续导出。',
+        '导出前提示',
+        { confirmButtonText: '记得，继续导出', cancelButtonText: '取消', type: 'warning' }
+      )
+    } catch (_) {
+      return { ok: false, canceled: true }
+    }
+  }
   // F1：完整备份默认加密（含学生隐私数据）。用户可选「不加密」。
   let password
   try {
@@ -470,6 +485,19 @@ export async function importArchiveFlow(store) {
   }
   const stagingId = picked.stagingId
   let applied = false
+  // B-4（ADR-014 §4）：恢复预检——带 vault 的备份先试解数据口令，口令不对就在
+  // 导入前拦住，绝不进入半导入状态。
+  let vaultPassphrase = ''
+  if (picked.data && picked.data.cryptoVault && isStaticVault(picked.data.cryptoVault)) {
+    try {
+      vaultPassphrase = await askPassword('这份备份包含加密数据。请输入当时设置的「数据口令」（与备份 ZIP 口令不同）以在恢复后继续加密。')
+      const trial = await unlockStaticVault(picked.data.cryptoVault, vaultPassphrase)
+      if (!trial || !trial.dek) throw new Error('口令不对')
+    } catch (err) {
+      ElMessage.error('数据口令不对：请换回正确口令重试；若确实忘记，可在「设置 → 数据加密」里重置加密（会清空受保护数据），或改用更早的明文备份恢复。')
+      return
+    }
+  }
   try {
     await ElMessageBox.confirm(buildImportReport(store, picked.data), '导入完整备份前请确认', {
       type: 'warning',
@@ -484,6 +512,10 @@ export async function importArchiveFlow(store) {
     }
     applied = true
     recordImport(store, result.stats)
+    // 预检已确认口令可用：恢复后立即用同一口令把会话解锁，数据直接回到加密态。
+    if (vaultPassphrase) {
+      await store.unlockDataEncryption(vaultPassphrase).catch(() => {})
+    }
     const committed = await commitBackupArchiveNative(stagingId)
     if (!committed || committed.ok === false) {
       ElMessage.warning('数据已恢复，但材料文件未能全部落位：' + (committed?.error || '请重试'))

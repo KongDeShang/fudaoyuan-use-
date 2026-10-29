@@ -67,7 +67,7 @@ export const COLLECTION_LABELS = {
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表',
   syncState: '本机变更流水', attachments: '记录材料',
-  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片', majorScores: '专业成绩'
+  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片', majorScores: '专业成绩', cryptoVault: '数据加密信封'
 }
 
 /** 取中文名，表里没有就退回键名
@@ -88,7 +88,8 @@ export const BACKUP_COLLECTIONS = [
 ]
 
 /** 对象型字段 */
-export const BACKUP_OBJECTS = ['settings', 'custom', 'seatPlan', 'syncState']
+// ADR-014：cryptoVault（口令包裹的 DEK 信封）随完整备份走——无口令不可读，换机恢复才能回到加密态。
+export const BACKUP_OBJECTS = ['settings', 'custom', 'seatPlan', 'syncState', 'cryptoVault']
 
 /**
  * 「库里到底有没有用户录进去的东西」—— 判断时只看这些集合。

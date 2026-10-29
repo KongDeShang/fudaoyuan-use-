@@ -43,7 +43,7 @@ export const DEMO_CLEARED_COLLECTIONS = [
   'majorScores'
 ]
 export const DEMO_GENERATED_OBJECTS = ['settings', 'seatPlan']
-export const DEMO_CLEARED_OBJECTS = ['custom', 'syncState']
+export const DEMO_CLEARED_OBJECTS = ['custom', 'syncState', 'cryptoVault'] // cryptoVault：演示工作区不带数据加密信封
 
 // 只在测试与自检里用得到，导出是为了让“划分成立”这件事可被断言
 export const DEMO_COLLECTION_PARTITION = {

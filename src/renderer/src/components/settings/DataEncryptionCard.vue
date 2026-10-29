@@ -26,6 +26,7 @@
       <div class="enc-actions">
         <el-button :loading="busy" @click="changePass">修改口令</el-button>
         <el-button type="danger" plain :loading="busy" @click="disable">关闭加密</el-button>
+        <el-button link type="danger" :loading="busy" @click="resetEncryption">忘记口令？重置加密</el-button>
       </div>
     </template>
   </el-card>
@@ -118,6 +119,33 @@ async function disable() {
   try {
     await store.disableDataEncryption()
     ElMessage.success('数据加密已关闭')
+  } catch (err) {
+    ElMessage.error((err && err.message) || String(err))
+  } finally {
+    busy.value = false
+  }
+}
+
+/** ADR-014 §2：忘记口令的正式出路之一——重置加密（清空受保护集合）。 */
+async function resetEncryption() {
+  if (busy.value) return
+  try {
+    await ElMessageBox.confirm(
+      '重置加密会删除加密密钥，并**清空**谈心谈话、心理摸排、记过处分、家庭困难、家长联系五类数据'
+      + '（密文无法解开，等同丢失）。如果有最近一次完整备份，建议先走「从完整备份恢复」。确定重置吗？',
+      '重置加密',
+      {
+        type: 'warning',
+        confirmButtonText: '我知道后果，重置并清空',
+        cancelButtonText: '取消',
+        dangerouslyUseHTMLString: false
+      }
+    )
+  } catch (_) { return }
+  busy.value = true
+  try {
+    await store.resetDataEncryption()
+    ElMessage.success('已重置加密；受保护数据已清空')
   } catch (err) {
     ElMessage.error((err && err.message) || String(err))
   } finally {
