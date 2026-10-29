@@ -364,6 +364,7 @@
   "src/renderer/src/utils/scoreStats.js",
   "src/renderer/src/utils/semesterTrend.js",
   "src/renderer/src/utils/sensitiveAccess.js",
+  "src/renderer/src/utils/settingsLog.js",
   "src/renderer/src/utils/sheetDownload.js",
   "src/renderer/src/utils/sidebarGroupState.js",
   "src/renderer/src/utils/startupFlow.js",

@@ -15,6 +15,33 @@ export const SETTINGS_TABS = [
   { key: 'support', label: '关于', icon: 'QuestionFilled' }
 ]
 
+export const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
+
+// 旧栏目名 → 新栏目键的别名（`/settings?tab=models` 这类深链与老收藏照常可达）。
+/** @type {Record<string, string>} */
+const LEGACY_TAB_ALIAS = {
+  common: 'profile',
+  class: 'profile',
+  display: 'profile',
+  models: 'ai',
+  net: 'ai',
+  security: 'data',
+  reset: 'support',
+  about: 'support',
+  sys: 'support',
+  tier: 'support'
+}
+
+/**
+ * 把任意 tab 值归一成合法栏目键；认不出来一律回第一栏「资料」，不留空白页。
+ * @param {any} raw
+ * @returns {string}
+ */
+export function normalizeSettingsTab(raw) {
+  const t = LEGACY_TAB_ALIAS[String(raw)] || String(raw)
+  return SETTINGS_TAB_KEYS.includes(t) ? t : 'profile'
+}
+
 export const SETTINGS_SECTIONS = [
   { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份' },
   { key: 'sec-class', tab: 'profile', title: '班级概览', kw: '班级 班级档案 名单 学生 人数' },

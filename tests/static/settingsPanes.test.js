@@ -210,9 +210,10 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
 describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
   it('别名表把老的几个 tab 名接住，认不出来的回第一栏而不是留白', () => {
     // 不逐字钉整张表（下次改个空格就白红一次），改成"抓表 + 逐条断言"。
-    const at = settings.indexOf('const LEGACY_TAB_ALIAS = {')
+    // 别名与归一已随批次 B 拆进 settingsCatalog.js（Settings.vue 只 import）。
+    const at = catalog.indexOf('const LEGACY_TAB_ALIAS = {')
     expect(at, '别名表不见了').toBeGreaterThan(-1)
-    const aliasBlock = settings.slice(at, settings.indexOf('}', at) + 1)
+    const aliasBlock = catalog.slice(at, catalog.indexOf('}', at) + 1)
 
     // v2.5.6：模型与联网独立成「AI 与模型」；旧 models / net 地址跟过去。
     // 旧地址仍要落到正确的新栏，否则已发出的链接会静默回第一栏。
@@ -227,7 +228,7 @@ describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在',
     for (const m of aliasBlock.matchAll(/'([\w-]+)'/g)) {
       expect(DECLARED_KEYS, `别名指向的 '${m[1]}' 不是一栏`).toContain(m[1])
     }
-    expect(settings).toMatch(/return SETTINGS_TAB_KEYS\.includes\(t\) \? t : 'profile'/)
+    expect(catalog).toMatch(/return SETTINGS_TAB_KEYS\.includes\(t\) \? t : 'profile'/)
   })
 
   it('地址栏里的 tab 变了要跟着切（页内 push 也要生效）', () => {

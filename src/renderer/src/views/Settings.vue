@@ -145,9 +145,8 @@ const router = useRouter()
 // 批次九按"用户想干什么"并成 4 栏，M 批继续收成「常用 / 数据 / 关于」3 栏。
 // 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
-import { SETTINGS_TABS, SETTINGS_SECTIONS } from '../components/settings/settingsCatalog'
-
-const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
+import { SETTINGS_TABS, SETTINGS_SECTIONS, normalizeSettingsTab } from '../components/settings/settingsCatalog'
+import { pickSettingsForLog, shouldSkipDuplicateLog } from '../utils/settingsLog'
 
 // ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
 const settingsQuery = ref('')
@@ -264,30 +263,7 @@ function restoreAiDefaults() {
   })
 }
 
-// 支持 /settings?tab=models 这种直达：AI 面板的空态指路、试用徽章的「去设置」、
-// 试用到期的提示都往这儿跳。老的栏目名留作别名 ——
-//   class / display / common 仍在「个人与安全」；
-//   models / net 现在落到独立的「AI 与模型」栏（不再是第一栏）；
-//   sys / tier 都落在「关于本程序」。
-// 认不出来的值一律回第一栏，而不是把页面留在一片空白上。
-const LEGACY_TAB_ALIAS = {
-  common: 'profile',
-  class: 'profile',
-  display: 'profile',
-  models: 'ai',
-  net: 'ai',
-  security: 'data',
-  reset: 'support',
-  about: 'support',
-  sys: 'support',
-  tier: 'support'
-}
-function normalizeTab(raw) {
-  const t = LEGACY_TAB_ALIAS[raw] || raw
-  return SETTINGS_TAB_KEYS.includes(t) ? t : 'profile'
-}
-
-const activeSettingsTab = ref(normalizeTab(route.query.tab))
+const activeSettingsTab = ref(normalizeSettingsTab(route.query.tab))
 // U-3：分区访问集合——首次进入才挂载对应分区，初始只挂当前 tab。
 const visited = reactive(new Set([activeSettingsTab.value]))
 const SECURITY_RESET_INFO = {
@@ -305,7 +281,7 @@ const SECTION_RESET_INFO = {
 const currentSectionReset = computed(() => SECTION_RESET_INFO[activeSettingsTab.value] || null)
 
 function selectSettingsTab(key) {
-  const tab = normalizeTab(key)
+  const tab = normalizeSettingsTab(key)
   if (activeSettingsTab.value !== tab) activeSettingsTab.value = tab
   visited.add(tab)
   if (route.query.tab !== tab || route.query.section) {
@@ -317,17 +293,17 @@ function selectSettingsTab(key) {
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
 // 单列设置不再隐藏其他分区，地址栏只负责把页面滚到对应分区。
 function scrollToSettingsTab(raw) {
-  activeSettingsTab.value = normalizeTab(raw)
+  activeSettingsTab.value = normalizeSettingsTab(raw)
 }
 function focusSection(key) {
   const section = SETTINGS_SECTIONS.find(s => s.key === key)
   if (!section) return
-  activeSettingsTab.value = normalizeTab(section.tab)
+  activeSettingsTab.value = normalizeSettingsTab(section.tab)
   nextTick(() => goSection(section))
 }
 
 watch(() => [route.query.tab, route.query.section], ([t, section]) => {
-  activeSettingsTab.value = normalizeTab(t)
+  activeSettingsTab.value = normalizeSettingsTab(t)
   if (section) focusSection(section)
   else if (t) scrollToSettingsTab(t)
 }, { immediate: true })
@@ -594,40 +570,12 @@ const settingsForm = reactive({
   psychPeriod: 'month'
 })
 
-/**
- * 设置日志只取白名单字段。PIN、找回码、激活码、SMTP 授权码等值永远不进来，
- * 即使未来有人顺手把整份 settings 传进来，也会在这里被剥掉。
- */
-const SETTINGS_LOG_FIELDS = [
-  'school', 'department', 'userName', 'counselor', 'userGender', 'grade',
-  'classes', 'classInfo', 'semesterLabel', 'semesterStart', 'psychPeriod',
-  'demoMode', 'backupDir', 'logsRetentionDays', 'aiAgentPriority',
-  'narrationEnabled', 'networkEnabled', 'lockEnabled', 'lockChanged', 'lockPolicy', 'updateStrategy'
-]
-
-function pickSettingsForLog(source) {
-  const out = {}
-  for (const key of SETTINGS_LOG_FIELDS) {
-    if (source && source[key] !== undefined) out[key] = source[key]
-  }
-  return out
-}
-
 function logSettingsChange(before, after, detail) {
   const previous = pickSettingsForLog(before)
   const next = pickSettingsForLog(after)
   if (!diffObjects(previous, next, { collection: 'settings' }).length) return false
   const latest = Array.isArray(store.logs) ? store.logs[0] : null
-  const latestAt = latest ? new Date(latest.timestamp).getTime() : 0
-  if (
-    latest &&
-    latest.module === '设置' &&
-    latest.detail === detail &&
-    Number.isFinite(latestAt) &&
-    Date.now() - latestAt < 5000
-  ) {
-    return false
-  }
+  if (shouldSkipDuplicateLog(latest, detail)) return false
   return logChangeTo(store, {
     collection: 'settings',
     action: '配置',
