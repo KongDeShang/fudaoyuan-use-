@@ -1,113 +1,150 @@
 # 2026Q4 · UX / 交互 / UI 质感提升计划
 
 - 状态：**待确认（未开工）**
-- 计划版本：v1.0
+- 计划版本：v1.1
 - 日期：2026-10-29
 - 基线：`v5.1.0`（`package.json`）；分支 `master`
-- 输入：深读项目 + 四组 skill 审计（`ux-heuristics`、`ui-ux-pro-max`、`improve-ui`、`fixing-accessibility`）
-- 范围：进行中反馈层、巨文件拆分与 token 漂移治理、视觉基线审计、交互手感
+- 输入：深读项目 + `ux-heuristics` / `ui-ux-pro-max` / `improve-ui` / `fixing-accessibility` 四组 skill 审计
+- 范围：进行中反馈层、表单提交交互、巨文件拆分与 token 收口、视觉基线审计、交互手感、前置安全快修
 - 非目标：配色/字体体系重做、架构改动、SQLite/LAN/同步协议、移动端、授权商业化
 - 关联：`AGENTS.md`、`DESIGN.md`、`docs/architecture/dual-product-boundaries.md`、`styles/tokens.css`
 
 ## 0. 现状结论（审计基线）
 
-UX 基础评分为 **8/10**。已达标且不再改动：表单提交 `saving` 态 + 双击防抖、删除三要素确认 + 撤销、空态三步引导、Ctrl+K 命令面板与键盘导航、`prefers-reduced-motion`、axe 扫描 16 页 + 对比度 + ARIA 测试。
+UX 基础评分为 **8/10**。已达标且不再改动：
 
-扣分集中在一条：**异步动作的「进行中」反馈不完整**；「高级感」差距在交互手感与视觉层级，而非配色体系。
+- 表单提交 `saving` 态 + 双击防抖（`EditorModal`）
+- 删除三要素确认 + 红色确认键 + 撤销（`confirmDanger` / `useCrud`）
+- 表单草稿自动保存（`useFormDraft`，600ms 防抖）
+- 空态三步引导、Ctrl+K 命令面板与键盘导航、`prefers-reduced-motion`
+- axe 扫描 16 页 + 对比度 + ARIA + token 静态测试
+
+扣分集中在一条：**异步动作的「进行中」反馈不完整**；表单有 `scroll-to-error` 与 change 触发校验，但缺错误摘要与焦点/aria 收口；「高级感」差距在交互手感与视觉层级，而非配色体系。
 
 ## 1. 目标
 
-1. 所有异步动作（导出 / 解析 / 打包 / 生成）都有可见的进行中反馈，杜绝「点了之后一片安静」。
-2. 把 6 个 1300+ 行组件拆开，并把随手写死的间距/字号/圆角收回 `tokens.css`。
-3. 用视觉基线快照做证据驱动的 UI 审计，不靠猜。
-4. 在现有设计体系上补一层克制的「手感」：hover 抬升、按下反馈、数字等宽对齐、单一主 CTA。
+1. 所有异步动作都有可见进行中反馈，杜绝「点了之后一片安静」。
+2. 表单提交交互再收一层：错误摘要、焦点管理、错误 aria 关联。
+3. 把 6 个 1300+ 行组件拆开，随手写死的间距/字号/圆角收回 `tokens.css`。
+4. 用视觉基线快照做证据驱动审计，不靠猜。
+5. 在现有设计体系上补一层克制的手感：hover 抬升、按下反馈、数字等宽对齐、单一主 CTA。
+6. 顺手清掉已确认的安全快修（nodemailer 升级、官方源审计入发布清单）。
 
 ## 2. 改动类别与双产品影响
 
 | 批次 | 类别 | 是否影响两端 | 说明 |
 |---|---|---|---|
-| A 反馈层 | 共享业务能力 | 是（共享组件） | 两端行为一致，无需 edition 判断 |
-| B 巨文件拆分 | 共享业务核心 | 是 | `Settings.vue` / `StudentProfileDrawer.vue` 两端复用，拆分需双端回归 |
+| S 安全快修 | 发布配置 / 依赖 | 是 | 依赖升级两端共用；不引入 edition 判断 |
+| A 反馈层 | 共享业务能力 | 是（共享组件） | 两端行为一致 |
+| E 表单交互 | 共享业务能力 | 是 | `EditorModal` / `useCrud` 两端复用 |
+| B 巨文件拆分 | 共享业务核心 | 是 | `Settings.vue` / `StudentProfileDrawer.vue` 两端复用 |
 | C 视觉审计 | 共享 UI | 是 | 修复漂移同样作用于两端 |
-| D 手感层 | 共享 UI | 是 | 只动样式与共享组件，不引入产品判断 |
+| D 手感层 | 共享 UI | 是 | 只动样式与共享组件 |
 
 原则：不新增颜色/字体/圆角体系，只复用 `tokens.css` 现有令牌；不在业务页散写 `isCadre` / edition 判断。
 
 ## 3. 任务分解
 
+### 批次 S · 前置安全快修（独立，与 A 并行）
+
+| ID | 任务 | 具体改法 | 工作量 | 验收 |
+|---|---|---|---|---|
+| S-1 | 升级 nodemailer | `package.json` 升到已修复版（审计报 3.0.0–10.1.3 的 `addressparser` 头注入）；`npm audit --omit=dev` 归零 | S | 生产依赖审计 0 中高危 |
+| S-2 | 审计流程入发布清单 | `RELEASE_NOTES.md` / 发布脚本加一步 `npm audit --registry=https://registry.npmjs.org`（npmmirror 无 audit 接口） | S | 发布前有审计步骤记录 |
+| S-3 | vite 升级 + undici 记录例外 | vite 升出 8.3.0–8.3.2；undici（jsdom/node-gyp 传递）写入 dev-only 例外清单 | S | 全量审计仅剩已记录例外 |
+
 ### 批次 A · 统一进行中反馈（P0，收益最大）
 
-| ID | 任务 | 落点 | 验收 |
-|---|---|---|---|
-| A-1 | 抽一个统一「进行中」入口（优先复用 `ElLoading` + 按钮 `loading`） | 新 `utils/busyFeedback.js` 或复用既有 `ElLoading` 封装 | 统一 API，可测 |
-| A-2 | 一键 PDF 导出加进行中反馈 | `Students.vue` 的 `pdf` 分支、`utils/exportSheets.js` `exportPrintPDF` | 点击后立刻有「正在生成 PDF」，完成后 toast；双击防抖 |
-| A-3 | Excel 解析阶段加反馈 | `components/import/ImportDialog.vue`（`readTable` 前后） | 解析期间有「正在读取表格」，失败有可读错误 |
-| A-4 | 核对其余异步导出是否都已覆盖 loading | `classArchive` / `materialsPackage` / `backupFlow` / `diagnostics` | 逐项列清单，缺的补上 |
-| A-5 | 组件测试钉住「进行中」行为 | `tests/components/*` | 断言 loading 出现、结束、防抖 |
+| ID | 任务 | 具体改法 | 工作量 | 验收 |
+|---|---|---|---|---|
+| A-1 | 统一「进行中」入口 | 新建 `utils/busyFeedback.js`：`withBusy(fn, { text })` 包 `ElLoading.service` + 按钮 loading 态，失败统一 toast | S | 一处实现，可单测 |
+| A-2 | 一键 PDF 导出接反馈 | `exportPrintPDF` 调用点（`Students.vue` `pdf` 分支）用 `withBusy`；导出按钮 `:loading` + 防抖 | S | 点击即「正在生成 PDF」，完成/取消/失败各有反馈 |
+| A-3 | Excel 解析阶段接反馈 | `ImportDialog` 的 `readTable` 前后用 `withBusy`（Worker 只防卡顿，不负责告诉用户「在解析」） | S | 大文件解析可见「正在读取表格」 |
+| A-4 | 其余异步导出核对 | 逐项核对 `classArchive` / `materialsPackage` / `backupFlow` / `diagnostics` 的 loading 覆盖 | S | 输出覆盖清单，缺的补上 |
+| A-5 | 组件测试钉住行为 | `tests/components/*` 断言 loading 出现、结束、防抖 | S | 行为有测试，不靠目测 |
+
+### 批次 E · 表单提交交互深化（P1，直指「提交交互」）
+
+| ID | 任务 | 具体改法 | 工作量 | 验收 |
+|---|---|---|---|---|
+| E-1 | 错误摘要条 | `EditorModal` 校验失败时顶部出「还有 N 处未填/不合规」，点击条目跳到对应字段（配合既有 `scroll-to-error`） | M | 长表单失败时能一眼看到全貌 |
+| E-2 | 焦点管理 | 打开弹窗聚焦首个字段；校验失败聚焦首个错误字段并用 `aria-live` 播报 | S | Tab 顺序与焦点符合预期 |
+| E-3 | 错误 aria 关联 | 校验失败给字段挂 `aria-invalid`，错误文案用 `aria-describedby` 关联（`fixing-accessibility` 合规） | S | axe 扫描仍全绿，且错误可被读屏读出 |
+| E-4 | 提交成功反馈分级 | 轻操作用 toast，重操作（导出/生成）用带结果入口的反馈，避免一律 toast | S | 反馈与操作分量匹配 |
 
 ### 批次 B · 巨文件拆分与 token 收口（P1）
 
-| ID | 任务 | 落点 | 验收 |
-|---|---|---|---|
-| B-1 | 拆 `Settings.vue`（1568 行） | 各栏迁到 `components/settings/` 既有子组件 | 文件缩小，行为不变，相关测试通过 |
-| B-2 | 拆 `StudentProfileDrawer.vue`（2136 行） | 画像/风险/行动/时间线拆为子组件 | 同上 |
-| B-3 | 其余大文件按需拆（`Students`、`CadreCollab`、`ImportDialog`） | 各自 views/components | 只拆不动语义；`allViewsMount` 全绿 |
-| B-4 | 硬编码间距/字号/圆角换成 tokens | 上述拆分文件 | `themeTokens` 静态测试扩面，扫出硬编码即失败 |
+| ID | 任务 | 具体改法 | 工作量 | 验收 |
+|---|---|---|---|---|
+| B-1 | 拆 `Settings.vue`（1568） | 各栏迁到 `components/settings/` 既有子组件，`Settings.vue` 只留外壳与 tab 路由 | M | 文件缩小，行为不变，`settingsPanes` 测试通过 |
+| B-2 | 拆 `StudentProfileDrawer.vue`（2136） | 画像/风险/行动/时间线拆为子组件，抽屉只做编排 | L | `studentProfileDrawer*` 测试通过 |
+| B-3 | 其余大文件按需拆 | `Students` / `CadreCollab` / `ImportDialog` 拆出可复用子块 | M | `allViewsMount` 全绿 |
+| B-4 | token 收口 | 拆出的文件里硬编码 `padding:10px 12px` 等换成 `--sp-*`、字号换 `--fs-*`、圆角换 `--r-*` | M | `themeTokens` 静态测试扩面，扫出硬编码即失败 |
 
 ### 批次 C · 视觉基线审计（P1，证据驱动）
 
-| ID | 任务 | 落点 | 验收 |
-|---|---|---|---|
-| C-1 | `npm run visual:update` 建基线（双端、浅/深、1366/1920） | 视觉快照 | 基线可复现 |
-| C-2 | 对 6 个巨文件对应表面跑 `improve-ui` 审计（契约 + 运行时 + 唯一改法三证） | 审计报告写入 `design-plans/` | 无证据的候选一律丢弃 |
-| C-3 | 修复有证据的漂移（每处一个独立提交） | 相关组件 | `visual:check` 通过 |
+| ID | 任务 | 具体改法 | 工作量 | 验收 |
+|---|---|---|---|---|
+| C-1 | 建基线 | `npm run visual:update`（双端、浅/深、1366/1920） | S | 基线可复现 |
+| C-2 | improve-ui 三证审计 | 对 6 个巨文件对应表面出审计报告（契约 + 运行时 + 唯一改法），写入 `design-plans/` | M | 无证据的候选一律丢弃 |
+| C-3 | 修复有证据的漂移 | 每处一个独立提交 | M | `visual:check` 通过 |
 
 ### 批次 D · 手感层（P2）
 
-| ID | 任务 | 落点 | 验收 |
-|---|---|---|---|
-| D-1 | 行/卡片 hover 改「抬升 + 阴影微增」，点击给 90–120ms 按下反馈 | `tokens.css` 过渡 + 共享组件 | 深浅色一致；`motionQuiet` 不回归 |
-| D-2 | 数字统一等宽 + 右对齐（复用 `--font-mono`） | 表格/统计卡 | 成绩、考勤、资助数字对齐 |
-| D-3 | 每个视图只保留一个 primary CTA，其余降为 `plain`/文字按钮 | 各视图页头操作区 | 主次层级清晰 |
+| ID | 任务 | 具体改法 | 工作量 | 验收 |
+|---|---|---|---|---|
+| D-1 | hover 抬升 + 按下反馈 | 行/卡片 hover 改 `translateY(-1px)` + 阴影微增，点击 90–120ms 反馈；只动 transform/opacity | S | 深浅色一致，`motionQuiet` 不回归 |
+| D-2 | 数字等宽右对齐 | 表格/统计卡数字统一 `--font-mono` + 右对齐 | S | 成绩/考勤/资助数字对齐 |
+| D-3 | 单一主 CTA | 每个视图只保留一个 `primary`，其余降 `plain`/文字按钮 | M | 页头操作区主次清晰 |
 
 ## 4. 执行顺序与依赖
 
 ```text
-批次 A（反馈层，独立）
-  → 批次 B（拆分，先 Settings → 再 Drawer → 其余）
-  → 批次 C（在 B 之后跑基线 + 审计）
-  → 批次 D（手感层，可与 C 并行，最后统一走查）
+批次 S（安全快修，独立）  ┐
+批次 A（反馈层，独立）    ├─ 可并行，先做
+批次 E（表单交互，独立）  ┘
+  → 批次 B（拆分，Settings → Drawer → 其余）
+  → 批次 C（B 之后跑基线 + 审计）
+  → 批次 D（手感层，与 C 并行，最后统一走查）
 ```
 
-- A 独立可先行，收益最高、风险最低。
-- B 是 C 的前置（拆完再审计更有意义）。
-- D 与 C 可并行，但 D-3 涉及多视图，建议在 B 之后做避免反复。
+- S / A / E 三者独立、可并行，且都不碰视觉体系，建议先合为一轮收口。
+- B 是 C 的前置；D 与 C 可并行，但 D-3 涉及多视图，建议放在 B 之后。
 
-## 5. 门禁与完成定义
+## 5. 提交粒度与命名
 
-- 每批：定向测试 → `npm run verify` → 涉 UI 跑 `visual:check` → 双端组件回归 → 更新本计划状态 → 独立提交并推送。
-- 样式/交互改动不得引入新的硬编码颜色/字号/间距（以 `themeTokens` 静态测试为准）。
+- 每个 ID 一个提交；拆分类改动「搬 + 拆」与「行为改动」分开提交。
+- 提交前缀：`feat(ux)` / `refactor(ui)` / `fix(a11y)` / `chore(deps)`；正文写明前后对比或验收命令。
+- 禁止把「批次 S + A + E」合成一个巨型提交。
+
+## 6. 门禁与完成定义
+
+- 每批：定向测试 → `npm run verify` → 涉 UI 跑 `visual:check`（或 `--update`）→ 双端组件回归 → 更新本计划状态 → 推送。
+- 样式/交互改动不得引入新的硬编码颜色/字号/间距（`themeTokens` 静态测试为准）。
 - 拆分只做「搬 + 拆」，不夹带行为改动；行为改动单独提交并补测试。
 - `prefers-reduced-motion`、深浅色、1024/1366/1920 与 125%/150% 是硬验收项。
 
-## 6. 风险与回滚
+## 7. 风险与回滚
 
 | 风险 | 应对 |
 |---|---|
-| 巨文件拆分夹带行为回归 | 先拆不动语义；靠 `allViewsMount` + 组件测试兜底；逐文件拆、逐文件提交 |
-| 视觉改动主观、易来回改 | 以 `visual:check` 快照为唯一判据，改前建基线、改后对比 |
-| 反馈层改动影响两端 | 共享组件两端一致，无 edition 分支；双端冒烟各跑一遍 |
-| 手感层引入动画抖动 | 只动 transform/opacity，不用宽高动画；reduced-motion 下关闭 |
+| 巨文件拆分夹带回归 | 先拆不动语义；`allViewsMount` + 组件测试兜底；逐文件拆、逐文件提交 |
+| 视觉改动主观易反复 | 以 `visual:check` 快照为唯一判据，改前建基线、改后对比 |
+| 反馈层/表单改动影响两端 | 共享组件两端一致，无 edition 分支；双端冒烟各跑一遍 |
+| 手感层动画抖动 | 只动 transform/opacity，不用宽高动画；reduced-motion 下关闭 |
+| 依赖升级（S 批次） | 一次一个包、读 changelog、前后各跑一次绿套件，锁文件 diff 逐条看 |
 
-## 7. 待确认
+## 8. 待确认（决策清单）
 
-- 批次 A 是否作为首个独立批次先做？
-- 批次 B 的拆分范围是否从 `Settings` 与 `StudentProfileDrawer` 开始（其余三个放第二小批）？
-- 批次 C 是否接受「跑 `visual:update` 刷新基线」这一写操作（快照属于测试资产）？
-- 批次 D 的「高级感」程度是否以本计划列出的三处为限，不扩展配色/字体？
+- [ ] S / A / E 是否作为首轮「交互与安全收口」并行先做？
+- [ ] B 的拆分是否先 `Settings` 与 `StudentProfileDrawer`，其余三个放第二小批？
+- [ ] C 是否接受「跑 `visual:update` 刷新基线」这一写操作（快照属测试资产）？
+- [ ] D 的「高级感」程度是否以 D-1~D-3 为限，不扩展配色/字体？
+- [ ] S-2 的官方源审计是否纳入发布脚本（会引入对 registry.npmjs.org 的网络依赖）？
 
-## 8. 执行记录
+## 9. 执行记录
 
 | 日期 | 批次 | 结果 |
 |---|---|---|
-| 2026-10-29 | 计划编写 | 基于四组 skill 审计产出本计划，未动业务代码 |
+| 2026-10-29 | 计划编写 | 基于四组 skill 审计产出 v1.0，未动业务代码 |
+| 2026-10-29 | 计划完善 | v1.1：新增批次 S 安全快修与批次 E 表单交互深化；补具体改法、工作量、提交粒度、决策清单 |
