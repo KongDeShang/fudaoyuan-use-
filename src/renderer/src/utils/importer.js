@@ -40,6 +40,8 @@
  */
 import { SYNONYMS, DATA_SHEETS, buildTemplate, buildExport } from './dataSheets'
 import { customFieldsOf } from './studentCustomFields'
+import { xlsxBufferToTable } from './xlsxTable'
+import { parseExcelTableInWorker } from './xlsxWorker'
 
 /**
  * ASCII 同义词参与"包含匹配"的最小长度。
@@ -314,22 +316,6 @@ export function parseCsv(text) {
 }
 
 /**
- * 单元格值归一成字符串：日期单元格（cellDates 还原出的 Date）统一成 YYYY-MM-DD，
- * 其余原样返回（空则空串）。日期用本地字段拼 —— 本应用面向国内（UTC+8），
- * SheetJS 还原的日期在本地时区下日期位正确。
- */
-/** @param {any} v */
-function cellValue(v) {
-  if (v instanceof Date && !Number.isNaN(v.getTime())) {
-    const y = v.getFullYear()
-    const m = String(v.getMonth() + 1).padStart(2, '0')
-    const d = String(v.getDate()).padStart(2, '0')
-    return `${y}-${m}-${d}`
-  }
-  return v ?? ''
-}
-
-/**
  * Excel 文件 → 原始表格（第一个工作表）。
  * @param {ArrayBuffer} buffer - 文件内容
  * @returns {Promise<{headers: string[], rows: any[][], lines: number[]}>}
@@ -337,21 +323,7 @@ function cellValue(v) {
 export async function parseExcelTable(buffer) {
   try {
     const XLSX = await import('xlsx')
-    // cellDates：把日期单元格还原成 Date，否则读出来是序列号（2006-01-15 → 38732），
-    // 而 normalizeStudent 原样入库 → 学生生日/入学日期变成五位数。
-    const workbook = XLSX.read(buffer, { type: 'array', cellDates: true })
-    const sheet = workbook.Sheets[workbook.SheetNames[0]]
-    const data = XLSX.utils.sheet_to_json(sheet, { header: 1 })
-    if (data.length < 2) return { headers: [], rows: [], lines: [] }
-
-    const headers = data[0].map((/** @type {any} */ h) => String(h ?? ''))
-    const rows = []
-    const lines = []
-    for (let i = 1; i < data.length; i++) {
-      rows.push((data[i] || []).map(cellValue))
-      lines.push(i + 1) // 表格里的第几行（表头是第 1 行）
-    }
-    return { headers, rows, lines }
+    return xlsxBufferToTable(XLSX, buffer)
   } catch (_) {
     return { headers: [], rows: [], lines: [] }
   }
@@ -408,7 +380,11 @@ async function readText(file) {
 export async function readTable(file) {
   const ext = String(file.name || '').split('.').pop()?.toLowerCase() || ''
   if (ext === 'csv') return parseCsvTable(await readText(file))
-  if (ext === 'xlsx' || ext === 'xls') return parseExcelTable(await file.arrayBuffer())
+  if (ext === 'xlsx' || ext === 'xls') {
+    const buffer = await file.arrayBuffer()
+    // G-9：优先在 Worker 里解析（大表不卡 UI），失败回退主线程。
+    return await parseExcelTableInWorker(buffer) || parseExcelTable(buffer)
+  }
   if (ext === 'json') {
     let data
     try {

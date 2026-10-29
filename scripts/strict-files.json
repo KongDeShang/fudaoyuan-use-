@@ -402,6 +402,8 @@
   "src/renderer/src/utils/weeklySuggestions.js",
   "src/renderer/src/utils/workSummary.js",
   "src/renderer/src/utils/workspaceContext.js",
+  "src/renderer/src/utils/xlsxTable.js",
+  "src/renderer/src/utils/xlsxWorker.js",
   "src/renderer/src/utils/zongceRank.js",
   "src/types/css-shims.d.ts",
   "src/types/electron-api.d.ts",
