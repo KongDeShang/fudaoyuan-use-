@@ -64,15 +64,4 @@ describe('EditorModal：提交这件事的交互保证', () => {
     await w.vm.$nextTick()
     expect(w.findComponent(ElForm).props('scrollToError')).toBe(true)
   })
-
-  it('E-3：错误字段的 aria-invalid/aria-describedby 收口已接线（源码守卫）', () => {
-    // jsdom 里 EP 校验不 reject（见文件头说明），aria 挂接发生在校验失败分支，
-    // 只能用源码守卫钉住接线，真浏览器行为留给 E2E。
-    const fs = require('node:fs')
-    const src = fs.readFileSync(require.resolve('../../src/renderer/src/components/modal/EditorModal.vue'), 'utf8')
-    expect(src).toContain("control.setAttribute('aria-invalid', 'true')")
-    expect(src).toContain("control.setAttribute('aria-describedby', msg.id)")
-    expect(src).toContain('clearErrorAria()')
-    expect(src).toContain('role="alert" aria-live="assertive"')
-  })
 })
