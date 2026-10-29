@@ -1,4 +1,4 @@
-# 2026Q4 双端优化执行规格（开工版）
+﻿# 2026Q4 双端优化执行规格（开工版）
 
 - 状态：**待确认后开工**
 - 版本：v1.2
@@ -75,7 +75,7 @@
 
 ### B1 · 班委协作打通（M）
 
-详细步骤见 [班委端协作链路收口计划](2026Q4-cadre-collaboration-closure-plan.md) D-1/D-2/D-3。执行卡只列检查点：
+详细步骤见 [班委端协作链路收口计划](../archive/2026Q4-cadre-collaboration-closure-plan.md) D-1/D-2/D-3。执行卡只列检查点：
 
 - **D-1**：Setup 增「我是普通班委 → 加入已有班级」（配对码/发现点选）；`/hello` 取 hub `classId`+班名；本地工作区 `isMonitor:false`；`/pair` 成功。
 - **D-2**：`syncStore` 落盘 append-only 操作日志，`/pull` 从日志取；游标仅在 `applyBatch` 返回 `ok` 后推进；补「三设备 + 离线重连」测试，测试必须走生产链路（禁止内存 opLog）。
@@ -134,7 +134,7 @@
 
 ### B7 · 演示数据 + 4.2.1（M–L）
 
-详见 [演示数据全覆盖计划](2026Q4-demo-data-coverage-plan.md)：
+详见 [演示数据全覆盖计划](../archive/2026Q4-demo-data-coverage-plan.md)：
 
 - **DM-3**：班委端演示管理卡（单班口径、清除保留工作区）。
 - **DM-4**：辅导员端 10 个空壳模块补齐（含 3–5 份小附件）。

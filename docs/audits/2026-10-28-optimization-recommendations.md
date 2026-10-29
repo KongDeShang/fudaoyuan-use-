@@ -1,12 +1,12 @@
-# 双端优化与密钥发放平台建议书
+﻿# 双端优化与密钥发放平台建议书
 
 - 日期：2026-10-28
 - 基线：v4.2.0（tag `v4.2.0` → `0bb1d5bc`，三端安装包已产出）
 - 分支：`codex/2026q4-batch-a-stabilization`（领先 master 357 个提交）
 - 性质：**建议与交接文档**，不是执行计划。可执行的批次见：
-  - [班委端协作链路收口计划](../plans/active/2026Q4-cadre-collaboration-closure-plan.md)（D-1–D-8）
-  - [辅导员端体验与性能批次计划](../plans/active/2026Q4-counselor-ux-performance-plan.md)（U-1–U-9）
-  - [演示数据全覆盖计划](../plans/active/2026Q4-demo-data-coverage-plan.md)（DM-1–DM-8）
+  - [班委端协作链路收口计划](../plans/archive/2026Q4-cadre-collaboration-closure-plan.md)（D-1–D-8）
+  - [辅导员端体验与性能批次计划](../plans/archive/2026Q4-counselor-ux-performance-plan.md)（U-1–U-9）
+  - [演示数据全覆盖计划](../plans/archive/2026Q4-demo-data-coverage-plan.md)（DM-1–DM-8）
 - 说明：编写时工作区存在其他在途改动（Home 引导、AI 评测语料），本文档只记录已经核实的代码事实。
 
 ## 0. 摘要

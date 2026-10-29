@@ -7,11 +7,11 @@
 - 基线：v4.2.0（HEAD `0bb1d5bc`）；本轮为只读代码审计 + 首页引导先行落地
 - 分支：`codex/2026q4-batch-a-stabilization`
 - 关联：
-  - [班委端协作链路收口计划](2026Q4-cadre-collaboration-closure-plan.md)（D-1–D-8，本计划直接复用）
-  - [辅导员端体验与性能批次计划](2026Q4-counselor-ux-performance-plan.md)（U-1–U-9，本计划直接复用）
+  - [班委端协作链路收口计划](../archive/2026Q4-cadre-collaboration-closure-plan.md)（D-1–D-8，本计划直接复用）
+  - [辅导员端体验与性能批次计划](../archive/2026Q4-counselor-ux-performance-plan.md)（U-1–U-9，本计划直接复用）
   - [易上手体验、页面入口与 AI 空态收口计划](../../../design-plans/2026Q4-easy-onboarding-entry-clarity-plan.md)（O 系列来源）
   - [AI 助手深度测评报告](../../audits/2026-10-28-ai-deep-review.md)（A 系列证据）
-  - [演示数据全覆盖计划](2026Q4-demo-data-coverage-plan.md)（DM-1–DM-8，本计划直接复用）
+  - [演示数据全覆盖计划](../archive/2026Q4-demo-data-coverage-plan.md)（DM-1–DM-8，本计划直接复用）
   - [双端优化与密钥发放平台建议书（2026-10-28）](../../audits/2026-10-28-dual-edition-proposal.md)（输入；本版据此补充演示数据、密钥平台与发布工程三块）
   - `AGENTS.md`、`docs/architecture/dual-product-boundaries.md`
 - 说明：本计划**不重复实现** D/U/DM 系列；它负责把各专项计划与新发现的数据风险、演示数据缺口、发布工程收进同一张批次表，作为后续提交与验收的索引。
@@ -90,7 +90,7 @@
 
 | ID | 优先级 | 任务 | 说明 |
 |---|---|---|---|
-| D-1 | P0 | 加入已有班级 | 见 [班委端协作链路收口计划](2026Q4-cadre-collaboration-closure-plan.md) |
+| D-1 | P0 | 加入已有班级 | 见 [班委端协作链路收口计划](../archive/2026Q4-cadre-collaboration-closure-plan.md) |
 | D-2 | P0 | 同步历史改 append-only 操作日志 | 同上 |
 | D-3 | P0 | 发现 / 手动 / 后台接线收口 | 同上 |
 | D-4 | P1 | 成员设备页接真实会话 | 同上 |
@@ -164,7 +164,7 @@
 
 ### 2.7 演示数据（DM 系列，复用专项计划）
 
-来源：[演示数据全覆盖计划](2026Q4-demo-data-coverage-plan.md)。DM-1/DM-2 已完成（提交 `168c1615`，未进 v4.2.0），其余按专项计划执行：
+来源：[演示数据全覆盖计划](../archive/2026Q4-demo-data-coverage-plan.md)。DM-1/DM-2 已完成（提交 `168c1615`，未进 v4.2.0），其余按专项计划执行：
 
 | ID | 优先级 | 任务 | 状态 | 验收 |
 |---|---|---|---|---|
@@ -210,7 +210,7 @@
 
 ### 2.10 双端界面细节打磨（P 系列，专项计划）
 
-来源：v4.2.2 验收中用户提出的 6 条双端问题。详见 [P 系列计划](2026Q4-dual-edition-ui-polish-plan.md)（待确认）。
+来源：v4.2.2 验收中用户提出的 6 条双端问题。详见 [P 系列计划](../archive/2026Q4-dual-edition-ui-polish-plan.md)（待确认）。
 
 | ID | 优先级 | 任务 | 交付要点 |
 |---|---|---|---|
@@ -223,7 +223,7 @@
 
 ### 2.11 班委端页面精简与协作重构（Q 系列，专项计划）
 
-来源：v4.2.2 班委端验收反馈。详见 [Q 系列计划](2026Q4-cadre-page-slimming-plan.md)（待确认）。
+来源：v4.2.2 班委端验收反馈。详见 [Q 系列计划](../archive/2026Q4-cadre-page-slimming-plan.md)（待确认）。
 
 | ID | 优先级 | 任务 | 交付要点 |
 |---|---|---|---|
@@ -395,8 +395,8 @@ AI 泳道      B0(AI 多轮) ─────────────────
 - 专项计划中的 D-6 与 U-6 在本计划里分别与 X-1、D-7 合并，避免同一文件/同一格式被改两次。
 - X / O / S / A / R 系列为本次审计新增；完成后按约定迁入 `docs/plans/archive/`，并在 `docs/plans/README.md` 登记。
 - 建议书本身是交接文档，不单独执行；其中密钥平台完成项与演示数据进度已并入本计划与 DM 专项计划。
-- 班委端最后一公里（图标名/引导/演示入口/单班级收口/协作整合/恢复出厂）另立 [班委端体验与班内协作收口计划](2026Q4-cadre-ux-collaboration-plan.md)（C-1～C-11），待用户确认后执行。
-- v4.2.2 验收反馈另立两份专项：[P 系列双端界面细节打磨](2026Q4-dual-edition-ui-polish-plan.md)（P-1～P-6，双端）、[Q 系列班委端页面精简与协作重构](2026Q4-cadre-page-slimming-plan.md)（Q-1～Q-9，班委端）。两者均待确认后按本计划 §3 的 B9/B10 批次执行。
+- 班委端最后一公里（图标名/引导/演示入口/单班级收口/协作整合/恢复出厂）另立 [班委端体验与班内协作收口计划](../archive/2026Q4-cadre-ux-collaboration-plan.md)（C-1～C-11），待用户确认后执行。
+- v4.2.2 验收反馈另立两份专项：[P 系列双端界面细节打磨](../archive/2026Q4-dual-edition-ui-polish-plan.md)（P-1～P-6，双端）、[Q 系列班委端页面精简与协作重构](../archive/2026Q4-cadre-page-slimming-plan.md)（Q-1～Q-9，班委端）。两者均待确认后按本计划 §3 的 B9/B10 批次执行。
 - 开工后的**任务级执行卡、默认决策、外部依赖与过程静默/最终汇总规则**统一放在 [执行规格](2026Q4-dual-edition-execution-spec.md)；本计划只保留批次与验收索引。
 
 ### 7.1 4.2.1 发布检查清单（B7 收口）
