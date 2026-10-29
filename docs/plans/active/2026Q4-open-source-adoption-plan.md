@@ -6,7 +6,7 @@
 - 基线：v4.2.2（HEAD `c42e8679`）
 - 分支：`codex/2026q4-batch-a-stabilization`
 - 关联：
-  - [优化升级建议（v4.2.2 现状版）](../audits/2026-10-29-optimization-upgrade-proposal.md)（第 4 节：开源对照详情）
+  - [优化升级建议（v4.2.2 现状版）](../../audits/2026-10-29-optimization-upgrade-proposal.md)（第 4 节：开源对照详情）
   - [局域网同步 v2 优化实施计划](2026Q4-lan-sync-v2-optimization-plan.md)（同步/发现/加密项由它负责，本计划不重复）
   - `AGENTS.md`、`docs/architecture/dual-product-boundaries.md`
 
