@@ -98,3 +98,4 @@
 | 2026-10-29 | G-5 | 已落 `electronLanguages: ['zh-CN']`（静态测试钉住）。**决策：班委端保留 AI** —— 两端满血档一致，因此 llama 推理引擎、OCR 语言包、bge embedding 均两端一致随包，取消「剪掉 llama/OCR/embeddings 压到班委端 ≤120MB」子项。剩余 G-5 只剩「模型与 OCR 改首次使用下载」，且阻塞在托管位置决策（G-6 对象存储 / GitHub Release）。 |
 | 2026-10-29 | G-3 | `mutation.pruneSyncState` 给 outbox/changes/batches 设上界（pending 永不裁剪、已同步按窗口保留），并修复剪枝导致的顺序错乱；补 `mutationSyncPrune` 与 `syncJournal` 回归。 |
 | 2026-10-29 | G-8 | 本地 `crashReporter` minidump、权限白名单、`cadre-sync:*` 按 edition 注册、preload 只暴露 `ocrBase` 均已落；本轮补 `sourcemap: 'hidden'` + electron-builder 排除 `.map` + CI 单独存档 sourcemap，`verify-package` 反向比对跳过 `.map`。 |
+| 2026-10-29 | G-9 | 四项全部完成：恢复前预览与全局搜索此前已具备；新增 Excel 解析 Web Worker（`xlsxTable.js` 纯函数核 + `readTable` 优先 Worker 回退主线程）；新增一键原生 PDF（`printPdf.js` 隐藏窗口 printToPDF + 系统保存框 + 原子写，学生页入口），并修复打印模板空表。 |
