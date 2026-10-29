@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -18,7 +18,7 @@ const { createBlobDownloader } = require('./blobTransfer')
 const { createBlobUploadStore } = require('./blobUploadStore')
 const { createBlobUploader } = require('./blobUploader')
 const { createTransferPool } = require('./transferScheduler')
-const { normalizeOwnerRefs } = require('../../shared/syncManifest')
+const { normalizeOwnerRefs } = require('../../shared/syncManifest.mjs')
 const dgram = require('dgram')
 const os = require('os')
 const { createDiscovery, DEFAULT_PORT, subnetHosts } = require('./syncDiscovery')

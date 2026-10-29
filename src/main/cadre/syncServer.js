@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -19,7 +19,7 @@ const crypto = require('crypto')
 const {
   deriveKey, encryptEnvelope, decryptEnvelope, createSessionKeyCache
 } = require('./syncCrypto')
-const { normalizeOwnerRefs, pageManifest } = require('../../shared/syncManifest')
+const { normalizeOwnerRefs, pageManifest } = require('../../shared/syncManifest.mjs')
 const { blobTransferCapabilities } = require('../../shared/blobTransferMode')
 const { createBlobChunkHandler, createBlobUploadHandlers } = require('./syncBlobServer')
 

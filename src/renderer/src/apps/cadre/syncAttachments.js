@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -11,8 +11,8 @@
  * 也由它保证：重连后重新求差集，已传完的（本地已有）不再重传。
  */
 
-import { nextMissingOffset, assembleChunked } from '@shared/attachmentChunk'
-import { normalizeManifest, normalizeOwnerRefs } from '@shared/syncManifest'
+import { nextMissingOffset, assembleChunked } from '@shared/attachmentChunk.mjs'
+import { normalizeManifest, normalizeOwnerRefs } from '@shared/syncManifest.mjs'
 
 /** @param {any} v @returns {string} */
 function text(v) {

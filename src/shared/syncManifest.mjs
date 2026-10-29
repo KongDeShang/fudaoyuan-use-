@@ -179,11 +179,5 @@ function pageManifest(input, options = {}) {
   }
 }
 
-module.exports = {
-  SHA256_RE,
-  normalizeOwnerRefs,
-  normalizeManifestEntry,
-  normalizeManifest,
-  publicManifest,
-  pageManifest
-}
+// 双端共享：渲染层走 ESM 命名导出；主进程 Node 22+ 的 require(esm) 取同一份命名空间。
+export { SHA256_RE, normalizeOwnerRefs, normalizeManifestEntry, normalizeManifest, publicManifest, pageManifest }

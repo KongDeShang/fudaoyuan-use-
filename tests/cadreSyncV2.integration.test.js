@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { createSyncRuntime } from '../src/main/cadre/syncRuntime.js'
 import { pairWith } from '../src/main/cadre/syncClient.js'
-import { normalizeOwnerRefs } from '../src/shared/syncManifest.js'
+import { normalizeOwnerRefs } from '../src/shared/syncManifest.mjs'
 
 const require = createRequire(import.meta.url)
 const { createBlobStore } = require('../src/main/cadre/blobStore.js')

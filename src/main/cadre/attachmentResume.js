@@ -1,4 +1,4 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -10,4 +10,4 @@
  * （主进程与渲染层共用）。本文件保留原路径，作为主进程侧的转发出口，
  * 不让既有 require 与测试因搬家而断链。
  */
-module.exports = require('../../shared/attachmentChunk.js')
+module.exports = require('../../shared/attachmentChunk.mjs')

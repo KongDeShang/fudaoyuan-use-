@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const {
   normalizeManifest,
   publicManifest
-} = require('../src/shared/syncManifest.js')
+} = require('../src/shared/syncManifest.mjs')
 
 describe('同步附件 manifest v2', () => {
   it('兼容旧平铺字段、嵌套 meta 和 ownerRefs', () => {

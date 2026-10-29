@@ -87,4 +87,5 @@ function assembleChunked({ totalBytes, chunkSize = 1024 * 1024, parts }) {
   return { ok: true, complete: true, bytes: total, buffer: concatBytes(bufs) }
 }
 
-module.exports = { chunkOffsets, nextMissingOffset, assembleChunked }
+// 双端共享：渲染层走 ESM 命名导出；主进程 Node 22+ 的 require(esm) 取同一份命名空间。
+export { chunkOffsets, nextMissingOffset, assembleChunked }

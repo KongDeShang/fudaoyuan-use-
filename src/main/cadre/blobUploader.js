@@ -1,11 +1,11 @@
-/* ==================================================
+﻿/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
 // @ts-check
 
-const { chunkOffsets } = require('../../shared/attachmentChunk')
+const { chunkOffsets } = require('../../shared/attachmentChunk.mjs')
 
 /** @param {number} ms */
 function defaultSleep(ms) {
