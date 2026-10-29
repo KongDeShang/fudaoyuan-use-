@@ -400,6 +400,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { getSheet, sheetFieldOptions } from '../../utils/dataSheets'
 import { readTable, mapRows } from '../../utils/importer'
+import { withBusy } from '../../utils/busyFeedback'
 import { clearAliases, matchImportHeaderDetailed, rememberAlias, userAliasesOf } from '../../utils/importAliases'
 import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFields'
 import { mergeRows, planRows } from '../../utils/importRows'
@@ -890,7 +891,7 @@ async function processFile(file) {
   fileName.value = file.name
   let t
   try {
-    t = await readTable(file)
+    t = await withBusy(() => readTable(file), { text: '正在读取表格…' })
   } catch (err) {
     ElMessage.error(err.message || '读文件失败')
     reset()

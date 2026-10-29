@@ -421,6 +421,7 @@ import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
 import { exportCSV, exportJSON, exportXLS, exportPrintHTML, exportPrintPDF } from '../utils/exportSheets'
+import { withBusy } from '../utils/busyFeedback'
 import { demoModeOn, maskDeepForDemo, maskTableForDemo } from '../ai-core/demoMask'
 import { getStudentPhoto, recentDynamicsForAll } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
@@ -1222,9 +1223,12 @@ async function onExport (cmd) {
       { title: '学生名册', headers, rows: exportRows }
     ])
   } else if (cmd === 'pdf') {
-    const result = await exportPrintPDF('学生档案', `学生档案（${store.students.length} 人）`, [
-      { title: '学生名册', headers, rows: exportRows }
-    ])
+    const result = await withBusy(
+      () => exportPrintPDF('学生档案', `学生档案（${store.students.length} 人）`, [
+        { title: '学生名册', headers, rows: exportRows }
+      ]),
+      { text: '正在生成 PDF…' }
+    )
     if (result && result.ok) ElMessage.success('PDF 已导出')
     else if (result && result.canceled) ElMessage.info('已取消导出')
     else ElMessage.error('PDF 导出失败：' + ((result && result.error) || '未知错误'))

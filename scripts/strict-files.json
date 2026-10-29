@@ -256,6 +256,7 @@
   "src/renderer/src/utils/batchSelection.js",
   "src/renderer/src/utils/batchUpdate.js",
   "src/renderer/src/utils/bootTiming.js",
+  "src/renderer/src/utils/busyFeedback.js",
   "src/renderer/src/utils/cadre/classPackageImport.js",
   "src/renderer/src/utils/cadreSyncBridge.js",
   "src/renderer/src/utils/calendarGrid.js",
