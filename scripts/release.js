@@ -297,7 +297,7 @@ const repo = publishRepoOf('electron-builder.yml')
 const cadreRepo = publishRepoOf('electron-builder.cadre.yml')
 
 // A-3：班内同步的验收口径——真机签字前一律「预览」，签字后改成「已真机验收」并注明日期/场景。
-// 验收执行见 docs/operations/cadre-collab-two-machine-checklist.md（场景 1–19）。
+// 验收执行见 docs/operations/cadre-collab-two-machine-checklist.md（场景 1–25）。
 const SYNC_ACCEPTANCE = '预览（尚未真机签字；验收清单见 docs/operations/cadre-collab-two-machine-checklist.md）'
 
 const notes = [

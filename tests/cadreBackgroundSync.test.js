@@ -25,6 +25,14 @@ function makeDeps(overrides = {}) {
       ok: true,
       status: { hub: { deviceId: 'hub', host: '127.0.0.1', port: 41234 } }
     })),
+    hello: vi.fn(async () => ({
+      ok: true,
+      body: {
+        peer: { deviceId: 'hub', isMonitor: true },
+        head: { count: 3, updatedAt: '2026-10-30T01:00:00.000Z' },
+        activity: { active: false }
+      }
+    })),
     runCycle: vi.fn(async () => ({ ok: true, pulled: 1, pushed: 2, downloaded: 0, uploaded: 0, failed: 0 })),
     ...overrides
   }
@@ -58,6 +66,25 @@ describe('班委后台同步控制器', () => {
     })
     expect(await controller.tick()).toMatchObject({ ok: false, skipped: true })
     expect(deps.init).not.toHaveBeenCalled()
+    expect(deps.runCycle).not.toHaveBeenCalled()
+  })
+
+  it('心跳轮询不触发业务同步，只更新班长水位和同步状态', async () => {
+    const deps = makeDeps()
+    const controller = createCadreBackgroundSync({
+      store: makeStore(),
+      deviceId: () => 'dev-a',
+      deps
+    })
+    const result = await controller.pollStatus()
+    expect(result.ok).toBe(true)
+    expect(deps.hello).toHaveBeenCalledWith(expect.objectContaining({
+      host: '127.0.0.1',
+      port: 41234,
+      deviceId: 'dev-a',
+      classId: 'cls_1',
+      protocolVersion: 1
+    }))
     expect(deps.runCycle).not.toHaveBeenCalled()
   })
 })

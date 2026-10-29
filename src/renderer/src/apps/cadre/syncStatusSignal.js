@@ -157,12 +157,14 @@ export function completeSync(result, meta = {}) {
 /**
  * 同步失败。
  * @param {any} reason
- * @param {{monitorOffline?:boolean}} [meta]
+ * @param {{monitorOffline?:boolean, remoteHead?:any, remoteBusy?:boolean}} [meta]
  */
 export function failSync(reason, meta = {}) {
   syncSignal.inFlight = false
   syncSignal.error = String(reason || '同步失败')
   if (meta.monitorOffline) syncSignal.monitorOnline = false
+  if (meta.remoteBusy !== undefined) syncSignal.monitorBusy = meta.remoteBusy === true
+  if (meta.remoteHead) applyHead(meta.remoteHead)
 }
 
 /** @param {any[]} peers */

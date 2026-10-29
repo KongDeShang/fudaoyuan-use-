@@ -5,16 +5,19 @@
  * ================================================== */
 // @ts-check
 
-import { cadreSyncInit, cadreSyncStart, cadreSyncStatus } from '../../utils/cadreSyncBridge'
+import { cadreSyncHello, cadreSyncInit, cadreSyncStart, cadreSyncStatus } from '../../utils/cadreSyncBridge'
 import {
   DEFAULT_CADRE_SYNC_PORT, isCadreSyncCycleActive, runCadreSyncCycle
 } from './cadreSyncCycle'
-import { beginSyncAttempt, completeSync, failSync, updateSyncSignal } from './syncStatusSignal'
+import {
+  beginSyncAttempt, completeSync, failSync, recordMonitorHello, updateSyncSignal
+} from './syncStatusSignal'
 
 const defaultDeps = {
   init: cadreSyncInit,
   start: cadreSyncStart,
   status: cadreSyncStatus,
+  hello: cadreSyncHello,
   runCycle: runCadreSyncCycle
 }
 
@@ -24,6 +27,7 @@ const defaultDeps = {
  *   deviceId:()=>string,
  *   deps?:any,
  *   intervalMs?:number,
+ *   statusIntervalMs?:number,
  *   onResult?:(result:any)=>void
  * }} input
  */
@@ -32,14 +36,75 @@ export function createCadreBackgroundSync({
   deviceId,
   deps = defaultDeps,
   intervalMs = 60 * 1000,
+  statusIntervalMs = 20 * 1000,
   onResult
 }) {
   let timer = /** @type {any} */ (null)
+  let statusTimer = /** @type {any} */ (null)
   let soonTimer = /** @type {any} */ (null)
   let running = false
 
   function workspace() {
     return store.settings?.cadreWorkspace || null
+  }
+
+  function pendingCount() {
+    return typeof store.mutations?.outbox === 'function'
+      ? store.mutations.outbox().length
+      : 0
+  }
+
+  async function ensureReady() {
+    const current = workspace()
+    if (!store.dbReady || !current?.classId || current.source === 'demo') {
+      return { ok: false, skipped: true, reason: '未绑定真实班级' }
+    }
+    const initialized = await deps.init({
+      deviceId: String(deviceId() || ''),
+      classId: String(current.classId || ''),
+      name: String(store.settings?.userName || '本机'),
+      isMonitor: current.isMonitor === true,
+      isDemo: current.source === 'demo'
+    })
+    if (!initialized?.ok) return { ok: false, reason: initialized?.reason || '同步运行环境初始化失败' }
+    let started = await deps.start({ port: DEFAULT_CADRE_SYNC_PORT })
+    if (!started?.ok) started = await deps.start({ port: 0 })
+    if (!started?.ok) return { ok: false, reason: started?.reason || '同步服务启动失败' }
+    const currentStatus = await deps.status()
+    if (!currentStatus?.ok || !currentStatus.status?.hub?.deviceId) {
+      return { ok: false, skipped: true, reason: '尚未加入班长电脑' }
+    }
+    return { ok: true, current, status: currentStatus.status, hub: currentStatus.status.hub }
+  }
+
+  /**
+   * 只刷新班长心跳，不拉取/推送业务数据。
+   * 这样用户能在下一轮自动同步之前看到“班长端有新数据/其他人正在同步”。
+   */
+  async function pollStatus() {
+    const ready = await ensureReady()
+    if (!ready.ok) {
+      if (ready.reason === '尚未加入班长电脑') failSync(ready.reason, { monitorOffline: true })
+      return ready
+    }
+    updateSyncSignal(ready.status, pendingCount(), {
+      isMonitor: ready.current.isMonitor === true,
+      monitorOnline: true
+    })
+    const greeted = await deps.hello({
+      host: String(ready.hub.host || ''),
+      port: Number(ready.hub.port) || 0,
+      deviceId: String(deviceId() || ''),
+      classId: String(ready.current.classId || ''),
+      protocolVersion: 1
+    })
+    if (!greeted?.ok || !greeted.body) {
+      const reason = greeted?.reason || greeted?.body?.reason || '班长电脑没有回应'
+      failSync(reason, { monitorOffline: true })
+      return { ok: false, reason }
+    }
+    recordMonitorHello(greeted.body)
+    return { ok: true, body: greeted.body }
   }
 
   async function tick() {
@@ -51,36 +116,14 @@ export function createCadreBackgroundSync({
     running = true
     beginSyncAttempt()
     try {
-      const initialized = await deps.init({
-        deviceId: String(deviceId() || ''),
-        classId: String(current.classId || ''),
-        name: String(store.settings?.userName || '本机'),
-        isMonitor: current.isMonitor === true,
-        isDemo: current.source === 'demo'
-      })
-      if (!initialized?.ok) {
-        const reason = initialized?.reason || '同步运行环境初始化失败'
+      const ready = await ensureReady()
+      if (!ready.ok) {
+        const reason = ready.reason || '同步运行环境初始化失败'
         failSync(reason)
         return { ok: false, reason }
       }
-      let started = await deps.start({ port: DEFAULT_CADRE_SYNC_PORT })
-      if (!started?.ok) started = await deps.start({ port: 0 })
-      if (!started?.ok) {
-        const reason = started?.reason || '同步服务启动失败'
-        failSync(reason)
-        return { ok: false, reason }
-      }
-      const currentStatus = await deps.status()
-      if (!currentStatus?.ok || !currentStatus.status?.hub?.deviceId) {
-        const reason = '尚未加入班长电脑'
-        failSync(reason, { monitorOffline: true })
-        return { ok: false, skipped: true, reason }
-      }
-      const pending = typeof store.mutations?.outbox === 'function'
-        ? store.mutations.outbox().length
-        : 0
-      updateSyncSignal(currentStatus.status, pending, {
-        isMonitor: current.isMonitor === true,
+      updateSyncSignal(ready.status, pendingCount(), {
+        isMonitor: ready.current.isMonitor === true,
         monitorOnline: true
       })
       if (isCadreSyncCycleActive(String(deviceId() || ''))) {
@@ -91,19 +134,21 @@ export function createCadreBackgroundSync({
       const result = await deps.runCycle({
         store,
         deviceId: String(deviceId() || ''),
-        isMonitor: current.isMonitor === true
+        isMonitor: ready.current.isMonitor === true
       })
       onResult?.(result)
       if (result?.ok) {
         completeSync(result, {
-          isMonitor: current.isMonitor === true,
+          isMonitor: ready.current.isMonitor === true,
           remoteHead: result.monitorHead,
           remoteBusy: result.monitorBusy
         })
       } else {
         const reason = String(result?.reason || '同步失败')
         failSync(reason, {
-          monitorOffline: !current.isMonitor && /班长|连接|没回应|超时|offline/i.test(reason)
+          monitorOffline: !ready.current.isMonitor && /班长|连接|没回应|超时|offline/i.test(reason),
+          remoteHead: result.monitorHead,
+          remoteBusy: result.monitorBusy
         })
       }
       return result
@@ -118,8 +163,11 @@ export function createCadreBackgroundSync({
 
   function start() {
     if (timer) return
-    void tick()
-    timer = setInterval(() => { void tick() }, Math.max(15_000, Number(intervalMs) || 60_000))
+    void pollStatus()
+    // 启动先显示心跳，再给用户几秒看到“有新数据/其他人正在同步”的状态。
+    soonTimer = setTimeout(() => { soonTimer = null; void tick() }, 5000)
+    timer = setInterval(() => { void tick() }, Math.max(30_000, Number(intervalMs) || 60_000))
+    statusTimer = setInterval(() => { void pollStatus() }, Math.max(10_000, Number(statusIntervalMs) || 20_000))
   }
 
   function scheduleSoon(delayMs = 3000) {
@@ -132,10 +180,12 @@ export function createCadreBackgroundSync({
 
   function stop() {
     if (timer) clearInterval(timer)
+    if (statusTimer) clearInterval(statusTimer)
     if (soonTimer) clearTimeout(soonTimer)
     timer = null
+    statusTimer = null
     soonTimer = null
   }
 
-  return { tick, start, scheduleSoon, stop }
+  return { tick, pollStatus, start, scheduleSoon, stop }
 }
