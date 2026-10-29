@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp } from './fixtures/app'
+import { launchApp, dismissStartupPrompt } from './fixtures/app'
 
 test('党团页能新建会议记录并在重启后保留', async () => {
   const userData = mkdtempSync(join(process.cwd(), '.e2e-v2-meeting-'))
@@ -28,6 +28,7 @@ test('党团页能新建会议记录并在重启后保留', async () => {
   try {
     const page = second.page
     await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await dismissStartupPrompt(page)
     await page.evaluate(() => { window.location.hash = '#/party' })
     await page.locator('.party-section-switch').getByText('会议记录', { exact: true }).click()
     await expect(page.getByText('E2E 支部党员大会')).toBeVisible()

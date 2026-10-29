@@ -4,6 +4,15 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+/**
+ * 崩溃可观测性上线后，E2E 用 exit(0) 硬退会留下 running.lock，第二次启动会弹
+ * 「检测到上次未正常退出」模态——这是产品行为不是 bug，测试里先点掉再继续。
+ */
+export async function dismissStartupPrompt(page: Page) {
+  const btn = page.getByRole('button', { name: '继续使用' })
+  if (await btn.isVisible().catch(() => false)) await btn.click()
+}
+
 // Playwright 把 TS 转成 CJS，不能用 import.meta；__dirname 稳定指向 tests/e2e/fixtures。
 const root = resolve(__dirname, '../../..')
 

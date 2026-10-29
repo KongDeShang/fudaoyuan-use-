@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchApp } from './fixtures/app'
+import { launchApp, dismissStartupPrompt } from './fixtures/app'
 
 test('AI 会话在完全退出后重新进入仍能看到历史', async () => {
   const userData = mkdtempSync(join(process.cwd(), '.e2e-ai-history-'))
@@ -25,6 +25,7 @@ test('AI 会话在完全退出后重新进入仍能看到历史', async () => {
   const second = await launchApp({ userData, keepUserData: true })
   try {
     await expect(second.page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await dismissStartupPrompt(second.page)
     await second.page.locator('.ai-dock__btn').click()
     await expect(second.page.locator('.ai-drawer')).toBeVisible({ timeout: 30_000 })
     await second.page.waitForTimeout(1200)
