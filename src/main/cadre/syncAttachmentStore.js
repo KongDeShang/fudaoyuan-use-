@@ -8,6 +8,7 @@
 const path = require('path')
 const fs = require('fs')
 const { normalizeManifest } = require('../../shared/syncManifest')
+const { createBlobStore } = require('./blobStore')
 
 /**
  * 附件传输的后端（S-1）：缓存本机附件清单，按 sha256 读回文件字节。
@@ -23,6 +24,7 @@ const MAX_CHUNK_BYTES = 1024 * 1024
 
 /** @param {{dir:string}} options */
 function createSyncAttachmentStore({ dir }) {
+  const blobStore = createBlobStore({ dir })
   /** @type {any[]} */
   let manifest = []
 
@@ -46,6 +48,13 @@ function createSyncAttachmentStore({ dir }) {
     const hit = manifest.find((/** @type {any} */ m) => m && m.sha256 === s)
     if (!hit) return { ok: false, reason: '附件不存在' }
     const stored = String(hit.storedName || '').replace(/\\/g, '/')
+    const blobPath = blobStore.resolveStoredName(stored)
+    if (blobPath) {
+      if (path.basename(blobPath) !== String(hit.sha256 || '').toLowerCase()) {
+        return { ok: false, reason: '附件路径非法' }
+      }
+      return { ok: true, hit, file: blobPath }
+    }
     // 三段固定：ownerType/ownerId/uuid.ext。拒绝 ..、绝对路径与多余层级。
     const parts = stored.split('/')
     const valid = parts.length === 3 && parts.every(p => !!p && p !== '.' && p !== '..' && !p.includes('\0'))

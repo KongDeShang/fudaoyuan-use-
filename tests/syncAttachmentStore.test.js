@@ -57,4 +57,24 @@ describe('附件传输后端（S-1）', () => {
     expect(store.readChunk(sha, 0, 0).ok).toBe(false) // 长度非法
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it('可直接解析 _blobs/<sha256> 内容寻址路径', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-sync-att-'))
+    const sha = 'f'.repeat(64)
+    const file = join(dir, 'attachments', '_blobs', sha)
+    mkdirSync(join(dir, 'attachments', '_blobs'), { recursive: true })
+    writeFileSync(file, Buffer.from('blob'))
+    const store = createSyncAttachmentStore({ dir })
+    store.setManifest([{
+      sha256: sha,
+      ownerType: 'honor',
+      ownerId: 'h1',
+      storedName: `_blobs/${sha}`,
+      name: 'x.pdf',
+      bytes: 4
+    }])
+    expect(store.stat(sha)).toMatchObject({ ok: true, bytes: 4 })
+    expect(store.readChunk(sha, 0, 4).ok).toBe(true)
+    rmSync(dir, { recursive: true, force: true })
+  })
 })
