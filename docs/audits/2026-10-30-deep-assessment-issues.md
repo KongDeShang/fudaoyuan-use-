@@ -24,6 +24,7 @@
 | I-013 | P2 | confirmed | 工程 | 文档治理 | `docs/README.md` 仍把多个互斥计划描述为“唯一汇总/唯一执行”，与 active/README 冲突 | `docs/README.md` | 历史计划迁移后索引未收口 | 已改为唯一执行队列入口；保留历史计划为输入 |
 | I-014 | P1 | closed-fixed | 双端 | 组件测试 | 隐私政策文案把 Markdown 星号当作正文渲染，导致 `privacyPolicyDialog` 断言失败、全量测试红灯 | `PrivacyPolicyDialog.vue`，运行日志 `tmp-a2-full-test.log` | 文案修改误把 Markdown 当模板文本 | 已改为 `<strong>`；定点 2/2 通过，全量 6346/6351 通过 |
 | I-015 | P2 | candidate | 工程 | 覆盖率 | 部分高风险/基础设施模块覆盖率偏低：`utils/attachments` 55.86%、`utils/diagnostics` 16.45%、workers 0% | `test:coverage` 报告 | 既有测试结构偏功能路径，非关键工具未全测 | 评估是否由 E2E/真实附件路径覆盖，必要时补测 |
+| I-016 | P2 | confirmed | 发布 | 打包验证 | `smoke`/`smoke:cadre` 启动的是已有 `release*` 产物，其中 Electron 为 44.4.5；当前 `node_modules/electron` 为 44.10.0，说明冒烟没有验证本轮刚构建的安装包 | smoke 日志与 `npm ls electron` | 发布目录未随本轮构建刷新 | A7 重新打三产物后重跑冒烟和 `verify:package` |
 
 ## 2. 问题字段模板
 
