@@ -70,6 +70,13 @@ npm run verify:package
 断网机器可以手动把 GGUF 放进 `resources/models/<plus|strong>/` 或用户数据目录的
 `models/<plus|strong>/`。
 
+### 安装提示「Windows 已保护你的电脑 / 未知发布者」怎么办
+
+安装包目前使用开发者自签名证书，Windows SmartScreen 会提示「未知发布者」。
+这是签名层级问题，不是安全问题——请点「更多信息」→「仍要运行」继续安装；
+数据全程只在本机读写，不上传。等项目有收入后换购 OV/EV 正式证书，此提示即会消失。
+（验证方法：下载的安装包 SHA-256 与 Release 页 SHA256SUMS.txt 一致。）
+
 ### 两个版本
 
 - **基础版**：学生、班级、成绩、考勤、谈话、预警、待办与导入导出等完整管理工具；不包含 AI。
