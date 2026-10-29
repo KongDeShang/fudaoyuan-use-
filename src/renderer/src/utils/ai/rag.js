@@ -36,6 +36,7 @@ import { assembleAnswer } from './answerDraft'
 import { extractStudentName, fuzzyStudentMatch, resolveStudentMatches } from './studentQuery'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { buildPolicyCorpus, buildTokenIndex, searchPolicy } from './policyIndex'
+import { demoModeOn, demoNamesOf, maskDeepForDemo, maskStringsForDemo } from '../../ai-core/demoMask'
 
 /**
  * 检索会用到的集合键（与 ToolStore 同族，但 RAG 覆盖面更全 ——
@@ -236,7 +237,22 @@ export function retrieveRelevant(question, store) {
     })
   }
 
-  return groups.length ? { groups, names, className, touched } : null
+  // G-7：演示模式下，进入 prompt 之前先脱敏 —— 不能只在显示层打码。
+  // 记录类整棵按字段名打码（姓名/电话/身份证/内容），政策文本只做姓名替换。
+  const demoOn = demoModeOn(st.settings)
+  const demoNames = demoOn ? demoNamesOf(st) : []
+  const finalGroups = demoOn
+    ? groups.map((g) => ({
+        ...g,
+        rows: g.rows.map((/** @type {any} */ r) => (
+          g.collection === 'policy'
+            ? maskStringsForDemo(r, demoNames)
+            : maskStringsForDemo(maskDeepForDemo(r), demoNames)
+        ))
+      }))
+    : groups
+
+  return finalGroups.length ? { groups: finalGroups, names, className, touched } : null
 }
 
 /**

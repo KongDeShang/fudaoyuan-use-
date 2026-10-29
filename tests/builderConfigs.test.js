@@ -57,6 +57,10 @@ describe('打包配置', () => {
    * 安装包 URL 里的版本号替换成旧版本号（Provider.js 的 getBlockMapFiles）。
    * 产物名里没有版本号，差分就会静默退化成全量下载。
    */
+  it('只带中文语言包（G-5：默认 55 个 locale 对本产品全是死重量）', () => {
+    expect(load().electronLanguages).toEqual(['zh-CN'])
+  })
+
   it('产物名带 ${version}，且不含"包形态"字样（只有一个形态）', () => {
     const name = load().win.artifactName
     expect(name).toContain('${version}')
