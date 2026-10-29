@@ -36,6 +36,7 @@ describe('完整备份归档', () => {
     const made = buildArchive({ userDataDir: userData, payload })
     expect(made.stats.files).toBe(5)
     expect(made.manifest.files.length).toBe(5)
+    expect(made.manifest.containsCryptoVault).toBe(false)
     expect(made.manifest.files.map(f => f.name).sort()).toEqual([
       `attachments/_blobs/${'a'.repeat(64)}`, 'attachments/honor/h1/x.pdf', 'comp-files/n.pdf', 'documents/a.txt', 'photos/p.jpg'
     ])
@@ -54,6 +55,21 @@ describe('完整备份归档', () => {
     expect(fs.existsSync(path.join(userData, 'documents', 'old.txt'))).toBe(false)
     expect(fs.existsSync(path.join(userData, 'attachments', 'honor', 'h1', 'x.pdf'))).toBe(true)
     expect(fs.existsSync(path.join(userData, 'attachments', '_blobs', 'a'.repeat(64)))).toBe(true)
+  })
+
+  it('manifest 显式声明是否携带本地静态加密凭据（G-1）', () => {
+    const userData = tmpDir()
+    const plain = buildArchive({ userDataDir: userData, payload })
+    expect(plain.manifest.containsCryptoVault).toBe(false)
+
+    const vaulted = buildArchive({
+      userDataDir: userData,
+      payload: { ...payload, cryptoVault: { magic: 'edu-workbench-vault', wrap: { iv: 'x', ciphertext: 'y' } } }
+    })
+    expect(vaulted.manifest.containsCryptoVault).toBe(true)
+
+    const staged = stageArchive({ buffer: vaulted.buffer, userDataDir: userData })
+    expect(staged.containsCryptoVault).toBe(true)
   })
 
   it('取消导入只丢弃暂存，不动正式目录', () => {

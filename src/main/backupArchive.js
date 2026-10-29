@@ -108,6 +108,10 @@ function buildArchive({ userDataDir, payload, now = new Date(), password = '' })
     totalBytes: total,
     // F1：password 给定时，backup.json 是加密信封（AES-256-GCM），恢复时据此提示口令。
     encrypted: password ? true : false,
+    // G-1：显式声明这份包是否携带本地静态加密凭据（vault）。
+    // 当前备份不含 cryptoVault，字段保持 false；将来若纳入凭据，恢复端据此提示。
+    containsCryptoVault: !!(payload && payload.cryptoVault && typeof payload.cryptoVault === 'object'
+      && Object.keys(payload.cryptoVault).length > 0),
     // 这些是应用运行时可重新生成/下载的内容，不进入换机包；
     // 业务数据、设置偏好、上传的原始文件都在 backup.json 或 ARCHIVE_DIRS 里。
     excluded: ['models', 'backups', 'attachments-trash', 'diagnostics', 'cache-runtime']
@@ -168,6 +172,8 @@ async function buildArchiveToFile({ userDataDir, payload, now = new Date(), pass
     files: manifestFiles,
     totalBytes: total,
     encrypted: password ? true : false,
+    containsCryptoVault: !!(payload && payload.cryptoVault && typeof payload.cryptoVault === 'object'
+      && Object.keys(payload.cryptoVault).length > 0),
     excluded: ['models', 'backups', 'attachments-trash', 'diagnostics', 'cache-runtime']
   }
 
@@ -249,7 +255,15 @@ function stageArchive({ buffer, userDataDir, stagingId = crypto.randomUUID() }) 
       .map((/** @type {any} */ a) => a && a.storedName)
       .filter(Boolean)
       .filter((/** @type {any} */ rel) => !present.has(rel))
-    return { data, manifest, stagingId, stats: { files, bytes }, missing, encrypted }
+    return {
+      data,
+      manifest,
+      stagingId,
+      stats: { files, bytes },
+      missing,
+      encrypted,
+      containsCryptoVault: !!(manifest && manifest.containsCryptoVault)
+    }
   } catch (error) {
     try { fs.rmSync(stage, { recursive: true, force: true }) } catch (_) {}
     throw error
