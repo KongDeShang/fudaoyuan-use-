@@ -24,7 +24,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
 const DIALOG = 'src/renderer/src/components/import/ImportDialog.vue'
-const SRC = read(DIALOG)
+const PREVIEW_PANE = 'src/renderer/src/components/import/ImportPreviewPane.vue'
+// B-3c：预演步骤已拆进 ImportPreviewPane，两处合并后才是完整的对话框内容
+const SRC = read(DIALOG) + read(PREVIEW_PANE)
 
 describe('F · 通用导入对话框', () => {
   it('单根：el-dialog 包在一个根 div 里', () => {
