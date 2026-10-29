@@ -24,11 +24,12 @@
 | I-013 | P2 | confirmed | 工程 | 文档治理 | `docs/README.md` 仍把多个互斥计划描述为“唯一汇总/唯一执行”，与 active/README 冲突 | `docs/README.md` | 历史计划迁移后索引未收口 | 已改为唯一执行队列入口；保留历史计划为输入 |
 | I-014 | P1 | closed-fixed | 双端 | 组件测试 | 隐私政策文案把 Markdown 星号当作正文渲染，导致 `privacyPolicyDialog` 断言失败、全量测试红灯 | `PrivacyPolicyDialog.vue`，运行日志 `tmp-a2-full-test.log` | 文案修改误把 Markdown 当模板文本 | 已改为 `<strong>`；定点 2/2 通过，全量 6346/6351 通过 |
 | I-015 | P2 | candidate | 工程 | 覆盖率 | 部分高风险/基础设施模块覆盖率偏低：`utils/attachments` 55.86%、`utils/diagnostics` 16.45%、workers 0% | `test:coverage` 报告 | 既有测试结构偏功能路径，非关键工具未全测 | 评估是否由 E2E/真实附件路径覆盖，必要时补测 |
-| I-016 | P2 | confirmed | 发布 | 打包验证 | `smoke`/`smoke:cadre` 启动的是已有 `release*` 产物，其中 Electron 为 44.4.5；当前 `node_modules/electron` 为 44.10.0，说明冒烟没有验证本轮刚构建的安装包 | smoke 日志与 `npm ls electron` | 发布目录未随本轮构建刷新 | A7 重新打三产物后重跑冒烟和 `verify:package` |
+| I-016 | P2 | closed-fixed | 发布 | 打包验证 | 先前的 `release*` 产物是旧 Electron 44.4.5；直接 `electron:build:*` 也不会生成固定名、SHA256 和统一包固定名副本 | smoke 日志、`npm ls electron`、`check-release-assets` 首轮 4 项失败 | 构建与发布收尾是两个步骤 | 已重新构建三产物、生成固定名与 SHA256、复核通过；当前 Electron 44.10.0 |
 | I-017 | P2 | candidate | 班委 | 同步 | 现有同步测试覆盖了心跳中的协议版本字段和撤销，但没有看到明确的“主/次版本不兼容 → 拒绝/降级”行为用例 | `tests/syncServer.test.js`、`tests/syncLanE2E.test.js` | 版本协商可能只有声明无测试 | A4/E 阶段补版本不匹配用例，或在 R5 补守卫 |
 | I-018 | P2 | confirmed | AI | 检索评测 | 测试黄金集已扩到 12 条，但 `eval-hybrid-retrieval.mjs` 仍保留 5 条本地 `GOLDEN`，脚本与测试数据漂移 | `tests/fixtures/retrievalGolden.mjs`、`scripts/eval-hybrid-retrieval.mjs` | 扩样只改了一处，没有共享同一数据源 | R5 统一复用同一黄金集，再重跑 |
 | I-019 | P1 | blocked-external | AI | 真实模型/人工 | 本机 `%APPDATA%\\edu-workbench\\models` 未安装 4B/8B 模型，无法产生本轮真实模型输出和人工盲测 | 模型目录为空；历史 4B/8B fixture 为旧版本记录 | 模型和人工评审未提供 | 提供模型并执行 4B/8B 样本/盲测后再关闭 |
 | I-020 | P2 | blocked-external | 双端 | 真实用户研究 | 当前只有自动化 E2E 和视觉快照，没有真实用户任务走查与满意度/卡点记录 | 本轮环境 | 真人研究未安排 | 提供 3–5 名测试用户后执行 A6-1 |
+| I-021 | P1 | blocked-external | 发布 | 安装信任 | 尚未在干净 Windows 上实际安装本轮统一包、选择两个角色，也未验证 SmartScreen/签名和自动更新 | 需要干净机与网络发布环境 | 外部环境 | 发布前执行 A7-3/A7-4/A7-5 并签字 |
 
 ## 2. 问题字段模板
 
