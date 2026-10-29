@@ -77,9 +77,13 @@ SHA256SUMS.txt
 npm run visual:update   # 把视觉快照基线刷新到当前 UI（改过界面就必须做）
 npm run check:docs      # 校验 README 域数 / 版本 / 链接 / 字体 一致性
 npm run check:static-policy   # 静态策略审计（30/30 才过）
+npm audit --omit=dev --registry=https://registry.npmjs.org   # 生产依赖审计，必须 0 漏洞
+npm audit --registry=https://registry.npmjs.org              # 全量审计；dev-only 项按 §8.1 例外清单判断
 ```
 
-三者全绿后再走构建与上传。`visual:update` 会让 `tests/visual-baseline/` 出现一批改动，属正常，需一并提交。
+全部绿后再走构建与上传。`visual:update` 会让 `tests/visual-baseline/` 出现一批改动，属正常，需一并提交。
+
+⚠️ `npm audit` 默认源是 `registry.npmmirror.com`，它没有实现审计接口（会 404），所以必须显式加 `--registry=https://registry.npmjs.org`。生产依赖（`--omit=dev`）出现任何中/高危即阻断发布；dev-only 的 vitest/undici 等按 §8.1 例外清单判断，不要用 `--force` 一把梭。
 
 ---
 
@@ -122,6 +126,20 @@ gh release create v<版本> --repo KongDeShang/fudaoyuan-releases \
 - 确认 Release 里正好有 5 个资产：版本化 `setup.exe`、`.blockmap`、`latest.yml`、固定名 `edu-workbench-setup.exe`、`SHA256SUMS.txt`；
 - 直链可访问（浏览器打开返回文件而不是 404）；
 - 有旧版本在用时，可提醒少数用户验证一次自动更新。
+
+---
+
+### 7.1 dev-only 审计例外清单（2026-10-29 起）
+
+全量 `npm audit`（官方源）里剩下的中/高危都属于**开发/测试工具链，不进安装包**，按可达性暂缓，不等同于「不用管」：
+
+| 包 | 来源 | 风险面 | 处置 |
+|---|---|---|---|
+| `undici` | `jsdom` / `node-gyp` 传递 | 测试与安装脚本内的 HTTP 客户端 | 记录例外；跟随上游升级自动消除 |
+| `vitest`（@vitest/mocker） | 测试运行器 | 本地跑测试时的 mock 注册/文件读 | 待 vitest 出修复版后单独升级（一个包一次，读 changelog） |
+| `vite`（vite-node/vitest 内嵌的 7.3.6） | 测试/脚本工具内嵌 | 本地 dev server | 项目自身的 `vite` 已升到 8.3.5；内嵌副本跟随工具链升级 |
+
+判断口径：**生产依赖（`--omit=dev`）必须 0 漏洞**；dev-only 项记录在这里并标注复查时间，不要用 `npm audit fix --force` 跨范围升级。
 
 ---
 
