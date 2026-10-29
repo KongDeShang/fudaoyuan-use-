@@ -12,9 +12,15 @@
  */
 
 const http = require('http')
-const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
+const crypto = require('crypto')
+const {
+  createSessionKeyCache, encryptEnvelope, decryptEnvelope,
+  decryptBinaryChunk, signChunkContext
+} = require('./syncCrypto')
 
 const DEFAULT_TIMEOUT_MS = 8000
+const keyCache = createSessionKeyCache()
+const keepAliveAgent = new http.Agent({ keepAlive: true, maxSockets: 6, maxFreeSockets: 2, scheduling: 'lifo' })
 
 /**
  * @param {{
@@ -34,7 +40,7 @@ function requestJson(options) {
   const token = payload && payload.token
   const deviceId = payload && payload.deviceId
   // 有会话 token 就整包加密（B3-4）；pair / hello 这类握手阶段无 token，仍走明文。
-  const key = token ? deriveKey(String(token)) : null
+  const key = token ? keyCache.get(String(token)) : null
   const body = key
     ? Buffer.from(JSON.stringify({ deviceId, ...encryptEnvelope(key, payload) }), 'utf8')
     : Buffer.from(JSON.stringify(payload), 'utf8')
@@ -48,6 +54,7 @@ function requestJson(options) {
     }
     const req = httpModule.request(
       { host, port, path: options.pathname, method: 'POST', timeout: timeoutMs,
+        agent: httpModule === http ? keepAliveAgent : undefined,
         headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length } },
       (/** @type {any} */ res) => {
         /** @type {Buffer[]} */
@@ -76,6 +83,103 @@ function requestJson(options) {
     })
     req.end(body)
   })
+}
+
+/**
+ * v2 二进制附件分块。鉴权参数在签名头中，token 不上线。
+ * @param {{
+ *   host:string, port:number, deviceId:string, classId:string, token:string,
+ *   sha256:string, offset:number, length:number, timeoutMs?:number, http?:any
+ * }} options
+ */
+function getBlobChunkBinary(options) {
+  const httpModule = options.http || http
+  const host = String(options.host || '')
+  const port = Number(options.port) || 0
+  const sha256 = String(options.sha256 || '').toLowerCase()
+  const offset = Number(options.offset)
+  const length = Number(options.length)
+  const context = {
+    classId: String(options.classId || ''),
+    deviceId: String(options.deviceId || ''),
+    sha256,
+    offset,
+    length,
+    nonce: crypto.randomBytes(12).toString('hex')
+  }
+  if (!host || !port || !options.token || !context.deviceId || !context.classId
+    || !/^[0-9a-f]{64}$/.test(sha256) || !Number.isInteger(offset) || offset < 0
+    || !Number.isInteger(length) || length <= 0) {
+    return Promise.resolve({ ok: false, reason: '分块请求参数不完整' })
+  }
+  const key = keyCache.get(String(options.token))
+  const headers = {
+    accept: 'application/octet-stream',
+    'x-ew-device-id': context.deviceId,
+    'x-ew-class-id': context.classId,
+    'x-ew-sha256': sha256,
+    'x-ew-offset': String(offset),
+    'x-ew-length': String(length),
+    'x-ew-nonce': context.nonce,
+    'x-ew-signature': signChunkContext(key, context)
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (/** @type {any} */ value) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const req = httpModule.request({
+      host,
+      port,
+      path: '/v2/blobs/chunk',
+      method: 'GET',
+      timeout: Number(options.timeoutMs) || 30000,
+      agent: httpModule === http ? keepAliveAgent : undefined,
+      headers
+    }, (/** @type {any} */ res) => {
+      const chunks = /** @type {Buffer[]} */ ([])
+      res.on('data', (/** @type {Buffer} */ chunk) => chunks.push(chunk))
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks)
+        if (res.statusCode !== 200) {
+          let reason = `HTTP ${res.statusCode}`
+          try { reason = JSON.parse(raw.toString('utf8')).reason || reason } catch (_) {}
+          finish({ ok: false, status: res.statusCode, reason })
+          return
+        }
+        try {
+          const data = decryptBinaryChunk(key, raw, { ...context, direction: 'response' })
+          const chunkSha = crypto.createHash('sha256').update(data).digest('hex')
+          const expectedSha = String(res.headers['x-ew-chunk-sha256'] || '')
+          if (expectedSha && chunkSha !== expectedSha) {
+            finish({ ok: false, status: 422, reason: '分块校验失败' })
+            return
+          }
+          finish({
+            ok: true,
+            status: 200,
+            data,
+            offset: Number(res.headers['x-ew-offset']),
+            bytes: Number(res.headers['x-ew-bytes']),
+            total: Number(res.headers['x-ew-total']),
+            chunkSha256: chunkSha
+          })
+        } catch (_) {
+          finish({ ok: false, status: res.statusCode, reason: '分块解密失败' })
+        }
+      })
+    })
+    req.on('timeout', () => { req.destroy(); finish({ ok: false, reason: '连接超时' }) })
+    req.on('error', (/** @type {any} */ error) => finish({ ok: false, reason: (error && error.message) || String(error) }))
+    req.end()
+  })
+}
+
+/** @param {string} token */
+function forgetSessionKey(token) {
+  return keyCache.delete(String(token || ''))
 }
 
 /** 节点向中枢配对：输入配对码，换回 token 与中枢身份。 */
@@ -128,5 +232,6 @@ function getAttachmentChunk(options) {
 
 module.exports = {
   requestJson, pairWith, hello, pushTo, pullFrom,
-  listAttachments, getAttachment, statAttachment, getAttachmentChunk
+  listAttachments, getAttachment, statAttachment, getAttachmentChunk,
+  getBlobChunkBinary, forgetSessionKey
 }

@@ -15,8 +15,11 @@
  */
 
 const http = require('http')
-const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
+const {
+  deriveKey, encryptEnvelope, decryptEnvelope, createSessionKeyCache
+} = require('./syncCrypto')
 const { pageManifest } = require('../../shared/syncManifest')
+const { createBlobChunkHandler } = require('./syncBlobServer')
 
 /** @param {any} v @returns {string} */
 function text(v) {
@@ -209,11 +212,29 @@ function createSyncServer(options) {
   const serverModule = options.http || http
   const host = options.host || '0.0.0.0'
   const port = Number(options.port) || 0
+  const blobKeyCache = createSessionKeyCache()
+  const handleBlobChunk = createBlobChunkHandler({ deps: options.deps, keyCache: blobKeyCache })
 
   const server = serverModule.createServer(async (/** @type {any} */ req, /** @type {any} */ res) => {
     /** @type {Buffer|null} */
     let responseKey = null
     try {
+      const pathname = String(req.url || '').split('?')[0].replace(/\/+$/, '') || '/'
+      if (req.method === 'GET' && pathname === '/v2/blobs/chunk') {
+        const chunkResult = await handleBlobChunk(req.headers || {})
+        if (Buffer.isBuffer(chunkResult.body)) {
+          res.writeHead(chunkResult.status, chunkResult.headers || {})
+          res.end(chunkResult.body)
+        } else {
+          const payload = Buffer.from(JSON.stringify(chunkResult.body), 'utf8')
+          res.writeHead(chunkResult.status, {
+            'content-type': 'application/json; charset=utf-8',
+            'content-length': String(payload.length)
+          })
+          res.end(payload)
+        }
+        return
+      }
       let body = {}
       if (req.method === 'POST') {
         const raw = await readJsonBody(req)
@@ -261,6 +282,9 @@ function createSyncServer(options) {
     },
     close() {
       return new Promise(resolve => server.close(() => resolve(null)))
+    },
+    forgetToken(/** @type {string} */ token) {
+      return blobKeyCache.delete(token)
     }
   }
 }

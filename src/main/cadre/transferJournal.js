@@ -42,7 +42,7 @@ function createTransferJournal({ dir, now = () => new Date().toISOString() }) {
     const chunkSize = Math.max(1, Number(input?.chunkSize) || 1024 * 1024)
     const verifiedOffsets = [...new Set((Array.isArray(input?.verifiedOffsets) ? input.verifiedOffsets : [])
       .map(Number)
-      .filter((offset) => Number.isInteger(offset) && offset >= 0 && offset < totalBytes))]
+      .filter((/** @type {number} */ offset) => Number.isInteger(offset) && offset >= 0 && offset < totalBytes))]
       .sort((a, b) => a - b)
     return {
       sha256,

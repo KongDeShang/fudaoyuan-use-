@@ -11,6 +11,7 @@ const crypto = require('crypto')
  */
 
 const SALT = Buffer.from('edu-workbench-cadre-sync-v1', 'utf8')
+const CHUNK_MAGIC = Buffer.from('EWB1', 'utf8')
 
 /**
  * 由会话 token 派生 32 字节 AES 密钥。
@@ -19,6 +20,105 @@ const SALT = Buffer.from('edu-workbench-cadre-sync-v1', 'utf8')
  */
 function deriveKey(token) {
   return crypto.scryptSync(String(token || ''), SALT, 32)
+}
+
+/**
+ * 会话密钥缓存；scrypt 只在新会话第一次请求时执行。
+ * @param {(token:string)=>Buffer} [derive]
+ */
+function createSessionKeyCache(derive = deriveKey) {
+  const keys = new Map()
+  return {
+    /** @param {string} token */
+    get(token) {
+      const keyId = String(token || '')
+      if (!keyId) return null
+      let key = keys.get(keyId)
+      if (!key) {
+        key = derive(keyId)
+        keys.set(keyId, key)
+      }
+      return key
+    },
+    /** @param {string} token */
+    delete(token) {
+      return keys.delete(String(token || ''))
+    },
+    clear() {
+      keys.clear()
+    }
+  }
+}
+
+/** @param {any} context */
+function chunkAad(context) {
+  return Buffer.from(JSON.stringify([
+    String(context.classId || ''),
+    String(context.deviceId || ''),
+    String(context.sha256 || '').toLowerCase(),
+    Number(context.offset) || 0,
+    Number(context.length) || 0,
+    String(context.nonce || ''),
+    String(context.direction || '')
+  ]), 'utf8')
+}
+
+/**
+ * 二进制分块：magic + iv + tag + ciphertext。
+ * @param {Buffer} key
+ * @param {Buffer|Uint8Array} data
+ * @param {any} context
+ */
+function encryptBinaryChunk(key, data, context) {
+  const plaintext = Buffer.isBuffer(data) ? data : Buffer.from(/** @type {any} */ (data))
+  const iv = crypto.randomBytes(12)
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
+  cipher.setAAD(chunkAad(context))
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()])
+  return Buffer.concat([CHUNK_MAGIC, iv, cipher.getAuthTag(), ciphertext])
+}
+
+/**
+ * @param {Buffer} key
+ * @param {Buffer|Uint8Array} packet
+ * @param {any} context
+ */
+function decryptBinaryChunk(key, packet, context) {
+  const buf = Buffer.isBuffer(packet) ? packet : Buffer.from(packet)
+  if (buf.length < 32 || !buf.subarray(0, 4).equals(CHUNK_MAGIC)) throw new Error('二进制分块格式无效')
+  const iv = buf.subarray(4, 16)
+  const tag = buf.subarray(16, 32)
+  const ciphertext = buf.subarray(32)
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
+  decipher.setAAD(chunkAad(context))
+  decipher.setAuthTag(tag)
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()])
+}
+
+/**
+ * @param {Buffer} key
+ * @param {any} context
+ */
+function signChunkContext(key, context) {
+  return crypto.createHmac('sha256', key)
+    .update(chunkAad({ ...context, direction: 'request' }))
+    .digest('hex')
+}
+
+/**
+ * @param {Buffer} key
+ * @param {any} context
+ * @param {string} signature
+ */
+function verifyChunkContext(key, context, signature) {
+  const expected = Buffer.from(signChunkContext(key, context), 'hex')
+  let received
+  try {
+    received = Buffer.from(String(signature || ''), 'hex')
+  } catch (_) {
+    return false
+  }
+  return received.length === expected.length && crypto.timingSafeEqual(received, expected)
 }
 
 /**
@@ -59,4 +159,14 @@ function decryptEnvelope(key, envelope) {
   return JSON.parse(plaintext.toString('utf8'))
 }
 
-module.exports = { deriveKey, encryptEnvelope, decryptEnvelope }
+module.exports = {
+  CHUNK_MAGIC,
+  deriveKey,
+  createSessionKeyCache,
+  encryptEnvelope,
+  decryptEnvelope,
+  encryptBinaryChunk,
+  decryptBinaryChunk,
+  signChunkContext,
+  verifyChunkContext
+}

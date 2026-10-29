@@ -19,12 +19,12 @@ const { createBlobStore } = require('./blobStore')
  * 供大附件分块断点续传 —— 不再把整个文件 base64 塞进一次 JSON。
  */
 
-/** 单块上限 1MB：base64 后约 1.33MB，仍在 JSON 请求体限制内。 */
-const MAX_CHUNK_BYTES = 1024 * 1024
+/** v2 二进制单块上限 4MB；v1 JSON 仍由调用方使用更小分块。 */
+const MAX_CHUNK_BYTES = 4 * 1024 * 1024
 
-/** @param {{dir:string}} options */
-function createSyncAttachmentStore({ dir }) {
-  const blobStore = createBlobStore({ dir })
+/** @param {{dir:string, blobStore?:ReturnType<typeof createBlobStore>}} options */
+function createSyncAttachmentStore({ dir, blobStore: injectedBlobStore }) {
+  const blobStore = injectedBlobStore || createBlobStore({ dir })
   /** @type {any[]} */
   let manifest = []
 
@@ -155,7 +155,41 @@ function createSyncAttachmentStore({ dir }) {
     }
   }
 
-  return { setManifest, list, read, stat, readChunk }
+  /** 异步分块读取，避免 4MB 文件 I/O 阻塞 Electron 主进程。 */
+  /** @param {string} sha256 @param {number} offset @param {number} length */
+  async function readChunkAsync(sha256, offset, length) {
+    const r = resolveFile(sha256)
+    if (!r.ok) return r
+    const off = Number(offset)
+    const len = Number(length)
+    if (!Number.isInteger(off) || off < 0) return { ok: false, reason: '偏移量非法' }
+    if (!Number.isInteger(len) || len <= 0 || len > MAX_CHUNK_BYTES) {
+      return { ok: false, reason: `分块长度需在 1–${MAX_CHUNK_BYTES} 字节之间` }
+    }
+    let handle
+    try {
+      handle = await fs.promises.open(r.file, 'r')
+      const fileStat = await handle.stat()
+      if (off >= fileStat.size) return { ok: false, reason: '偏移量超出文件范围' }
+      const want = Math.min(len, fileStat.size - off)
+      const data = Buffer.alloc(want)
+      const result = await handle.read(data, 0, want, off)
+      return {
+        ok: true,
+        sha256: String(sha256 || '').toLowerCase(),
+        offset: off,
+        bytes: result.bytesRead,
+        total: fileStat.size,
+        data: data.subarray(0, result.bytesRead).toString('base64')
+      }
+    } catch (_) {
+      return { ok: false, reason: '附件分块读取失败' }
+    } finally {
+      if (handle) await handle.close().catch(() => {})
+    }
+  }
+
+  return { setManifest, list, read, stat, readChunk, readChunkAsync }
 }
 
 module.exports = { createSyncAttachmentStore }

@@ -35,7 +35,8 @@ function text(v) {
  *     list: ()=> Promise<any[]>|any[],
  *     read: (sha256:string)=> Promise<any>|any,
  *     stat?: (sha256:string)=> Promise<any>|any,
- *     readChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any
+ *     readChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any,
+ *     readChunkAsync?: (sha256:string, offset:number, length:number)=> Promise<any>|any
  *   }
  * }} options
  */
@@ -229,7 +230,9 @@ function createSyncRuntime(options) {
       listAttachments: attachments.list,
       readAttachment: attachments.read,
       statAttachment: typeof attachments.stat === 'function' ? attachments.stat : undefined,
-      readAttachmentChunk: typeof attachments.readChunk === 'function' ? attachments.readChunk : undefined
+      readAttachmentChunk: typeof attachments.readChunkAsync === 'function'
+        ? attachments.readChunkAsync
+        : (typeof attachments.readChunk === 'function' ? attachments.readChunk : undefined)
     }
   }
 
@@ -276,6 +279,11 @@ function createSyncRuntime(options) {
     }
   }
 
+  /** @param {string} token */
+  function forgetSessionKey(token) {
+    return !!(server && typeof server.forgetToken === 'function' && server.forgetToken(token))
+  }
+
   return {
     init,
     getIdentity,
@@ -288,6 +296,7 @@ function createSyncRuntime(options) {
     start,
     stop,
     status,
+    forgetSessionKey,
     store,
     consumePairCode,
     pruneSyncLog

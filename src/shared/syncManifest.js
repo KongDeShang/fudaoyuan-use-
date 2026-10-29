@@ -31,8 +31,11 @@ function validStoredName(value) {
  * @returns {Array<{ownerType:string, ownerId:string}>}
  */
 function normalizeOwnerRefs(input) {
+  /** @type {Array<{ownerType:string, ownerId:string}>} */
   const refs = []
+  /** @type {Set<string>} */
   const seen = new Set()
+  /** @param {any} ownerType @param {any} ownerId */
   const append = (ownerType, ownerId) => {
     const type = text(ownerType)
     const id = text(ownerId)

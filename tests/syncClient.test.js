@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pairWith, hello, pullFrom, pushTo, requestJson } from '../src/main/cadre/syncClient.js'
+import { pairWith, hello, pullFrom, pushTo, requestJson, getBlobChunkBinary } from '../src/main/cadre/syncClient.js'
+import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
+
+const require = createRequire(import.meta.url)
+const {
+  deriveKey, encryptBinaryChunk, verifyChunkContext
+} = require('../src/main/cadre/syncCrypto.js')
 
 function fakeHttp(body) {
   return {
@@ -90,5 +97,54 @@ describe('班内同步 HTTP 客户端（ADR-011）', () => {
     expect(wire.tag).toBeTruthy()
     expect(JSON.stringify(wire)).not.toContain('secret-token')
     expect(JSON.stringify(wire)).not.toContain('敏感')
+  })
+
+  it('v2 二进制分块使用签名头请求并解密响应', async () => {
+    const sha256 = 'a'.repeat(64)
+    const context = { classId: 'cls_1', deviceId: 'dev-a', sha256, offset: 2, length: 3 }
+    let seenOptions = null
+    const http = {
+      request(options, cb) {
+        seenOptions = options
+        const ctx = {
+          ...context,
+          nonce: options.headers['x-ew-nonce'],
+          signature: options.headers['x-ew-signature']
+        }
+        const plain = Buffer.from([2, 3, 4])
+        const chunkSha = createHash('sha256').update(plain).digest('hex')
+        const packet = encryptBinaryChunk(deriveKey('secret-token'), plain, { ...ctx, direction: 'response' })
+        const req = { on: vi.fn(), destroy: vi.fn(), end: vi.fn() }
+        setTimeout(() => {
+          cb({
+            statusCode: 200,
+            headers: {
+              'x-ew-offset': '2',
+              'x-ew-bytes': '3',
+              'x-ew-total': '5',
+              'x-ew-chunk-sha256': chunkSha
+            },
+            on(event, handler) {
+              if (event === 'data') handler(packet)
+              if (event === 'end') setTimeout(handler, 0)
+            }
+          })
+        }, 0)
+        return req
+      }
+    }
+    const result = await getBlobChunkBinary({
+      host: 'h', port: 1, deviceId: 'dev-a', classId: 'cls_1', token: 'secret-token',
+      sha256, offset: 2, length: 3, http
+    })
+    expect(result).toMatchObject({ ok: true, bytes: 3, total: 5, offset: 2 })
+    expect(result.data).toEqual(Buffer.from([2, 3, 4]))
+    expect(seenOptions.path).toBe('/v2/blobs/chunk')
+    expect(seenOptions.headers['x-ew-device-id']).toBe('dev-a')
+    expect(verifyChunkContext(deriveKey('secret-token'), {
+      ...context,
+      nonce: seenOptions.headers['x-ew-nonce']
+    }, seenOptions.headers['x-ew-signature'])).toBe(true)
+    expect(JSON.stringify(seenOptions.headers)).not.toContain('secret-token')
   })
 })

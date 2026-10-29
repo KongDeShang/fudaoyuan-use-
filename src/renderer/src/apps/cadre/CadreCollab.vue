@@ -88,8 +88,14 @@
         </div>
 
         <div v-if="attachmentProgress" class="collab__att-progress">
-          <span class="collab__att-name">附件：{{ attachmentProgress.name || '…' }}（{{ attachmentProgress.done }}/{{ attachmentProgress.total }}）</span>
-          <el-progress :percentage="attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0" :stroke-width="6" :show-text="false" aria-label="附件同步进度" />
+          <span class="collab__att-name">
+            附件：{{ attachmentProgress.name || '…' }}
+            <template v-if="attachmentProgress.bytesTotal">
+              {{ formatBytes(attachmentProgress.bytesTransferred) }} / {{ formatBytes(attachmentProgress.bytesTotal) }}
+            </template>
+            <template v-else>（{{ attachmentProgress.done }}/{{ attachmentProgress.total }}）</template>
+          </span>
+          <el-progress :percentage="attachmentProgress.percent || (attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0)" :stroke-width="6" :show-text="false" aria-label="附件同步进度" />
         </div>
       </section>
 
@@ -368,12 +374,12 @@ import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncHello, cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncPrune,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
-  cadreSyncLocalAddress, cadreSyncListAttachments, cadreSyncStatAttachment,
-  cadreSyncGetAttachmentChunk, cadreSyncSetAttachments
+  cadreSyncLocalAddress, cadreSyncListAttachments,
+  cadreSyncSetAttachments, cadreSyncDownloadBlob,
+  onCadreBlobProgress
 } from '../../utils/cadreSyncBridge'
 import { attachmentSyncPlan } from './attachmentSync'
-import { fetchChunkedAttachment, manifestOf, primaryOwner } from './syncAttachments'
-import { addAttachmentFile } from '../../utils/ebridge'
+import { manifestOf, primaryOwner } from './syncAttachments'
 
 const store = useAppStore()
 const router = useRouter()
@@ -398,6 +404,7 @@ const diagnosticOpen = ref(false)
 const checking = ref(false)
 // R2-6：附件同步进度（同步期间显示，完成置空）。
 const attachmentProgress = ref(null)
+let stopBlobProgress = null
 
 const deviceId = computed(() => tier.trialInfo?.deviceId || 'local-device')
 const classId = computed(() => String(workspace.value?.classId || ''))
@@ -564,6 +571,14 @@ function memberInitial(value) {
   return String(value || '班').trim().slice(0, 1) || '班'
 }
 
+/** @param {number} bytes */
+function formatBytes(bytes) {
+  const value = Math.max(0, Number(bytes) || 0)
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / 1024 / 1024).toFixed(1)} MB`
+}
+
 async function refreshStatus() {
   const result = await cadreSyncStatus()
   if (result.ok && result.status) {
@@ -609,43 +624,30 @@ async function syncAttachments(target) {
   try {
     for (const entry of plan.missing) {
       attachmentProgress.value.name = String(entry.name || entry.sha256 || '').slice(0, 40)
-      const downloaded = await fetchChunkedAttachment({
+      const owner = primaryOwner(entry)
+      const attachmentId = `att-sync-${String(entry.sha256).slice(0, 12)}`
+      const downloaded = await cadreSyncDownloadBlob({
+        host: target.host,
+        port: target.port,
+        peerDeviceId: target.deviceId,
         sha256: String(entry.sha256),
-        chunkSize: 1024 * 1024,
-        maxRetries: 3,
-        stat: async (sha256) => {
-          const result = await cadreSyncStatAttachment({
-            host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256
-          })
-          return result.ok && result.body ? result.body : { ok: false }
-        },
-        getChunk: async (sha256, offset, length) => {
-          const result = await cadreSyncGetAttachmentChunk({
-            host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256, offset, length
-          })
-          return result.ok && result.body ? result.body : { ok: false }
-        }
+        bytes: Number(entry.bytes ?? entry.size) || 0,
+        fileId: attachmentId,
+        ownerType: owner.ownerType,
+        ownerId: owner.ownerId,
+        name: String(entry.name || ''),
+        ext: String(entry.ext || entry.meta?.ext || '')
       })
-      if (downloaded.ok && downloaded.bytes) {
-        const owner = primaryOwner(entry)
-        const attachmentId = `att-sync-${String(entry.sha256).slice(0, 12)}`
-        const saved = await addAttachmentFile({
-          fileId: attachmentId,
-          ownerType: owner.ownerType,
-          ownerId: owner.ownerId,
-          name: String(entry.name || ''),
-          buffer: downloaded.bytes
-        })
-        if (saved && saved.ok) {
+      if (downloaded.ok) {
           const record = {
-            id: String(saved.id || attachmentId),
+            id: String(downloaded.id || attachmentId),
             ownerType: owner.ownerType,
             ownerId: owner.ownerId,
             name: String(entry.name || ''),
-            storedName: String(saved.storedName || ''),
+            storedName: String(downloaded.storedName || `_blobs/${entry.sha256}`),
             sha256: String(entry.sha256 || ''),
-            bytes: Number(saved.bytes) || Number(entry.bytes) || Number(entry.size) || 0,
-            ext: String(saved.ext || ''),
+            bytes: Number(downloaded.bytes) || Number(entry.bytes) || Number(entry.size) || 0,
+            ext: String(downloaded.ext || entry.ext || entry.meta?.ext || ''),
             source: 'sync'
           }
           if (store.mutations && typeof store.mutations.applyBatch === 'function') {
@@ -656,7 +658,6 @@ async function syncAttachments(target) {
             }], { reason: '附件同步', notifyAudit: false })
           }
           fetched += 1
-        }
       }
       attachmentProgress.value.done += 1
     }
@@ -881,6 +882,15 @@ onMounted(async () => {
   })
   if (!isDemoWorkspace.value) {
     ensureSyncIncoming({ store, isMonitor })
+    stopBlobProgress = onCadreBlobProgress((progress) => {
+      attachmentProgress.value = {
+        ...(attachmentProgress.value || { done: 0, total: 1 }),
+        name: String(progress?.name || ''),
+        bytesTransferred: Number(progress?.bytesTransferred) || 0,
+        bytesTotal: Number(progress?.bytesTotal) || 0,
+        percent: Number(progress?.percent) || 0
+      }
+    })
     await refreshOutbox()
     let started = await cadreSyncStart({ port: SYNC_PORT })
     if (!started || !started.ok) started = await cadreSyncStart({ port: 0 })
@@ -898,6 +908,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (presenceTimer) clearInterval(presenceTimer)
   presenceTimer = null
+  if (stopBlobProgress) stopBlobProgress()
+  stopBlobProgress = null
 })
 </script>
 

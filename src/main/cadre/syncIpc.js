@@ -6,8 +6,14 @@
 // @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
 
 const { createSyncRuntime } = require('./syncRuntime')
-const { pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment, getAttachmentChunk } = require('./syncClient')
+const {
+  pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment,
+  getAttachmentChunk, getBlobChunkBinary, forgetSessionKey
+} = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
+const { createBlobStore } = require('./blobStore')
+const { createTransferJournal } = require('./transferJournal')
+const { createBlobDownloader } = require('./blobTransfer')
 const dgram = require('dgram')
 const os = require('os')
 const { createDiscovery, DEFAULT_PORT, subnetHosts } = require('./syncDiscovery')
@@ -60,7 +66,9 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   /** DM-6：演示班锁定——init 被拒后 start/pair/push/pull 全部拒绝。 */
   let demoBlocked = false
   /** 本机附件清单 + 按 sha256 读文件：供 `/attachments/*` 服务 */
-  const attachmentStore = createSyncAttachmentStore({ dir: userDataDir })
+  const blobStore = createBlobStore({ dir: userDataDir })
+  const transferJournal = createTransferJournal({ dir: userDataDir })
+  const attachmentStore = createSyncAttachmentStore({ dir: userDataDir, blobStore })
 
   /** @param {any[]} operations @param {string} sourceDeviceId */
   function applyViaRenderer(operations, sourceDeviceId) {
@@ -156,7 +164,12 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     assertTrusted(event)
     const deviceId = String((payload && payload.deviceId) || '')
     if (!deviceId) return { ok: false, reason: '缺少设备标识' }
+    const session = runtime.store.getSession(deviceId)
     const result = runtime.store.revokeSession(deviceId)
+    if (result.ok && session && session.token) {
+      runtime.forgetSessionKey(session.token)
+      forgetSessionKey(session.token)
+    }
     logEvent({ operation: 'revoke', level: result.ok ? 'warn' : 'info', message: result.ok ? `设备 ${deviceId} 已撤销` : (result.reason || '撤销失败') })
     return result
   })
@@ -359,6 +372,105 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         length: Number((payload && payload.length) || 0)
       }
     })
+  })
+
+  ipcMain.handle('cadre-sync:download-blob', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const sha256 = String((payload && payload.sha256) || '').toLowerCase()
+    const totalBytes = Number((payload && (payload.bytes ?? payload.size)) || 0)
+    const ownerType = String((payload && payload.ownerType) || '')
+    const ownerId = String((payload && payload.ownerId) || '')
+    const name = String((payload && payload.name) || '')
+    const fileId = String((payload && payload.fileId) || `att-sync-${sha256.slice(0, 12)}`)
+    const session = runtime.store.getSession(peerDeviceId)
+    if (!host || !port || !peerDeviceId || !session || !session.token) {
+      return { ok: false, reason: '尚未与该设备配对' }
+    }
+    if (!ownerType || !ownerId) return { ok: false, reason: '附件缺少业务归属' }
+
+    const downloader = createBlobDownloader({
+      blobStore,
+      journal: transferJournal,
+      chunkSize: totalBytes >= 16 * 1024 * 1024 ? 4 * 1024 * 1024 : 2 * 1024 * 1024,
+      concurrency: 4,
+      onProgress: (progress) => {
+        const window = getWindow()
+        if (window && !window.isDestroyed()) {
+          window.webContents.send('cadre-sync:blob-progress', {
+            ...progress,
+            name,
+            ownerType,
+            ownerId
+          })
+        }
+      },
+      fetchChunk: async (sha, offset, length) => {
+        const binary = await getBlobChunkBinary({
+          host,
+          port,
+          deviceId: runtime.getIdentity().deviceId,
+          classId: runtime.getClassId() || '',
+          token: session.token,
+          sha256: sha,
+          offset,
+          length,
+          timeoutMs: 30000
+        })
+        if (binary.ok) return binary
+        if (binary.status !== 404) return binary
+        const legacy = await getAttachmentChunk({
+          host,
+          port,
+          payload: {
+            deviceId: runtime.getIdentity().deviceId,
+            classId: runtime.getClassId() || '',
+            token: session.token,
+            sha256: sha,
+            offset,
+            length
+          }
+        })
+        if (!legacy.ok || !legacy.body || !legacy.body.data) {
+          return { ok: false, reason: legacy.reason || legacy.body?.reason || '附件分块读取失败' }
+        }
+        return {
+          ok: true,
+          data: Buffer.from(String(legacy.body.data), 'base64'),
+          offset: Number(legacy.body.offset),
+          bytes: Number(legacy.body.bytes),
+          total: Number(legacy.body.total)
+        }
+      }
+    })
+    const downloaded = await downloader.download({ sha256, totalBytes, sourceDeviceId: peerDeviceId })
+    if (!downloaded.ok) {
+      logEvent({ operation: 'blob-download', level: 'error', message: downloaded.reason || downloaded.errorCode || '附件下载失败' })
+      return downloaded
+    }
+    const referenced = blobStore.addReference({
+      fileId,
+      sha256,
+      ownerType,
+      ownerId,
+      name,
+      ext: String((payload && payload.ext) || ''),
+      bytes: totalBytes
+    })
+    if (!referenced.ok) return { ok: false, reason: referenced.reason || '附件引用写入失败' }
+    logEvent({ operation: 'blob-download', level: 'info', message: `附件已落档 ${sha256.slice(0, 12)} · ${totalBytes} 字节` })
+    return {
+      ok: true,
+      id: referenced.reference.fileId,
+      sha256,
+      storedName: `_blobs/${sha256}`,
+      name,
+      ext: String(referenced.reference.ext || ''),
+      bytes: totalBytes,
+      deduplicated: downloaded.deduplicated === true || referenced.deduplicated === true
+    }
   })
 
   ipcMain.handle('cadre-sync:advance-cursor', (/** @type {any} */ event, /** @type {any} */ payload) => {

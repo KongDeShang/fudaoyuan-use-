@@ -45,7 +45,7 @@ function createBlobStore({ dir }) {
     fs.renameSync(temp, refsFile)
   }
 
-  /** @param {string} sha256Value */
+  /** @param {any} sha256Value */
   function validSha(sha256Value) {
     const value = String(sha256Value || '').toLowerCase()
     return SHA256_RE.test(value) ? value : ''
@@ -172,6 +172,89 @@ function createBlobStore({ dir }) {
     } catch (_) {
       return { ok: false, reason: '附件不存在' }
     }
+  }
+
+  /** @param {string} sha256Value @param {number} totalBytes */
+  function prepareStaging(sha256Value, totalBytes) {
+    const target = stagingPath(sha256Value)
+    const total = Math.max(0, Number(totalBytes) || 0)
+    if (!target || !total) return { ok: false, reason: 'staging 参数非法' }
+    ensureDirs()
+    try {
+      if (fs.existsSync(target) && fs.statSync(target).size > total) fs.rmSync(target, { force: true })
+      if (!fs.existsSync(target)) fs.closeSync(fs.openSync(target, 'w'))
+      return { ok: true, path: target, size: fs.statSync(target).size }
+    } catch (error) {
+      return { ok: false, reason: (error && error.message) || String(error) }
+    }
+  }
+
+  /** @param {string} sha256Value @param {number} offset @param {Buffer|Uint8Array} data */
+  function writeStagingChunk(sha256Value, offset, data) {
+    const target = stagingPath(sha256Value)
+    const off = Number(offset)
+    if (!target || !Number.isInteger(off) || off < 0) return { ok: false, reason: 'staging 写入参数非法' }
+    let buffer
+    try {
+      buffer = Buffer.isBuffer(data) ? data : Buffer.from(/** @type {any} */ (data))
+    } catch (_) {
+      return { ok: false, reason: 'staging 写入内容无效' }
+    }
+    ensureDirs()
+    try {
+      if (!fs.existsSync(target)) fs.closeSync(fs.openSync(target, 'w'))
+      const fd = fs.openSync(target, 'r+')
+      try {
+        let written = 0
+        while (written < buffer.length) {
+          written += fs.writeSync(fd, buffer, written, buffer.length - written, off + written)
+        }
+      } finally {
+        fs.closeSync(fd)
+      }
+      return { ok: true, bytes: buffer.length }
+    } catch (error) {
+      return { ok: false, reason: (error && error.message) || String(error) }
+    }
+  }
+
+  /** @param {string} sha256Value */
+  function commitStaging(sha256Value) {
+    const sha = validSha(sha256Value)
+    const source = stagingPath(sha)
+    if (!sha || !source || !fs.existsSync(source)) {
+      return Promise.resolve({ ok: false, reason: 'staging 文件不存在' })
+    }
+    return new Promise((resolve) => {
+      const hash = crypto.createHash('sha256')
+      let bytes = 0
+      fs.createReadStream(source)
+        .on('data', (chunk) => {
+          hash.update(chunk)
+          bytes += chunk.length
+        })
+        .on('error', (error) => resolve({ ok: false, reason: (error && error.message) || String(error) }))
+        .on('end', () => {
+          const actual = hash.digest('hex')
+          if (actual !== sha) {
+            resolve({ ok: false, reason: '附件 SHA 校验失败', actual, bytes })
+            return
+          }
+          ensureDirs()
+          const target = blobPath(sha)
+          try {
+            if (fs.existsSync(target)) {
+              fs.rmSync(source, { force: true })
+              resolve({ ok: true, sha256: sha, bytes, deduplicated: true })
+              return
+            }
+            fs.renameSync(source, target)
+            resolve({ ok: true, sha256: sha, bytes, deduplicated: false })
+          } catch (error) {
+            resolve({ ok: false, reason: (error && error.message) || String(error) })
+          }
+        })
+    })
   }
 
   /** @param {string} storedName */
@@ -303,6 +386,9 @@ function createBlobStore({ dir }) {
     commitBuffer,
     read,
     readChunk,
+    prepareStaging,
+    writeStagingChunk,
+    commitStaging,
     resolveStoredName,
     listShas,
     addReference,
