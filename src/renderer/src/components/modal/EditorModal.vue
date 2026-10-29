@@ -535,10 +535,31 @@ function focusFirstError() {
   nextTick(() => {
     const el = formRef.value && formRef.value.$el
     if (!el) return
-    const control = el.querySelector(
+    // E-3：错误字段的 aria 收口——读屏能把「字段」与「错误原因」关联播报。
+    el.querySelectorAll('.el-form-item.is-error').forEach((item) => {
+      const control = item.querySelector('input, textarea, .el-select')
+      const msg = item.querySelector('.el-form-item__error')
+      if (msg && !msg.id) msg.id = `form-error-${Math.random().toString(36).slice(2, 8)}`
+      if (control) {
+        control.setAttribute('aria-invalid', 'true')
+        if (msg && msg.id) control.setAttribute('aria-describedby', msg.id)
+      }
+    })
+    const first = el.querySelector(
       '.el-form-item.is-error input, .el-form-item.is-error textarea, .el-form-item.is-error .el-select'
     )
-    if (control) control.focus()
+    if (first) first.focus()
+  })
+}
+
+/** E-3：校验通过后清掉上一轮的 aria-invalid / aria-describedby 残留。 */
+function clearErrorAria() {
+  const el = formRef.value && formRef.value.$el
+  if (!el) return
+  el.querySelectorAll('[aria-invalid]').forEach((control) => {
+    control.removeAttribute('aria-invalid')
+    const desc = control.getAttribute('aria-describedby')
+    if (desc && desc.startsWith('form-error-')) control.removeAttribute('aria-describedby')
   })
 }
 
@@ -595,6 +616,7 @@ async function onSubmit() {
       return
     }
     errorSummary.value = []
+    clearErrorAria()
     emit('submit', resolved.payload)
     draftClear()
     visible.value = false
