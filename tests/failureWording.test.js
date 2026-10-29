@@ -17,7 +17,7 @@ const CASES = [
   ['components/work/WorkSummaryPanel.vue', '请稍后重试'],
   ['components/import/ImportDialog.vue', '请确认文件里有表头和数据（或者换一份文件）'],
   ['components/model/ModelPanel.vue', '可切到别的页再回来重试'],
-  ['views/Settings.vue', '清除失败：本机存储用不了（可能是隐私模式或磁盘只读）'],
+  ['utils/settingsDataSection.js', '清除失败：本机存储用不了（可能是隐私模式或磁盘只读）'],
   ['components/feedback/FeedbackDialog.vue', '发送验证码失败'],
   ['components/update/UpdateDialog.vue', '下载没能开始']
 ]

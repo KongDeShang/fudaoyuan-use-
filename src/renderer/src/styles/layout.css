@@ -456,10 +456,10 @@
 }
 
 /* ── D 批次 · 手感层（只动 transform/opacity，尊重 reduced-motion）── */
-.u-lift { transition: transform .12s ease, box-shadow .12s ease; }
-.u-lift:hover { transform: translateY(-1px); box-shadow: var(--shadow-soft, 0 8px 20px rgba(16,88,180,.08)); }
-.u-lift:active { transform: translateY(0) scale(.995); transition-duration: 90ms; }
+.u-lift { transition: box-shadow .12s ease; }
+.u-lift:hover { box-shadow: 0 6px 18px rgba(16,88,180,.08); }
 .tnum { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
-  .u-lift, .u-lift:hover, .u-lift:active { transition: none; transform: none; box-shadow: none; }
+  .u-lift { transition: none; }
+  .u-lift:hover { box-shadow: none; }
 }
