@@ -17,6 +17,7 @@ const {
   createSessionKeyCache, encryptEnvelope, decryptEnvelope,
   encryptBinaryChunk, decryptBinaryChunk, signChunkContext
 } = require('./syncCrypto')
+const { normalizeOwnerRefs } = require('../../shared/syncManifest')
 
 const DEFAULT_TIMEOUT_MS = 8000
 const keyCache = createSessionKeyCache()
@@ -184,6 +185,12 @@ function getBlobChunkBinary(options) {
 /** @param {any} options @param {{offset?:number,length?:number,totalBytes?:number}} range */
 function blobRequest(options, range = {}) {
   const name = String(options.name || '')
+  const ownerRefs = normalizeOwnerRefs({
+    ownerType: options.ownerType,
+    ownerId: options.ownerId,
+    ownerRefs: options.ownerRefs
+  })
+  const ownerRefsJson = ownerRefs.length ? JSON.stringify(ownerRefs) : ''
   const context = {
     classId: String(options.classId || ''),
     deviceId: String(options.deviceId || ''),
@@ -193,8 +200,9 @@ function blobRequest(options, range = {}) {
     totalBytes: Number(range.totalBytes) || 0,
     chunkSize: Number(options.chunkSize) || 0,
     fileId: String(options.fileId || ''),
-    ownerType: String(options.ownerType || ''),
-    ownerId: String(options.ownerId || ''),
+    ownerType: ownerRefs[0]?.ownerType || '',
+    ownerId: ownerRefs[0]?.ownerId || '',
+    ownerRefsJson,
     name,
     ext: String(options.ext || ''),
     nonce: crypto.randomBytes(12).toString('hex')
@@ -219,6 +227,9 @@ function blobRequest(options, range = {}) {
       'x-ew-file-id': context.fileId,
       'x-ew-owner-type': context.ownerType,
       'x-ew-owner-id': context.ownerId,
+      'x-ew-owner-refs-b64': ownerRefs.length
+        ? Buffer.from(ownerRefsJson, 'utf8').toString('base64url')
+        : '',
       'x-ew-name-b64': Buffer.from(context.name, 'utf8').toString('base64url'),
       'x-ew-ext': context.ext,
       'x-ew-nonce': context.nonce,

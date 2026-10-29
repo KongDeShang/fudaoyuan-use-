@@ -20,7 +20,8 @@ function defaultSleep(ms) {
  *   chunkSize?:number,
  *   concurrency?:number,
  *   maxRetries?:number,
- *   sleep?:(ms:number)=>Promise<any>
+ *   sleep?:(ms:number)=>Promise<any>,
+ *   onProgress?:(progress:any)=>void
  * }} options
  */
 function createBlobUploader(options) {
@@ -46,7 +47,22 @@ function createBlobUploader(options) {
     }
     const sessionChunkSize = Math.max(1, Number(remote.body?.chunkSize) || chunkSize)
     const existing = new Set(remote.body?.verifiedOffsets || [])
-    const pending = chunkOffsets(totalBytes, sessionChunkSize).filter((item) => !existing.has(item.offset))
+    const allChunks = chunkOffsets(totalBytes, sessionChunkSize)
+    const pending = allChunks.filter((item) => !existing.has(item.offset))
+    let transferredBytes = allChunks
+      .filter((item) => existing.has(item.offset))
+      .reduce((sum, item) => sum + item.length, 0)
+    const reportProgress = () => {
+      if (!options.onProgress) return
+      options.onProgress({
+        sha256,
+        bytesTransferred: Math.min(totalBytes, transferredBytes),
+        bytesTotal: totalBytes,
+        percent: Math.round((Math.min(totalBytes, transferredBytes) / totalBytes) * 100),
+        sourceDeviceId: String(input.sourceDeviceId || '')
+      })
+    }
+    reportProgress()
     let cursor = 0
     let uploaded = 0
     let firstError = ''
@@ -69,6 +85,8 @@ function createBlobUploader(options) {
         })
         if (result && result.ok === true) {
           uploaded += 1
+          transferredBytes += item.length
+          reportProgress()
           if (result.body?.committed) committed = true
           return { ok: true }
         }

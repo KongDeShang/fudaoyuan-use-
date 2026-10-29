@@ -121,6 +121,7 @@ describe('v2 二进制附件 HTTP 往返', () => {
     const blobStore = createBlobStore({ dir })
     const journal = createTransferJournal({ dir })
     const uploads = createBlobUploadStore({ blobStore, journal, chunkSize: bytes.length })
+    let receivedUpload = null
     const runtime = createSyncServer({
       host: '127.0.0.1',
       port: 0,
@@ -135,7 +136,10 @@ describe('v2 二进制附件 HTTP 往返', () => {
         listAttachments: () => [],
         readAttachment: () => ({ ok: false }),
         getBlobState: uploads.state,
-        writeBlobChunk: uploads.writeChunk
+        writeBlobChunk: (input) => {
+          receivedUpload = input
+          return uploads.writeChunk(input)
+        }
       }
     })
     const address = await runtime.listen()
@@ -143,9 +147,17 @@ describe('v2 二进制附件 HTTP 往返', () => {
       const uploaded = await uploadBlobChunk({
         host: '127.0.0.1', port: address.port, deviceId: 'dev-a', classId: 'cls_1',
         token: 'token', sha256, totalBytes: bytes.length, chunkSize: bytes.length, offset: 0, data: bytes,
-        fileId: 'att_cn', ownerType: 'honor', ownerId: 'h1', name: '资助材料.pdf', ext: 'pdf'
+        fileId: 'att_cn', ownerType: 'honor', ownerId: 'h1', name: '资助材料.pdf', ext: 'pdf',
+        ownerRefs: [
+          { ownerType: 'honor', ownerId: 'h1' },
+          { ownerType: 'student', ownerId: 's1' }
+        ]
       })
       expect(uploaded).toMatchObject({ ok: true, body: { committed: true } })
+      expect(receivedUpload.ownerRefs).toEqual([
+        { ownerType: 'honor', ownerId: 'h1' },
+        { ownerType: 'student', ownerId: 's1' }
+      ])
       expect(blobStore.read(sha256).data.equals(bytes)).toBe(true)
     } finally {
       await runtime.close()

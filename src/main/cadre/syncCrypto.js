@@ -64,6 +64,7 @@ function chunkAad(context) {
     String(context.fileId || ''),
     String(context.ownerType || ''),
     String(context.ownerId || ''),
+    String(context.ownerRefsJson || ''),
     String(context.name || ''),
     String(context.ext || ''),
     String(context.nonce || ''),

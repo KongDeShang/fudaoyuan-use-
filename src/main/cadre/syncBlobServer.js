@@ -6,6 +6,7 @@
 // @ts-check
 
 const crypto = require('crypto')
+const { normalizeOwnerRefs } = require('../../shared/syncManifest')
 const {
   createSessionKeyCache,
   encryptEnvelope,
@@ -80,6 +81,18 @@ function contextFromHeaders(headers) {
       name = ''
     }
   }
+  const ownerType = header(headers, 'x-ew-owner-type')
+  const ownerId = header(headers, 'x-ew-owner-id')
+  let ownerRefs = []
+  const encodedOwnerRefs = header(headers, 'x-ew-owner-refs-b64')
+  if (encodedOwnerRefs) {
+    try {
+      ownerRefs = normalizeOwnerRefs(JSON.parse(Buffer.from(encodedOwnerRefs, 'base64url').toString('utf8')))
+    } catch (_) {
+      ownerRefs = []
+    }
+  }
+  if (!ownerRefs.length) ownerRefs = normalizeOwnerRefs({ ownerType, ownerId })
   return {
     deviceId: header(headers, 'x-ew-device-id'),
     classId: header(headers, 'x-ew-class-id'),
@@ -89,8 +102,10 @@ function contextFromHeaders(headers) {
     totalBytes: Number(header(headers, 'x-ew-total')),
     chunkSize: Number(header(headers, 'x-ew-chunk-size')),
     fileId: header(headers, 'x-ew-file-id'),
-    ownerType: header(headers, 'x-ew-owner-type'),
-    ownerId: header(headers, 'x-ew-owner-id'),
+    ownerType: ownerRefs[0]?.ownerType || ownerType,
+    ownerId: ownerRefs[0]?.ownerId || ownerId,
+    ownerRefs,
+    ownerRefsJson: ownerRefs.length ? JSON.stringify(ownerRefs) : '',
     name,
     ext: header(headers, 'x-ew-ext'),
     nonce: header(headers, 'x-ew-nonce'),
@@ -247,6 +262,7 @@ function createBlobUploadHandlers({
       fileId: context.fileId,
       ownerType: context.ownerType,
       ownerId: context.ownerId,
+      ownerRefs: context.ownerRefs,
       name: context.name,
       ext: context.ext,
       chunkSize: context.chunkSize,

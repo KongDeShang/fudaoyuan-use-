@@ -39,6 +39,13 @@ function deps(overrides = {}) {
 }
 
 function headersFor(ctx, token = 'session-token') {
+  const ownerRefs = Array.isArray(ctx.ownerRefs) && ctx.ownerRefs.length
+    ? ctx.ownerRefs
+    : (ctx.ownerType && ctx.ownerId ? [{ ownerType: ctx.ownerType, ownerId: ctx.ownerId }] : [])
+  const signed = {
+    ...ctx,
+    ownerRefsJson: ownerRefs.length ? JSON.stringify(ownerRefs) : String(ctx.ownerRefsJson || '')
+  }
   return {
     'x-ew-device-id': ctx.deviceId,
     'x-ew-class-id': ctx.classId,
@@ -50,10 +57,11 @@ function headersFor(ctx, token = 'session-token') {
     'x-ew-file-id': String(ctx.fileId || ''),
     'x-ew-owner-type': String(ctx.ownerType || ''),
     'x-ew-owner-id': String(ctx.ownerId || ''),
+    'x-ew-owner-refs-b64': ownerRefs.length ? Buffer.from(JSON.stringify(ownerRefs), 'utf8').toString('base64url') : '',
     'x-ew-name-b64': ctx.name ? Buffer.from(String(ctx.name), 'utf8').toString('base64url') : '',
     'x-ew-ext': String(ctx.ext || ''),
     'x-ew-nonce': ctx.nonce,
-    'x-ew-signature': signChunkContext(deriveKey(token), ctx)
+    'x-ew-signature': signChunkContext(deriveKey(token), signed)
   }
 }
 
@@ -152,9 +160,51 @@ describe('二进制附件分块服务', () => {
       data: Buffer.from('test')
     }))
   })
+
+  it('同内容多归属在一个上传会话中全部落档', async () => {
+    const writeBlobChunk = vi.fn(async () => ({ ok: true, committed: true, bytesTotal: 4 }))
+    const upload = createBlobUploadHandlers({
+      deps: deps({ getBlobState: () => null, writeBlobChunk }),
+      replayGuard: createReplayGuard()
+    })
+    const ctx = {
+      classId: 'cls_1',
+      deviceId: 'dev-a',
+      sha256: 'c'.repeat(64),
+      offset: 0,
+      length: 4,
+      totalBytes: 4,
+      chunkSize: 4,
+      fileId: 'att-shared',
+      ownerType: 'honor',
+      ownerId: 'h1',
+      ownerRefs: [
+        { ownerType: 'honor', ownerId: 'h1' },
+        { ownerType: 'student', ownerId: 's1' }
+      ],
+      name: 'shared.txt',
+      ext: 'txt',
+      nonce: 'shared-1'
+    }
+    const result = await upload.chunk(headersFor(ctx), encryptUploadPacket(ctx, Buffer.from('test')))
+    expect(result.status).toBe(200)
+    expect(writeBlobChunk).toHaveBeenCalledWith(expect.objectContaining({
+      ownerRefs: [
+        { ownerType: 'honor', ownerId: 'h1' },
+        { ownerType: 'student', ownerId: 's1' }
+      ]
+    }))
+  })
 })
 
 function encryptUploadPacket(ctx, data) {
   const { encryptBinaryChunk } = require('../src/main/cadre/syncCrypto.js')
-  return encryptBinaryChunk(deriveKey('session-token'), data, { ...ctx, direction: 'request' })
+  const ownerRefs = Array.isArray(ctx.ownerRefs) && ctx.ownerRefs.length
+    ? ctx.ownerRefs
+    : (ctx.ownerType && ctx.ownerId ? [{ ownerType: ctx.ownerType, ownerId: ctx.ownerId }] : [])
+  return encryptBinaryChunk(deriveKey('session-token'), data, {
+    ...ctx,
+    ownerRefsJson: ownerRefs.length ? JSON.stringify(ownerRefs) : '',
+    direction: 'request'
+  })
 }

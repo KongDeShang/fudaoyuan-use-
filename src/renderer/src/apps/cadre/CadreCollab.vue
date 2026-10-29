@@ -94,6 +94,15 @@
               {{ formatBytes(attachmentProgress.bytesTransferred) }} / {{ formatBytes(attachmentProgress.bytesTotal) }}
             </template>
             <template v-else>（{{ attachmentProgress.done }}/{{ attachmentProgress.total }}）</template>
+            <template v-if="attachmentProgress.bytesPerSecond">
+              · {{ formatTransferSpeed(attachmentProgress.bytesPerSecond) }}
+            </template>
+            <template v-if="attachmentProgress.etaSeconds">
+              · {{ formatEta(attachmentProgress.etaSeconds) }}
+            </template>
+            <template v-if="attachmentProgress.failed">
+              · {{ attachmentProgress.failed }} 个待重试
+            </template>
           </span>
           <el-progress :percentage="attachmentProgress.percent || (attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0)" :stroke-width="6" :show-text="false" aria-label="附件同步进度" />
         </div>
@@ -379,7 +388,7 @@ import {
   cadreSyncUploadBlob, cadreSyncReceivedAttachments,
   onCadreBlobProgress, onCadreBlobReceived
 } from '../../utils/cadreSyncBridge'
-import { attachmentSyncPlan } from './attachmentSync'
+import { attachmentTransferPlan, transferByteSummary } from './attachmentSync'
 import { manifestOf, primaryOwner } from './syncAttachments'
 
 const store = useAppStore()
@@ -407,6 +416,66 @@ const checking = ref(false)
 const attachmentProgress = ref(null)
 let stopBlobProgress = null
 let stopBlobReceived = null
+let activeTransferState = null
+
+function transferTaskKey(type, sha256) {
+  return `${type}:${String(sha256 || '').toLowerCase()}`
+}
+
+function refreshTransferProgress() {
+  const state = activeTransferState
+  if (!state) return
+  const summary = transferByteSummary(state.files, state.transferred, state.done)
+  const now = Date.now()
+  state.samples = state.samples.filter((item) => now - item.at <= 4000)
+  let bytesPerSecond = 0
+  if (state.samples.length >= 2) {
+    const first = state.samples[0]
+    const last = state.samples[state.samples.length - 1]
+    const seconds = Math.max(0.25, (last.at - first.at) / 1000)
+    bytesPerSecond = Math.max(0, (last.bytes - first.bytes) / seconds)
+  }
+  const remaining = Math.max(0, summary.bytesTotal - summary.bytesTransferred)
+  attachmentProgress.value = {
+    ...attachmentProgress.value,
+    done: state.done,
+    total: state.files.length,
+    name: state.lastName,
+    bytesTotal: summary.bytesTotal,
+    bytesTransferred: summary.bytesTransferred,
+    percent: summary.percent,
+    bytesPerSecond,
+    etaSeconds: bytesPerSecond > 0 ? Math.ceil(remaining / bytesPerSecond) : 0,
+    failed: state.failed
+  }
+}
+
+function onTransferProgress(progress) {
+  const state = activeTransferState
+  if (!state) return
+  const key = transferTaskKey(progress?.direction || 'download', progress?.sha256)
+  if (state.transferred.has(key)) {
+    state.transferred.set(key, Math.max(0, Number(progress?.bytesTransferred) || 0))
+    state.lastName = String(progress?.name || state.lastName || '')
+    const summary = transferByteSummary(state.files, state.transferred, state.done)
+    state.samples.push({ at: Date.now(), bytes: summary.bytesTransferred })
+    refreshTransferProgress()
+  }
+}
+
+function formatTransferSpeed(bytesPerSecond) {
+  const value = Number(bytesPerSecond) || 0
+  if (value <= 0) return ''
+  return `${formatBytes(value)}/s`
+}
+
+function formatEta(seconds) {
+  const value = Math.max(0, Number(seconds) || 0)
+  if (!value) return ''
+  if (value < 60) return `约 ${value} 秒`
+  const minutes = Math.ceil(value / 60)
+  return `约 ${minutes} 分钟`
+}
 
 const deviceId = computed(() => tier.trialInfo?.deviceId || 'local-device')
 const classId = computed(() => String(workspace.value?.classId || ''))
@@ -671,17 +740,29 @@ async function listRemoteAttachments(target) {
 
 async function syncAttachments(target) {
   const entries = await listRemoteAttachments(target)
-  const plan = attachmentSyncPlan(store.attachments || [], entries)
-  const remoteShas = new Set(entries.map((entry) => String(entry.sha256 || '').toLowerCase()))
-  const uploadItems = (store.attachments || []).filter((item) =>
-    item && !item.deletedAt && item.sha256 && !remoteShas.has(String(item.sha256).toLowerCase()))
+  const plan = attachmentTransferPlan(store.attachments || [], entries)
   const tasks = [
-    ...plan.missing.map((entry) => ({ type: 'download', entry })),
-    ...uploadItems.map((item) => ({ type: 'upload', item }))
+    ...plan.downloads.map((entry) => ({ type: 'download', entry })),
+    ...plan.uploads.map((item) => ({ type: 'upload', item }))
   ]
   if (!tasks.length) return { downloaded: 0, uploaded: 0, failed: 0 }
-  const total = tasks.length
-  attachmentProgress.value = { done: 0, total, name: '' }
+  const files = tasks.map((task) => {
+    const entry = task.type === 'download' ? task.entry : task.item
+    return {
+      key: transferTaskKey(task.type, entry.sha256),
+      bytes: Math.max(0, Number(entry.bytes ?? entry.size) || 0)
+    }
+  })
+  activeTransferState = {
+    files,
+    transferred: new Map(),
+    samples: [],
+    done: 0,
+    failed: 0,
+    lastName: ''
+  }
+  attachmentProgress.value = { done: 0, total: tasks.length, name: '', percent: 0 }
+  refreshTransferProgress()
   let downloadedCount = 0
   let uploadedCount = 0
   let failed = 0
@@ -691,77 +772,93 @@ async function syncAttachments(target) {
       while (cursor < tasks.length) {
         const task = tasks[cursor]
         cursor += 1
+        const key = files[cursor - 1].key
+        const taskName = String((task.entry || task.item)?.name || (task.entry || task.item)?.sha256 || '').slice(0, 40)
+        if (activeTransferState) activeTransferState.lastName = taskName
+        refreshTransferProgress()
         if (task.type === 'download') {
           const entry = task.entry
-      attachmentProgress.value.name = String(entry.name || entry.sha256 || '').slice(0, 40)
-      const owner = primaryOwner(entry)
-      const attachmentId = `att-sync-${String(entry.sha256).slice(0, 12)}`
-      const downloaded = await cadreSyncDownloadBlob({
-        host: target.host,
-        port: target.port,
-        peerDeviceId: target.deviceId,
-        sha256: String(entry.sha256),
-        bytes: Number(entry.bytes ?? entry.size) || 0,
-        fileId: attachmentId,
-        ownerType: owner.ownerType,
-        ownerId: owner.ownerId,
-        ownerRefs: Array.isArray(entry.ownerRefs) ? entry.ownerRefs : [owner],
-        name: String(entry.name || ''),
-        ext: String(entry.ext || entry.meta?.ext || '')
-      })
-      if (downloaded.ok) {
-          const references = Array.isArray(downloaded.references) && downloaded.references.length
-            ? downloaded.references
-            : [{ fileId: downloaded.id || attachmentId, ownerType: owner.ownerType, ownerId: owner.ownerId }]
-          const operations = references.map((reference, index) => {
-            const record = {
-              id: String(reference.fileId),
-              ownerType: String(reference.ownerType),
-              ownerId: String(reference.ownerId),
-              name: String(entry.name || ''),
-              storedName: String(downloaded.storedName || `_blobs/${entry.sha256}`),
-              sha256: String(entry.sha256 || ''),
-              bytes: Number(downloaded.bytes) || Number(entry.bytes) || Number(entry.size) || 0,
-              ext: String(downloaded.ext || entry.ext || entry.meta?.ext || ''),
-              source: 'sync'
-            }
-            return {
-              collection: 'attachments', action: 'create', recordId: record.id,
-              operationId: `att-${entry.sha256}-${record.ownerType}-${record.ownerId}-${index}`,
-              record, revision: 1, deviceId: target.deviceId
-            }
+          const owner = primaryOwner(entry)
+          const attachmentId = `att-sync-${String(entry.sha256).slice(0, 12)}`
+          const downloaded = await cadreSyncDownloadBlob({
+            host: target.host,
+            port: target.port,
+            peerDeviceId: target.deviceId,
+            sha256: String(entry.sha256),
+            bytes: Number(entry.bytes ?? entry.size) || 0,
+            fileId: attachmentId,
+            ownerType: owner.ownerType,
+            ownerId: owner.ownerId,
+            ownerRefs: Array.isArray(entry.ownerRefs) ? entry.ownerRefs : [owner],
+            name: String(entry.name || ''),
+            ext: String(entry.ext || entry.meta?.ext || '')
           })
-          if (store.mutations && typeof store.mutations.applyBatch === 'function') {
-            store.mutations.applyBatch(operations, { reason: '附件同步', notifyAudit: false })
+          if (downloaded.ok) {
+            const references = Array.isArray(downloaded.references) && downloaded.references.length
+              ? downloaded.references
+              : [{ fileId: downloaded.id || attachmentId, ownerType: owner.ownerType, ownerId: owner.ownerId }]
+            const operations = references.map((reference, index) => {
+              const record = {
+                id: String(reference.fileId),
+                ownerType: String(reference.ownerType),
+                ownerId: String(reference.ownerId),
+                name: String(entry.name || ''),
+                storedName: String(downloaded.storedName || `_blobs/${entry.sha256}`),
+                sha256: String(entry.sha256 || ''),
+                bytes: Number(downloaded.bytes) || Number(entry.bytes) || Number(entry.size) || 0,
+                ext: String(downloaded.ext || entry.ext || entry.meta?.ext || ''),
+                source: 'sync'
+              }
+              return {
+                collection: 'attachments', action: 'create', recordId: record.id,
+                operationId: `att-${entry.sha256}-${record.ownerType}-${record.ownerId}-${index}`,
+                record, revision: 1, deviceId: target.deviceId
+              }
+            })
+            if (store.mutations && typeof store.mutations.applyBatch === 'function') {
+              store.mutations.applyBatch(operations, { reason: '附件同步', notifyAudit: false })
+            }
+            downloadedCount += 1
+            if (activeTransferState) {
+              activeTransferState.transferred.set(key, Number(downloaded.bytes) || files[cursor - 1].bytes)
+            }
+          } else {
+            failed += 1
+            if (activeTransferState) activeTransferState.failed += 1
           }
-          downloadedCount += 1
-        } else {
-          failed += 1
-      }
         } else {
           const item = task.item
-      attachmentProgress.value.name = String(item.name || item.sha256 || '').slice(0, 40)
-      const uploaded = await cadreSyncUploadBlob({
-        host: target.host,
-        port: target.port,
-        peerDeviceId: target.deviceId,
-        sha256: String(item.sha256),
-        bytes: Number(item.bytes) || 0,
-        fileId: String(item.id || ''),
-        ownerType: String(item.ownerType || ''),
-        ownerId: String(item.ownerId || ''),
-        name: String(item.name || ''),
-        ext: String(item.ext || '')
-      })
-      if (uploaded.ok) uploadedCount += 1
-          else failed += 1
+          const uploaded = await cadreSyncUploadBlob({
+            host: target.host,
+            port: target.port,
+            peerDeviceId: target.deviceId,
+            sha256: String(item.sha256),
+            bytes: Number(item.bytes) || 0,
+            fileId: String(item.id || ''),
+            ownerType: String(item.ownerType || ''),
+            ownerId: String(item.ownerId || ''),
+            ownerRefs: Array.isArray(item.ownerRefs) ? item.ownerRefs : undefined,
+            name: String(item.name || ''),
+            ext: String(item.ext || '')
+          })
+          if (uploaded.ok) {
+            uploadedCount += 1
+            if (activeTransferState) {
+              activeTransferState.transferred.set(key, Number(item.bytes) || files[cursor - 1].bytes)
+            }
+          } else {
+            failed += 1
+            if (activeTransferState) activeTransferState.failed += 1
+          }
         }
-      attachmentProgress.value.done += 1
+        if (activeTransferState) activeTransferState.done += 1
+        refreshTransferProgress()
       }
     })
     await Promise.all(workers)
   } finally {
     attachmentProgress.value = null
+    activeTransferState = null
   }
   return { downloaded: downloadedCount, uploaded: uploadedCount, failed }
 }
@@ -1007,15 +1104,7 @@ onMounted(async () => {
   })
   if (!isDemoWorkspace.value) {
     ensureSyncIncoming({ store, isMonitor })
-    stopBlobProgress = onCadreBlobProgress((progress) => {
-      attachmentProgress.value = {
-        ...(attachmentProgress.value || { done: 0, total: 1 }),
-        name: String(progress?.name || ''),
-        bytesTransferred: Number(progress?.bytesTransferred) || 0,
-        bytesTotal: Number(progress?.bytesTotal) || 0,
-        percent: Number(progress?.percent) || 0
-      }
-    })
+    stopBlobProgress = onCadreBlobProgress(onTransferProgress)
     stopBlobReceived = onCadreBlobReceived(receiveBlobMetadata)
     const received = await cadreSyncReceivedAttachments()
     if (received.ok && Array.isArray(received.entries)) {

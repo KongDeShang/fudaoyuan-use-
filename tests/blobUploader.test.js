@@ -85,4 +85,27 @@ describe('主进程附件上传器', () => {
     expect(sent).toEqual([{ offset: 6, length: 6 }])
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it('断点续传与上传过程中报告真实字节进度', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-blob-uploader-'))
+    const bytes = Buffer.from('abcdefghijkl')
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    const blobStore = createBlobStore({ dir })
+    blobStore.commitBuffer(sha256, bytes)
+    const progress = []
+    const uploader = createBlobUploader({
+      chunkSize: 6,
+      concurrency: 1,
+      readChunk: blobStore.readChunk,
+      getRemoteState: async () => ({ ok: true, body: { chunkSize: 6, verifiedOffsets: [0] } }),
+      putChunk: async ({ offset }) => ({ ok: true, body: { committed: offset === 6 } }),
+      onProgress: (value) => progress.push(value)
+    })
+    expect((await uploader.upload({ sha256, totalBytes: bytes.length })).ok).toBe(true)
+    expect(progress).toEqual([
+      expect.objectContaining({ bytesTransferred: 6, bytesTotal: 12, percent: 50 }),
+      expect.objectContaining({ bytesTransferred: 12, bytesTotal: 12, percent: 100 })
+    ])
+    rmSync(dir, { recursive: true, force: true })
+  })
 })

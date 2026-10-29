@@ -16,6 +16,7 @@ const { createTransferJournal } = require('./transferJournal')
 const { createBlobDownloader } = require('./blobTransfer')
 const { createBlobUploadStore } = require('./blobUploadStore')
 const { createBlobUploader } = require('./blobUploader')
+const { createTransferPool } = require('./transferScheduler')
 const { normalizeOwnerRefs } = require('../../shared/syncManifest')
 const dgram = require('dgram')
 const os = require('os')
@@ -71,6 +72,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   /** 本机附件清单 + 按 sha256 读文件：供 `/attachments/*` 服务 */
   const blobStore = createBlobStore({ dir: userDataDir })
   const transferJournal = createTransferJournal({ dir: userDataDir })
+  const transferPool = createTransferPool({ maxConcurrent: 6 })
   const attachmentStore = createSyncAttachmentStore({ dir: userDataDir, blobStore })
   const blobUploadStore = createBlobUploadStore({
     blobStore,
@@ -80,36 +82,51 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   function registerUploadedMetadata(/** @type {any} */ input) {
     const sha256 = String(input.sha256 || '').toLowerCase()
     if (!blobStore.has(sha256)) return { ok: false, reason: '附件尚未落档' }
-    const reference = blobStore.addReference({
-      fileId: String(input.fileId || ''),
-      sha256,
-      ownerType: String(input.ownerType || ''),
-      ownerId: String(input.ownerId || ''),
-      name: String(input.name || ''),
-      ext: String(input.ext || ''),
-      bytes: Number(input.totalBytes || input.bytes) || 0
-    })
-    if (!reference.ok) return reference
+    const ownerRefs = normalizeOwnerRefs(input)
+    if (!ownerRefs.length) return { ok: false, reason: '附件缺少业务归属' }
+    const references = []
+    for (let index = 0; index < ownerRefs.length; index += 1) {
+      const owner = ownerRefs[index]
+      const reference = blobStore.addReference({
+        fileId: ownerRefs.length === 1
+          ? String(input.fileId || '')
+          : `${String(input.fileId || '')}-${index + 1}`,
+        sha256,
+        ownerType: owner.ownerType,
+        ownerId: owner.ownerId,
+        name: String(input.name || ''),
+        ext: String(input.ext || ''),
+        bytes: Number(input.totalBytes || input.bytes) || 0
+      })
+      if (!reference.ok) return reference
+      references.push(reference.reference)
+    }
       const entry = {
         sha256,
         bytes: Number(input.totalBytes || input.bytes) || 0,
         name: String(input.name || ''),
         ext: String(input.ext || ''),
-        ownerType: String(input.ownerType || ''),
-        ownerId: String(input.ownerId || ''),
+        ownerType: ownerRefs[0].ownerType,
+        ownerId: ownerRefs[0].ownerId,
+        ownerRefs,
         storedName: `_blobs/${String(input.sha256 || '')}`,
         storage: 'blob'
       }
       attachmentStore.upsert(entry)
       const window = getWindow()
       if (window && !window.isDestroyed()) {
-        window.webContents.send('cadre-sync:blob-received', {
-          id: reference.reference.fileId,
-          ...entry,
-          sourceDeviceId: String(input.sourceDeviceId || '')
-        })
+        for (const reference of references) {
+          window.webContents.send('cadre-sync:blob-received', {
+            id: reference.fileId,
+            ...entry,
+            ownerType: reference.ownerType,
+            ownerId: reference.ownerId,
+            ownerRefs: [{ ownerType: reference.ownerType, ownerId: reference.ownerId }],
+            sourceDeviceId: String(input.sourceDeviceId || '')
+          })
+        }
       }
-    return { ok: true, reference: reference.reference, entry }
+    return { ok: true, references, entry }
   }
 
   async function writeBlobChunk(/** @type {any} */ input) {
@@ -471,13 +488,14 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         if (window && !window.isDestroyed()) {
           window.webContents.send('cadre-sync:blob-progress', {
             ...progress,
+            direction: 'download',
             name,
             ownerType,
             ownerId
           })
         }
       },
-      fetchChunk: async (sha, offset, length) => {
+      fetchChunk: async (sha, offset, length) => transferPool.run(async () => {
         const binary = await getBlobChunkBinary({
           host,
           port,
@@ -514,7 +532,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
           bytes: Number(legacy.body.bytes),
           total: Number(legacy.body.total)
         }
-      }
+      })
     })
     const downloaded = await downloader.download({ sha256, totalBytes, sourceDeviceId: peerDeviceId })
     if (!downloaded.ok) {
@@ -558,8 +576,9 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     const sha256 = String((payload && payload.sha256) || '').toLowerCase()
     const totalBytes = Number((payload && (payload.bytes ?? payload.size)) || 0)
     const fileId = String((payload && payload.fileId) || '')
-    const ownerType = String((payload && payload.ownerType) || '')
-    const ownerId = String((payload && payload.ownerId) || '')
+    const ownerRefs = normalizeOwnerRefs(payload || {})
+    const ownerType = ownerRefs[0]?.ownerType || ''
+    const ownerId = ownerRefs[0]?.ownerId || ''
     const name = String((payload && payload.name) || '')
     const ext = String((payload && payload.ext) || '')
     const session = runtime.store.getSession(peerDeviceId)
@@ -587,11 +606,12 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         fileId,
         ownerType,
         ownerId,
+        ownerRefs,
         name,
         ext,
         timeoutMs: 15000
       }),
-      putChunk: (input) => uploadBlobChunk({
+      putChunk: (input) => transferPool.run(() => uploadBlobChunk({
         host,
         port,
         deviceId: runtime.getIdentity().deviceId,
@@ -605,10 +625,24 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         fileId,
         ownerType,
         ownerId,
+        ownerRefs,
         name,
         ext,
         timeoutMs: 30000
-      })
+      })),
+      onProgress: (progress) => {
+        const window = getWindow()
+        if (window && !window.isDestroyed()) {
+          window.webContents.send('cadre-sync:blob-progress', {
+            ...progress,
+            direction: 'upload',
+            name,
+            ownerType,
+            ownerId,
+            ownerRefs
+          })
+        }
+      }
     })
     const uploaded = await uploader.upload({ sha256, totalBytes, sourceDeviceId: runtime.getIdentity().deviceId })
     logEvent({
