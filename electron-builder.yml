@@ -29,6 +29,11 @@ directories:
   output: release
   buildResources: build
 
+# G-5：纯中文产品，只带中文语言包。默认会带 55 个 locale（解包约 47MB，
+# 安装包约 10MB），对用户没有用处，还会让杀软逐个扫描拖慢安装。
+electronLanguages:
+  - zh-CN
+
 files:
   - src/main/**/*
   - src/preload/**/*

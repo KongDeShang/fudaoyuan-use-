@@ -5,6 +5,7 @@
 
 ## 当前计划
 
+- [2026Q4 5.x 稳定发布与后续推进计划](active/2026Q4-5.x-continuation-plan.md)
 - [2026Q4 剩余任务计划](active/2026Q4-remaining-tasks-plan.md)
 - [2026Q4 整体实施计划 v2](active/2026Q4-master-implementation-plan-v2.md)
 - [产品策略与优化升级总纲 v2](active/2026Q4-product-strategy-and-master-plan-v2.md)

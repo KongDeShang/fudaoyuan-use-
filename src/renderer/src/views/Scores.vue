@@ -162,21 +162,14 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
-                  <el-table-column label="排名" width="70">
-                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-                  </el-table-column>
-                  <el-table-column label="学生" min-width="180">
-                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-                  </el-table-column>
-                  <el-table-column prop="cls" label="班级" width="120" />
-                  <el-table-column label="加权平均分" width="110" sortable prop="avg">
-                    <template #default="{ row }"><b>{{ row.avg }}</b></template>
-                  </el-table-column>
-                  <el-table-column label="各科成绩" width="90" align="right">
-                    <template #default><span class="detail-link">查看 →</span></template>
-                  </el-table-column>
-                </el-table>
+                <MajorRankTable
+                  v-if="academicMajorRows.length"
+                  :rows="academicMajorRows"
+                  value-key="avg"
+                  value-label="加权平均分"
+                  :height="scoreRankMaxHeight"
+                  @open="openScoreDetail"
+                />
                 <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
               </el-card>
               </template>
@@ -245,22 +238,15 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openZongceDetail">
-                  <el-table-column label="排名" width="70">
-                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-                  </el-table-column>
-                  <el-table-column label="学生" min-width="180">
-                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-                  </el-table-column>
-                  <el-table-column prop="cls" label="班级" width="120" />
-                  <el-table-column prop="term" label="学期" width="210" />
-                  <el-table-column label="总分" width="100" sortable prop="total">
-                    <template #default="{ row }"><b>{{ row.total }}</b></template>
-                  </el-table-column>
-                  <el-table-column label="分项详情" width="90" align="right">
-                    <template #default><span class="detail-link">查看 →</span></template>
-                  </el-table-column>
-                </el-table>
+                <MajorRankTable
+                  v-if="zongceMajorRows.length"
+                  :rows="zongceMajorRows"
+                  value-key="total"
+                  value-label="总分"
+                  :extra-column="{ key: 'term', title: '学期', width: 200 }"
+                  :height="scoreRankMaxHeight"
+                  @open="openZongceDetail"
+                />
                 <EmptyState v-else icon="DataLine" title="请选择专业查看同专业综测排名" />
               </el-card>
             </template>
@@ -325,21 +311,18 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="gpaMajorRows.length" :data="gpaMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
-                  <el-table-column label="排名" width="70">
-                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-                  </el-table-column>
-                  <el-table-column label="学生" min-width="180">
-                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-                  </el-table-column>
-                  <el-table-column prop="cls" label="班级" width="120" />
-                  <el-table-column label="绩点" width="120" sortable prop="gpa">
-                    <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
-                  </el-table-column>
-                  <el-table-column label="各科成绩" width="90" align="right">
-                    <template #default><span class="detail-link">查看 →</span></template>
-                  </el-table-column>
-                </el-table>
+                <MajorRankTable
+                  v-if="gpaMajorRows.length"
+                  :rows="gpaMajorRows"
+                  value-key="gpa"
+                  value-label="绩点"
+                  :height="scoreRankMaxHeight"
+                  @open="openScoreDetail"
+                >
+                  <template #value="{ row }">
+                    <b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b>
+                  </template>
+                </MajorRankTable>
                 <EmptyState v-else icon="DataLine" title="请选择专业查看同专业绩点排名" />
               </el-card>
             </template>
@@ -481,6 +464,7 @@ import FilterPresets from '../components/common/FilterPresets.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ScoreClassNav from '../components/scores/ScoreClassNav.vue'
 import CourseView from '../components/scores/CourseView.vue'
+import MajorRankTable from '../components/scores/MajorRankTable.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { buildCreditResolvers } from '../utils/creditResolver'

@@ -153,4 +153,5 @@ tmp-ai-*.mjs
 .e2e-ai-history-*
 .e2e-backup-*
 .e2e-archive-*
+.e2e-manual-*
 .smoke-*
