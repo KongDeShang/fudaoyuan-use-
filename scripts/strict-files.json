@@ -62,6 +62,7 @@
   "src/main/llm/llmEngine.js",
   "src/main/llm/modelAccess.js",
   "src/main/llm/modelManager.js",
+  "src/main/llm/promptBudget.js",
   "src/main/llm/qaPrompt.js",
   "src/main/mailSender.js",
   "src/main/netGuard.js",

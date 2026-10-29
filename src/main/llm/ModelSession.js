@@ -20,6 +20,7 @@
  * 铁律：skipDownload 禁止联网下载二进制；离线不足即报错，不静默挂起。
  */
 const fs = require('fs')
+const { fitPromptByTokens } = require('./promptBudget')
 
 /** 自定义停止词。node-llama-cpp 命中它时可能把 trigger 的一段**尾巴**留在输出里。 */
 const STOP_TRIGGER = '<|im_end|>'
@@ -151,6 +152,18 @@ class ModelSession {
   }
 
   /**
+   * 运行信息（G-4）：上下文大小与 GPU offload 层数。
+   * 以前这两项只能靠猜 —— 8B 的 8192 上下文被 4000 字符卡住也看不出来。
+   * @returns {{contextSize:number|null, gpuLayers:number|null, tierId:string|null}|null}
+   */
+  runtimeInfo() {
+    if (!this.loaded) return null
+    const contextSize = Number(this.context && this.context.contextSize) || null
+    const gpuLayers = this.model && typeof this.model.gpuLayers === 'number' ? this.model.gpuLayers : null
+    return { contextSize, gpuLayers, tierId: this.tierId }
+  }
+
+  /**
    * 加载指定档位（幂等：同档位已加载则直接返回；换档先释放旧会话）。
    * @param {{id?:string, file?:string, contextSize?:number, maxTokens?:number,
    *   temperature?:number}} tier 档位元数据（id/file/contextSize/maxTokens/temperature）
@@ -212,6 +225,22 @@ class ModelSession {
     const tier = this.tier || {}
     const onThinking = typeof opts.onThinking === 'function' ? opts.onThinking : null
     const noThink = !!opts.noThink
+    const maxOutput = opts.maxTokens || tier.maxTokens || 128
+
+    // G-4：按 token 预算裁剪，保留头尾（系统说明 + 当前问题/输出格式），
+    // 不再让调用方按字符硬截断。未加载模型或拿不到 tokenizer 时原样返回。
+    const fitted = fitPromptByTokens({
+      prompt,
+      tokenize: this.model && typeof this.model.tokenize === 'function'
+        ? (/** @type {string} */ text) => this.model.tokenize(text)
+        : undefined,
+      detokenize: this.model && typeof this.model.detokenize === 'function'
+        ? (/** @type {number[]} */ tokens) => this.model.detokenize(tokens)
+        : undefined,
+      contextSize: this.context && this.context.contextSize,
+      maxOutput
+    })
+    const promptText = fitted.prompt
 
     /**
      * 快速模式（noThink）：Qwen3 的 `/no_think` 输入会直接产出回答段。
@@ -219,8 +248,8 @@ class ModelSession {
      * 否则整段正文会被当成“思考”，上层拿到的 text 是空串。
      */
     if (noThink) {
-      const res = await this.completion.generateCompletionWithMeta(prompt, {
-        maxTokens: opts.maxTokens || tier.maxTokens || 128,
+      const res = await this.completion.generateCompletionWithMeta(promptText, {
+        maxTokens: maxOutput,
         temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
         topP: 0.9,
         customStopTriggers: [STOP_TRIGGER],
@@ -244,8 +273,8 @@ class ModelSession {
     // 用 WithMeta 而不是 generateCompletion：后者只回字符串，丢掉了 stopReason ——
     // 而 stopReason === 'maxTokens' 正是“回答被输出上限掐断”的**权威**信号（比在
     // 渲染层按“结尾没句号 + 长度贴上限”猜可靠得多）。拿到它，上层才能给「继续写」。
-    const res = await this.completion.generateCompletionWithMeta(prompt, {
-      maxTokens: opts.maxTokens || tier.maxTokens || 128,
+    const res = await this.completion.generateCompletionWithMeta(promptText, {
+      maxTokens: maxOutput,
       temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
       topP: 0.9,
       customStopTriggers: [STOP_TRIGGER],

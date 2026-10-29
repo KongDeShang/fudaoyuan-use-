@@ -218,7 +218,10 @@ function getStatus() {
     error: loadError,
     info: modelInfo,
     currentTierId,
-    modelDir: modelRoots()[0] || null
+    modelDir: modelRoots()[0] || null,
+    // G-4：把实际上下文大小与 GPU offload 层数暴露出来 —— 否则「8B 上下文用不满」
+    // 这类问题只能靠猜。模型未加载时为 null。
+    runtime: session && typeof session.runtimeInfo === 'function' ? session.runtimeInfo() : null
   }
 }
 
@@ -570,7 +573,10 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
       : (payload && typeof payload.prompt === 'object' && payload.prompt !== null
         ? payload.prompt.prompt
         : (payload && payload.prompt))
-    const prompt = String(raw || '').slice(0, 4000)
+    // G-4：这里只做防滥用的上限（不是模型上下文预算）。真正的裁剪在 ModelSession
+    // 里按 token 做、并保留头尾 —— 以前按 4000 字符从尾部截断，正好切掉 Agent
+    // 尾部的「用户问题 + JSON：」，模型于是开始瞎答。
+    const prompt = String(raw || '').slice(0, 200000)
     if (!prompt) return { ok: false, error: '提示词为空' }
 
     const requestId = payload && typeof payload === 'object' ? String(payload.requestId || '') : ''
