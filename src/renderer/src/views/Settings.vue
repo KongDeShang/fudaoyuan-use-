@@ -1053,6 +1053,12 @@ const backupDirDisplay = computed(() =>
  * 不代表自动备份写进得去那个目录。
  */
 const backupState = computed(() => {
+  // G-1：锁定态下敏感集合为空，自动备份会被跳过；这一行必须说清原因，
+  // 否则用户看到"上次备份：很久以前"会以为备份坏了。
+  if (store.cryptoLocked) {
+    return { tone: 'warn', text: '锁定态：自动备份已暂停（解锁后恢复）' }
+  }
+
   const s = backupStateOf(store.settings)
 
   if (s.failing) {

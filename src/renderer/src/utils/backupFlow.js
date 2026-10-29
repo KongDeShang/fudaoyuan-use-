@@ -27,6 +27,7 @@ import { isElectron, exportBackupNative, importBackupNative,
   commitBackupArchiveNative, discardBackupArchiveNative } from './ebridge'
 import { toDateStr } from './dates'
 import { readableIpcError } from './ipcError'
+import { STATIC_SENSITIVE_COLLECTIONS } from './staticCrypto'
 import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
@@ -296,6 +297,18 @@ export function buildImportReport(store, data, { action = '导入' } = {}) {
     parts.push(`<ul class="import-report-list import-report-warn">${
       missing.map(k => `<li>${labelOf(k)}</li>`).join('')
     }</ul>`)
+  }
+
+  // G-1：旧版本在锁定态生成的自动备份，敏感集合会是 0 条。导入前必须提醒一次 ——
+  // 否则用户会在「记录条数看起来正常」的确认框里点确定，把这些栏目整体清空。
+  const studentsInBackup = info.stats.students || 0
+  if (studentsInBackup > 0 && STATIC_SENSITIVE_COLLECTIONS.every(k => (info.stats[k] || 0) === 0)) {
+    parts.push(
+      `<p class="import-report-warn">这份备份里有 ${studentsInBackup} 名学生，但` +
+      `${STATIC_SENSITIVE_COLLECTIONS.map(labelOf).join('、')}都是 <b>0</b> 条。` +
+      '若这不符合预期（例如它来自「静态加密锁定态」下的旧版自动备份），' +
+      `${action}后这些栏目会被清空；建议先取消，换一份完整备份。</p>`
+    )
   }
 
   if (info.futureVersion) {
@@ -576,6 +589,11 @@ export async function importBackupFlow(store) {
  * @param {any} store
  */
 export async function autoBackupFlow(store) {
+  // 锁定态不备份（G-1）：此时内存里的敏感集合是空数组（store.js 的锁定装载），
+  // 写出去会得到一份「看着完整、其实没有心理/谈话/处分」的包，并覆盖最新一份。
+  // 跳过不记账，解锁后的下一次启动会正常触发。
+  if (store && store.cryptoLocked) return { ok: false, skipped: true, reason: 'locked' }
+
   const payload = buildBackupPayload(store)
 
   // 空库不备份：写一份空包只会覆盖掉唯一一份真备份。

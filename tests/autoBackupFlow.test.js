@@ -18,9 +18,9 @@ vi.mock('../src/renderer/src/utils/ebridge.js', () => ({
   autoExportBackupArchiveNative: vi.fn()
 }))
 
-const { autoBackupFlow } = await import('../src/renderer/src/utils/backupFlow.js')
+const { autoBackupFlow, buildImportReport } = await import('../src/renderer/src/utils/backupFlow.js')
 const { isElectron, autoExportBackupArchiveNative } = await import('../src/renderer/src/utils/ebridge.js')
-const { backupStateOf } = await import('../src/renderer/src/utils/backup.js')
+const { backupStateOf, BACKUP_COLLECTIONS } = await import('../src/renderer/src/utils/backup.js')
 
 /**
  * 够用的假 store：只需 settings / markDirty / 几个集合。
@@ -41,6 +41,17 @@ describe('autoBackupFlow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     isElectron.mockReturnValue(true)
+  })
+
+  it('锁定态直接跳过：不生成备份，避免用空敏感集合覆盖唯一完整备份（G-1）', async () => {
+    const store = fakeStore({ backupDir: 'D:/bak' })
+    store.cryptoLocked = true
+
+    const r = await autoBackupFlow(store)
+
+    expect(r).toMatchObject({ ok: false, skipped: true, reason: 'locked' })
+    expect(autoExportBackupArchiveNative).not.toHaveBeenCalled()
+    expect(store.settings.lastBackupAt).toBeUndefined()
   })
 
   it('把 settings.backupDir 传给主进程（F1）', async () => {
@@ -180,5 +191,25 @@ describe('autoBackupFlow', () => {
     const r = await autoBackupFlow(store)
     expect(r.ok).toBe(true)
     expect(autoExportBackupArchiveNative).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('buildImportReport —— 锁定态旧备份的导入前提醒（G-1）', () => {
+  const makeData = (overrides = {}) => {
+    const data = {}
+    for (const key of BACKUP_COLLECTIONS) data[key] = []
+    data.students = [{ id: 's1' }]
+    return { ...data, ...overrides }
+  }
+
+  it('有学生但敏感栏目全为 0 时，提醒可能来自锁定态备份', () => {
+    const html = buildImportReport({ students: [] }, makeData())
+    expect(html).toContain('锁定态')
+    expect(html).toContain('建议先取消')
+  })
+
+  it('敏感栏目有记录时不出现这条提醒', () => {
+    const html = buildImportReport({ students: [] }, makeData({ talks: [{ id: 't1' }] }))
+    expect(html).not.toContain('锁定态')
   })
 })
