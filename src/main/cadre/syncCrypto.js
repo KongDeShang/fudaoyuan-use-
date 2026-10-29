@@ -1,6 +1,7 @@
 // @ts-check
 
 const crypto = require('crypto')
+const zlib = require('zlib')
 
 /**
  * 局域网同步的载荷加密（B3-4）。
@@ -58,6 +59,13 @@ function chunkAad(context) {
     String(context.sha256 || '').toLowerCase(),
     Number(context.offset) || 0,
     Number(context.length) || 0,
+    Number(context.totalBytes) || 0,
+    Number(context.chunkSize) || 0,
+    String(context.fileId || ''),
+    String(context.ownerType || ''),
+    String(context.ownerId || ''),
+    String(context.name || ''),
+    String(context.ext || ''),
     String(context.nonce || ''),
     String(context.direction || '')
   ]), 'utf8')
@@ -130,11 +138,14 @@ function verifyChunkContext(key, context, signature) {
 function encryptEnvelope(key, payload) {
   const iv = crypto.randomBytes(12)
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
-  const plaintext = Buffer.from(JSON.stringify(payload === undefined ? {} : payload), 'utf8')
+  const raw = Buffer.from(JSON.stringify(payload === undefined ? {} : payload), 'utf8')
+  const compressed = raw.length >= 1024
+  const plaintext = compressed ? zlib.brotliCompressSync(raw) : raw
   const ct = Buffer.concat([cipher.update(plaintext), cipher.final()])
   const tag = cipher.getAuthTag()
   return {
     v: 2,
+    ...(compressed ? { z: 'br' } : {}),
     iv: iv.toString('base64'),
     ct: ct.toString('base64'),
     tag: tag.toString('base64')
@@ -155,7 +166,9 @@ function decryptEnvelope(key, envelope) {
   if (iv.length !== 12 || tag.length !== 16) throw new Error('加密信封字段不完整')
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv)
   decipher.setAuthTag(tag)
-  const plaintext = Buffer.concat([decipher.update(ct), decipher.final()])
+  let plaintext = Buffer.concat([decipher.update(ct), decipher.final()])
+  if (envelope.z === 'br') plaintext = zlib.brotliDecompressSync(plaintext)
+  else if (envelope.z) throw new Error('不支持的压缩格式')
   return JSON.parse(plaintext.toString('utf8'))
 }
 

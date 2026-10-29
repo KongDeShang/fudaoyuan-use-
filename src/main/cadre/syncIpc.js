@@ -8,12 +8,15 @@
 const { createSyncRuntime } = require('./syncRuntime')
 const {
   pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment,
-  getAttachmentChunk, getBlobChunkBinary, forgetSessionKey
+  getAttachmentChunk, getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk, forgetSessionKey
 } = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const { createBlobStore } = require('./blobStore')
 const { createTransferJournal } = require('./transferJournal')
 const { createBlobDownloader } = require('./blobTransfer')
+const { createBlobUploadStore } = require('./blobUploadStore')
+const { createBlobUploader } = require('./blobUploader')
+const { normalizeOwnerRefs } = require('../../shared/syncManifest')
 const dgram = require('dgram')
 const os = require('os')
 const { createDiscovery, DEFAULT_PORT, subnetHosts } = require('./syncDiscovery')
@@ -69,6 +72,60 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   const blobStore = createBlobStore({ dir: userDataDir })
   const transferJournal = createTransferJournal({ dir: userDataDir })
   const attachmentStore = createSyncAttachmentStore({ dir: userDataDir, blobStore })
+  const blobUploadStore = createBlobUploadStore({
+    blobStore,
+    journal: transferJournal,
+    chunkSize: 2 * 1024 * 1024
+  })
+  function registerUploadedMetadata(/** @type {any} */ input) {
+    const sha256 = String(input.sha256 || '').toLowerCase()
+    if (!blobStore.has(sha256)) return { ok: false, reason: '附件尚未落档' }
+    const reference = blobStore.addReference({
+      fileId: String(input.fileId || ''),
+      sha256,
+      ownerType: String(input.ownerType || ''),
+      ownerId: String(input.ownerId || ''),
+      name: String(input.name || ''),
+      ext: String(input.ext || ''),
+      bytes: Number(input.totalBytes || input.bytes) || 0
+    })
+    if (!reference.ok) return reference
+      const entry = {
+        sha256,
+        bytes: Number(input.totalBytes || input.bytes) || 0,
+        name: String(input.name || ''),
+        ext: String(input.ext || ''),
+        ownerType: String(input.ownerType || ''),
+        ownerId: String(input.ownerId || ''),
+        storedName: `_blobs/${String(input.sha256 || '')}`,
+        storage: 'blob'
+      }
+      attachmentStore.upsert(entry)
+      const window = getWindow()
+      if (window && !window.isDestroyed()) {
+        window.webContents.send('cadre-sync:blob-received', {
+          id: reference.reference.fileId,
+          ...entry,
+          sourceDeviceId: String(input.sourceDeviceId || '')
+        })
+      }
+    return { ok: true, reference: reference.reference, entry }
+  }
+
+  async function writeBlobChunk(/** @type {any} */ input) {
+    const result = await blobUploadStore.writeChunk(input)
+    if (result.ok && result.committed) {
+      const registered = registerUploadedMetadata(input)
+      if (!registered.ok) return registered
+    }
+    return result
+  }
+  const attachmentService = {
+    ...attachmentStore,
+    getBlobState: blobUploadStore.state,
+    writeBlobChunk,
+    registerBlobMetadata: registerUploadedMetadata
+  }
 
   /** @param {any[]} operations @param {string} sourceDeviceId */
   function applyViaRenderer(operations, sourceDeviceId) {
@@ -109,7 +166,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     secret,
     applyOperations: (operations, sourceDeviceId) => applyViaRenderer(operations, sourceDeviceId),
     // D-2：/pull 的同步历史改由主进程 append-only 操作日志提供（不再注入 outboxCache）。
-    attachments: attachmentStore
+    attachments: attachmentService
   })
 
   /** @param {string} host @param {number} port */
@@ -301,6 +358,11 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return attachmentStore.setManifest((payload && payload.manifest) || [])
   })
 
+  ipcMain.handle('cadre-sync:received-attachments', (/** @type {any} */ event) => {
+    assertTrusted(event)
+    return { ok: true, entries: attachmentStore.list() }
+  })
+
   ipcMain.handle('cadre-sync:list-attachments', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const host = String((payload && payload.host) || '')
@@ -311,7 +373,14 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return await listAttachments({
       host,
       port,
-      payload: { deviceId: peer.deviceId, classId: peer.classId, token: session.token }
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        cursor: Number(payload && payload.cursor) || 0,
+        limit: Number(payload && payload.limit) || 200,
+        maxBytes: Number(payload && payload.maxBytes) || 256 * 1024
+      }
     })
   })
 
@@ -381,8 +450,9 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     const peerDeviceId = String((payload && payload.peerDeviceId) || '')
     const sha256 = String((payload && payload.sha256) || '').toLowerCase()
     const totalBytes = Number((payload && (payload.bytes ?? payload.size)) || 0)
-    const ownerType = String((payload && payload.ownerType) || '')
-    const ownerId = String((payload && payload.ownerId) || '')
+    const ownerRefs = normalizeOwnerRefs(payload || {})
+    const ownerType = ownerRefs[0]?.ownerType || ''
+    const ownerId = ownerRefs[0]?.ownerId || ''
     const name = String((payload && payload.name) || '')
     const fileId = String((payload && payload.fileId) || `att-sync-${sha256.slice(0, 12)}`)
     const session = runtime.store.getSession(peerDeviceId)
@@ -417,6 +487,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
           sha256: sha,
           offset,
           length,
+          totalBytes,
           timeoutMs: 30000
         })
         if (binary.ok) return binary
@@ -450,27 +521,104 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
       logEvent({ operation: 'blob-download', level: 'error', message: downloaded.reason || downloaded.errorCode || '附件下载失败' })
       return downloaded
     }
-    const referenced = blobStore.addReference({
-      fileId,
-      sha256,
-      ownerType,
-      ownerId,
-      name,
-      ext: String((payload && payload.ext) || ''),
-      bytes: totalBytes
-    })
-    if (!referenced.ok) return { ok: false, reason: referenced.reason || '附件引用写入失败' }
+    const references = []
+    for (let index = 0; index < ownerRefs.length; index += 1) {
+      const owner = ownerRefs[index]
+      const referenced = blobStore.addReference({
+        fileId: ownerRefs.length === 1 ? fileId : `${fileId}-${index + 1}`,
+        sha256,
+        ownerType: owner.ownerType,
+        ownerId: owner.ownerId,
+        name,
+        ext: String((payload && payload.ext) || ''),
+        bytes: totalBytes
+      })
+      if (!referenced.ok) return { ok: false, reason: referenced.reason || '附件引用写入失败' }
+      references.push(referenced.reference)
+    }
     logEvent({ operation: 'blob-download', level: 'info', message: `附件已落档 ${sha256.slice(0, 12)} · ${totalBytes} 字节` })
     return {
       ok: true,
-      id: referenced.reference.fileId,
+      id: references[0]?.fileId || fileId,
       sha256,
       storedName: `_blobs/${sha256}`,
       name,
-      ext: String(referenced.reference.ext || ''),
+      ext: String(references[0]?.ext || ''),
       bytes: totalBytes,
-      deduplicated: downloaded.deduplicated === true || referenced.deduplicated === true
+      references,
+      deduplicated: downloaded.deduplicated === true
     }
+  })
+
+  ipcMain.handle('cadre-sync:upload-blob', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const sha256 = String((payload && payload.sha256) || '').toLowerCase()
+    const totalBytes = Number((payload && (payload.bytes ?? payload.size)) || 0)
+    const fileId = String((payload && payload.fileId) || '')
+    const ownerType = String((payload && payload.ownerType) || '')
+    const ownerId = String((payload && payload.ownerId) || '')
+    const name = String((payload && payload.name) || '')
+    const ext = String((payload && payload.ext) || '')
+    const session = runtime.store.getSession(peerDeviceId)
+    if (!host || !port || !peerDeviceId || !session || !session.token) {
+      return { ok: false, reason: '尚未与该设备配对' }
+    }
+    if (!fileId || !ownerType || !ownerId || !name) return { ok: false, reason: '附件元数据不完整' }
+    const uploadChunkSize = totalBytes >= 16 * 1024 * 1024 ? 4 * 1024 * 1024 : 2 * 1024 * 1024
+    const uploader = createBlobUploader({
+      chunkSize: uploadChunkSize,
+      concurrency: 4,
+      readChunk: (sha, offset, length) => {
+        const blob = blobStore.readChunk(sha, offset, length)
+        return blob.ok ? blob : attachmentStore.readChunk(sha, offset, length)
+      },
+      getRemoteState: (sha, total) => getBlobRemoteState({
+        host,
+        port,
+        deviceId: runtime.getIdentity().deviceId,
+        classId: runtime.getClassId() || '',
+        token: session.token,
+        sha256: sha,
+        totalBytes: total,
+        chunkSize: uploadChunkSize,
+        fileId,
+        ownerType,
+        ownerId,
+        name,
+        ext,
+        timeoutMs: 15000
+      }),
+      putChunk: (input) => uploadBlobChunk({
+        host,
+        port,
+        deviceId: runtime.getIdentity().deviceId,
+        classId: runtime.getClassId() || '',
+        token: session.token,
+        sha256,
+        totalBytes,
+        chunkSize: Number(input.chunkSize) || uploadChunkSize,
+        offset: input.offset,
+        data: input.data,
+        fileId,
+        ownerType,
+        ownerId,
+        name,
+        ext,
+        timeoutMs: 30000
+      })
+    })
+    const uploaded = await uploader.upload({ sha256, totalBytes, sourceDeviceId: runtime.getIdentity().deviceId })
+    logEvent({
+      operation: 'blob-upload',
+      level: uploaded.ok ? 'info' : 'error',
+      message: uploaded.ok
+        ? `附件已上传 ${sha256.slice(0, 12)} · ${uploaded.uploaded || 0} 块`
+        : (uploaded.reason || '附件上传失败')
+    })
+    return uploaded
   })
 
   ipcMain.handle('cadre-sync:advance-cursor', (/** @type {any} */ event, /** @type {any} */ payload) => {

@@ -96,6 +96,11 @@ export async function cadreSyncSetAttachments(manifest) {
   return await api().setAttachments({ manifest })
 }
 
+export async function cadreSyncReceivedAttachments() {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().receivedAttachments()
+}
+
 /** @param {any} payload */
 export async function cadreSyncListAttachments(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }
@@ -124,6 +129,12 @@ export async function cadreSyncGetAttachmentChunk(payload) {
 export async function cadreSyncDownloadBlob(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }
   return await api().downloadBlob(payload)
+}
+
+/** @param {any} payload */
+export async function cadreSyncUploadBlob(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().uploadBlob(payload)
 }
 
 /** @param {{remoteDeviceId:string, sequence:number}} payload */
@@ -169,4 +180,10 @@ export function onCadreSyncIncoming(cb) {
 export function onCadreBlobProgress(cb) {
   if (!api() || !api().onBlobProgress) return () => {}
   return api().onBlobProgress(cb)
+}
+
+/** @param {(payload:any)=>void} cb */
+export function onCadreBlobReceived(cb) {
+  if (!api() || !api().onBlobReceived) return () => {}
+  return api().onBlobReceived(cb)
 }

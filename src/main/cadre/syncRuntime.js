@@ -36,7 +36,10 @@ function text(v) {
  *     read: (sha256:string)=> Promise<any>|any,
  *     stat?: (sha256:string)=> Promise<any>|any,
  *     readChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any,
- *     readChunkAsync?: (sha256:string, offset:number, length:number)=> Promise<any>|any
+ *     readChunkAsync?: (sha256:string, offset:number, length:number)=> Promise<any>|any,
+ *     getBlobState?: (sha256:string)=>any,
+ *     writeBlobChunk?: (input:any)=>Promise<any>|any,
+ *     registerBlobMetadata?: (input:any)=>any
  *   }
  * }} options
  */
@@ -232,7 +235,14 @@ function createSyncRuntime(options) {
       statAttachment: typeof attachments.stat === 'function' ? attachments.stat : undefined,
       readAttachmentChunk: typeof attachments.readChunkAsync === 'function'
         ? attachments.readChunkAsync
-        : (typeof attachments.readChunk === 'function' ? attachments.readChunk : undefined)
+        : (typeof attachments.readChunk === 'function' ? attachments.readChunk : undefined),
+      getBlobState: typeof attachments.getBlobState === 'function' ? attachments.getBlobState : () => null,
+      writeBlobChunk: typeof attachments.writeBlobChunk === 'function'
+        ? attachments.writeBlobChunk
+        : async () => ({ ok: false, reason: '本端不支持附件接收' }),
+      registerBlobMetadata: typeof attachments.registerBlobMetadata === 'function'
+        ? attachments.registerBlobMetadata
+        : () => ({ ok: false, reason: '本端不支持附件登记' })
     }
   }
 

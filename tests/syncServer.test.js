@@ -100,6 +100,25 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
     })).status).toBe(401)
   })
 
+  it('pull：按条数和字节上限分页，返回 hasMore', async () => {
+    const d = deps({
+      operationsSince: () => Array.from({ length: 5 }, (_, index) => ({
+        operationId: `op-${index}`,
+        sequence: index + 1,
+        collection: 'talks',
+        recordId: `t-${index}`,
+        record: { id: `t-${index}`, content: 'x'.repeat(100) }
+      }))
+    })
+    const page = await routeRequest(d, {
+      method: 'POST', url: '/pull',
+      body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good', cursors: {}, limit: 2, maxBytes: 4096 }
+    })
+    expect(page.status).toBe(200)
+    expect(page.body.operations).toHaveLength(2)
+    expect(page.body.hasMore).toBe(true)
+  })
+
   it('未知端点 404', async () => {
     expect((await routeRequest(deps(), { method: 'POST', url: '/nope' })).status).toBe(404)
   })

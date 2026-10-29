@@ -19,7 +19,9 @@ const {
   deriveKey, encryptEnvelope, decryptEnvelope, createSessionKeyCache
 } = require('./syncCrypto')
 const { pageManifest } = require('../../shared/syncManifest')
-const { createBlobChunkHandler } = require('./syncBlobServer')
+const { createBlobChunkHandler, createBlobUploadHandlers } = require('./syncBlobServer')
+
+const MAX_BINARY_UPLOAD_BYTES = 4 * 1024 * 1024 + 4096
 
 /** @param {any} v @returns {string} */
 function text(v) {
@@ -100,7 +102,21 @@ async function routeRequest(deps, req) {
     if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
     const cursors = body.cursors && typeof body.cursors === 'object' ? body.cursors : {}
     const operations = await deps.operationsSince(cursors)
-    return { status: 200, body: { ok: true, operations } }
+    const limit = Math.max(1, Math.min(500, Number(body.limit) || 300))
+    const maxBytes = Math.max(16 * 1024, Number(body.maxBytes) || 512 * 1024)
+    const page = []
+    let bytes = 0
+    for (const operation of Array.isArray(operations) ? operations : []) {
+      const nextBytes = Buffer.byteLength(JSON.stringify(operation), 'utf8')
+      if (page.length && bytes + nextBytes > maxBytes) break
+      page.push(operation)
+      bytes += nextBytes
+      if (page.length >= limit) break
+    }
+    return {
+      status: 200,
+      body: { ok: true, operations: page, hasMore: page.length < operations.length, pageBytes: bytes }
+    }
   }
 
   if (method === 'POST' && pathname === '/attachments/list') {
@@ -196,6 +212,26 @@ function readJsonBody(req, maxBytes = 20 * 1024 * 1024) {
   })
 }
 
+/** @param {any} req @param {number} maxBytes */
+function readRawBody(req, maxBytes = 4 * 1024 * 1024 + 64) {
+  return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
+    const chunks = []
+    let size = 0
+    req.on('data', (/** @type {Buffer} */ chunk) => {
+      size += chunk.length
+      if (size > maxBytes) {
+        reject(new Error('请求体过大'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
 /**
  * 绑定局域网 HTTP 服务。`deps` 与 routeRequest 相同，`http` 可注入便于测试。
  *
@@ -214,6 +250,7 @@ function createSyncServer(options) {
   const port = Number(options.port) || 0
   const blobKeyCache = createSessionKeyCache()
   const handleBlobChunk = createBlobChunkHandler({ deps: options.deps, keyCache: blobKeyCache })
+  const blobUpload = createBlobUploadHandlers({ deps: options.deps, keyCache: blobKeyCache })
 
   const server = serverModule.createServer(async (/** @type {any} */ req, /** @type {any} */ res) => {
     /** @type {Buffer|null} */
@@ -223,7 +260,7 @@ function createSyncServer(options) {
       if (req.method === 'GET' && pathname === '/v2/blobs/chunk') {
         const chunkResult = await handleBlobChunk(req.headers || {})
         if (Buffer.isBuffer(chunkResult.body)) {
-          res.writeHead(chunkResult.status, chunkResult.headers || {})
+          res.writeHead(chunkResult.status, /** @type {any} */ (chunkResult).headers || {})
           res.end(chunkResult.body)
         } else {
           const payload = Buffer.from(JSON.stringify(chunkResult.body), 'utf8')
@@ -233,6 +270,27 @@ function createSyncServer(options) {
           })
           res.end(payload)
         }
+        return
+      }
+      if (req.method === 'GET' && pathname === '/v2/blobs/state') {
+        const stateResult = await blobUpload.state(req.headers || {})
+        const payload = Buffer.from(JSON.stringify(stateResult.body), 'utf8')
+        res.writeHead(stateResult.status, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': String(payload.length)
+        })
+        res.end(payload)
+        return
+      }
+      if (req.method === 'POST' && pathname === '/v2/blobs/chunk') {
+        const packet = await readRawBody(req, MAX_BINARY_UPLOAD_BYTES)
+        const uploadResult = await blobUpload.chunk(req.headers || {}, packet)
+        const payload = Buffer.from(JSON.stringify(uploadResult.body), 'utf8')
+        res.writeHead(uploadResult.status, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': String(payload.length)
+        })
+        res.end(payload)
         return
       }
       let body = {}
@@ -289,4 +347,4 @@ function createSyncServer(options) {
   }
 }
 
-module.exports = { routeRequest, readJsonBody, createSyncServer }
+module.exports = { routeRequest, readJsonBody, readRawBody, createSyncServer }

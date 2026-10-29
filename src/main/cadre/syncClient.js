@@ -15,7 +15,7 @@ const http = require('http')
 const crypto = require('crypto')
 const {
   createSessionKeyCache, encryptEnvelope, decryptEnvelope,
-  decryptBinaryChunk, signChunkContext
+  encryptBinaryChunk, decryptBinaryChunk, signChunkContext
 } = require('./syncCrypto')
 
 const DEFAULT_TIMEOUT_MS = 8000
@@ -89,7 +89,9 @@ function requestJson(options) {
  * v2 二进制附件分块。鉴权参数在签名头中，token 不上线。
  * @param {{
  *   host:string, port:number, deviceId:string, classId:string, token:string,
- *   sha256:string, offset:number, length:number, timeoutMs?:number, http?:any
+ *   sha256:string, offset:number, length:number, totalBytes?:number, chunkSize?:number,
+ *   fileId?:string, ownerType?:string, ownerId?:string, name?:string, ext?:string,
+ *   timeoutMs?:number, http?:any
  * }} options
  */
 function getBlobChunkBinary(options) {
@@ -105,6 +107,7 @@ function getBlobChunkBinary(options) {
     sha256,
     offset,
     length,
+    totalBytes: Number(options.totalBytes) || 0,
     nonce: crypto.randomBytes(12).toString('hex')
   }
   if (!host || !port || !options.token || !context.deviceId || !context.classId
@@ -120,6 +123,7 @@ function getBlobChunkBinary(options) {
     'x-ew-sha256': sha256,
     'x-ew-offset': String(offset),
     'x-ew-length': String(length),
+    'x-ew-total': String(context.totalBytes),
     'x-ew-nonce': context.nonce,
     'x-ew-signature': signChunkContext(key, context)
   }
@@ -174,6 +178,144 @@ function getBlobChunkBinary(options) {
     req.on('timeout', () => { req.destroy(); finish({ ok: false, reason: '连接超时' }) })
     req.on('error', (/** @type {any} */ error) => finish({ ok: false, reason: (error && error.message) || String(error) }))
     req.end()
+  })
+}
+
+/** @param {any} options @param {{offset?:number,length?:number,totalBytes?:number}} range */
+function blobRequest(options, range = {}) {
+  const name = String(options.name || '')
+  const context = {
+    classId: String(options.classId || ''),
+    deviceId: String(options.deviceId || ''),
+    sha256: String(options.sha256 || '').toLowerCase(),
+    offset: Number(range.offset) || 0,
+    length: Number(range.length) || 0,
+    totalBytes: Number(range.totalBytes) || 0,
+    chunkSize: Number(options.chunkSize) || 0,
+    fileId: String(options.fileId || ''),
+    ownerType: String(options.ownerType || ''),
+    ownerId: String(options.ownerId || ''),
+    name,
+    ext: String(options.ext || ''),
+    nonce: crypto.randomBytes(12).toString('hex')
+  }
+  if (!options.token || !context.deviceId || !context.classId || !/^[0-9a-f]{64}$/.test(context.sha256)
+    || !context.totalBytes) {
+    return { ok: false, reason: '附件请求参数不完整' }
+  }
+  const key = keyCache.get(String(options.token))
+  return {
+    ok: true,
+    context,
+    key,
+    headers: {
+      'x-ew-device-id': context.deviceId,
+      'x-ew-class-id': context.classId,
+      'x-ew-sha256': context.sha256,
+      'x-ew-offset': String(context.offset),
+      'x-ew-length': String(context.length),
+      'x-ew-total': String(context.totalBytes),
+      'x-ew-chunk-size': String(context.chunkSize),
+      'x-ew-file-id': context.fileId,
+      'x-ew-owner-type': context.ownerType,
+      'x-ew-owner-id': context.ownerId,
+      'x-ew-name-b64': Buffer.from(context.name, 'utf8').toString('base64url'),
+      'x-ew-ext': context.ext,
+      'x-ew-nonce': context.nonce,
+      'x-ew-signature': signChunkContext(key, context)
+    }
+  }
+}
+
+/** @param {any} options */
+function getBlobRemoteState(options) {
+  const prepared = blobRequest(options, { totalBytes: options.totalBytes })
+  if (!prepared.ok) return Promise.resolve(prepared)
+  const httpModule = options.http || http
+  return new Promise((resolve) => {
+    const req = httpModule.request({
+      host: String(options.host || ''),
+      port: Number(options.port) || 0,
+      path: '/v2/blobs/state',
+      method: 'GET',
+      timeout: Number(options.timeoutMs) || 15000,
+      agent: httpModule === http ? keepAliveAgent : undefined,
+      headers: prepared.headers
+    }, (/** @type {any} */ res) => {
+      const chunks = /** @type {Buffer[]} */ ([])
+      res.on('data', (/** @type {Buffer} */ chunk) => chunks.push(chunk))
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks)
+        if (res.statusCode !== 200) {
+          resolve({ ok: false, status: res.statusCode, reason: `HTTP ${res.statusCode}` })
+          return
+        }
+        try {
+          resolve({
+            ok: true,
+            status: 200,
+            body: decryptEnvelope(prepared.key, JSON.parse(raw.toString('utf8')))
+          })
+        } catch (_) {
+          resolve({ ok: false, reason: '附件状态响应无效' })
+        }
+      })
+    })
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, reason: '连接超时' }) })
+    req.on('error', (/** @type {any} */ error) => resolve({ ok: false, reason: (error && error.message) || String(error) }))
+    req.end()
+  })
+}
+
+/** @param {any} options */
+function uploadBlobChunk(options) {
+  const prepared = blobRequest(options, {
+    offset: options.offset,
+    length: options.data.length,
+    totalBytes: options.totalBytes
+  })
+  if (!prepared.ok) return Promise.resolve(prepared)
+  const packet = encryptBinaryChunk(prepared.key, options.data, {
+    ...prepared.context,
+    direction: 'request'
+  })
+  const httpModule = options.http || http
+  return new Promise((resolve) => {
+    const req = httpModule.request({
+      host: String(options.host || ''),
+      port: Number(options.port) || 0,
+      path: '/v2/blobs/chunk',
+      method: 'POST',
+      timeout: Number(options.timeoutMs) || 30000,
+      agent: httpModule === http ? keepAliveAgent : undefined,
+      headers: {
+        ...prepared.headers,
+        'content-type': 'application/octet-stream',
+        'content-length': String(packet.length)
+      }
+    }, (/** @type {any} */ res) => {
+      const chunks = /** @type {Buffer[]} */ ([])
+      res.on('data', (/** @type {Buffer} */ chunk) => chunks.push(chunk))
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks)
+        if (res.statusCode !== 200) {
+          resolve({ ok: false, status: res.statusCode, reason: `HTTP ${res.statusCode}` })
+          return
+        }
+        try {
+          resolve({
+            ok: true,
+            status: 200,
+            body: decryptEnvelope(prepared.key, JSON.parse(raw.toString('utf8')))
+          })
+        } catch (_) {
+          resolve({ ok: false, reason: '上传响应无效' })
+        }
+      })
+    })
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, reason: '连接超时' }) })
+    req.on('error', (/** @type {any} */ error) => resolve({ ok: false, reason: (error && error.message) || String(error) }))
+    req.end(packet)
   })
 }
 
@@ -233,5 +375,5 @@ function getAttachmentChunk(options) {
 module.exports = {
   requestJson, pairWith, hello, pushTo, pullFrom,
   listAttachments, getAttachment, statAttachment, getAttachmentChunk,
-  getBlobChunkBinary, forgetSessionKey
+  getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk, forgetSessionKey
 }

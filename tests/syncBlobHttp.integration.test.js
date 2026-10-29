@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSyncServer } from '../src/main/cadre/syncServer.js'
 import { createSyncAttachmentStore } from '../src/main/cadre/syncAttachmentStore.js'
-import { getBlobChunkBinary } from '../src/main/cadre/syncClient.js'
+import { createBlobStore } from '../src/main/cadre/blobStore.js'
+import { createTransferJournal } from '../src/main/cadre/transferJournal.js'
+import { createBlobUploadStore } from '../src/main/cadre/blobUploadStore.js'
+import { getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk } from '../src/main/cadre/syncClient.js'
 
 describe('v2 二进制附件 HTTP 往返', () => {
   it('客户端从真实 HTTP 服务读取并解密分块', async () => {
@@ -51,10 +54,99 @@ describe('v2 二进制附件 HTTP 往返', () => {
         token: 'token',
         sha256,
         offset: 2,
-        length: 8
+        length: 8,
+        totalBytes: bytes.length
       })
       expect(result.ok).toBe(true)
       expect(result.data.equals(bytes.subarray(2, 10))).toBe(true)
+    } finally {
+      await runtime.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('客户端可查询上传状态并上传到真实 HTTP 服务', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-blob-upload-http-'))
+    const bytes = Buffer.from('upload-over-http')
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    const blobStore = createBlobStore({ dir })
+    const journal = createTransferJournal({ dir })
+    const uploads = createBlobUploadStore({ blobStore, journal, chunkSize: 4 })
+    const runtime = createSyncServer({
+      host: '127.0.0.1',
+      port: 0,
+      deps: {
+        getIdentity: () => ({ deviceId: 'hub', isMonitor: true }),
+        getClassId: () => 'cls_1',
+        pair: () => ({ ok: false }),
+        authorize: (body) => ({ ok: body.token === 'token' }),
+        getSessionToken: () => 'token',
+        applyOperations: () => ({ applied: 0, operationIds: [], conflicts: [] }),
+        operationsSince: () => [],
+        listAttachments: () => [],
+        readAttachment: () => ({ ok: false }),
+        getBlobState: uploads.state,
+        writeBlobChunk: uploads.writeChunk
+      }
+    })
+    const address = await runtime.listen()
+    try {
+      const before = await getBlobRemoteState({
+        host: '127.0.0.1', port: address.port, deviceId: 'dev-a', classId: 'cls_1',
+        token: 'token', sha256, totalBytes: bytes.length
+      })
+      expect(before.ok).toBe(true)
+      expect(before.body.verifiedOffsets).toEqual([])
+
+      for (let offset = 0; offset < bytes.length; offset += 4) {
+        const data = bytes.subarray(offset, offset + 4)
+        const uploaded = await uploadBlobChunk({
+          host: '127.0.0.1', port: address.port, deviceId: 'dev-a', classId: 'cls_1',
+          token: 'token', sha256, totalBytes: bytes.length, chunkSize: 4, offset, data,
+          fileId: 'att_a', ownerType: 'honor', ownerId: 'h1', name: 'a.txt', ext: 'txt'
+        })
+        expect(uploaded.ok).toBe(true)
+      }
+      expect(blobStore.read(sha256).data.equals(bytes)).toBe(true)
+    } finally {
+      await runtime.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('4MB 分块与中文文件名可经真实 HTTP 完整上传', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-blob-upload-4mb-'))
+    const bytes = Buffer.alloc(4 * 1024 * 1024, 7)
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    const blobStore = createBlobStore({ dir })
+    const journal = createTransferJournal({ dir })
+    const uploads = createBlobUploadStore({ blobStore, journal, chunkSize: bytes.length })
+    const runtime = createSyncServer({
+      host: '127.0.0.1',
+      port: 0,
+      deps: {
+        getIdentity: () => ({ deviceId: 'hub', isMonitor: true }),
+        getClassId: () => 'cls_1',
+        pair: () => ({ ok: false }),
+        authorize: (body) => ({ ok: body.token === 'token' }),
+        getSessionToken: () => 'token',
+        applyOperations: () => ({ applied: 0, operationIds: [], conflicts: [] }),
+        operationsSince: () => [],
+        listAttachments: () => [],
+        readAttachment: () => ({ ok: false }),
+        getBlobState: uploads.state,
+        writeBlobChunk: uploads.writeChunk
+      }
+    })
+    const address = await runtime.listen()
+    try {
+      const uploaded = await uploadBlobChunk({
+        host: '127.0.0.1', port: address.port, deviceId: 'dev-a', classId: 'cls_1',
+        token: 'token', sha256, totalBytes: bytes.length, chunkSize: bytes.length, offset: 0, data: bytes,
+        fileId: 'att_cn', ownerType: 'honor', ownerId: 'h1', name: '资助材料.pdf', ext: 'pdf'
+      })
+      expect(uploaded).toMatchObject({ ok: true, body: { committed: true } })
+      expect(blobStore.read(sha256).data.equals(bytes)).toBe(true)
     } finally {
       await runtime.close()
       rmSync(dir, { recursive: true, force: true })

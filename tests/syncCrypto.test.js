@@ -40,6 +40,15 @@ describe('同步载荷加密（AES-256-GCM）', () => {
     expect(() => decryptEnvelope(deriveKey('k'), { v: 1 })).toThrow('不是加密信封')
   })
 
+  it('较大的结构化载荷在加密前压缩，小载荷保持原始编码', () => {
+    const key = deriveKey('token-compress')
+    const large = { operations: Array.from({ length: 300 }, (_, index) => ({ index, text: 'repeat-repeat-repeat' })) }
+    const envelope = encryptEnvelope(key, large)
+    expect(envelope.z).toBe('br')
+    expect(decryptEnvelope(key, envelope)).toEqual(large)
+    expect(encryptEnvelope(key, { ok: true }).z).toBeUndefined()
+  })
+
   it('会话密钥只派生一次，删除后重新派生', () => {
     let calls = 0
     const cache = createSessionKeyCache((token) => {

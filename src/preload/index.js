@@ -162,18 +162,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setOutbox: (payload) => ipcRenderer.invoke('cadre-sync:set-outbox', payload),
     prune: (payload) => ipcRenderer.invoke('cadre-sync:prune', payload),
     setAttachments: (payload) => ipcRenderer.invoke('cadre-sync:set-attachments', payload),
+    receivedAttachments: () => ipcRenderer.invoke('cadre-sync:received-attachments'),
     listAttachments: (payload) => ipcRenderer.invoke('cadre-sync:list-attachments', payload),
     getAttachment: (payload) => ipcRenderer.invoke('cadre-sync:get-attachment', payload),
     statAttachment: (payload) => ipcRenderer.invoke('cadre-sync:stat-attachment', payload),
     getAttachmentChunk: (payload) => ipcRenderer.invoke('cadre-sync:get-attachment-chunk', payload),
     downloadBlob: (payload) => ipcRenderer.invoke('cadre-sync:download-blob', payload),
+    uploadBlob: (payload) => ipcRenderer.invoke('cadre-sync:upload-blob', payload),
     advanceCursor: (payload) => ipcRenderer.invoke('cadre-sync:advance-cursor', payload),
     discover: (payload) => ipcRenderer.invoke('cadre-sync:discover', payload),
     conflict: (payload) => ipcRenderer.invoke('cadre-sync:conflict', payload),
     resolveConflict: (payload) => ipcRenderer.invoke('cadre-sync:resolve-conflict', payload),
     applyResult: (payload) => ipcRenderer.invoke('cadre-sync:apply-result', payload),
     onIncoming: (cb) => subscribe('cadre-sync:incoming', cb),
-    onBlobProgress: (cb) => subscribe('cadre-sync:blob-progress', cb)
+    onBlobProgress: (cb) => subscribe('cadre-sync:blob-progress', cb),
+    onBlobReceived: (cb) => subscribe('cadre-sync:blob-received', cb)
   },
 
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。

@@ -25,13 +25,36 @@ const MAX_CHUNK_BYTES = 4 * 1024 * 1024
 /** @param {{dir:string, blobStore?:ReturnType<typeof createBlobStore>}} options */
 function createSyncAttachmentStore({ dir, blobStore: injectedBlobStore }) {
   const blobStore = injectedBlobStore || createBlobStore({ dir })
+  const manifestFile = path.join(dir, 'cadre-sync', 'attachment-manifest.json')
   /** @type {any[]} */
   let manifest = []
+  try {
+    const saved = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
+    manifest = normalizeManifest(saved)
+  } catch (_) {
+    manifest = []
+  }
+
+  function saveManifest() {
+    fs.mkdirSync(path.dirname(manifestFile), { recursive: true })
+    const temp = `${manifestFile}.${process.pid}.tmp`
+    fs.writeFileSync(temp, JSON.stringify(manifest, null, 2))
+    fs.renameSync(temp, manifestFile)
+  }
 
   /** @param {any[]} next */
   function setManifest(next) {
     manifest = normalizeManifest(next)
+    saveManifest()
     return { ok: true, count: manifest.length }
+  }
+
+  /** @param {any} entry */
+  function upsert(entry) {
+    const next = normalizeManifest([...manifest, entry])
+    manifest = next
+    saveManifest()
+    return { ok: true, entry: next.find((item) => item.sha256 === String(entry && entry.sha256 || '').toLowerCase()) || null }
   }
 
   function list() {
@@ -189,7 +212,7 @@ function createSyncAttachmentStore({ dir, blobStore: injectedBlobStore }) {
     }
   }
 
-  return { setManifest, list, read, stat, readChunk, readChunkAsync }
+  return { setManifest, upsert, list, read, stat, readChunk, readChunkAsync }
 }
 
 module.exports = { createSyncAttachmentStore }

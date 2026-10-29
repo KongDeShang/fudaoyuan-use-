@@ -26,9 +26,12 @@ vi.mock('../../src/renderer/src/utils/cadreSyncBridge.js', () => ({
   cadreSyncListAttachments: async () => ({ ok: true, body: { entries: [] } }),
   cadreSyncGetAttachmentChunk: async () => ({ ok: false, body: {} }),
   cadreSyncDownloadBlob: async () => ({ ok: false, body: {} }),
+  cadreSyncUploadBlob: async () => ({ ok: false, body: {} }),
   cadreSyncSetAttachments: async () => ({ ok: true }),
+  cadreSyncReceivedAttachments: async () => ({ ok: true, entries: [] }),
   onCadreSyncIncoming: () => () => {},
-  onCadreBlobProgress: () => () => {}
+  onCadreBlobProgress: () => () => {},
+  onCadreBlobReceived: () => () => {}
 }))
 
 // C-6/C-9/C-11：班内协作页（不依赖真实 Electron）。

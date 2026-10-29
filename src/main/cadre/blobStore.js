@@ -373,6 +373,32 @@ function createBlobStore({ dir }) {
     }
   }
 
+  /** @param {{now?:number, graceMs?:number}} [options] */
+  function auditGarbage(options = {}) {
+    const now = Number(options.now) || Date.now()
+    const graceMs = Math.max(0, Number(options.graceMs) || 30 * 24 * 60 * 60 * 1000)
+    const cutoff = now - graceMs
+    const shas = listShas()
+    const orphanShas = []
+    let reclaimBytes = 0
+    for (const sha of shas) {
+      const refs = referencesForSha(sha)
+      const active = refs.filter((reference) => !reference.deletedAt)
+      if (active.length) continue
+      const latestDeleted = refs
+        .map((reference) => Date.parse(reference.deletedAt || ''))
+        .filter(Number.isFinite)
+        .sort((a, b) => b - a)[0]
+      const statValue = stat(sha)
+      const modified = statValue.ok ? fs.statSync(statValue.path).mtimeMs : now
+      if (refs.length && !(latestDeleted && latestDeleted <= cutoff)) continue
+      if (!refs.length && modified > cutoff) continue
+      orphanShas.push(sha)
+      reclaimBytes += Number(statValue.bytes) || 0
+    }
+    return { totalBlobs: shas.length, orphanShas, reclaimBytes, cutoff: new Date(cutoff).toISOString() }
+  }
+
   return {
     attachmentsRoot,
     blobRoot,
@@ -396,7 +422,8 @@ function createBlobStore({ dir }) {
     referencesForSha,
     removeReference,
     restoreReference,
-    ownerUsage
+    ownerUsage,
+    auditGarbage
   }
 }
 

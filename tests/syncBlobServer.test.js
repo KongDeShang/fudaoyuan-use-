@@ -6,7 +6,7 @@ const {
   deriveKey, signChunkContext, decryptBinaryChunk
 } = require('../src/main/cadre/syncCrypto.js')
 const {
-  createBlobChunkHandler, createReplayGuard, createRequestLimiter
+  createBlobChunkHandler, createBlobUploadHandlers, createReplayGuard, createRequestLimiter
 } = require('../src/main/cadre/syncBlobServer.js')
 
 function context(overrides = {}) {
@@ -16,6 +16,7 @@ function context(overrides = {}) {
     sha256: 'a'.repeat(64),
     offset: 2,
     length: 3,
+    totalBytes: 5,
     nonce: 'nonce-1',
     ...overrides
   }
@@ -44,6 +45,13 @@ function headersFor(ctx, token = 'session-token') {
     'x-ew-sha256': ctx.sha256,
     'x-ew-offset': String(ctx.offset),
     'x-ew-length': String(ctx.length),
+    'x-ew-total': String(ctx.totalBytes),
+    'x-ew-chunk-size': String(ctx.chunkSize || 0),
+    'x-ew-file-id': String(ctx.fileId || ''),
+    'x-ew-owner-type': String(ctx.ownerType || ''),
+    'x-ew-owner-id': String(ctx.ownerId || ''),
+    'x-ew-name-b64': ctx.name ? Buffer.from(String(ctx.name), 'utf8').toString('base64url') : '',
+    'x-ew-ext': String(ctx.ext || ''),
     'x-ew-nonce': ctx.nonce,
     'x-ew-signature': signChunkContext(deriveKey(token), ctx)
   }
@@ -89,4 +97,64 @@ describe('二进制附件分块服务', () => {
     expect((await handler(headersFor(context({ nonce: 'n1' })))).status).toBe(200)
     expect((await handler(headersFor(context({ nonce: 'n2' })))).status).toBe(429)
   })
+
+  it('上传分块拒绝越界、未对齐和字节长度不符', async () => {
+    const writeBlobChunk = vi.fn(async () => ({ ok: true, committed: false }))
+    const upload = createBlobUploadHandlers({
+      deps: deps({ getBlobState: () => null, writeBlobChunk }),
+      replayGuard: createReplayGuard()
+    })
+    const base = {
+      classId: 'cls_1',
+      deviceId: 'dev-a',
+      sha256: 'a'.repeat(64),
+      totalBytes: 10,
+      chunkSize: 4,
+      fileId: 'att-1',
+      ownerType: 'honor',
+      ownerId: 'h1',
+      name: '材料.txt',
+      ext: 'txt'
+    }
+    const packetFor = (ctx) => encryptUploadPacket(ctx, Buffer.alloc(ctx.length, 1))
+    expect((await upload.chunk(headersFor({ ...base, offset: 8, length: 3, nonce: 'u1' }), packetFor({ ...base, offset: 8, length: 3 }))).status).toBe(422)
+    expect((await upload.chunk(headersFor({ ...base, offset: 2, length: 4, nonce: 'u2' }), packetFor({ ...base, offset: 2, length: 4 }))).status).toBe(422)
+    expect((await upload.chunk(headersFor({ ...base, offset: 0, length: 3, nonce: 'u3' }), packetFor({ ...base, offset: 0, length: 3 }))).status).toBe(422)
+    expect(writeBlobChunk).not.toHaveBeenCalled()
+  })
+
+  it('上传元数据使用 UTF-8 安全头，中文文件名可正确解码并进入落档', async () => {
+    const writeBlobChunk = vi.fn(async () => ({ ok: true, committed: true, bytesTotal: 4 }))
+    const upload = createBlobUploadHandlers({
+      deps: deps({ getBlobState: () => null, writeBlobChunk }),
+      replayGuard: createReplayGuard()
+    })
+    const ctx = {
+      classId: 'cls_1',
+      deviceId: 'dev-a',
+      sha256: 'b'.repeat(64),
+      offset: 0,
+      length: 4,
+      totalBytes: 4,
+      chunkSize: 4,
+      fileId: 'att-cn',
+      ownerType: 'honor',
+      ownerId: 'h1',
+      name: '资助材料.pdf',
+      ext: 'pdf',
+      nonce: 'cn-1'
+    }
+    const result = await upload.chunk(headersFor(ctx), encryptUploadPacket(ctx, Buffer.from('test')))
+    expect(result.status).toBe(200)
+    expect(writeBlobChunk).toHaveBeenCalledWith(expect.objectContaining({
+      name: '资助材料.pdf',
+      chunkSize: 4,
+      data: Buffer.from('test')
+    }))
+  })
 })
+
+function encryptUploadPacket(ctx, data) {
+  const { encryptBinaryChunk } = require('../src/main/cadre/syncCrypto.js')
+  return encryptBinaryChunk(deriveKey('session-token'), data, { ...ctx, direction: 'request' })
+}

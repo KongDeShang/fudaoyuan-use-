@@ -101,7 +101,7 @@ describe('班内同步 HTTP 客户端（ADR-011）', () => {
 
   it('v2 二进制分块使用签名头请求并解密响应', async () => {
     const sha256 = 'a'.repeat(64)
-    const context = { classId: 'cls_1', deviceId: 'dev-a', sha256, offset: 2, length: 3 }
+    const context = { classId: 'cls_1', deviceId: 'dev-a', sha256, offset: 2, length: 3, totalBytes: 5 }
     let seenOptions = null
     const http = {
       request(options, cb) {
@@ -135,7 +135,7 @@ describe('班内同步 HTTP 客户端（ADR-011）', () => {
     }
     const result = await getBlobChunkBinary({
       host: 'h', port: 1, deviceId: 'dev-a', classId: 'cls_1', token: 'secret-token',
-      sha256, offset: 2, length: 3, http
+      sha256, offset: 2, length: 3, totalBytes: 5, http
     })
     expect(result).toMatchObject({ ok: true, bytes: 3, total: 5, offset: 2 })
     expect(result.data).toEqual(Buffer.from([2, 3, 4]))
