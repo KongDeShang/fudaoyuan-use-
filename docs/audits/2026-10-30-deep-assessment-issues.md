@@ -17,7 +17,7 @@
 | I-006 | P3 | closed-fixed | 工程 | 文档 | 本地班干部计划头部引用不存在的 active 计划路径 | 已改为 archive 路径 | 计划迁移后引用未更新 | 已修复；后续 check-docs 验证 |
 | I-007 | P2 | closed-fixed | 工程 | 计划治理 | 多个活跃计划并存，缺少唯一执行索引 | 新增 `docs/plans/active/README.md` | 历史推进缺少收口 | 已建立唯一执行队列规则 |
 | I-008 | P3 | deferred | 工程 | 可维护性 | 多个页面/组件超过 1,000 行，变更回归风险高 | 见 `large-file-triage.md` | 长期迭代累积 | 逐文件评估完成；本轮不做无证据大拆分，转后续技术债 |
-| I-009 | P2 | candidate | 班委 | 同步 | 附件传输默认 `preview`，需真机验收决定是否放开 | `blobTransferMode.js`、syncServer | 真机证据缺失 | E4 双机验证 |
+| I-009 | P2 | blocked-external | 班委 | 同步 | 附件传输默认 `preview`，需真机验收决定是否放开 | `blobTransferMode.js`、syncServer；自动化 4/8 设备通过 | 真机证据缺失 | E4 双机验证后决定 |
 | I-010 | P1 | blocked-external | 班委/发布 | E4 | 真实双机同步、换机、安装和更新尚无本轮签字证据 | 当前仅一台执行主机环境 | 外部设备未提供 | 准备脚本和记录，继续其它任务 |
 | I-011 | P2 | closed-fixed | 班委 | 同步 | 当前非班长设备间是否存在可独立推进的“临时水位”，需要与班长正式水位区分 | `/hello` head 只有 `peer.isMonitor=true` 时进入正式水位；普通设备 head 不作为班长水位 | 旧实现未区分对端身份 | 已补专项测试 |
 | I-012 | P2 | closed-fixed | 双端 | 架构 | 共享设置、启动锁屏、欢迎页、工作范围仍直接读取 `__APP_EDITION__`，产品差异未完全通过 capability/product config 表达 | 已新增 `features/productContext.js`；共享 UI 改为 `PRODUCT_CAPABILITIES` | 迭代过程中直接加 edition 分支 | 定向 67 项测试通过 |

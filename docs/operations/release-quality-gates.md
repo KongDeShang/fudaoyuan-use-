@@ -15,6 +15,7 @@
 以下项目任何一项失败都不得发布：
 
 ```text
+npm run verify
 npm run lint
 npm run typecheck
 npm run typecheck:strict
