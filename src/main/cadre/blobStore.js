@@ -390,7 +390,7 @@ function createBlobStore({ dir }) {
         .filter(Number.isFinite)
         .sort((a, b) => b - a)[0]
       const statValue = stat(sha)
-      const modified = statValue.ok ? fs.statSync(statValue.path).mtimeMs : now
+      const modified = statValue.ok && statValue.path ? fs.statSync(statValue.path).mtimeMs : now
       if (refs.length && !(latestDeleted && latestDeleted <= cutoff)) continue
       if (!refs.length && modified > cutoff) continue
       orphanShas.push(sha)

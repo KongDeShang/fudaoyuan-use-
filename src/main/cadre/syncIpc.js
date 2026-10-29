@@ -675,7 +675,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     if (!host || !port || !peerDeviceId || !session || !session.token) {
       return { ok: false, reason: '尚未与该设备配对' }
     }
-    const items = (Array.isArray(payload?.items) ? payload.items : []).slice(0, 200).map((item) => ({
+    const items = (Array.isArray(payload?.items) ? payload.items : []).slice(0, 200).map((/** @type {any} */ item) => ({
       sha256: String(item?.sha256 || '').toLowerCase(),
       name: String(item?.name || ''),
       ext: String(item?.ext || ''),

@@ -33,8 +33,8 @@ export function createCadreBackgroundSync({
   intervalMs = 60 * 1000,
   onResult
 }) {
-  let timer = null
-  let soonTimer = null
+  let timer = /** @type {any} */ (null)
+  let soonTimer = /** @type {any} */ (null)
   let running = false
 
   function workspace() {

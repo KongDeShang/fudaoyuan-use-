@@ -83,6 +83,7 @@ function contextFromHeaders(headers) {
   }
   const ownerType = header(headers, 'x-ew-owner-type')
   const ownerId = header(headers, 'x-ew-owner-id')
+  /** @type {Array<{ownerType:string,ownerId:string}>} */
   let ownerRefs = []
   const encodedOwnerRefs = header(headers, 'x-ew-owner-refs-b64')
   if (encodedOwnerRefs) {

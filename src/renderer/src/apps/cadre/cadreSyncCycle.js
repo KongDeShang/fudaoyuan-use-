@@ -105,7 +105,7 @@ async function applyDownloadedAttachment({ store, target, entry, blob }) {
   const references = Array.isArray(blob.references) && blob.references.length
     ? blob.references
     : [{ fileId: blob.id || attachmentId, ownerType: primary.ownerType, ownerId: primary.ownerId }]
-  const operations = references.map((reference, refIndex) => {
+  const operations = references.map((/** @type {any} */ reference, /** @type {number} */ refIndex) => {
     const record = {
       id: String(reference.fileId),
       ownerType: String(reference.ownerType),
@@ -152,7 +152,7 @@ export async function syncCadreAttachments({
 }) {
   const listed = await listRemoteAttachments(target, deps)
   if (!listed.ok) return { ok: false, reason: listed.reason, downloaded: 0, uploaded: 0, failed: 0 }
-  const plan = attachmentTransferPlan(store.attachments || [], listed.entries)
+  const plan = attachmentTransferPlan(store.attachments || [], listed.entries || [])
   /** @type {any[]} */
   const tasks = [
     ...plan.downloads.map((entry) => ({ type: 'download', entry })),
@@ -176,7 +176,7 @@ export async function syncCadreAttachments({
 
   /** @param {any[]} batch @param {any} result */
   async function applySmallDownloadBatch(batch, result) {
-    const filesBySha = new Map((result.files || []).map((file) => [String(file.sha256 || '').toLowerCase(), file]))
+    const filesBySha = new Map((result.files || []).map((/** @type {any} */ file) => [String(file.sha256 || '').toLowerCase(), file]))
     for (const task of batch) {
       const entry = task.entry
       const key = transferTaskKey('download', entry.sha256)
@@ -265,10 +265,10 @@ export async function syncCadreAttachments({
           continue
         }
         const completed = new Set(
-          (result.uploaded || []).map((item) => String(item.sha256 || '').toLowerCase())
+          (result.uploaded || []).map((/** @type {any} */ item) => String(item.sha256 || '').toLowerCase())
         )
         const failedShas = new Set(
-          (result.failed || []).map((item) => String(item.sha256 || '').toLowerCase())
+          (result.failed || []).map((/** @type {any} */ item) => String(item.sha256 || '').toLowerCase())
         )
         for (const task of batch) {
           const sha256 = String(task.item.sha256 || '').toLowerCase()

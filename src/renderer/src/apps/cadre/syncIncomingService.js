@@ -39,11 +39,11 @@ export function applyReceivedBlobMetadata(store, payload) {
     ? payload.ownerRefs
     : [{ ownerType: payload?.ownerType, ownerId: payload?.ownerId }]
   let applied = false
-  ownerRefs.forEach((owner, index) => {
+  ownerRefs.forEach((/** @type {any} */ owner, /** @type {number} */ index) => {
     const ownerType = String(owner?.ownerType || '')
     const ownerId = String(owner?.ownerId || '')
     if (!ownerType || !ownerId) return
-    const exists = (store.attachments || []).some((item) =>
+    const exists = (store.attachments || []).some((/** @type {any} */ item) =>
       item && String(item.sha256 || '').toLowerCase() === sha256
       && item.ownerType === ownerType && item.ownerId === ownerId && !item.deletedAt)
     if (exists) return
