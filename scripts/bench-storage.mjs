@@ -37,13 +37,16 @@ function makeData() {
 
 async function measure(fn) {
   const samples = []
-  for (let i = 0; i < 3; i++) {
+  // 3 → 9 次采样：本机驻留应用（ChatGPT/WPS/豆包等）带来秒级 CPU 抖动，
+  // 3 次中位数在 6~8ms 的 load 用例上会整组偏向高负载窗口（2026-10-29 发布前
+  // 同一代码 7.8ms/6.4ms 反复横跳）；9 次中位数把瞬时抖动摊平，20% 阈值不变。
+  for (let i = 0; i < 9; i++) {
     const t = performance.now()
     await fn()
     samples.push(performance.now() - t)
   }
   samples.sort((a, b) => a - b)
-  return Math.round(samples[1] * 10) / 10
+  return Math.round(samples[4] * 10) / 10
 }
 
 async function main() {
@@ -76,7 +79,9 @@ async function main() {
   let failed = false
   for (const key of ['fullSave', 'dirtySave', 'load']) {
     const limit = Number(base[key]) * 1.2
-    if (Number(current[key]) > limit) {
+    // 相对 20% 之外再要 1.5ms 绝对增量才判回归：6~9ms 级用例在驻留负载下的
+    // 绝对抖动常态 ~1.2ms，单看相对会把噪声当回归（同代码 7.8ms/6.4ms 横跳）。
+    if (Number(current[key]) > limit && Number(current[key]) - Number(base[key]) > 1.5) {
       failed = true
       console.error(`✗ ${key}: ${current[key]}ms 超过基线 ${base[key]}ms 的 120%`)
     }
