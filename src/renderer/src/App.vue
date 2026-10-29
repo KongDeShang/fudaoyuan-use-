@@ -147,6 +147,7 @@
   -->
   <RecoveryPrompt ref="recoveryPrompt" :store="store" />
   <StartupHealthPrompt />
+  <CadreBackgroundSync v-if="isCadreEdition && store.dbReady" />
   <!-- 阶段D · 启动门控：开机动画 → 界面锁 → 首次引导，最高层遮罩 -->
   <StartupGate />
 </template>
@@ -202,6 +203,7 @@ const StudentProfileDrawer = defineAsyncComponent({
   errorComponent: ASYNC_ERROR,
   delay: 120
 })
+const CadreBackgroundSync = defineAsyncComponent(() => import('./apps/cadre/CadreBackgroundSync.vue'))
 import AiDock from './components/ai/AiDock.vue'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
@@ -238,6 +240,8 @@ const store = useAppStore()
 const tierStore = useTierStore()
 const route = useRoute()
 const router = useRouter()
+const isCadreEdition = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const cadreIsMonitor = computed(() => store.settings?.cadreWorkspace?.isMonitor === true)
 const { isMobile, mobileNavOpen, closeMobileNav } = useResponsiveNav()
 /** 旧数据检测的弹窗（批次六 · 8b）：装载完之后由 onMounted 调它的 check() */
 const recoveryPrompt = ref(null)
@@ -573,6 +577,11 @@ onMounted(async () => {
   startUpdateWatch()
   if (!store.dbReady) {
     await store.initStore()
+  }
+  // 班委端入站接线必须活在外壳层：离开协作页仍需接收推送和附件落档。
+  if (isCadreEdition && store.dbReady) {
+    const { ensureSyncIncoming } = await import('./apps/cadre/syncIncomingService')
+    ensureSyncIncoming({ store, isMonitor: cadreIsMonitor })
   }
   // 数据可用时刻（J6）：dbReady 往往才是"看起来卡住"的那一段
   markBoot('dbReady')

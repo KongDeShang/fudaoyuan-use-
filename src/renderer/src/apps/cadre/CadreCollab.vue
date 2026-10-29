@@ -376,25 +376,20 @@ import { useCadreWorkspace } from './cadreWorkspace'
 import { useCadreIdentity } from './cadreIdentity'
 import { ensureSyncIncoming } from './syncIncomingService'
 import { updateSyncSignal } from './syncStatusSignal'
+import { buildWireOperations } from './cadreSync'
 import {
-  applyIncomingOperations, buildWireOperations, detectLocalConflicts, maxSequenceByDevice
-} from './cadreSync'
-import {
-  cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
-  cadreSyncHello, cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncPrune,
+  cadreSyncDiscover, cadreSyncGeneratePairCode,
+  cadreSyncHello, cadreSyncInit, cadreSyncPair,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
-  cadreSyncLocalAddress, cadreSyncListAttachments,
-  cadreSyncSetAttachments, cadreSyncDownloadBlob,
-  cadreSyncUploadBlob, cadreSyncReceivedAttachments,
-  onCadreBlobProgress, onCadreBlobReceived
+  cadreSyncLocalAddress, onCadreBlobProgress
 } from '../../utils/cadreSyncBridge'
-import { attachmentTransferPlan, transferByteSummary } from './attachmentSync'
-import { manifestOf, primaryOwner } from './syncAttachments'
+import { transferByteSummary } from './attachmentSync'
+import { DEFAULT_CADRE_SYNC_PORT, runCadreSyncCycle, transferTaskKey } from './cadreSyncCycle'
 
 const store = useAppStore()
 const router = useRouter()
 const tier = useTierStore()
-const SYNC_PORT = 41234
+const SYNC_PORT = DEFAULT_CADRE_SYNC_PORT
 const { workspace, hasWorkspace } = useCadreWorkspace(store)
 const identity = useCadreIdentity(store)
 
@@ -415,12 +410,7 @@ const checking = ref(false)
 // R2-6：附件同步进度（同步期间显示，完成置空）。
 const attachmentProgress = ref(null)
 let stopBlobProgress = null
-let stopBlobReceived = null
 let activeTransferState = null
-
-function transferTaskKey(type, sha256) {
-  return `${type}:${String(sha256 || '').toLowerCase()}`
-}
 
 function refreshTransferProgress() {
   const state = activeTransferState
@@ -461,6 +451,39 @@ function onTransferProgress(progress) {
     state.samples.push({ at: Date.now(), bytes: summary.bytesTransferred })
     refreshTransferProgress()
   }
+}
+
+function beginAttachmentQueue(files) {
+  activeTransferState = {
+    files: Array.isArray(files) ? files : [],
+    transferred: new Map(),
+    samples: [],
+    done: 0,
+    failed: 0,
+    lastName: ''
+  }
+  attachmentProgress.value = {
+    done: 0,
+    total: activeTransferState.files.length,
+    name: '',
+    percent: 0
+  }
+  refreshTransferProgress()
+}
+
+function markAttachmentTask(task) {
+  if (!activeTransferState || !task) return
+  const entry = task.entry || task.item
+  activeTransferState.lastName = String(entry?.name || entry?.sha256 || '').slice(0, 40)
+  refreshTransferProgress()
+}
+
+function markAttachmentDone(result) {
+  if (!activeTransferState || !result) return
+  if (result.ok) activeTransferState.transferred.set(result.key, Number(result.bytes) || 0)
+  else activeTransferState.failed += 1
+  activeTransferState.done += 1
+  refreshTransferProgress()
 }
 
 function formatTransferSpeed(bytesPerSecond) {
@@ -650,38 +673,6 @@ function formatBytes(bytes) {
   return `${(value / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** @param {any} payload */
-function receiveBlobMetadata(payload) {
-  const sha256 = String(payload?.sha256 || '').toLowerCase()
-  const ownerType = String(payload?.ownerType || '')
-  const ownerId = String(payload?.ownerId || '')
-  if (!sha256 || !ownerType || !ownerId) return
-  const exists = (store.attachments || []).some((item) =>
-    item && String(item.sha256 || '').toLowerCase() === sha256
-    && item.ownerType === ownerType && item.ownerId === ownerId && !item.deletedAt)
-  if (exists) return
-  const record = {
-    id: String(payload.id || `att-sync-${sha256.slice(0, 12)}`),
-    ownerType,
-    ownerId,
-    name: String(payload.name || ''),
-    storedName: String(payload.storedName || `_blobs/${sha256}`),
-    sha256,
-    bytes: Number(payload.bytes) || 0,
-    ext: String(payload.ext || ''),
-    source: 'sync'
-  }
-  store.mutations?.applyBatch?.([{
-    collection: 'attachments',
-    action: 'create',
-    recordId: record.id,
-    operationId: `blob-received-${sha256}-${ownerType}-${ownerId}`,
-    record,
-    revision: 1,
-    deviceId: String(payload.sourceDeviceId || 'peer')
-  }], { reason: '附件同步落档', notifyAudit: false })
-}
-
 async function refreshStatus() {
   const result = await cadreSyncStatus()
   if (result.ok && result.status) {
@@ -691,176 +682,8 @@ async function refreshStatus() {
   }
 }
 
-async function receiveIncoming(operations, sourceDeviceId) {
-  const { toApply, conflicts } = detectLocalConflicts(store, operations, sourceDeviceId)
-  for (const conflict of conflicts) {
-    const enqueued = await cadreSyncConflict(conflict)
-    if (isMonitor.value && enqueued.ok && enqueued.conflict) {
-      await cadreSyncResolveConflict({ id: enqueued.conflict.id, resolution: 'local' })
-    }
-  }
-  const applied = applyIncomingOperations(store, toApply, sourceDeviceId)
-  if (applied.ok) {
-    const byDevice = maxSequenceByDevice(toApply)
-    for (const [dev, sequence] of Object.entries(byDevice)) {
-      await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
-    }
-    await cadreSyncPrune({})
-  }
-  return applied
-}
-
 async function refreshOutbox() {
   await cadreSyncSetOutbox(buildWireOperations(store, deviceId.value))
-}
-
-/** R2-6：同步附件——按清单找缺失，分块拉取落盘，进度写进 attachmentProgress。 */
-async function listRemoteAttachments(target) {
-  const entries = []
-  let cursor = 0
-  for (let page = 0; page < 100; page += 1) {
-    const listed = await cadreSyncListAttachments({
-      host: target.host,
-      port: target.port,
-      peerDeviceId: target.deviceId,
-      cursor,
-      limit: 200,
-      maxBytes: 256 * 1024
-    })
-    if (!listed.ok || !listed.body) break
-    const pageEntries = Array.isArray(listed.body.entries)
-      ? listed.body.entries
-      : (Array.isArray(listed.body.manifest) ? listed.body.manifest : [])
-    entries.push(...pageEntries)
-    if (listed.body.nextCursor == null) break
-    cursor = Number(listed.body.nextCursor)
-  }
-  return entries
-}
-
-async function syncAttachments(target) {
-  const entries = await listRemoteAttachments(target)
-  const plan = attachmentTransferPlan(store.attachments || [], entries)
-  const tasks = [
-    ...plan.downloads.map((entry) => ({ type: 'download', entry })),
-    ...plan.uploads.map((item) => ({ type: 'upload', item }))
-  ]
-  if (!tasks.length) return { downloaded: 0, uploaded: 0, failed: 0 }
-  const files = tasks.map((task) => {
-    const entry = task.type === 'download' ? task.entry : task.item
-    return {
-      key: transferTaskKey(task.type, entry.sha256),
-      bytes: Math.max(0, Number(entry.bytes ?? entry.size) || 0)
-    }
-  })
-  activeTransferState = {
-    files,
-    transferred: new Map(),
-    samples: [],
-    done: 0,
-    failed: 0,
-    lastName: ''
-  }
-  attachmentProgress.value = { done: 0, total: tasks.length, name: '', percent: 0 }
-  refreshTransferProgress()
-  let downloadedCount = 0
-  let uploadedCount = 0
-  let failed = 0
-  try {
-    let cursor = 0
-    const workers = Array.from({ length: Math.min(4, tasks.length) }, async () => {
-      while (cursor < tasks.length) {
-        const task = tasks[cursor]
-        cursor += 1
-        const key = files[cursor - 1].key
-        const taskName = String((task.entry || task.item)?.name || (task.entry || task.item)?.sha256 || '').slice(0, 40)
-        if (activeTransferState) activeTransferState.lastName = taskName
-        refreshTransferProgress()
-        if (task.type === 'download') {
-          const entry = task.entry
-          const owner = primaryOwner(entry)
-          const attachmentId = `att-sync-${String(entry.sha256).slice(0, 12)}`
-          const downloaded = await cadreSyncDownloadBlob({
-            host: target.host,
-            port: target.port,
-            peerDeviceId: target.deviceId,
-            sha256: String(entry.sha256),
-            bytes: Number(entry.bytes ?? entry.size) || 0,
-            fileId: attachmentId,
-            ownerType: owner.ownerType,
-            ownerId: owner.ownerId,
-            ownerRefs: Array.isArray(entry.ownerRefs) ? entry.ownerRefs : [owner],
-            name: String(entry.name || ''),
-            ext: String(entry.ext || entry.meta?.ext || '')
-          })
-          if (downloaded.ok) {
-            const references = Array.isArray(downloaded.references) && downloaded.references.length
-              ? downloaded.references
-              : [{ fileId: downloaded.id || attachmentId, ownerType: owner.ownerType, ownerId: owner.ownerId }]
-            const operations = references.map((reference, index) => {
-              const record = {
-                id: String(reference.fileId),
-                ownerType: String(reference.ownerType),
-                ownerId: String(reference.ownerId),
-                name: String(entry.name || ''),
-                storedName: String(downloaded.storedName || `_blobs/${entry.sha256}`),
-                sha256: String(entry.sha256 || ''),
-                bytes: Number(downloaded.bytes) || Number(entry.bytes) || Number(entry.size) || 0,
-                ext: String(downloaded.ext || entry.ext || entry.meta?.ext || ''),
-                source: 'sync'
-              }
-              return {
-                collection: 'attachments', action: 'create', recordId: record.id,
-                operationId: `att-${entry.sha256}-${record.ownerType}-${record.ownerId}-${index}`,
-                record, revision: 1, deviceId: target.deviceId
-              }
-            })
-            if (store.mutations && typeof store.mutations.applyBatch === 'function') {
-              store.mutations.applyBatch(operations, { reason: '附件同步', notifyAudit: false })
-            }
-            downloadedCount += 1
-            if (activeTransferState) {
-              activeTransferState.transferred.set(key, Number(downloaded.bytes) || files[cursor - 1].bytes)
-            }
-          } else {
-            failed += 1
-            if (activeTransferState) activeTransferState.failed += 1
-          }
-        } else {
-          const item = task.item
-          const uploaded = await cadreSyncUploadBlob({
-            host: target.host,
-            port: target.port,
-            peerDeviceId: target.deviceId,
-            sha256: String(item.sha256),
-            bytes: Number(item.bytes) || 0,
-            fileId: String(item.id || ''),
-            ownerType: String(item.ownerType || ''),
-            ownerId: String(item.ownerId || ''),
-            ownerRefs: Array.isArray(item.ownerRefs) ? item.ownerRefs : undefined,
-            name: String(item.name || ''),
-            ext: String(item.ext || '')
-          })
-          if (uploaded.ok) {
-            uploadedCount += 1
-            if (activeTransferState) {
-              activeTransferState.transferred.set(key, Number(item.bytes) || files[cursor - 1].bytes)
-            }
-          } else {
-            failed += 1
-            if (activeTransferState) activeTransferState.failed += 1
-          }
-        }
-        if (activeTransferState) activeTransferState.done += 1
-        refreshTransferProgress()
-      }
-    })
-    await Promise.all(workers)
-  } finally {
-    attachmentProgress.value = null
-    activeTransferState = null
-  }
-  return { downloaded: downloadedCount, uploaded: uploadedCount, failed }
 }
 
 /** C-9：一键同步（可选目标设备；失败自动重试一次并给原因与下一步）。 */
@@ -873,79 +696,38 @@ async function syncNow(peer, options = {}) {
   syncing.value = true
   try {
     await refreshOutbox()
-    // R2-6：发布本机附件清单，让对端能拉取缺失文件。
-    await cadreSyncSetAttachments(manifestOf(store.attachments || []))
-    const statusNow = await cadreSyncStatus()
-    const target = peer
-      ? { host: String(peer.host || ''), port: Number(peer.port) || 0, deviceId: String(peer.deviceId || '') }
-      : (statusNow.ok && statusNow.status?.hub?.deviceId
-          ? { host: String(statusNow.status.hub.host || ''), port: Number(statusNow.status.hub.port) || 0, deviceId: String(statusNow.status.hub.deviceId) }
-          : null)
-    if (!target || !target.host || !target.port) {
-      if (!quiet) ElMessage.info('先找到或加入班长电脑，再点一键同步')
+    const result = await runCadreSyncCycle({
+      store,
+      deviceId: deviceId.value,
+      isMonitor: isMonitor.value,
+      target: peer
+        ? { host: String(peer.host || ''), port: Number(peer.port) || 0, deviceId: String(peer.deviceId || '') }
+        : undefined,
+      onAttachmentQueue: beginAttachmentQueue,
+      onAttachmentTask: markAttachmentTask,
+      onAttachmentDone: markAttachmentDone
+    })
+    if (!result.ok) {
+      if (!quiet) {
+        ElMessage.error(/班长电脑/.test(String(result.reason || ''))
+          ? result.reason
+          : `同步没完成：${result.reason || '对方没回应'}。可以点「连接自检」看卡在哪一步`)
+      }
       return
     }
-    let cursors = (statusNow.ok && statusNow.status?.cursors) || {}
-    let pulledOperations = 0
-    for (let page = 0; page < 100; page += 1) {
-      const pulled = await cadreSyncPull({
-        host: target.host,
-        port: target.port,
-        peerDeviceId: target.deviceId,
-        cursors,
-        limit: 300,
-        maxBytes: 512 * 1024
-      })
-      if (!pulled.ok || !Array.isArray(pulled.body?.operations)) {
-        if (!quiet) ElMessage.error('拉取记录失败：' + (pulled.reason || pulled.body?.reason || '对方没回应'))
-        return
-      }
-      const receivedPage = pulled.body.operations
-      if (receivedPage.length) {
-        await receiveIncoming(receivedPage, target.deviceId)
-        pulledOperations += receivedPage.length
-      }
-      if (!pulled.body.hasMore) break
-      const refreshed = await cadreSyncStatus()
-      cursors = (refreshed.ok && refreshed.status?.cursors) || cursors
+    if (!quiet) {
+      ElMessage.success(
+        `同步完成：收到 ${result.pulled} 条，送出 ${result.pushed} 条`
+        + (result.downloaded || result.uploaded
+          ? `，附件收 ${result.downloaded} / 发 ${result.uploaded}`
+          : '')
+        + (result.failed ? `，${result.failed} 个附件未完成` : '')
+      )
     }
-    const allOps = buildWireOperations(store, deviceId.value)
-    const PUSH_PAGE = 200
-    let pushedTotal = 0
-    for (let i = 0; i < allOps.length; i += PUSH_PAGE) {
-      const page = await cadreSyncPush({ host: target.host, port: target.port, peerDeviceId: target.deviceId, operations: allOps.slice(i, i + PUSH_PAGE) })
-      if (!page.ok || !Array.isArray(page.body?.ack)) {
-        // C-9：失败自动重试一次。
-        const retry = await cadreSyncPush({ host: target.host, port: target.port, peerDeviceId: target.deviceId, operations: allOps.slice(i, i + PUSH_PAGE) })
-        if (!retry.ok || !Array.isArray(retry.body?.ack)) {
-          if (!quiet) ElMessage.error('同步没完成：' + (retry.reason || retry.body?.reason || '对方没回应') + '。可以点「连接自检」看卡在哪一步')
-          return
-        }
-        pushedTotal += retry.body.ack.length
-        store.mutations?.markOutboxSynced?.(retry.body.ack)
-      } else {
-        pushedTotal += page.body.ack.length
-        store.mutations?.markOutboxSynced?.(page.body.ack)
-      }
-    }
-    await cadreSyncPrune({})
-    // R2-6：附件同步（含进度条；失败不阻塞已完成的记录同步）。
-    let attResult = { downloaded: 0, uploaded: 0, failed: 0 }
-    try {
-      attResult = await syncAttachments(target)
-    } catch (_) {
-      // 附件同步失败时给一条提示，但不推翻记录同步结果。
-      if (!quiet) ElMessage.warning('记录已同步；附件同步未完成，可稍后重试')
-    }
-    if (!quiet) ElMessage.success(
-      `同步完成：收到 ${pulledOperations} 条，送出 ${pushedTotal} 条`
-      + (attResult.downloaded || attResult.uploaded
-        ? `，附件收 ${attResult.downloaded} / 发 ${attResult.uploaded}`
-        : '')
-      + (attResult.failed ? `，${attResult.failed} 个附件未完成` : '')
-    )
   } finally {
     syncing.value = false
+    attachmentProgress.value = null
+    activeTransferState = null
     await refreshStatus()
   }
 }
@@ -1105,11 +887,6 @@ onMounted(async () => {
   if (!isDemoWorkspace.value) {
     ensureSyncIncoming({ store, isMonitor })
     stopBlobProgress = onCadreBlobProgress(onTransferProgress)
-    stopBlobReceived = onCadreBlobReceived(receiveBlobMetadata)
-    const received = await cadreSyncReceivedAttachments()
-    if (received.ok && Array.isArray(received.entries)) {
-      for (const entry of received.entries) receiveBlobMetadata(entry)
-    }
     await refreshOutbox()
     let started = await cadreSyncStart({ port: SYNC_PORT })
     if (!started || !started.ok) started = await cadreSyncStart({ port: 0 })
@@ -1122,14 +899,6 @@ onMounted(async () => {
     await discover(true)
     presenceTimer = setInterval(async () => {
       await discover(true)
-      const target = deviceRows.value.find((device) => device.paired && device.online && device.address && device.port)
-      if (target && !syncing.value) {
-        await syncNow({
-          host: target.address,
-          port: target.port,
-          deviceId: target.deviceId
-        }, { quiet: true })
-      }
     }, 60 * 1000)
   }
 })
@@ -1139,8 +908,6 @@ onBeforeUnmount(() => {
   presenceTimer = null
   if (stopBlobProgress) stopBlobProgress()
   stopBlobProgress = null
-  if (stopBlobReceived) stopBlobReceived()
-  stopBlobReceived = null
 })
 </script>
 
