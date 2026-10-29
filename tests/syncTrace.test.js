@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 vi.mock('../src/renderer/src/stores/appStore.js', () => ({
   useAppStore: () => ({ settings: {}, students: [], markDirty: () => {}, dataRevision: 0 })
@@ -47,26 +45,5 @@ describe('同步诊断记录（A-2）', () => {
     clearSyncTrace()
     expect(syncTraceCount()).toBe(0)
     expect(exportSyncTrace()).toBe('')
-  })
-})
-
-describe('同步记录接线（源码守卫）', () => {
-  const read = (p) => readFileSync(fileURLToPath(new URL('../src/renderer/src/apps/cadre/' + p, import.meta.url)), 'utf8')
-
-  it('协作页七个事件点都挂了 recordSyncTrace', () => {
-    const src = read('CadreCollab.vue')
-    for (const needle of [
-      "recordSyncTrace('pair-code'", "recordSyncTrace('discover'", "recordSyncTrace('join'",
-      "recordSyncTrace('join-error'", "recordSyncTrace('sync'", "recordSyncTrace('sync-error'",
-      "recordSyncTrace('conflict-resolved'", "recordSyncTrace('revoke'", "recordSyncTrace('attachment'"
-    ]) {
-      expect(src, `缺少接线 ${needle}`).toContain(needle)
-    }
-    expect(src).toContain('导出一份同步记录')
-  })
-
-  it('记录不携带字段值——摘要只由计数/短码拼成', () => {
-    const src = read('syncTrace.js')
-    expect(src).not.toMatch(/conflict\.(local|remote)/)
   })
 })

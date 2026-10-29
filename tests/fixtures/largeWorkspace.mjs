@@ -283,6 +283,7 @@ export function buildLargeWorkspace(options = {}) {
     reviewRounds: [],
     partyMeetings: [],
     majorScores: [],
+    cryptoVault: {},
     settings: {
       userName: '测试辅导员',
       grade: '2026',
