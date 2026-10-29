@@ -20,6 +20,8 @@
 | I-009 | P2 | candidate | 班委 | 同步 | 附件传输默认 `preview`，需真机验收决定是否放开 | `blobTransferMode.js`、syncServer | 真机证据缺失 | E4 双机验证 |
 | I-010 | P1 | blocked-external | 班委/发布 | E4 | 真实双机同步、换机、安装和更新尚无本轮签字证据 | 当前仅一台执行主机环境 | 外部设备未提供 | 准备脚本和记录，继续其它任务 |
 | I-011 | P2 | candidate | 班委 | 同步 | 当前非班长设备间是否存在可独立推进的“临时水位”，需要与班长正式水位区分 | `cadreSyncCycle.js`、`syncStore.js` | 实现与 ADR 新口径需要逐路径核对 | E1/E2 追踪后定级 |
+| I-012 | P2 | confirmed | 双端 | 架构 | 共享设置、启动锁屏、欢迎页、工作范围仍直接读取 `__APP_EDITION__`，产品差异未完全通过 capability/product config 表达 | `Settings.vue`、`StartupGate.vue`、`Onboarding.vue`、`LockScreen.vue`、`WorkspaceScope.vue`、`BootSplash.vue` | 迭代过程中直接加 edition 分支 | 归入 R3/R5：收敛到 capability 或产品配置，保留必要外壳差异 |
+| I-013 | P2 | confirmed | 工程 | 文档治理 | `docs/README.md` 仍把多个互斥计划描述为“唯一汇总/唯一执行”，与 active/README 冲突 | `docs/README.md` | 历史计划迁移后索引未收口 | 已改为唯一执行队列入口；保留历史计划为输入 |
 
 ## 2. 问题字段模板
 

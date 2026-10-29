@@ -13,15 +13,12 @@
 - 批量导入类型覆盖审计：docs/audits/2026-10-22-import-types.md
 - 双端优化与密钥发放平台建议书（2026-10-28，含三份计划的索引与状态）：docs/audits/2026-10-28-optimization-recommendations.md
 - 优化升级建议（2026-10-29，v4.2.2 现状版，P0/P1/P2 收口与功能升级）：docs/audits/2026-10-29-optimization-upgrade-proposal.md
-- 当前工程计划：docs/plans/active/2026Q4-remaining-tasks-plan.md
-- 全面深度测评与问题优化闭环（测评→整改→复测→发布结论）：docs/plans/active/2026Q4-deep-assessment-and-remediation-plan.md
+- 当前唯一执行队列：docs/plans/active/README.md
+- 全面深度测评与问题优化闭环（执行中）：docs/plans/active/2026Q4-deep-assessment-and-remediation-plan.md
 - 深度测评基线：docs/audits/2026-10-30-deep-assessment-baseline.md
 - 深度测评问题台账：docs/audits/2026-10-30-deep-assessment-issues.md
 - 深度测评需求追溯：docs/audits/2026-10-30-deep-assessment-trace-matrix.md
-- 产品策略与优化升级总纲 v2（重定位稿，唯一汇总文档，待确认后开工）：docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md
-- 产品愿景与总体计划（最新蓝图：教育工作台 + 两产品 + 角色×档位 + 三产物）：docs/plans/active/2026Q4-product-vision-and-master-plan.md
-- 实施落地细化计划（六阶段任务拆解 + 文件级落点 + 门禁，待确认后开工）：docs/plans/active/2026Q4-vision-implementation-plan.md
-- 2026Q4 整体实施计划 v2（总纲 + 班级评议重锚整合，唯一执行文档，待确认）：docs/plans/active/2026Q4-master-implementation-plan-v2.md
+- 历史产品/实施计划（仅作输入，不并行开工；以 active/README 为准）：docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md、docs/plans/active/2026Q4-product-vision-and-master-plan.md、docs/plans/active/2026Q4-vision-implementation-plan.md、docs/plans/active/2026Q4-master-implementation-plan-v2.md
 - 班级评议计划重锚纪要（v1.3 冲突修正，在 design-plans）：design-plans/2026Q4-class-review-v3.3-rebase.md
 - v3.3.1 后稳定化与班委边界计划：docs/plans/archive/2026Q4-v3.3.1-stabilization-hardening-plan.md
 - M3 验收记录：docs/plans/archive/m3-acceptance.md
