@@ -14,7 +14,13 @@ describe('隐私政策弹窗', () => {
     expect(text).toContain('本地优先')
     expect(text).toContain('不上传到任何服务器')
     expect(text).toContain('激活码在本机离线校验')
-    expect(text).toContain('恢复出厂设置清空本机数据')
+    expect(text).toContain('卸载程序不会删除')
+    expect(text).toContain('恢复出厂设置')
+    // 第二梯队补全的四块：谁能看 / 保留周期 / 崩溃报告 / 未成年人
+    expect(text).toContain('谁能看到数据')
+    expect(text).toContain('操作日志默认保留 30 天')
+    expect(text).toContain('崩溃报告')
+    expect(text).toContain('未成年人信息')
     w.unmount()
   })
 
