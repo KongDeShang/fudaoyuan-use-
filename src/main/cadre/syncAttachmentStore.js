@@ -7,6 +7,7 @@
 
 const path = require('path')
 const fs = require('fs')
+const { normalizeManifest } = require('../../shared/syncManifest')
 
 /**
  * 附件传输的后端（S-1）：缓存本机附件清单，按 sha256 读回文件字节。
@@ -27,7 +28,7 @@ function createSyncAttachmentStore({ dir }) {
 
   /** @param {any[]} next */
   function setManifest(next) {
-    manifest = Array.isArray(next) ? next : []
+    manifest = normalizeManifest(next)
     return { ok: true, count: manifest.length }
   }
 

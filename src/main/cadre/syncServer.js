@@ -16,6 +16,7 @@
 
 const http = require('http')
 const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
+const { pageManifest } = require('../../shared/syncManifest')
 
 /** @param {any} v @returns {string} */
 function text(v) {
@@ -57,7 +58,16 @@ async function routeRequest(deps, req) {
       return { status: 409, body: { ok: false, reason: '不同班级，拒绝连接' } }
     }
     const peer = deps.getIdentity()
-    return { status: 200, body: { ok: true, peer, classId: classId || null } }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        peer,
+        classId: classId || null,
+        protocolVersions: [1, 2],
+        capabilities: ['resume-v2', 'blob-offer-v2', 'background-sync-v2']
+      }
+    }
   }
 
   if (method === 'POST' && pathname === '/pair') {
@@ -94,7 +104,22 @@ async function routeRequest(deps, req) {
     const auth = await deps.authorize(body)
     if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
     const manifest = await deps.listAttachments()
-    return { status: 200, body: { ok: true, manifest } }
+    const page = pageManifest(manifest, {
+      cursor: Number(body.cursor) || 0,
+      limit: Number(body.limit) || 200,
+      maxBytes: Number(body.maxBytes) || 256 * 1024
+    })
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        protocol: 2,
+        entries: page.entries,
+        manifest: page.entries,
+        nextCursor: page.nextCursor,
+        manifestVersion: page.manifestVersion
+      }
+    }
   }
 
   if (method === 'POST' && pathname === '/attachments/get') {

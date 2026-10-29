@@ -368,14 +368,17 @@ import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncHello, cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncPrune,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
-  cadreSyncLocalAddress, cadreSyncListAttachments, cadreSyncGetAttachmentChunk, cadreSyncSetAttachments
+  cadreSyncLocalAddress, cadreSyncListAttachments, cadreSyncStatAttachment,
+  cadreSyncGetAttachmentChunk, cadreSyncSetAttachments
 } from '../../utils/cadreSyncBridge'
 import { attachmentSyncPlan } from './attachmentSync'
+import { fetchChunkedAttachment, manifestOf, primaryOwner } from './syncAttachments'
 import { addAttachmentFile } from '../../utils/ebridge'
 
 const store = useAppStore()
 const router = useRouter()
 const tier = useTierStore()
+const SYNC_PORT = 41234
 const { workspace, hasWorkspace } = useCadreWorkspace(store)
 const identity = useCadreIdentity(store)
 
@@ -596,7 +599,9 @@ async function refreshOutbox() {
 /** R2-6：同步附件——按清单找缺失，分块拉取落盘，进度写进 attachmentProgress。 */
 async function syncAttachments(target) {
   const listed = await cadreSyncListAttachments({ host: target.host, port: target.port, peerDeviceId: target.deviceId })
-  const entries = listed.ok && listed.body && Array.isArray(listed.body.entries) ? listed.body.entries : []
+  const entries = listed.ok && listed.body
+    ? (Array.isArray(listed.body.entries) ? listed.body.entries : (Array.isArray(listed.body.manifest) ? listed.body.manifest : []))
+    : []
   const plan = attachmentSyncPlan(store.attachments || [], entries)
   if (!plan.total) return 0
   attachmentProgress.value = { done: 0, total: plan.total, name: '' }
@@ -604,39 +609,40 @@ async function syncAttachments(target) {
   try {
     for (const entry of plan.missing) {
       attachmentProgress.value.name = String(entry.name || entry.sha256 || '').slice(0, 40)
-      const b64s = []
-      const CHUNK = 512 * 1024
-      let offset = 0
-      for (;;) {
-        const part = await cadreSyncGetAttachmentChunk({
-          host: target.host, port: target.port, peerDeviceId: target.deviceId,
-          sha256: String(entry.sha256), offset, length: CHUNK
-        })
-        const data = String(part && part.ok && part.body ? (part.body.data || part.body.buffer || '') : '')
-        if (!data) break
-        b64s.push(data)
-        const bin = atob(data)
-        offset += bin.length
-        if (bin.length < CHUNK) break
-      }
-      if (b64s.length) {
-        const bytes = Uint8Array.from(atob(b64s.join('')), /** @param {string} c */ c => c.charCodeAt(0))
-        const meta = (entry.meta && typeof entry.meta === 'object') ? entry.meta : {}
+      const downloaded = await fetchChunkedAttachment({
+        sha256: String(entry.sha256),
+        chunkSize: 1024 * 1024,
+        maxRetries: 3,
+        stat: async (sha256) => {
+          const result = await cadreSyncStatAttachment({
+            host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256
+          })
+          return result.ok && result.body ? result.body : { ok: false }
+        },
+        getChunk: async (sha256, offset, length) => {
+          const result = await cadreSyncGetAttachmentChunk({
+            host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256, offset, length
+          })
+          return result.ok && result.body ? result.body : { ok: false }
+        }
+      })
+      if (downloaded.ok && downloaded.bytes) {
+        const owner = primaryOwner(entry)
         const saved = await addAttachmentFile({
-          ownerType: String(meta.ownerType || ''),
-          ownerId: String(meta.ownerId || ''),
+          ownerType: owner.ownerType,
+          ownerId: owner.ownerId,
           name: String(entry.name || ''),
-          buffer: bytes
+          buffer: downloaded.bytes
         })
         if (saved && saved.ok) {
           const record = {
             id: String(entry.id || `att-sync-${Date.now()}-${fetched}`),
-            ownerType: String(meta.ownerType || ''),
-            ownerId: String(meta.ownerId || ''),
+            ownerType: owner.ownerType,
+            ownerId: owner.ownerId,
             name: String(entry.name || ''),
             storedName: String(saved.storedName || ''),
             sha256: String(entry.sha256 || ''),
-            bytes: Number(saved.bytes) || Number(entry.size) || 0,
+            bytes: Number(saved.bytes) || Number(entry.bytes) || Number(entry.size) || 0,
             ext: String(saved.ext || ''),
             source: 'sync'
           }
@@ -668,12 +674,7 @@ async function syncNow(peer) {
   try {
     await refreshOutbox()
     // R2-6：发布本机附件清单，让对端能拉取缺失文件。
-    await cadreSyncSetAttachments({
-      manifest: (store.attachments || []).filter((/** @type {any} */ a) => a && a.sha256).map((/** @type {any} */ a) => ({
-        sha256: String(a.sha256), name: String(a.name || ''), size: Number(a.bytes) || 0,
-        meta: { ownerType: String(a.ownerType || ''), ownerId: String(a.ownerId || '') }
-      }))
-    })
+    await cadreSyncSetAttachments(manifestOf(store.attachments || []))
     const statusNow = await cadreSyncStatus()
     const target = peer
       ? { host: String(peer.host || ''), port: Number(peer.port) || 0, deviceId: String(peer.deviceId || '') }
@@ -879,7 +880,8 @@ onMounted(async () => {
   if (!isDemoWorkspace.value) {
     ensureSyncIncoming({ store, isMonitor })
     await refreshOutbox()
-    const started = await cadreSyncStart({ port: 0 })
+    let started = await cadreSyncStart({ port: SYNC_PORT })
+    if (!started || !started.ok) started = await cadreSyncStart({ port: 0 })
     if (started && started.ok) localPort.value = Number(started.address?.port) || 0
   }
   await refreshStatus()

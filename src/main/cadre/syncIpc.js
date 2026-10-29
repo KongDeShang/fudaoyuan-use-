@@ -10,7 +10,7 @@ const { pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statA
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const dgram = require('dgram')
 const os = require('os')
-const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
+const { createDiscovery, DEFAULT_PORT, subnetHosts } = require('./syncDiscovery')
 
 /**
  * 班内同步的 IPC 门面（ADR-011）。
@@ -21,6 +21,25 @@ const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
  */
 
 const APPLY_TIMEOUT_MS = 15000
+const VIRTUAL_IFACE_RE = /(vEthernet|VMware|VirtualBox|Hyper-V|Tailscale|ZeroTier|WSL|Loopback|TAP|TUN)/i
+
+/**
+ * 返回可用的私有 IPv4 地址。真实网卡优先，虚拟/VPN 地址保留为诊断候选项。
+ * @param {ReturnType<typeof os.networkInterfaces>} [interfaces]
+ */
+function listPrivateIPv4(interfaces = os.networkInterfaces()) {
+  const rows = []
+  for (const [name, list] of Object.entries(interfaces)) {
+    for (const item of Array.isArray(list) ? list : []) {
+      if (!item || item.internal || item.family !== 'IPv4') continue
+      const address = String(item.address || '')
+      if (!/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address)) continue
+      rows.push({ name, address, virtual: VIRTUAL_IFACE_RE.test(name) })
+    }
+  }
+  rows.sort((a, b) => Number(a.virtual) - Number(b.virtual) || a.name.localeCompare(b.name))
+  return rows.map(({ name, address }) => ({ name, address }))
+}
 
 /**
  * @param {{
@@ -252,15 +271,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   // C-7：本机局域网地址（只认私有网段 IPv4，跳过 VPN/虚拟适配器；不含端口，端口由 status 提供）。
   ipcMain.handle('cadre-sync:local-address', (/** @type {any} */ event) => {
     assertTrusted(event)
-    const candidates = []
-    for (const list of Object.values(os.networkInterfaces())) {
-      for (const item of Array.isArray(list) ? list : []) {
-        if (!item || item.internal || item.family !== 'IPv4') continue
-        const ip = String(item.address || '')
-        if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) candidates.push(ip)
-      }
-    }
-    return { ok: true, address: candidates[0] || '' }
+    const addresses = listPrivateIPv4()
+    return { ok: true, address: addresses[0]?.address || '', addresses }
   })
 
   // D-8：同步流水裁剪（按各设备游标丢弃已被全部对端追平的历史）。
@@ -367,27 +379,63 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     if (!classId) return { ok: false, reason: '尚未绑定班级工作区' }
     const socket = dgram.createSocket('udp4')
     const peers = /** @type {any[]} */ ([])
+    const errors = /** @type {string[]} */ ([])
     const discovery = createDiscovery({
       socket,
       classId,
       port: discoveryPort,
-      identity: { ...runtime.getIdentity(), port: httpPort }
+      identity: { ...runtime.getIdentity(), port: httpPort },
+      onError: (error) => {
+        const message = (error && error.message) || String(error)
+        if (message && !errors.includes(message)) errors.push(message)
+      }
     })
     discovery.onPeer((/** @type {any} */ peer, /** @type {any} */ rinfo) => {
       if (!peers.some(item => item.deviceId === peer.deviceId)) {
         peers.push({ ...peer, address: rinfo && rinfo.address ? rinfo.address : '' })
       }
     })
-    await new Promise((/** @type {(r:any)=>void} */ resolve) => {
-      discovery.start()
-      // 发现窗口：先广播自己，再收一会儿；局域网小，2.5s 足够且不打扰。
+    try {
+      await discovery.start()
+      // 发现窗口：监听成功后再广播，避免 UDP socket 尚未 bind 的静默失败。
       discovery.announce()
-      setTimeout(() => {
-        discovery.stop()
-        resolve(null)
-      }, 2500)
-    })
-    return { ok: true, peers }
+      await new Promise((/** @type {(r:any)=>void} */ resolve) => setTimeout(resolve, 2500))
+      if (!peers.length) {
+        const hosts = [...new Set(listPrivateIPv4().flatMap((item) => subnetHosts(item.address)))]
+        let cursor = 0
+        const workers = Array.from({ length: Math.min(32, hosts.length) }, async () => {
+          while (cursor < hosts.length) {
+            const host = hosts[cursor]
+            cursor += 1
+            const probed = await hello({
+              host,
+              port: DEFAULT_PORT,
+              timeoutMs: 450,
+              payload: { deviceId: runtime.getIdentity().deviceId, classId }
+            })
+            if (!probed.ok || !probed.body || probed.body.classId !== classId) continue
+            const peer = probed.body.peer || {}
+            if (!peer.deviceId || peer.deviceId === runtime.getIdentity().deviceId) continue
+            if (peers.some((item) => item.deviceId === peer.deviceId)) continue
+            peers.push({
+              deviceId: String(peer.deviceId),
+              classId,
+              name: String(peer.name || ''),
+              isMonitor: peer.isMonitor === true,
+              port: DEFAULT_PORT,
+              address: host,
+              via: 'http-scan'
+            })
+          }
+        })
+        await Promise.all(workers)
+      }
+      return { ok: true, peers, errors }
+    } catch (error) {
+      return { ok: false, reason: (error && error.message) || String(error), peers: [], errors }
+    } finally {
+      discovery.stop()
+    }
   })
 
   ipcMain.handle('cadre-sync:conflict', (/** @type {any} */ event, /** @type {any} */ payload) => {
@@ -426,4 +474,4 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
   return { runtime, stop: () => runtime.stop() }
 }
 
-module.exports = { registerCadreSyncIpc }
+module.exports = { registerCadreSyncIpc, listPrivateIPv4 }

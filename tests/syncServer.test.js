@@ -17,7 +17,13 @@ function deps(overrides = {}) {
       conflicts: []
     }),
     operationsSince: cursors => [{ operationId: 'op-x', sequence: Number(cursors['dev-a'] || 0) + 1 }],
-    listAttachments: async () => [{ sha256: 'a'.repeat(64), name: '证书.jpg' }],
+    listAttachments: async () => [{
+      sha256: 'a'.repeat(64),
+      name: '证书.jpg',
+      ownerType: 'honor',
+      ownerId: 'h1',
+      storedName: 'honor/h1/u.jpg'
+    }],
     readAttachment: async sha256 => (sha256 === 'a'.repeat(64)
       ? { ok: true, sha256, name: '证书.jpg', data: 'abc' }
       : { ok: false, reason: '附件不存在' }),

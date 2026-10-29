@@ -12,8 +12,7 @@
  */
 
 import { nextMissingOffset, assembleChunked } from '@shared/attachmentChunk'
-
-const SHA256_RE = /^[0-9a-f]{64}$/i
+import { normalizeManifest, normalizeOwnerRefs } from '@shared/syncManifest'
 
 /** @param {any} v @returns {string} */
 function text(v) {
@@ -26,25 +25,10 @@ function text(v) {
  * @returns {Array<{sha256:string, ownerType:string, ownerId:string, storedName:string, name:string, bytes:number, category:string, sensitive:boolean}>}
  */
 export function manifestOf(attachments) {
-  const seen = new Set()
-  const out = []
-  for (const a of Array.isArray(attachments) ? attachments : []) {
-    if (!a || a.deletedAt) continue
-    const sha256 = text(a.sha256).toLowerCase()
-    if (!SHA256_RE.test(sha256) || seen.has(sha256)) continue
-    seen.add(sha256)
-    out.push({
-      sha256,
-      ownerType: text(a.ownerType),
-      ownerId: text(a.ownerId),
-      storedName: text(a.storedName),
-      name: text(a.name),
-      bytes: Number(a.bytes) || 0,
-      category: text(a.category),
-      sensitive: a.sensitive === true
-    })
-  }
-  return out
+  return normalizeManifest(
+    (Array.isArray(attachments) ? attachments : [])
+      .filter((a) => a && !a.deletedAt)
+  )
 }
 
 /**
@@ -69,6 +53,11 @@ export function findBySha256(manifest, sha256) {
   const s = text(sha256).toLowerCase()
   const hit = (Array.isArray(manifest) ? manifest : []).find(m => m && m.sha256 === s)
   return hit ? { ...hit } : null
+}
+
+/** @param {any} entry */
+export function primaryOwner(entry) {
+  return normalizeOwnerRefs(entry)[0] || { ownerType: '', ownerId: '' }
 }
 
 /** 单块默认 1MB，与主进程 syncAttachmentStore.MAX_CHUNK_BYTES 一致。 */

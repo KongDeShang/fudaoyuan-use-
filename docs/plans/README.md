@@ -15,6 +15,7 @@
 - [项目稳定化与双产品底座计划](active/2026Q4-project-stabilization-and-dual-product-foundation-plan.md)
 - [双端优化总计划（审计后收口）](active/2026Q4-dual-edition-optimization-plan.md)
 - [双端优化执行规格（开工版）](active/2026Q4-dual-edition-execution-spec.md)
+- [局域网同步 v2 优化实施计划](active/2026Q4-lan-sync-v2-optimization-plan.md)
 
 已完成的计划（工程加固数据底座、班委边界收口、M3 验收、预警引擎深度增强、Phase 0/T1/T2/T3 执行记录、D/U/DM/C/P/Q 系列等）已移入 [archive/](archive/README.md)。
 

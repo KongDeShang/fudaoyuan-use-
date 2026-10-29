@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  createDiscovery, decodeDiscovery, encodeDiscovery
+  createDiscovery, decodeDiscovery, encodeDiscovery, subnetHosts
 } from '../src/main/cadre/syncDiscovery.js'
 
 describe('UDP 发现（ADR-011）', () => {
@@ -27,11 +27,12 @@ describe('UDP 发现（ADR-011）', () => {
   it('通道只把同班设备交给监听者，并过滤自身', () => {
     const listeners = []
     const socket = {
+      setBroadcast: vi.fn(),
       on(event, cb) {
         if (event === 'message') listeners.push(cb)
       },
       send: vi.fn((buf, port, addr, cb) => cb && cb()),
-      bind: vi.fn(),
+      bind: vi.fn((_port, cb) => cb && cb()),
       close: vi.fn()
     }
     const discovery = createDiscovery({
@@ -51,14 +52,16 @@ describe('UDP 发现（ADR-011）', () => {
     listeners.forEach(fn => fn(selfMsg.buffer, { address: '192.168.1.11' }))
 
     expect(seen).toEqual([expect.objectContaining({ deviceId: 'dev-b', name: '班委B' })])
-    expect(socket.bind).toHaveBeenCalledWith(41234)
+    expect(socket.bind).toHaveBeenCalledWith(41234, expect.any(Function))
+    expect(socket.setBroadcast).toHaveBeenCalledWith(true)
   })
 
   it('announce 发送广播并返回 nonce', () => {
     const socket = {
+      setBroadcast: vi.fn(),
       on: vi.fn(),
       send: vi.fn((buf, port, addr, cb) => cb && cb()),
-      bind: vi.fn(),
+      bind: vi.fn((_port, cb) => cb && cb()),
       close: vi.fn()
     }
     const discovery = createDiscovery({
@@ -70,5 +73,14 @@ describe('UDP 发现（ADR-011）', () => {
     expect(result.ok).toBe(true)
     expect(result.nonce).toBeTruthy()
     expect(socket.send).toHaveBeenCalled()
+  })
+
+  it('HTTP 发现回退只扫描本机 IPv4 /24 的其他主机', () => {
+    const hosts = subnetHosts('192.168.1.9')
+    expect(hosts).toHaveLength(253)
+    expect(hosts).toContain('192.168.1.1')
+    expect(hosts).toContain('192.168.1.254')
+    expect(hosts).not.toContain('192.168.1.9')
+    expect(subnetHosts('bad-address')).toEqual([])
   })
 })

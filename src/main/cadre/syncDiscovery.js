@@ -80,6 +80,24 @@ function decodeDiscovery(buffer, opts = {}) {
 }
 
 /**
+ * HTTP 发现回退：扫描同一 /24 网段的 1–254，排除自己。
+ * @param {string} address
+ */
+function subnetHosts(address) {
+  const match = String(address || '').match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (!match) return []
+  const octets = match.slice(1).map(Number)
+  if (octets.some((part) => part < 0 || part > 255)) return []
+  const prefix = `${octets[0]}.${octets[1]}.${octets[2]}`
+  const self = octets[3]
+  const out = []
+  for (let host = 1; host <= 254; host += 1) {
+    if (host !== self) out.push(`${prefix}.${host}`)
+  }
+  return out
+}
+
+/**
  * 可注入 socket 的发现通道。socket 需满足 dgram 最小接口：
  * `bind(port)`, `send(buf, port, addr, cb)`, `on(event, cb)`, `close()`, `address()`。
  *
@@ -89,6 +107,7 @@ function decodeDiscovery(buffer, opts = {}) {
  *   identity: { deviceId:string, name?:string, isMonitor?:boolean, port?:number },
  *   port?: number,
  *   broadcastAddress?: string,
+ *   onError?: (error:any)=>void,
  *   now?: ()=>string
  * }} options
  */
@@ -109,7 +128,9 @@ function createDiscovery(options) {
       nonce
     })
     if (!encoded.ok || !encoded.buffer) return { ok: false, reason: encoded.reason }
-    socket.send(encoded.buffer, port, broadcastAddress, () => {})
+    socket.send(encoded.buffer, port, broadcastAddress, (/** @type {any} */ error) => {
+      if (error && typeof options.onError === 'function') options.onError(error)
+    })
     return { ok: true, nonce }
   }
 
@@ -126,7 +147,18 @@ function createDiscovery(options) {
       if (decoded.peer.deviceId === identity.deviceId) return
       for (const listener of listeners) listener(decoded.peer, rinfo)
     })
-    socket.bind(port)
+    if (typeof options.onError === 'function') {
+      socket.on('error', options.onError)
+    }
+    return new Promise((resolve, reject) => {
+      try {
+        if (typeof socket.setBroadcast === 'function') socket.setBroadcast(true)
+        socket.bind(port, () => resolve(null))
+      } catch (error) {
+        if (typeof options.onError === 'function') options.onError(error)
+        reject(error)
+      }
+    })
   }
 
   function stop() {
@@ -142,5 +174,6 @@ module.exports = {
   MAX_PAYLOAD_BYTES,
   encodeDiscovery,
   decodeDiscovery,
+  subnetHosts,
   createDiscovery
 }
