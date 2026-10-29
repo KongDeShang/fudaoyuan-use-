@@ -491,8 +491,8 @@ export async function importArchiveFlow(store) {
   if (picked.data && picked.data.cryptoVault && isStaticVault(picked.data.cryptoVault)) {
     try {
       vaultPassphrase = await askPassword('这份备份包含加密数据。请输入当时设置的「数据口令」（与备份 ZIP 口令不同）以在恢复后继续加密。')
-      const trial = await unlockStaticVault(picked.data.cryptoVault, vaultPassphrase)
-      if (!trial || !trial.dek) throw new Error('口令不对')
+      // unlockStaticVault 成功即返回 DEK；口令不对会抛错——预检到此为止，不进导入。
+      await unlockStaticVault(picked.data.cryptoVault, vaultPassphrase)
     } catch (err) {
       ElMessage.error('数据口令不对：请换回正确口令重试；若确实忘记，可在「设置 → 数据加密」里重置加密（会清空受保护数据），或改用更早的明文备份恢复。')
       return
