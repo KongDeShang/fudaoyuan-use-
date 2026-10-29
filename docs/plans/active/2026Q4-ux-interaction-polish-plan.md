@@ -153,3 +153,5 @@ UX 基础评分为 **8/10**。已达标且不再改动：
 | 2026-10-29 | 批次 S | nodemailer 升 10.3.1（生产审计归零）、vite 升 8.3.5；RELEASE_GUIDE 补官方源审计步骤与 dev-only 例外清单（vitest/undici/内嵌 vite）。verify 6324 通过 |
 | 2026-10-29 | 批次 B（首片） | Settings 纯逻辑拆分：tab 归一（`normalizeSettingsTab`）与设置日志白名单/去重（`settingsLog.js`）迁出 Settings.vue；补 settingsCatalog/settingsLog 单测并同步 settingsPanes 静态守卫。verify 6330 通过 |
 | 2026-10-29 | 批次 B（二片） | 档案抽屉拆分「风险雷达」为 `StudentProfileRiskRadar.vue`（纯展示子组件，radar/radarShape 由父级传入），把 pf-radar/overall/dims 样式一并迁出。verify 6330 通过 |
+| 2026-10-29 | 批次 A（补漏） | 班委导出中心 `.ewclass` 导出按钮接入进行中反馈（`:loading` + `exporting` 防重入），补足 A-4「其余异步导出核对」清单。verify 6330 通过 |
+| 2026-10-29 | 批次 B（三片） | 档案抽屉拆分「行动段」为 `StudentProfileActions.vue`（纯展示子组件，ruleActions/nextActions 由父级传入，run-rule-action/jump-section 事件回传），把 pf-next/pf-rule-actions 样式一并迁出。verify 6330 通过 |
