@@ -6,6 +6,7 @@ import { getMenus, getDomains, getRoutes, domainAt } from '../src/renderer/src/d
 // 否则 registry 的 domains 是空的，getMenus() 返回 []，下面的断言全部"因为没数据"
 // 而失败 —— 那种红是假红，看不出分组到底对不对。
 import '../src/renderer/src/domains/home/domain'
+import '../src/renderer/src/domains/class-profile/domain'
 import '../src/renderer/src/domains/tasks/domain'
 import '../src/renderer/src/domains/students/domain'
 import '../src/renderer/src/domains/talks/domain'
@@ -142,8 +143,9 @@ describe('双产品 edition 过滤', () => {
     const cadre = getDomains({ edition: 'cadre' }).map(d => d.id)
 
     expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
-    // Q-2：三个辅导员专属栏目从班委端移除（数据保留，仅不可见）。
-    const counselorOnly = ['talks', 'pcontact', 'alumni']
+    // Q-2：辅导员专属栏目从班委端移除（数据保留，仅不可见）。
+    // 班级画像（P3-3）是跨班汇总看板，班委端是单班工作区，同样仅辅导员可见。
+    const counselorOnly = ['talks', 'pcontact', 'alumni', 'class-profile']
     expect(cadre).toEqual(expect.arrayContaining(counselor.filter(id => !counselorOnly.includes(id))))
     expect(counselor).toEqual(expect.arrayContaining(counselorOnly))
     // C-6：班委协作域收敛为「班内协作」；交接导出隐藏侧栏但域仍注册。

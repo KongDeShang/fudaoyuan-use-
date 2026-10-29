@@ -10,6 +10,7 @@
  * 域定义通过 editions 声明可见性；入口文件不再各自维护第二份列表。
  */
 import './domains/home/domain'
+import './domains/class-profile/domain'
 import './domains/tasks/domain'
 import './domains/students/domain'
 import './domains/talks/domain'

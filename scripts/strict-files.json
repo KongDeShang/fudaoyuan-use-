@@ -182,6 +182,7 @@
   "src/renderer/src/domains/cadre-collab/domain.js",
   "src/renderer/src/domains/cadre-export/domain.js",
   "src/renderer/src/domains/cadre-members/domain.js",
+  "src/renderer/src/domains/class-profile/domain.js",
   "src/renderer/src/domains/comp/domain.js",
   "src/renderer/src/domains/discipline/domain.js",
   "src/renderer/src/domains/docs/domain.js",
