@@ -155,6 +155,7 @@ pm audit --omit=dev（官方源）硬门禁；dev 例外清单 docs/audits/dev-a
 | 2026-10-29 | 批次 B | B-1 Settings.vue 数据与存储整块搬进 settingsDataSection.js（1643→1253 行，157 测试绿）；B-2 StudentProfileDrawer 画像页签拆为 ProfileTabPane（样式随迁，103 测试绿）；B-3 其余大文件按需暂缓（记入审计）；B-4 拆出组件间距/字号/圆角收回 token + 静态守卫 |
 | 2026-10-29 | 批次 C | 5.1.0 视觉基线刷新（140 张快照，diff 为版本串与 5.1 界面），visual:check 全绿 |
 | 2026-10-29 | 批次 D | D-1/D-2 KPI 卡悬停抬升+按下反馈（u-lift，reduced-motion 关闭）、数字等宽（tnum）；D-3 主 CTA 审计结论：头部已收敛，无需改动（design-plans/2026-10-29-cta-audit.md） |
+| 2026-10-30 | 批次 B-3 | Students.vue 花名册导出弹窗 → ClassArchiveDialog（1543→1454 行）；CadreCollab.vue 冲突台账 → CollabConflictLedger（1571→1521 行）；ImportDialog.vue 预演步骤 → ImportPreviewPane（1497→1309 行）；三处纯搬移，样式随迁，守卫口径随迁移更新 |`n| 2026-10-30 | 批次 D-3 落地 | Scores 页批量导入（成绩/综测）收进「更多」菜单，头部只剩一个主按钮；allViewsMount/importDialog 全套回归绿 |`n| 2026-10-30 | 收尾 | 全量 verify 通过（6338 测试 + 视觉 140 快照 + 双端构建） |
 | 2026-10-29 | 批次 D 修正 | 悬停上浮改为**阴影抬升**（遵守 motionQuiet 全局动效降噪政策：普通卡禁止 transform 上浮）；按压反馈沿用 el-button 自带；全量 verify 通过（6338 测试 + 视觉 140 快照） |
 | 2026-10-29 | 批次 A | 新增 `utils/busyFeedback.js`（withBusy 统一进行中反馈）；PDF 导出与 Excel 解析接入；补 busyFeedback 测试。verify 6321 通过 |
 | 2026-10-29 | 批次 E | 新增 `utils/formErrors.js`（错误摘要）；EditorModal 加错误摘要条（role=alert）+ 打开聚焦首控件 + 校验失败聚焦首个错误字段；补 formErrors 测试。verify 6324 通过 |
