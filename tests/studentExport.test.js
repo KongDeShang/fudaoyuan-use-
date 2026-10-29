@@ -116,3 +116,16 @@ describe('Students.vue 花名册导出：字段存在性（源码守卫）', () 
     expect(seg[0]).not.toContain('s.homeAddress')
   })
 })
+
+describe('Students.vue 花名册导出：演示模式脱敏（源码守卫）', () => {
+  const src = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../src/renderer/src/views/Students.vue'),
+    'utf8'
+  )
+
+  it('onExport 引入演示模式判据与脱敏函数', () => {
+    expect(src).toContain("demoModeOn(store.settings)")
+    expect(src).toContain('maskDeepForDemo(store.students)')
+    expect(src).toContain('maskTableForDemo(headers, rows)')
+  })
+})

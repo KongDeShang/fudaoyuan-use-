@@ -420,6 +420,7 @@ import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
 import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/exportSheets'
+import { demoModeOn, maskDeepForDemo, maskTableForDemo } from '../ai-core/demoMask'
 import { getStudentPhoto, recentDynamicsForAll } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
@@ -1191,8 +1192,10 @@ function recentDynamics(student) {
 
 // P15：导出多样化（JSON / CSV / Excel / 打印 HTML）
 function onExport (cmd) {
+  // 演示模式脱敏：离开这台机器的导出物必须与界面/报告同一套打码（见 demoMask.js）。
+  const demo = demoModeOn(store.settings)
   if (cmd === 'json') {
-    exportJSON('学生档案', store.students)
+    exportJSON('学生档案', demo ? maskDeepForDemo(store.students) : store.students)
     ElMessage.success('JSON 已导出')
     return
   }
@@ -1207,14 +1210,15 @@ function onExport (cmd) {
     s.phone || '', s.emergencyContact || '', s.homeAddr || '',
     ...customFieldDefs.value.map(f => (s.customFields && s.customFields[f.key]) || '')
   ])
+  const exportRows = demo ? maskTableForDemo(headers, rows) : rows
   if (cmd === 'csv') {
-    exportCSV('学生档案', headers, rows)
+    exportCSV('学生档案', headers, exportRows)
   } else if (cmd === 'xls') {
-    exportXLS('学生档案', `学生档案（${store.students.length} 人）`, headers, rows,
+    exportXLS('学生档案', `学生档案（${store.students.length} 人）`, headers, exportRows,
       [`共 ${store.students.length} 名学生 · ${store.classList.length} 个班级`])
   } else if (cmd === 'html') {
     exportPrintHTML('学生档案打印模板', `学生档案（${store.students.length} 人）`, [
-      { title: '学生名册', headers, rows }
+      { title: '学生名册', headers, rows: exportRows }
     ])
   }
   ElMessage.success('导出成功')

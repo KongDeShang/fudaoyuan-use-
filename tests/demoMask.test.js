@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   DEMO_NOTE, DEMO_MASK, demoModeOn, maskNameForDemo, maskStudentNoForDemo, maskPhoneForDemo,
   maskIdCardForDemo, maskAddressForDemo, maskValueForDemo, maskDeepForDemo, withDemoNote,
-  maskTextForDemo, maskStringsForDemo, demoNamesOf
+  maskTextForDemo, maskStringsForDemo, demoNamesOf, maskTableForDemo
 } from '../src/renderer/src/utils/demoMask.js'
 
 /**
@@ -192,5 +192,27 @@ describe('自由文本里的联系方式（G-7）', () => {
   it('普通数字不被误伤（统计数字照常保留）', () => {
     const out = maskStringsForDemo('本周缺勤 12 人，平均分 78.5', ['张三'])
     expect(out).toBe('本周缺勤 12 人，平均分 78.5')
+  })
+})
+
+describe('扁平表格导出（G-9：CSV / Excel / 打印模板共用）', () => {
+  it('按表头字段名打码，认不出来的列原样保留', () => {
+    const headers = ['学号', '姓名', '联系电话', '班级', '备注']
+    const rows = [
+      ['20230101', '张三', '13800000000', '计算机1班', '家庭困难'],
+      ['20230102', '李四', '13911112222', '计算机2班', '']
+    ]
+    const out = maskTableForDemo(headers, rows)
+    expect(out[0]).toEqual(['20****01', '张*', '138****0000', '计算机1班', DEMO_MASK])
+    expect(out[1]).toEqual(['20****02', '李*', '139****2222', '计算机2班', ''])
+  })
+
+  it('不动入参，返回新数组', () => {
+    const headers = ['姓名']
+    const rows = [['张三']]
+    const out = maskTableForDemo(headers, rows)
+    expect(out).not.toBe(rows)
+    expect(out[0]).not.toBe(rows[0])
+    expect(rows[0][0]).toBe('张三')
   })
 })

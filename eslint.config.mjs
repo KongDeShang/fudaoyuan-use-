@@ -32,9 +32,9 @@ export default [
       // 明确标出来，因此这里不依赖 Git 的忽略状态。
       '.agents/**',
       '.tmp-*/**',
-      // electron-builder / asar 打包时在仓库根留下的临时解包目录，
+      // 打包/冒烟在仓库根留下的临时解包目录（名如 ._asar-*、._uni-new），
       // 以及 E2E 包探针的临时 userData（构建中断时可能残留）。
-      '._asar-*/**',
+      '._*/**',
       '.e2e-pkg-probe-*/**',
       // 2.3 OCR：resources/ocr 下是第三方压缩产物（tesseract worker/core/语言包），
       // 从 node_modules 拷进来做离线资源，不是本仓库代码，跳过 lint

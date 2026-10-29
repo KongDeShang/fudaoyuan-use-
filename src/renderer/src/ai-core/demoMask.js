@@ -140,6 +140,24 @@ export function maskValueForDemo (key, value) {
 }
 
 /**
+ * 把一张「表头 + 行」的扁平表格整张按表头字段名打码（导出 CSV / Excel / 打印模板用）。
+ *
+ * 扁平行已经丢掉了字段名（姓名、电话这些语义只剩在表头里），所以这里拿
+ * 第 i 列表头当字段名，对每个单元格走 maskValueForDemo。表头认不出来就原样保留。
+ * 返回新数组，不动入参。
+ *
+ * @param {any[]} headers
+ * @param {any[][]} rows
+ * @returns {any[][]}
+ */
+export function maskTableForDemo (headers, rows) {
+  const keys = (Array.isArray(headers) ? headers : []).map((/** @type {any} */ h) => String(h == null ? '' : h))
+  return (Array.isArray(rows) ? rows : []).map((/** @type {any[]} */ row) =>
+    (Array.isArray(row) ? row : []).map((/** @type {any} */ cell, /** @type {number} */ i) =>
+      maskValueForDemo(keys[i] || '', cell)))
+}
+
+/**
  * 把一个对象/数组整棵递归打码（导出物、打印数据都过它）。
  * 不改原对象：返回新对象，调用方那边的数据一个字都不动。
  * @param {any} value
