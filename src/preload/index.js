@@ -30,9 +30,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   hardware: {
     scan: () => ipcRenderer.invoke('hardware:scan')
   },
-  // 2.3 OCR：生产模式把 <resourcesPath>/ocr（语言包+worker+core）暴露给渲染层，
-  // 让 tesseract.js 断网也能识别（开发模式走默认 CDN，不依赖该字段）
-  resourcesPath: process.resourcesPath,
+  // 2.3 OCR：只暴露 OCR 资源目录，不把整个 resourcesPath 交给渲染层。
+  ocrBase: (() => {
+    const resourcesPath = process.resourcesPath || ''
+    if (!resourcesPath) return null
+    const sep = resourcesPath.includes('\\') ? '\\' : '/'
+    return resourcesPath.replace(/[\\/]+$/, '') + sep + 'ocr'
+  })(),
   isElectron: true,
 
   // 诊断事件（错误证据 / 网络 / 启动轨迹）。主进程负责脱敏和落盘。

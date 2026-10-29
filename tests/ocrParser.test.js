@@ -43,8 +43,8 @@ afterEach(async () => {
 })
 
 describe('2.3 OCR 图片文字识别', () => {
-  it('生产模式（有 resourcesPath）返回本地 ocr 目录', () => {
-    window.electronAPI = { resourcesPath: 'C:/Program Files/辅导员工作平台/resources' }
+  it('生产模式（有 ocrBase）返回本地 ocr 目录', () => {
+    window.electronAPI = { ocrBase: 'C:/Program Files/辅导员工作平台/resources/ocr' }
     expect(ocrLocalPaths()).toEqual({
       langPath: 'C:/Program Files/辅导员工作平台/resources/ocr',
       workerPath: 'C:/Program Files/辅导员工作平台/resources/ocr/worker.min.js',
@@ -52,12 +52,13 @@ describe('2.3 OCR 图片文字识别', () => {
     })
   })
 
-  it('开发模式（无 resourcesPath）返回 null → tesseract 走默认 CDN', () => {
+  it('开发模式（无 ocrBase）返回 null → tesseract 走默认 CDN', () => {
+    window.electronAPI = { ocrBase: null }
     expect(ocrLocalPaths()).toBeNull()
   })
 
   it('生产模式直连本地 worker，不创建会被 CSP 拦截的 blob: worker', async () => {
-    window.electronAPI = { resourcesPath: 'C:/Program Files/辅导员工作平台/resources' }
+    window.electronAPI = { ocrBase: 'C:/Program Files/辅导员工作平台/resources/ocr' }
     mocks.recognize.mockResolvedValue({ data: { text: 'OCR测试123', confidence: 93 } })
 
     await extractFromImage(fakeImage())
