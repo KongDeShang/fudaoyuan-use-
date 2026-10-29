@@ -39,6 +39,7 @@
 import { candidatesFor, runTool } from './readTools'
 import { toObservation } from '../utils/ai/toolResult'
 import { editionPersona } from './persona'
+import { demoModeOn, demoNamesOf, maskStringsForDemo } from './demoMask'
 
 /** 兜底轮数（调用方没按档位传时用）。按档位的值见 agentRunner 的 TIER_STEPS。 */
 export const DEFAULT_MAX_STEPS = 3
@@ -194,7 +195,11 @@ export async function runAgentLoop({
     // 而不是等工具返回后才补一句"已完成"。
     onEvent({ type: 'tool-start', toolId: s.toolId, args: s.args, stepIndex: i })
     const toolResult = runTool(s.toolId, store, s.args)
-    const observation = toObservation(toolResult)
+    // G-7：演示模式下工具观察也是 prompt 的一部分，进入推理前先脱敏。
+    const demoStore = /** @type {any} */ (store)
+    const observation = demoModeOn(demoStore && demoStore.settings)
+      ? maskStringsForDemo(toObservation(toolResult), demoNamesOf(demoStore))
+      : toObservation(toolResult)
     transcript.push({ role: 'action', toolId: s.toolId, args: s.args, thought: s.thought })
     // 实体也带进观察条目：第 3 期收尾要用它做实体核对（模型不能提工具没查过的人）
     transcript.push({

@@ -178,3 +178,19 @@ describe('DM-5：新增演示集合走同一份脱敏口径', () => {
     expect(m.attendees).toBe('张*、李*')
   })
 })
+describe('自由文本里的联系方式（G-7）', () => {
+  it('手机号与身份证号在任意字符串里都会打码，姓名同时打码', () => {
+    const text = '张三电话 13912345678，身份证 110101200001011234，挂科 2 门'
+    const out = maskStringsForDemo(text, ['张三'])
+    expect(out).toContain('张*')
+    expect(out).not.toContain('13912345678')
+    expect(out).toContain('139****5678')
+    expect(out).not.toContain('110101200001011234')
+    expect(out).toContain('挂科 2 门')
+  })
+
+  it('普通数字不被误伤（统计数字照常保留）', () => {
+    const out = maskStringsForDemo('本周缺勤 12 人，平均分 78.5', ['张三'])
+    expect(out).toBe('本周缺勤 12 人，平均分 78.5')
+  })
+})

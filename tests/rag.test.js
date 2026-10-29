@@ -200,3 +200,26 @@ describe('tryRagAnswer：全链（mock 模型）', () => {
     expect(r).toBeNull()
   })
 })
+
+describe('演示模式：进 prompt 前脱敏（G-7）', () => {
+  it('姓名打码、内容与电话不进入上下文', () => {
+    const store = makeStore()
+    store.settings = { demoMode: true }
+    store.students[0].phone = '13912345678'
+    store.talks[0].content = '张三挂科，电话 13912345678，情绪低落'
+
+    const r = retrieveRelevant('张三最近怎么样', store)
+    const ctx = buildRagContext(r.groups)
+
+    expect(ctx).not.toContain('张三')
+    expect(ctx).toContain('张*')
+    expect(ctx).not.toContain('13912345678')
+    expect(ctx).not.toContain('情绪低落')
+  })
+
+  it('未开演示模式时保持原文（不能过度脱敏）', () => {
+    const store = makeStore()
+    const r = retrieveRelevant('张三最近怎么样', store)
+    expect(buildRagContext(r.groups)).toContain('张三')
+  })
+})

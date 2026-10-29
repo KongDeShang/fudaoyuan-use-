@@ -207,10 +207,31 @@ export function maskTextForDemo (text, names = []) {
  * @param {any[]} names
  * @returns {any}
  */
+/**
+ * 自由文本里的手机号 / 身份证号打码（G-7）。
+ *
+ * 按字段名打码挡不住「电话 139… 写在谈话内容里」这种形状；演示模式下凡是
+ * 离开界面的文本（导出、报告、AI prompt）都要过这一层。11 位手机号与 18 位
+ * 身份证的形态足够明确，不会误伤统计数字。
+ * @param {any} text
+ * @returns {string}
+ */
+export function maskContactTextForDemo (text) {
+  return String(text == null ? '' : text)
+    .replace(/\b1[3-9]\d{9}\b/g, (m) => maskPhoneForDemo(m))
+    .replace(/\b\d{17}[\dXx]\b/g, (m) => maskIdCardForDemo(m))
+}
+
+/**
+ * @param {any} value
+ * @param {any[]} [names]
+ * @param {number} [depth]
+ * @returns {any}
+ */
 export function maskStringsForDemo (value, names = [], depth = 0) {
   if (depth > 8 || value == null) return value
   if (Array.isArray(value)) return value.map(v => maskStringsForDemo(v, names, depth + 1))
-  if (typeof value === 'string') return maskTextForDemo(value, names)
+  if (typeof value === 'string') return maskContactTextForDemo(maskTextForDemo(value, names))
   if (typeof value !== 'object') return value
   // 同 maskDeepForDemo：非普通对象原样返回，别把 Date 遍历成 `{}`
   const proto = Object.getPrototypeOf(value)

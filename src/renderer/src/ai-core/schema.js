@@ -49,12 +49,14 @@ const STUDENT_FIELDS = [
   { key: 'class', label: '班级', type: 'input' },
   { key: 'major', label: '专业', type: 'input' },
   { key: 'grade', label: '年级', type: 'input' },
-  { key: 'phone', label: '联系电话', type: 'input' },
+  // G-7：电话/宿舍/籍贯都足以定位到具体学生，与身份证同一档：
+  // 不进模型可用的查询 schema，也不参与统计。
+  { key: 'phone', label: '联系电话', type: 'input', sensitive: true },
   { key: 'idCard', label: '身份证号', type: 'input', sensitive: true },
   { key: 'status', label: '学籍状态', type: 'input' },
   { key: 'eduYears', label: '学制年限', type: 'number' },
-  { key: 'dorm', label: '宿舍', type: 'input' },
-  { key: 'nativePlace', label: '籍贯', type: 'input' },
+  { key: 'dorm', label: '宿舍', type: 'input', sensitive: true },
+  { key: 'nativePlace', label: '籍贯', type: 'input', sensitive: true },
   { key: 'politicalStatus', label: '政治面貌', type: 'input' },
   { key: 'graduateSchool', label: '毕业学校', type: 'input' }
 ]

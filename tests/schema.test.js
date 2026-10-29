@@ -105,12 +105,14 @@ describe('COLLECTIONS：字段来自唯一来源，不重抄', () => {
     expect(isKnownField('alerts', 'severity')).toBe(false)
   })
 
-  it('每个登记项都有 label；idCard 标了 sensitive', () => {
+  it('每个登记项都有 label；身份证/电话/宿舍/籍贯都标了 sensitive', () => {
     for (const [key, c] of Object.entries(COLLECTIONS)) {
       expect(typeof c.label, `${key} 缺 label`).toBe('string')
       expect(c.label.length).toBeGreaterThan(0)
     }
-    expect(COLLECTIONS.students.fields.find(f => f.key === 'idCard').sensitive).toBe(true)
+    for (const key of ['idCard', 'phone', 'dorm', 'nativePlace']) {
+      expect(COLLECTIONS.students.fields.find(f => f.key === key).sensitive, `${key} 未标 sensitive`).toBe(true)
+    }
   })
 })
 
