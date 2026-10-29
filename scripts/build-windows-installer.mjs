@@ -64,15 +64,17 @@ if (isUnified) {
 
 // 单独打班委更新包时（electron:build:cadre 先跑过 npm run build:cadre），
 // 渲染产物按 vite 配置落在 dist/（入口 cadre.html）；而 electron-builder.cadre.yml
-// 收集的是 dist-cadre/。这里把新产物移过去，避免打包时带上盘上残留的旧 dist-cadre
+// 收集的是 dist-cadre/。这里把新产物镜像过去，避免打包时带上盘上残留的旧 dist-cadre
 // —— 2026-10-29 v5.0.0 班委更新包正是因此带了旧渲染产物（运行时加载旧 UI）。
+// 用「复制」而不是「改名」：verify-package 的 mtime/逐字节比对读的是 dist/，
+// 把 dist 移走会让它 ENOENT（5.1.0 发布实测）。
 if (editionName === 'cadre') {
   const dist = path.join(root, 'dist')
   const cadreDist = path.join(root, 'dist-cadre')
   if (fs.existsSync(path.join(dist, 'cadre.html'))) {
     if (fs.existsSync(cadreDist)) fs.rmSync(cadreDist, { recursive: true, force: true })
-    fs.renameSync(dist, cadreDist)
-    console.log('\n## 班委端渲染产物已从 dist 移入 dist-cadre')
+    fs.cpSync(dist, cadreDist, { recursive: true })
+    console.log('\n## 班委端渲染产物已镜像到 dist-cadre')
   } else {
     console.log('\n## 未发现 dist/cadre.html，沿用现有 dist-cadre（请先 npm run build:cadre）')
   }
