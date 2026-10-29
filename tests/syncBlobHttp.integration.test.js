@@ -8,7 +8,9 @@ import { createSyncAttachmentStore } from '../src/main/cadre/syncAttachmentStore
 import { createBlobStore } from '../src/main/cadre/blobStore.js'
 import { createTransferJournal } from '../src/main/cadre/transferJournal.js'
 import { createBlobUploadStore } from '../src/main/cadre/blobUploadStore.js'
-import { getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk } from '../src/main/cadre/syncClient.js'
+import {
+  downloadSmallBlobs, getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk, uploadSmallBlobs
+} from '../src/main/cadre/syncClient.js'
 
 describe('v2 二进制附件 HTTP 往返', () => {
   it('客户端从真实 HTTP 服务读取并解密分块', async () => {
@@ -159,6 +161,92 @@ describe('v2 二进制附件 HTTP 往返', () => {
         { ownerType: 'student', ownerId: 's1' }
       ])
       expect(blobStore.read(sha256).data.equals(bytes)).toBe(true)
+    } finally {
+      await runtime.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('小附件批量传输使用加密 JSON 信封，一次往返多个文件', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-blob-small-batch-'))
+    const bytesA = Buffer.from('small-a')
+    const shaA = createHash('sha256').update(bytesA).digest('hex')
+    const blobStore = createBlobStore({ dir })
+    blobStore.commitBuffer(shaA, bytesA)
+    const journal = createTransferJournal({ dir })
+    const uploads = createBlobUploadStore({ blobStore, journal, chunkSize: 256 * 1024 })
+    const registered = []
+    const runtime = createSyncServer({
+      host: '127.0.0.1',
+      port: 0,
+      deps: {
+        getIdentity: () => ({ deviceId: 'hub', isMonitor: true }),
+        getClassId: () => 'cls_1',
+        pair: () => ({ ok: false }),
+        authorize: (body) => ({ ok: body.token === 'token' }),
+        getSessionToken: () => 'token',
+        applyOperations: () => ({ applied: 0, operationIds: [], conflicts: [] }),
+        operationsSince: () => [],
+        listAttachments: () => [],
+        readAttachment: (sha256) => ({
+          ok: sha256 === shaA,
+          sha256,
+          name: 'small-a.txt',
+          data: sha256 === shaA ? bytesA.toString('base64') : ''
+        }),
+        getBlobState: uploads.state,
+        writeBlobChunk: uploads.writeChunk,
+        registerBlobMetadata: (input) => {
+          registered.push(input)
+          return { ok: true }
+        }
+      }
+    })
+    const address = await runtime.listen()
+    try {
+      const downloaded = await downloadSmallBlobs({
+        host: '127.0.0.1',
+        port: address.port,
+        payload: {
+          deviceId: 'dev-a',
+          classId: 'cls_1',
+          token: 'token',
+          items: [{ sha256: shaA, name: 'small-a.txt', ownerType: 'honor', ownerId: 'h1' }]
+        }
+      })
+      expect(downloaded).toMatchObject({ ok: true, body: { files: [{ sha256: shaA }] } })
+
+      const bytesC = Buffer.from('small-c')
+      const shaC = createHash('sha256').update(bytesC).digest('hex')
+      const uploaded = await uploadSmallBlobs({
+        host: '127.0.0.1',
+        port: address.port,
+        payload: {
+          deviceId: 'dev-a',
+          classId: 'cls_1',
+          token: 'token',
+          items: [{
+            sha256: shaC,
+            bytes: bytesC.length,
+            data: bytesC.toString('base64'),
+            fileId: 'small-c',
+            ownerType: 'student',
+            ownerId: 's1',
+            ownerRefs: [
+              { ownerType: 'student', ownerId: 's1' },
+              { ownerType: 'honor', ownerId: 'h1' }
+            ],
+            name: 'small-c.txt',
+            ext: 'txt'
+          }]
+        }
+      })
+      expect(uploaded.body.uploaded).toHaveLength(1)
+      expect(registered[0].ownerRefs).toEqual([
+        { ownerType: 'student', ownerId: 's1' },
+        { ownerType: 'honor', ownerId: 'h1' }
+      ])
+      expect(blobStore.read(shaC).data.equals(bytesC)).toBe(true)
     } finally {
       await runtime.close()
       rmSync(dir, { recursive: true, force: true })

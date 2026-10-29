@@ -284,11 +284,47 @@ function createSyncStore(options = {}) {
   /** @param {Record<string, number>} cursors */
   function operationsSince(cursors = {}) {
     return state.operations
-      .filter((/** @type {any} */ op) => Number(op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
+      .filter((/** @type {any} */ op) => Number(op.sequence) > cursorSequence(cursors && cursors[op.deviceId]))
       .map((/** @type {any} */ op) => {
         const payload = dec(op.payload)
         return { ...(payload && typeof payload === 'object' ? payload : {}), appliedAt: op.appliedAt }
       })
+  }
+
+  /**
+   * 分页版本：只在当前页范围内解密和构造对象，达到条数或字节上限即停止。
+   * @param {Record<string, number>} cursors
+   * @param {{limit?:number,maxBytes?:number}} [options]
+   */
+  function operationsSincePage(cursors = {}, options = {}) {
+    const limit = Math.max(1, Math.min(500, Number(options.limit) || 300))
+    const maxBytes = Math.max(1024, Number(options.maxBytes) || 512 * 1024)
+    const operations = []
+    let bytes = 0
+    let hasMore = false
+    for (const op of state.operations) {
+      if (Number(op.sequence) <= cursorSequence(cursors && cursors[op.deviceId])) continue
+      if (operations.length >= limit) {
+        hasMore = true
+        break
+      }
+      const payload = dec(op.payload)
+      const value = { ...(payload && typeof payload === 'object' ? payload : {}), appliedAt: op.appliedAt }
+      const size = Buffer.byteLength(JSON.stringify(value), 'utf8')
+      if (operations.length && bytes + size > maxBytes) {
+        hasMore = true
+        break
+      }
+      operations.push(value)
+      bytes += size
+    }
+    return { operations, hasMore, pageBytes: bytes }
+  }
+
+  /** @param {any} value */
+  function cursorSequence(value) {
+    if (value && typeof value === 'object') return Number(value.sequence) || 0
+    return Number(value) || 0
   }
 
   /**
@@ -346,6 +382,7 @@ function createSyncStore(options = {}) {
     isTombstoned,
     appendOperations,
     operationsSince,
+    operationsSincePage,
     pruneOperations
   }
 }

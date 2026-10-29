@@ -6,7 +6,9 @@
 // @ts-check
 
 import { cadreSyncInit, cadreSyncStart, cadreSyncStatus } from '../../utils/cadreSyncBridge'
-import { DEFAULT_CADRE_SYNC_PORT, runCadreSyncCycle } from './cadreSyncCycle'
+import {
+  DEFAULT_CADRE_SYNC_PORT, isCadreSyncCycleActive, runCadreSyncCycle
+} from './cadreSyncCycle'
 
 const defaultDeps = {
   init: cadreSyncInit,
@@ -61,6 +63,9 @@ export function createCadreBackgroundSync({
       const currentStatus = await deps.status()
       if (!currentStatus?.ok || !currentStatus.status?.hub?.deviceId) {
         return { ok: false, skipped: true, reason: '尚未加入班长电脑' }
+      }
+      if (isCadreSyncCycleActive(String(deviceId() || ''))) {
+        return { ok: false, skipped: true, reason: '同步进行中' }
       }
       const result = await deps.runCycle({
         store,

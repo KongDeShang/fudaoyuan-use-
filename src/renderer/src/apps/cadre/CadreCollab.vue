@@ -378,7 +378,7 @@ import { ensureSyncIncoming } from './syncIncomingService'
 import { updateSyncSignal } from './syncStatusSignal'
 import { buildWireOperations } from './cadreSync'
 import {
-  cadreSyncDiscover, cadreSyncGeneratePairCode,
+  cadreSyncDiagnostics, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncHello, cadreSyncInit, cadreSyncPair,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
   cadreSyncLocalAddress, onCadreBlobProgress
@@ -824,7 +824,26 @@ async function selfCheck() {
     } else {
       lines.push('③ 本班数据：正式数据，可以参与协作')
     }
-    lines.push('④ 两台电脑需连同一个 WiFi；还连不上，检查路由器是否开启了「访客网络/设备隔离」')
+    const transferMode = String(st.ok ? st.status?.blobTransferMode || '' : '')
+    if (transferMode === 'off') {
+      lines.push('④ 附件传输：兼容模式（v2 已关闭，旧附件仍可读取）')
+    } else if (transferMode === 'preview' || transferMode === 'diagnostic') {
+      lines.push('④ 附件传输：预览模式（支持断点续传；失败会自动回退旧链路）')
+    } else {
+      lines.push('④ 附件传输：v2 已启用')
+    }
+    lines.push('⑤ 两台电脑需连同一个 WiFi；还连不上，检查路由器是否开启了「访客网络/设备隔离」')
+    const diagnostics = await cadreSyncDiagnostics()
+    if (diagnostics.ok) {
+      const active = Number(diagnostics.transferPool?.active) || 0
+      const queued = Number(diagnostics.transferPool?.queued) || 0
+      const pendingFiles = (diagnostics.transfers || []).filter((item) =>
+        item && ['queued', 'transferring', 'retrying', 'paused', 'failed'].includes(item.status)).length
+      const orphans = Number(diagnostics.blobs?.orphanShas?.length) || 0
+      lines.push(`⑥ 附件队列：${active} 个正在传，${queued} 个排队；${pendingFiles} 个续传记录，${orphans} 个到期孤儿文件`)
+    } else {
+      lines.push('⑥ 附件队列：暂时读不到本机传输统计')
+    }
     selfCheckResult.value = lines
   } catch (error) {
     selfCheckResult.value = [`连接自检没有完成：${error && error.message ? error.message : String(error)}`]

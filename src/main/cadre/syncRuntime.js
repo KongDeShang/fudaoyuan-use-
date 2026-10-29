@@ -9,6 +9,7 @@ const { createSyncStore } = require('./syncStore')
 const { authorize, createSession, generatePairCode, generateToken } = require('./syncAuth')
 const { applyOperation } = require('./syncProtocol')
 const { createSyncServer } = require('./syncServer')
+const { blobTransferCapabilities, resolveBlobTransferMode } = require('../../shared/blobTransferMode')
 
 /**
  * 班内同步运行时：把 store（会话/游标/冲突）+ 身份 + 配对码 + HTTP 服务
@@ -28,6 +29,7 @@ function text(v) {
  *   deviceId: string,
  *   now?: ()=>string,
  *   secret?: string,
+ *   blobTransferMode?: string,
  *   http?: any,
  *   applyOperations?: (operations:any[], sourceDeviceId:string)=> Promise<any>,
  *   operationsSince?: (cursors:Record<string, number>)=> Promise<any[]>,
@@ -45,6 +47,7 @@ function text(v) {
  */
 function createSyncRuntime(options) {
   const store = createSyncStore({ dir: options.dir, now: options.now, secret: options.secret })
+  const blobTransferMode = resolveBlobTransferMode(options.blobTransferMode || process.env.EW_SYNC_BLOB_V2_MODE)
   const identity = { deviceId: text(options.deviceId), name: '', isMonitor: false }
 
   let pairCode = ''
@@ -230,6 +233,7 @@ function createSyncRuntime(options) {
       },
       applyOperations: applyAndAck,
       operationsSince,
+      operationsSincePage: store.operationsSincePage,
       listAttachments: attachments.list,
       readAttachment: attachments.read,
       statAttachment: typeof attachments.stat === 'function' ? attachments.stat : undefined,
@@ -242,7 +246,8 @@ function createSyncRuntime(options) {
         : async () => ({ ok: false, reason: '本端不支持附件接收' }),
       registerBlobMetadata: typeof attachments.registerBlobMetadata === 'function'
         ? attachments.registerBlobMetadata
-        : () => ({ ok: false, reason: '本端不支持附件登记' })
+        : () => ({ ok: false, reason: '本端不支持附件登记' }),
+      getBlobTransferMode: () => blobTransferMode
     }
   }
 
@@ -276,9 +281,13 @@ function createSyncRuntime(options) {
   }
 
   function status() {
+    const transfer = blobTransferCapabilities(blobTransferMode)
     return {
       running,
       address: server && server.address ? server.address : lastAddress,
+      blobTransferMode: transfer.mode,
+      blobProtocol: transfer.blobProtocol,
+      capabilities: transfer.capabilities,
       identity: getIdentity(),
       classId: getClassId(),
       hasPairCode: !!pairCode && Date.now() <= pairExpiresAt,

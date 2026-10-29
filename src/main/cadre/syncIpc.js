@@ -8,7 +8,8 @@
 const { createSyncRuntime } = require('./syncRuntime')
 const {
   pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment,
-  getAttachmentChunk, getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk, forgetSessionKey
+  getAttachmentChunk, getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk,
+  downloadSmallBlobs, uploadSmallBlobs, forgetSessionKey
 } = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const { createBlobStore } = require('./blobStore')
@@ -380,6 +381,16 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return { ok: true, entries: attachmentStore.list() }
   })
 
+  ipcMain.handle('cadre-sync:diagnostics', (/** @type {any} */ event) => {
+    assertTrusted(event)
+    return {
+      ok: true,
+      transfers: transferJournal.list(),
+      transferPool: transferPool.snapshot(),
+      blobs: blobStore.auditGarbage()
+    }
+  })
+
   ipcMain.handle('cadre-sync:list-attachments', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const host = String((payload && payload.host) || '')
@@ -653,6 +664,134 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
         : (uploaded.reason || '附件上传失败')
     })
     return uploaded
+  })
+
+  ipcMain.handle('cadre-sync:download-small-blobs', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const session = runtime.store.getSession(peerDeviceId)
+    if (!host || !port || !peerDeviceId || !session || !session.token) {
+      return { ok: false, reason: '尚未与该设备配对' }
+    }
+    const items = (Array.isArray(payload?.items) ? payload.items : []).slice(0, 200).map((item) => ({
+      sha256: String(item?.sha256 || '').toLowerCase(),
+      name: String(item?.name || ''),
+      ext: String(item?.ext || ''),
+      ownerType: String(item?.ownerType || ''),
+      ownerId: String(item?.ownerId || ''),
+      ownerRefs: normalizeOwnerRefs(item)
+    }))
+    const remote = await downloadSmallBlobs({
+      host,
+      port,
+      payload: {
+        deviceId: runtime.getIdentity().deviceId,
+        classId: runtime.getClassId() || '',
+        token: session.token,
+        items
+      }
+    })
+    if (!remote.ok || !remote.body) return { ok: false, reason: remote.reason || remote.body?.reason || '小附件批量读取失败' }
+    const files = []
+    for (const file of Array.isArray(remote.body.files) ? remote.body.files : []) {
+      const sha256 = String(file.sha256 || '').toLowerCase()
+      const data = Buffer.from(String(file.data || ''), 'base64')
+      const committed = blobStore.commitBuffer(sha256, data)
+      if (!committed.ok) {
+        files.push({ sha256, ok: false, reason: committed.reason })
+        continue
+      }
+      const ownerRefs = normalizeOwnerRefs(file)
+      const references = []
+      for (let index = 0; index < ownerRefs.length; index += 1) {
+        const owner = ownerRefs[index]
+        const reference = blobStore.addReference({
+          fileId: String(file.fileId || `att-sync-${sha256.slice(0, 12)}-${index + 1}`),
+          sha256,
+          ownerType: owner.ownerType,
+          ownerId: owner.ownerId,
+          name: String(file.name || ''),
+          ext: String(file.ext || ''),
+          bytes: data.length
+        })
+        if (reference.ok) references.push(reference.reference)
+      }
+      attachmentStore.upsert({
+        sha256,
+        bytes: data.length,
+        name: String(file.name || ''),
+        ext: String(file.ext || ''),
+        ownerType: ownerRefs[0]?.ownerType || '',
+        ownerId: ownerRefs[0]?.ownerId || '',
+        ownerRefs,
+        storedName: `_blobs/${sha256}`,
+        storage: 'blob'
+      })
+      files.push({
+        sha256,
+        ok: references.length > 0,
+        storedName: `_blobs/${sha256}`,
+        name: String(file.name || ''),
+        ext: String(file.ext || ''),
+        bytes: data.length,
+        references
+      })
+    }
+    return {
+      ok: true,
+      files,
+      failed: Array.isArray(remote.body.failed) ? remote.body.failed : []
+    }
+  })
+
+  ipcMain.handle('cadre-sync:upload-small-blobs', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const session = runtime.store.getSession(peerDeviceId)
+    if (!host || !port || !peerDeviceId || !session || !session.token) {
+      return { ok: false, reason: '尚未与该设备配对' }
+    }
+    const items = []
+    for (const item of (Array.isArray(payload?.items) ? payload.items : []).slice(0, 200)) {
+      const sha256 = String(item?.sha256 || '').toLowerCase()
+      const source = blobStore.read(sha256)
+      const local = /** @type {any} */ (source.ok ? source : attachmentStore.read(sha256))
+      if (!local.ok || !local.data) continue
+      const data = Buffer.isBuffer(local.data) ? local.data : Buffer.from(String(local.data), 'base64')
+      if (!data.length || data.length > 256 * 1024) continue
+      const ownerRefs = normalizeOwnerRefs(item)
+      items.push({
+        sha256,
+        bytes: data.length,
+        data: data.toString('base64'),
+        fileId: String(item?.fileId || item?.id || ''),
+        ownerType: ownerRefs[0]?.ownerType || '',
+        ownerId: ownerRefs[0]?.ownerId || '',
+        ownerRefs,
+        name: String(item?.name || ''),
+        ext: String(item?.ext || '')
+      })
+    }
+    const remote = await uploadSmallBlobs({
+      host,
+      port,
+      payload: {
+        deviceId: runtime.getIdentity().deviceId,
+        classId: runtime.getClassId() || '',
+        token: session.token,
+        items
+      }
+    })
+    if (!remote.ok || !remote.body) return { ok: false, reason: remote.reason || remote.body?.reason || '小附件批量上传失败' }
+    return {
+      ok: true,
+      uploaded: Array.isArray(remote.body.uploaded) ? remote.body.uploaded : [],
+      failed: Array.isArray(remote.body.failed) ? remote.body.failed : []
+    }
   })
 
   ipcMain.handle('cadre-sync:advance-cursor', (/** @type {any} */ event, /** @type {any} */ payload) => {

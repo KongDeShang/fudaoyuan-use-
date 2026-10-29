@@ -15,13 +15,17 @@
  */
 
 const http = require('http')
+const crypto = require('crypto')
 const {
   deriveKey, encryptEnvelope, decryptEnvelope, createSessionKeyCache
 } = require('./syncCrypto')
-const { pageManifest } = require('../../shared/syncManifest')
+const { normalizeOwnerRefs, pageManifest } = require('../../shared/syncManifest')
+const { blobTransferCapabilities } = require('../../shared/blobTransferMode')
 const { createBlobChunkHandler, createBlobUploadHandlers } = require('./syncBlobServer')
 
 const MAX_BINARY_UPLOAD_BYTES = 4 * 1024 * 1024 + 4096
+const MAX_SMALL_BLOB_BYTES = 256 * 1024
+const MAX_SMALL_BLOB_ITEMS = 200
 
 /** @param {any} v @returns {string} */
 function text(v) {
@@ -39,10 +43,15 @@ function text(v) {
  *   getSessionToken: (deviceId:string)=> string|null,
  *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
  *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any,
+ *   operationsSincePage?: (cursors:Record<string, number>, options?:any)=> Promise<any>|any,
  *   listAttachments: ()=> Promise<any>|any,
  *   readAttachment: (sha256:string)=> Promise<any>|any,
  *   statAttachment?: (sha256:string)=> Promise<any>|any,
- *   readAttachmentChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any
+ *   readAttachmentChunk?: (sha256:string, offset:number, length:number)=> Promise<any>|any,
+ *   getBlobState?: (sha256:string)=>any,
+ *   writeBlobChunk?: (input:any)=>Promise<any>|any,
+ *   registerBlobMetadata?: (input:any)=>Promise<any>|any,
+ *   getBlobTransferMode?: ()=>string
  * }} deps
  * @param {{method?:string, url?:string, body?:any}} req
  * @returns {Promise<{status:number, body:any}>}
@@ -52,6 +61,12 @@ async function routeRequest(deps, req) {
   const url = String((req && req.url) || '/')
   const pathname = url.split('?')[0].replace(/\/+$/, '') || '/'
   const body = req && req.body && typeof req.body === 'object' ? req.body : {}
+  const transferMode = typeof deps.getBlobTransferMode === 'function'
+    ? deps.getBlobTransferMode()
+    : 'preview'
+  if (pathname.startsWith('/v2/blobs/') && blobTransferCapabilities(transferMode).blobProtocol < 2) {
+    return { status: 404, body: { ok: false, reason: '本端附件传输 v2 已关闭' } }
+  }
 
   if (method === 'GET' && pathname === '/health') {
     return { status: 200, body: { ok: true, deviceId: deps.getIdentity().deviceId } }
@@ -63,14 +78,17 @@ async function routeRequest(deps, req) {
       return { status: 409, body: { ok: false, reason: '不同班级，拒绝连接' } }
     }
     const peer = deps.getIdentity()
+    const capabilities = blobTransferCapabilities(transferMode)
     return {
       status: 200,
       body: {
         ok: true,
         peer,
         classId: classId || null,
-        protocolVersions: [1, 2],
-        capabilities: ['resume-v2', 'blob-offer-v2', 'background-sync-v2']
+        blobTransferMode: capabilities.mode,
+        protocolVersions: capabilities.protocolVersions,
+        blobProtocol: capabilities.blobProtocol,
+        capabilities: capabilities.capabilities
       }
     }
   }
@@ -101,9 +119,21 @@ async function routeRequest(deps, req) {
     const auth = await deps.authorize(body)
     if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
     const cursors = body.cursors && typeof body.cursors === 'object' ? body.cursors : {}
-    const operations = await deps.operationsSince(cursors)
     const limit = Math.max(1, Math.min(500, Number(body.limit) || 300))
     const maxBytes = Math.max(16 * 1024, Number(body.maxBytes) || 512 * 1024)
+    if (typeof deps.operationsSincePage === 'function') {
+      const result = await deps.operationsSincePage(cursors, { limit, maxBytes })
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          operations: Array.isArray(result?.operations) ? result.operations : [],
+          hasMore: result?.hasMore === true,
+          pageBytes: Number(result?.pageBytes) || 0
+        }
+      }
+    }
+    const operations = await deps.operationsSince(cursors)
     const page = []
     let bytes = 0
     for (const operation of Array.isArray(operations) ? operations : []) {
@@ -117,6 +147,104 @@ async function routeRequest(deps, req) {
       status: 200,
       body: { ok: true, operations: page, hasMore: page.length < operations.length, pageBytes: bytes }
     }
+  }
+
+  if (method === 'POST' && pathname === '/v2/blobs/batch-download') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    const items = Array.isArray(body.items) ? body.items.slice(0, MAX_SMALL_BLOB_ITEMS) : []
+    const files = []
+    const failed = []
+    for (const item of items) {
+      const sha256 = text(item?.sha256).toLowerCase()
+      if (!/^[0-9a-f]{64}$/.test(sha256)) {
+        failed.push({ sha256, reason: '附件 SHA 非法' })
+        continue
+      }
+      const file = await deps.readAttachment(sha256)
+      if (!file || file.ok !== true || !file.data) {
+        failed.push({ sha256, reason: file?.reason || '附件不存在' })
+        continue
+      }
+      const data = Buffer.from(String(file.data), 'base64')
+      if (!data.length || data.length > MAX_SMALL_BLOB_BYTES) {
+        failed.push({ sha256, reason: '文件超过小附件批量上限' })
+        continue
+      }
+      files.push({
+        sha256,
+        bytes: data.length,
+        name: text(item?.name || file.name),
+        ext: text(item?.ext),
+        ownerRefs: normalizeOwnerRefs(item),
+        data: data.toString('base64')
+      })
+    }
+    return { status: 200, body: { ok: true, files, failed } }
+  }
+
+  if (method === 'POST' && pathname === '/v2/blobs/batch-upload') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    const items = Array.isArray(body.items) ? body.items.slice(0, MAX_SMALL_BLOB_ITEMS) : []
+    const uploaded = []
+    const failed = []
+    for (const item of items) {
+      const sha256 = text(item?.sha256).toLowerCase()
+      if (!/^[0-9a-f]{64}$/.test(sha256)) {
+        failed.push({ sha256, reason: '附件 SHA 非法' })
+        continue
+      }
+      const data = Buffer.from(String(item?.data || ''), 'base64')
+      if (!data.length || data.length > MAX_SMALL_BLOB_BYTES) {
+        failed.push({ sha256, reason: '文件超过小附件批量上限' })
+        continue
+      }
+      const actual = crypto.createHash('sha256').update(data).digest('hex')
+      if (actual !== sha256) {
+        failed.push({ sha256, reason: '附件 SHA 校验失败' })
+        continue
+      }
+      const current = typeof deps.getBlobState === 'function' ? deps.getBlobState(sha256) : null
+      if (current && current.status !== 'committed') {
+        failed.push({ sha256, reason: 'RESUME_REQUIRED' })
+        continue
+      }
+      const ownerRefs = normalizeOwnerRefs(item)
+      const result = current?.status === 'committed'
+        ? { ok: true, committed: true }
+        : await deps.writeBlobChunk?.({
+            sha256,
+            totalBytes: data.length,
+            chunkSize: data.length,
+            offset: 0,
+            sourceDeviceId: text(body.deviceId),
+            fileId: text(item?.fileId),
+            ownerType: ownerRefs[0]?.ownerType || '',
+            ownerId: ownerRefs[0]?.ownerId || '',
+            ownerRefs,
+            name: text(item?.name),
+            ext: text(item?.ext),
+            data
+          })
+      if (!result || result.ok !== true || result.committed !== true) {
+        failed.push({ sha256, reason: result?.reason || '批量落档失败' })
+        continue
+      }
+      await deps.registerBlobMetadata?.({
+        sha256,
+        totalBytes: data.length,
+        fileId: text(item?.fileId),
+        ownerType: ownerRefs[0]?.ownerType || '',
+        ownerId: ownerRefs[0]?.ownerId || '',
+        ownerRefs,
+        name: text(item?.name),
+        ext: text(item?.ext),
+        sourceDeviceId: text(body.deviceId)
+      })
+      uploaded.push({ sha256, bytes: data.length })
+    }
+    return { status: 200, body: { ok: failed.length === 0, uploaded, failed } }
   }
 
   if (method === 'POST' && pathname === '/attachments/list') {
@@ -249,6 +377,10 @@ function createSyncServer(options) {
   const host = options.host || '0.0.0.0'
   const port = Number(options.port) || 0
   const blobKeyCache = createSessionKeyCache()
+  const transferMode = typeof options.deps.getBlobTransferMode === 'function'
+    ? options.deps.getBlobTransferMode()
+    : 'preview'
+  const v2Enabled = blobTransferCapabilities(transferMode).blobProtocol >= 2
   const handleBlobChunk = createBlobChunkHandler({ deps: options.deps, keyCache: blobKeyCache })
   const blobUpload = createBlobUploadHandlers({ deps: options.deps, keyCache: blobKeyCache })
 
@@ -257,6 +389,15 @@ function createSyncServer(options) {
     let responseKey = null
     try {
       const pathname = String(req.url || '').split('?')[0].replace(/\/+$/, '') || '/'
+      if (!v2Enabled && pathname.startsWith('/v2/blobs/')) {
+        const payload = Buffer.from(JSON.stringify({ ok: false, reason: '本端附件传输 v2 已关闭' }), 'utf8')
+        res.writeHead(404, {
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': String(payload.length)
+        })
+        res.end(payload)
+        return
+      }
       if (req.method === 'GET' && pathname === '/v2/blobs/chunk') {
         const chunkResult = await handleBlobChunk(req.headers || {})
         if (Buffer.isBuffer(chunkResult.body)) {

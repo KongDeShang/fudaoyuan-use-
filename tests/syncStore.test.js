@@ -89,6 +89,35 @@ describe('班内同步持久化 store（ADR-011）', () => {
     expect(store.operationsSince({})).toHaveLength(3)
   })
 
+  it('operationsSincePage 在映射解密前按条数和字节截止，避免一次构造全部历史', () => {
+    const store = createSyncStore({ dir: 'C:/tmp', fs: makeFs(), now: () => '2026-10-26T00:00:00.000Z' })
+    const mk = (operationId, deviceId, sequence) => ({
+      operationId,
+      deviceId,
+      sequence,
+      collection: 'talks',
+      recordId: `t-${sequence}`,
+      action: 'update',
+      record: { id: `t-${sequence}`, content: 'x'.repeat(120) },
+      revision: sequence
+    })
+    store.appendOperations([
+      mk('a1', 'dev-a', 1),
+      mk('a2', 'dev-a', 2),
+      mk('a3', 'dev-a', 3),
+      mk('a4', 'dev-a', 4)
+    ], 'hub')
+    const page = store.operationsSincePage({}, { limit: 2, maxBytes: 4096 })
+    expect(page.operations.map((item) => item.operationId)).toEqual(['a1', 'a2'])
+    expect(page.hasMore).toBe(true)
+    const next = store.operationsSincePage({ 'dev-a': 2 }, { limit: 10, maxBytes: 4096 })
+    expect(next.operations.map((item) => item.operationId)).toEqual(['a3', 'a4'])
+    expect(next.hasMore).toBe(false)
+    expect(store.operationsSincePage({
+      'dev-a': { sequence: 2, syncedAt: '2026-10-26T00:00:00.000Z' }
+    }, { limit: 10, maxBytes: 4096 }).operations.map((item) => item.operationId)).toEqual(['a3', 'a4'])
+  })
+
   it('D-3：中枢地址落盘可回读，缺 deviceId 拒绝', () => {
     const fs = makeFs()
     const store = createSyncStore({ dir: 'C:/tmp', fs, now: () => '2026-10-26T00:00:00.000Z' })

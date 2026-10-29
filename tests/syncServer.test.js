@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
 import { routeRequest } from '../src/main/cadre/syncServer.js'
 
 function deps(overrides = {}) {
@@ -53,6 +54,22 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
     expect(res.body.ok).toBe(true)
     expect(res.body.classId).toBe('cls_1')
     expect(res.body.peer.deviceId).toBe('hub')
+  })
+
+  it('v2 关闭时 hello 降级到 v1，批量端点返回 404 供旧链路回退', async () => {
+    const d = deps({ getBlobTransferMode: () => 'off' })
+    const helloResult = await routeRequest(d, { method: 'POST', url: '/hello', body: {} })
+    expect(helloResult.body).toMatchObject({
+      blobTransferMode: 'off',
+      protocolVersions: [1],
+      blobProtocol: 1,
+      capabilities: []
+    })
+    expect((await routeRequest(d, {
+      method: 'POST',
+      url: '/v2/blobs/batch-download',
+      body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good', items: [] }
+    })).status).toBe(404)
   })
 
   it('pair：正确配对码返回 token，错误码 401', async () => {
@@ -172,5 +189,72 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
       method: 'POST', url: '/attachments/chunk', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'bad', sha256: 'a'.repeat(64), offset: 0, length: 2 }
     })
     expect(denied.status).toBe(401)
+  })
+
+  it('v2 小附件批量下载在一个加密请求中返回多个文件', async () => {
+    const shaA = 'a'.repeat(64)
+    const shaB = 'b'.repeat(64)
+    const d = deps({
+      readAttachment: async (sha256) => ({
+        ok: true,
+        sha256,
+        name: sha256 === shaA ? '甲.txt' : '乙.txt',
+        data: Buffer.from(sha256 === shaA ? '甲' : '乙').toString('base64')
+      })
+    })
+    const result = await routeRequest(d, {
+      method: 'POST',
+      url: '/v2/blobs/batch-download',
+      body: {
+        deviceId: 'dev-a',
+        classId: 'cls_1',
+        token: 'good',
+        items: [
+          { sha256: shaA, ownerType: 'honor', ownerId: 'h1', name: '甲.txt' },
+          { sha256: shaB, ownerType: 'student', ownerId: 's1', name: '乙.txt' }
+        ]
+      }
+    })
+    expect(result.status).toBe(200)
+    expect(result.body.files).toHaveLength(2)
+    expect(Buffer.from(result.body.files[0].data, 'base64').toString('utf8')).toBe('甲')
+    expect(Buffer.from(result.body.files[1].data, 'base64').toString('utf8')).toBe('乙')
+  })
+
+  it('v2 小附件批量上传校验 SHA 后一次落档多个文件', async () => {
+    const bytesA = Buffer.from('a1')
+    const bytesB = Buffer.from('b2')
+    const shaA = createHash('sha256').update(bytesA).digest('hex')
+    const shaB = createHash('sha256').update(bytesB).digest('hex')
+    const writeBlobChunk = vi.fn(async () => ({ ok: true, committed: true }))
+    const registerBlobMetadata = vi.fn(async () => ({ ok: true }))
+    const d = deps({
+      getBlobState: () => null,
+      writeBlobChunk,
+      registerBlobMetadata
+    })
+    const result = await routeRequest(d, {
+      method: 'POST',
+      url: '/v2/blobs/batch-upload',
+      body: {
+        deviceId: 'dev-a',
+        classId: 'cls_1',
+        token: 'good',
+        items: [
+          {
+            sha256: shaA, bytes: 2, data: bytesA.toString('base64'),
+            fileId: 'a', ownerType: 'honor', ownerId: 'h1', name: '甲.txt'
+          },
+          {
+            sha256: shaB, bytes: 2, data: bytesB.toString('base64'),
+            fileId: 'b', ownerType: 'student', ownerId: 's1', name: '乙.txt'
+          }
+        ]
+      }
+    })
+    expect(result.status).toBe(200)
+    expect(result.body.uploaded).toHaveLength(2)
+    expect(writeBlobChunk).toHaveBeenCalledTimes(2)
+    expect(registerBlobMetadata).toHaveBeenCalledTimes(2)
   })
 })

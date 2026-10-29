@@ -141,4 +141,64 @@ describe('班委同步完整周期', () => {
       expect.objectContaining({ recordId: 'dl-2' })
     ], { reason: '附件同步', notifyAudit: false })
   })
+
+  it('多个小附件走单次批量下载和批量上传，避免逐文件握手', async () => {
+    const downloadShas = ['c'.repeat(64), 'd'.repeat(64)]
+    const uploadShas = ['e'.repeat(64), 'f'.repeat(64)]
+    const store = makeStore({
+      attachments: uploadShas.map((sha256, index) => ({
+        id: `up-${index + 1}`,
+        sha256,
+        ownerType: 'student',
+        ownerId: `s${index + 1}`,
+        name: `上传${index + 1}.txt`,
+        bytes: 4
+      }))
+    })
+    const deps = makeDeps({
+      listAttachments: vi.fn(async () => ({
+        ok: true,
+        body: {
+          entries: downloadShas.map((sha256, index) => ({
+            sha256,
+            bytes: 4,
+            name: `下载${index + 1}.txt`,
+            ownerRefs: [{ ownerType: 'honor', ownerId: `h${index + 1}` }]
+          })),
+          nextCursor: null
+        }
+      })),
+      downloadSmallBlobs: vi.fn(async ({ items }) => ({
+        ok: true,
+        files: items.map((item) => ({
+          sha256: item.sha256,
+          ok: true,
+          bytes: 4,
+          name: item.name,
+          storedName: `_blobs/${item.sha256}`,
+          references: [{
+            fileId: `dl-${item.sha256.slice(0, 4)}`,
+            ownerType: item.ownerType,
+            ownerId: item.ownerId
+          }]
+        }))
+      })),
+      uploadSmallBlobs: vi.fn(async ({ items }) => ({
+        ok: true,
+        uploaded: items.map((item) => ({ sha256: item.sha256, bytes: item.bytes })),
+        failed: []
+      }))
+    })
+    const result = await runCadreSyncCycle({
+      store,
+      deviceId: 'local',
+      isMonitor: false,
+      deps
+    })
+    expect(result).toMatchObject({ ok: true, downloaded: 2, uploaded: 2, failed: 0 })
+    expect(deps.downloadSmallBlobs).toHaveBeenCalledTimes(1)
+    expect(deps.uploadSmallBlobs).toHaveBeenCalledTimes(1)
+    expect(deps.downloadBlob).not.toHaveBeenCalled()
+    expect(deps.uploadBlob).not.toHaveBeenCalled()
+  })
 })

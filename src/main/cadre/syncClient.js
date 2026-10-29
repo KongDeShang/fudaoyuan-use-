@@ -383,8 +383,19 @@ function getAttachmentChunk(options) {
   return requestJson({ ...options, pathname: '/attachments/chunk' })
 }
 
+/** @param {any} options */
+function downloadSmallBlobs(options) {
+  return requestJson({ ...options, pathname: '/v2/blobs/batch-download' })
+}
+
+/** @param {any} options */
+function uploadSmallBlobs(options) {
+  return requestJson({ ...options, pathname: '/v2/blobs/batch-upload' })
+}
+
 module.exports = {
   requestJson, pairWith, hello, pushTo, pullFrom,
   listAttachments, getAttachment, statAttachment, getAttachmentChunk,
-  getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk, forgetSessionKey
+  getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk,
+  downloadSmallBlobs, uploadSmallBlobs, forgetSessionKey
 }
