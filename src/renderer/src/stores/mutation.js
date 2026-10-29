@@ -922,8 +922,83 @@ export function createMutationService(options) {
     for (const change of /** @type {ChangeEntry[]} */ (state.changes)) {
       if (change && ids.has(String(change.operationId))) change.syncStatus = 'synced'
     }
-    if (count) notifySyncDirty()
+    if (count) {
+      pruneSyncState()
+      notifySyncDirty()
+    }
     return { ok: count > 0, count }
+  }
+
+  /**
+   * G-3：给同步流水与撤销台账设上界，避免连续编辑后体积无限制增长。
+   * 未同步的 pending 项永不裁剪；已同步的 changes 按 [collection, recordId] 保留最近 N 条；
+   * 已确认的 outbox 只保留窗口内最近 M 条；批次只保留窗口内最近 K 条。
+   *
+   * @param {{
+   *   maxChangesPerRecord?:number,
+   *   maxOutboxSynced?:number,
+   *   maxBatches?:number,
+   *   maxAgeDays?:number,
+   *   nowIso?:string
+   * }} [options]
+   */
+  function pruneSyncState(options = {}) {
+    const state = syncState()
+    const nowMs = Date.parse(String(options.nowIso || nowIso()))
+    const cutoff = nowMs - Math.max(1, Number(options.maxAgeDays) || 30) * 24 * 60 * 60 * 1000
+    const maxChanges = Math.max(1, Number(options.maxChangesPerRecord) || 30)
+    const maxOutbox = Math.max(1, Number(options.maxOutboxSynced) || 500)
+    const maxBatches = Math.max(1, Number(options.maxBatches) || 50)
+
+    const before = {
+      changes: state.changes.length,
+      outbox: state.outbox.length,
+      batches: state.batches.length
+    }
+
+    // 已确认的 outbox 保留最近 maxOutbox 条；pending 一律保留。
+    const pendingOutbox = state.outbox.filter(item => item && item.status !== 'synced')
+    const syncedOutbox = state.outbox
+      .filter(item => item && item.status === 'synced')
+      .filter(item => Date.parse(String(item.syncedAt || item.enqueuedAt || '')) >= cutoff)
+      .slice(-Math.max(0, maxOutbox - pendingOutbox.length))
+    state.outbox = [...pendingOutbox, ...syncedOutbox]
+
+    // 未同步 changes 绝不裁剪；已同步 changes 按记录保留最近 maxChanges 条。
+    const pendingChanges = state.changes.filter(item => item && item.syncStatus !== 'synced')
+    const syncedByKey = new Map()
+    for (const change of state.changes) {
+      if (!change || change.syncStatus === 'pending') continue
+      const key = `${change.collection}/${change.recordId}`
+      const list = syncedByKey.get(key) || []
+      list.push(change)
+      syncedByKey.set(key, list)
+    }
+    const keptSynced = []
+    for (const list of syncedByKey.values()) {
+      keptSynced.push(...list
+        .sort((a, b) => Number(b.sequence || 0) - Number(a.sequence || 0))
+        .slice(0, maxChanges))
+    }
+    keptSynced.sort((a, b) => Number(a.sequence || 0) - Number(b.sequence || 0))
+    state.changes = [...pendingChanges, ...keptSynced]
+
+    state.batches = state.batches
+      .filter(batch => batch && Date.parse(String(batch.timestamp || '')) >= cutoff)
+      .slice(-maxBatches)
+
+    const after = {
+      changes: state.changes.length,
+      outbox: state.outbox.length,
+      batches: state.batches.length
+    }
+    const removed = {
+      changes: before.changes - after.changes,
+      outbox: before.outbox - after.outbox,
+      batches: before.batches - after.batches
+    }
+    if (removed.changes || removed.outbox || removed.batches) notifySyncDirty()
+    return { ok: true, before, after, removed }
   }
 
   return {
@@ -938,7 +1013,8 @@ export function createMutationService(options) {
     outbox: () => clone(syncState().outbox || []),
     syncState: () => clone(syncState()),
     batches: () => clone(syncState().batches || []),
-    markOutboxSynced
+    markOutboxSynced,
+    pruneSyncState
   }
 }
 
