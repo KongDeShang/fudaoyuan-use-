@@ -1,4 +1,4 @@
-﻿/* ==================================================
+/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -154,33 +154,13 @@
         </el-button>
       </section>
 
-      <section v-if="conflictsOpen.length" class="collab__attention">
-        <header class="collab__section-head">
-          <div>
-            <span class="collab__section-kicker">需要处理</span>
-            <h3>有出入的记录 <span>{{ conflictsOpen.length }}</span></h3>
-            <p>两台设备修改了同一个字段。班长确认后，处理结果会再次留痕。</p>
-          </div>
-          <el-icon class="collab__attention-icon"><WarningFilled /></el-icon>
-        </header>
-        <!-- R2-1：有出入的记录台账——每条显示双方值，班长定夺（本机/对方/手动合并）。 -->
-        <div v-for="conflict in conflictsOpen" :key="conflict.id" class="collab__conflict">
-          <div class="collab__conflict-head">
-            <span class="collab__row-name">{{ collectionLabel(conflict.collection) }} · {{ conflict.recordId }}</span>
-            <el-tag size="small" effect="plain" type="warning">{{ conflict.field || '整条记录' }}</el-tag>
-          </div>
-          <div class="collab__conflict-vals">
-            <span class="collab__conflict-side"><small>本机</small><b>{{ valueText(conflict.local, conflict.field) }}</b></span>
-            <span class="collab__conflict-side"><small>对方</small><b>{{ valueText(conflict.remote, conflict.field) }}</b></span>
-          </div>
-          <div class="collab__conflict-actions">
-            <el-button size="small" type="primary" plain @click="resolveConflict(conflict, 'local')">保留本机</el-button>
-            <el-button size="small" type="primary" plain @click="resolveConflict(conflict, 'remote')">保留对方</el-button>
-            <el-button size="small" @click="resolveConflict(conflict, 'merge')">手动合并</el-button>
-          </div>
-        </div>
-        <p class="collab__manual-hint">保留对方会把这台电脑上的该字段改成对方的值并留痕；手动合并请先在对应页面改好，再回来点「手动合并」记录处理。</p>
-      </section>
+      <!-- R2-1：有出入的记录台账（B-3 拆进 CollabConflictLedger，处理逻辑仍在本页 resolveConflict） -->
+      <CollabConflictLedger
+        :conflicts="conflictsOpen"
+        :collection-label="collectionLabel"
+        :value-text="valueText"
+        @resolve="resolveConflict"
+      />
 
       <div class="collab__workspace">
         <section class="collab__panel collab__devices">
@@ -373,6 +353,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { useTierStore } from '../../features/tierStore'
 import { useCadreWorkspace } from './cadreWorkspace'
+import CollabConflictLedger from './CollabConflictLedger.vue'
 import { useCadreIdentity } from './cadreIdentity'
 import { ensureSyncIncoming } from './syncIncomingService'
 import { updateSyncSignal } from './syncStatusSignal'
