@@ -121,8 +121,9 @@ test('班委端可以在班内协作页维护成员并打开交接导出', async
     // C-6：成员维护在「班内协作」页；交接导出为页内图标入口。
     await page.getByRole('link', { name: '班内协作' }).click()
     await expect(page.locator('.collab')).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: '添加班委成员' }).click()
     await page.getByPlaceholder('成员姓名').fill('张同学')
-    await page.getByRole('button', { name: '添加成员' }).click()
+    await page.getByRole('button', { name: '保存成员' }).click()
     await expect(page.getByText('张同学').first()).toBeVisible()
 
     await page.locator('button[aria-label="交接导出"]').click()

@@ -6,22 +6,27 @@
 
 <template>
   <div class="collab">
-    <div class="collab__head">
-      <div>
+    <header class="collab__head">
+      <div class="collab__heading">
+        <p class="collab__eyebrow">班内协作 · 局域网同步</p>
         <h2 class="collab__title">班内协作</h2>
-        <p class="collab__sub">同一班级的电脑之间互相同步记录；数字有出处，谁改的看得见。</p>
+        <p class="collab__sub">让班级记录在不同电脑间保持一致，每次同步都有记录、可追溯。</p>
       </div>
       <div class="collab__icons">
-        <el-button circle :aria-label="'怎么用'" :title="'怎么用'" @click="helpOpen = true">
-          <el-icon><QuestionFilled /></el-icon>
+        <el-button :aria-label="'怎么用'" @click="helpOpen = true">
+          <el-icon><QuestionFilled /></el-icon>怎么用
         </el-button>
-        <el-button circle :aria-label="'交接导出'" :title="'交接导出'" @click="router.push('/cadre-export')">
-          <el-icon><Upload /></el-icon>
+        <el-button :aria-label="'交接导出'" @click="router.push('/cadre-export')">
+          <el-icon><Upload /></el-icon>交接导出
         </el-button>
       </div>
-    </div>
+    </header>
 
-    <div v-if="!hasWorkspace" class="collab__empty">请先创建班级工作区，再使用班内协作。</div>
+    <section v-if="!hasWorkspace" class="collab__empty">
+      <span class="collab__empty-icon"><el-icon><Monitor /></el-icon></span>
+      <h3>先绑定班级</h3>
+      <p>班内协作依附于单班工作区。创建班级后，再连接同一班级的其他电脑。</p>
+    </section>
 
     <template v-else>
       <el-alert
@@ -34,79 +39,124 @@
         class="collab__alert"
       />
 
-      <section class="collab__status">
-        <div class="collab__who">
-          <span class="collab__name">{{ workspace.name }}</span>
-          <el-tag :type="isMonitor ? 'primary' : 'info'" effect="plain" size="small">
-            {{ isMonitor ? '我是班长' : '我是班委' }}
-          </el-tag>
-        </div>
-        <p v-if="localAddress" class="collab__addr">
-          本机地址（同一 WiFi 下）：{{ localAddress }}<template v-if="localPort"> · 端口 {{ localPort }}</template>
-        </p>
-        <div class="collab__chips">
-          <span class="collab__chip" :class="{ 'is-busy': pendingCount > 0 }">
-            {{ pendingCount > 0 ? `${pendingCount} 条待同步` : '已同步' }}
+      <section class="collab__console" :class="syncTone" aria-live="polite">
+        <div class="collab__console-status">
+          <span class="collab__signal">
+            <el-icon v-if="syncing" class="is-spinning"><Refresh /></el-icon>
+            <el-icon v-else-if="conflictCount"><WarningFilled /></el-icon>
+            <el-icon v-else-if="deviceRows.length"><CircleCheck /></el-icon>
+            <el-icon v-else><Connection /></el-icon>
           </span>
-          <span v-if="conflictCount" class="collab__chip is-warn">{{ conflictCount }} 处待处理</span>
-          <span v-if="sessionCount" class="collab__chip">{{ sessionCount }} 台设备已连接</span>
+          <span class="collab__console-copy">
+            <span class="collab__console-kicker">
+              {{ workspace.name }}
+              <span class="collab__role">{{ isMonitor ? '班长电脑' : '班委设备' }}</span>
+            </span>
+            <strong>{{ syncHeadline }}</strong>
+            <small>{{ syncSummary }}</small>
+          </span>
         </div>
-        <!-- R2-6：附件同步进度 -->
-        <div v-if="attachmentProgress" class="collab__att-progress" aria-live="polite">
+
+        <div class="collab__console-actions">
+          <el-button type="primary" size="large" :loading="syncing" @click="syncNow()">
+            <el-icon><Refresh /></el-icon>一键同步
+          </el-button>
+          <el-button size="large" :loading="discovering" @click="discover()">
+            <el-icon><Search /></el-icon>查找设备
+          </el-button>
+          <el-button v-if="isMonitor" size="large" :loading="joining" @click="openJoinCode">
+            <el-icon><Plus /></el-icon>邀请班委
+          </el-button>
+        </div>
+
+        <div class="collab__console-meta">
+          <span>
+            <i class="collab__status-dot" :class="{ 'is-online': status && status.running }"></i>
+            {{ status && status.running ? '本机同步服务已开启' : '本机同步服务未启动' }}
+          </span>
+          <button
+            v-if="localAddress"
+            type="button"
+            class="collab__address"
+            title="复制本机地址"
+            @click="copyText(localAddress + (localPort ? ':' + localPort : ''), '本机地址已复制')"
+          >
+            本机地址（同一 WiFi 下）：{{ localAddress }}<template v-if="localPort"> · 端口 {{ localPort }}</template>
+            <el-icon><CopyDocument /></el-icon>
+          </button>
+          <span>{{ latestSyncText }}</span>
+        </div>
+
+        <div v-if="attachmentProgress" class="collab__att-progress">
           <span class="collab__att-name">附件：{{ attachmentProgress.name || '…' }}（{{ attachmentProgress.done }}/{{ attachmentProgress.total }}）</span>
-          <el-progress :percentage="attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0" :stroke-width="8" :show-text="false" aria-label="附件同步进度" />
+          <el-progress :percentage="attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0" :stroke-width="6" :show-text="false" aria-label="附件同步进度" />
         </div>
-        <div class="collab__actions">
-          <el-button type="primary" :loading="syncing" @click="syncNow()">一键同步</el-button>
-          <el-button v-if="isMonitor" :loading="joining" @click="openJoinCode">生成 6 位加入码</el-button>
-          <el-button :loading="discovering" @click="discover()">找到同班电脑</el-button>
-          <el-button @click="selfCheck()">连接自检</el-button>
-        </div>
-        <p v-if="joinCode" class="collab__code">
-          把加入码告诉班委：<b>{{ joinCode }}</b>（一次有效，加入后作废）
-        </p>
       </section>
 
-      <!-- C-11：空态分角色三步指引 -->
-      <section v-if="!sessionCount && !peers.length && !pendingCount" class="collab__guide">
-        <h3>{{ isMonitor ? '班长这样开始' : '班委这样开始' }}</h3>
-        <ol>
+      <section class="collab__metrics" aria-label="同步概况">
+        <article>
+          <span>待发送</span>
+          <strong>{{ pendingCount }}</strong>
+          <small>条本机改动</small>
+        </article>
+        <article>
+          <span>已配对设备</span>
+          <strong>{{ sessionCount }}</strong>
+          <small>{{ sessionCount ? '可以发起同步' : '等待另一台电脑' }}</small>
+        </article>
+        <article :class="{ 'is-warning': conflictCount > 0 }">
+          <span>待处理出入</span>
+          <strong>{{ conflictCount }}</strong>
+          <small>{{ conflictCount ? '需要班长确认' : '没有记录出入' }}</small>
+        </article>
+      </section>
+
+      <section v-if="!deviceRows.length" class="collab__onboarding">
+        <div class="collab__onboarding-intro">
+          <span class="collab__section-kicker">第一次连接</span>
+          <h3>{{ isMonitor ? '班长这样开始' : '班委这样开始' }}</h3>
+          <p>两台电脑接入同一个可信 WiFi 后，建立一次设备配对，后续同步无需重复输入。</p>
+        </div>
+        <ol class="collab__steps">
           <template v-if="isMonitor">
-            <li>保持两台电脑连同一个 WiFi；</li>
-            <li>点「生成 6 位加入码」，把码告诉班委；</li>
-            <li>班委加入后，双方点「一键同步」。</li>
+            <li><b>01</b><span><strong>邀请班委</strong><small>生成一次性 6 位加入码</small></span></li>
+            <li><b>02</b><span><strong>等待连接</strong><small>班委在另一台电脑输入加入码</small></span></li>
+            <li><b>03</b><span><strong>开始同步</strong><small>连接建立后一键对齐本班记录</small></span></li>
           </template>
           <template v-else>
-            <li>点「找到同班电脑」，选中班长那台；</li>
-            <li>输入班长给的 6 位加入码；</li>
-            <li>加入成功后会自动同步，之后点「一键同步」即可。</li>
+            <li><b>01</b><span><strong>找到设备</strong><small>查找同一 WiFi 下的班长电脑</small></span></li>
+            <li><b>02</b><span><strong>输入加入码</strong><small>使用班长提供的一次性加入码</small></span></li>
+            <li><b>03</b><span><strong>自动对齐</strong><small>加入成功后拉取本班最新记录</small></span></li>
           </template>
         </ol>
-        <p class="collab__guide-note">找不到对方？点「连接自检」看卡在哪一步。</p>
+        <el-button v-if="isMonitor" type="primary" :loading="joining" @click="openJoinCode">
+          生成 6 位加入码
+          <el-icon><ArrowRight /></el-icon>
+        </el-button>
+        <el-button v-else type="primary" :loading="discovering" @click="discover()">
+          找到同班电脑
+          <el-icon><ArrowRight /></el-icon>
+        </el-button>
       </section>
 
-      <section v-if="peers.length" class="collab__section">
-        <h3>找到的同班电脑</h3>
-        <div v-for="peer in peers" :key="peer.deviceId" class="collab__row">
-          <span class="collab__row-name">{{ peer.name || peer.deviceId }}</span>
-          <el-tag v-if="peer.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
-          <span class="collab__row-addr">{{ peer.address }}:{{ peer.port }}</span>
-          <el-tag type="success" effect="plain" size="small">已上线</el-tag>
-          <el-button link type="primary" size="small" @click="syncNow({ host: peer.address, port: peer.port, deviceId: peer.deviceId })">一键同步</el-button>
-        </div>
-      </section>
-
-      <section v-if="conflictsOpen.length" class="collab__section">
-        <h3>有出入的记录（{{ conflictsOpen.length }}）</h3>
+      <section v-if="conflictsOpen.length" class="collab__attention">
+        <header class="collab__section-head">
+          <div>
+            <span class="collab__section-kicker">需要处理</span>
+            <h3>有出入的记录 <span>{{ conflictsOpen.length }}</span></h3>
+            <p>两台设备修改了同一个字段。班长确认后，处理结果会再次留痕。</p>
+          </div>
+          <el-icon class="collab__attention-icon"><WarningFilled /></el-icon>
+        </header>
         <!-- R2-1：有出入的记录台账——每条显示双方值，班长定夺（本机/对方/手动合并）。 -->
         <div v-for="conflict in conflictsOpen" :key="conflict.id" class="collab__conflict">
           <div class="collab__conflict-head">
-            <span class="collab__row-name">{{ conflict.collection }} / {{ conflict.recordId }}</span>
+            <span class="collab__row-name">{{ collectionLabel(conflict.collection) }} · {{ conflict.recordId }}</span>
             <el-tag size="small" effect="plain" type="warning">{{ conflict.field || '整条记录' }}</el-tag>
           </div>
           <div class="collab__conflict-vals">
-            <span class="collab__conflict-side">本机：<b>{{ valueText(conflict.local, conflict.field) }}</b></span>
-            <span class="collab__conflict-side">对方：<b>{{ valueText(conflict.remote, conflict.field) }}</b></span>
+            <span class="collab__conflict-side"><small>本机</small><b>{{ valueText(conflict.local, conflict.field) }}</b></span>
+            <span class="collab__conflict-side"><small>对方</small><b>{{ valueText(conflict.remote, conflict.field) }}</b></span>
           </div>
           <div class="collab__conflict-actions">
             <el-button size="small" type="primary" plain @click="resolveConflict(conflict, 'local')">保留本机</el-button>
@@ -117,66 +167,152 @@
         <p class="collab__manual-hint">保留对方会把这台电脑上的该字段改成对方的值并留痕；手动合并请先在对应页面改好，再回来点「手动合并」记录处理。</p>
       </section>
 
-      <section v-if="sessions.length" class="collab__section">
-        <h3>已连接的设备</h3>
-        <div v-for="session in sessions" :key="session.deviceId" class="collab__row">
-          <span class="collab__row-name">{{ session.name || session.deviceId }}</span>
-          <el-tag v-if="session.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
-          <el-tag :type="session.revokedAt ? 'info' : 'success'" effect="plain" size="small">
-            {{ session.revokedAt ? '已移除' : '已连接' }}
-          </el-tag>
-          <span class="collab__row-time">{{ recentSyncText(session.deviceId) }}</span>
-          <el-button v-if="!session.revokedAt" link type="danger" size="small" @click="revokeSession(session)">移除这台设备</el-button>
-        </div>
-      </section>
+      <div class="collab__workspace">
+        <section class="collab__panel collab__devices">
+          <header class="collab__section-head">
+            <div>
+              <span class="collab__section-kicker">设备网络</span>
+              <h3>已连接的设备</h3>
+              <p>已配对设备会保留在列表中；发现设备后可立即发起同步。</p>
+            </div>
+            <el-button size="small" :loading="discovering" @click="discover()">
+              <el-icon><Search /></el-icon>刷新
+            </el-button>
+          </header>
 
-      <section class="collab__section">
-        <h3 class="collab__members-head">
-          班委成员
-          <el-button circle size="small" aria-label="添加班委成员" title="添加班委成员" @click="openMemberDialog()">
-            <el-icon><Plus /></el-icon>
-          </el-button>
-        </h3>
-        <!-- Q-9：成员以胶囊展示，点胶囊即可编辑；添加后长期保留（固定班子）。 -->
-        <div v-if="activeMembers.length" class="collab__member-chips">
-          <el-tag
-            v-for="member in activeMembers"
-            :key="member.id"
-            v-activate
-            class="collab__member-chip"
-            effect="plain"
-            round
-            @click="openMemberDialog(member)"
-          >
-            {{ member.name }}<span v-if="member.position"> · {{ member.position }}</span>
-          </el-tag>
-        </div>
-        <p v-else class="collab__manual-hint">还没有班委成员，点右上角「+」添加，添加后长期保留。</p>
-        <div v-if="leftMembers.length" class="collab__member-left">
-          已离任：{{ leftMembers.map(m => m.name).join('、') }}
-        </div>
-      </section>
+          <div v-if="deviceRows.length" class="collab__device-list">
+            <article v-for="device in deviceRows" :key="device.deviceId" class="collab__device">
+              <span class="collab__device-avatar">
+                <el-icon><Monitor /></el-icon>
+              </span>
+              <span class="collab__device-copy">
+                <span class="collab__device-name">
+                  {{ device.name || device.deviceId }}
+                  <el-tag v-if="device.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
+                </span>
+                <small>
+                  {{ device.online ? (device.address ? `${device.address}:${device.port}` : '当前在线') : recentSyncText(device.deviceId) }}
+                </small>
+              </span>
+              <span class="collab__device-state" :class="{ 'is-online': device.online }">
+                {{ device.online ? '当前在线' : '等待上线' }}
+              </span>
+              <el-button
+                v-if="device.paired && device.online"
+                size="small"
+                type="primary"
+                plain
+                @click="syncNow({ host: device.address, port: device.port, deviceId: device.deviceId })"
+              >
+                同步
+              </el-button>
+              <el-button v-else-if="!device.paired && device.online" size="small" disabled>待配对</el-button>
+              <el-button v-else link type="danger" size="small" @click="revokeSession(device)">移除</el-button>
+            </article>
+          </div>
+          <div v-else class="collab__mini-empty">
+            <span><el-icon><Connection /></el-icon></span>
+            <strong>还没有连接设备</strong>
+            <p>确保另一台电脑已打开班干部工作平台，并连接同一个 WiFi。</p>
+            <el-button size="small" :loading="discovering" @click="discover()">查找同班电脑</el-button>
+          </div>
+        </section>
 
-      <section class="collab__section">
-        <h3>手动连接</h3>
-        <p class="collab__manual-hint">找不到对方时：把班长电脑上显示的「本机地址」填进来（例如 192.168.1.9），再输加入码。</p>
-        <div class="collab__manual-row">
-          <el-input v-model="manualHost" placeholder="班长电脑的本机地址，如 192.168.1.9" style="width: 280px" />
-          <el-input v-model="joinCode" placeholder="6 位加入码" maxlength="6" style="width: 140px" />
-          <el-button :loading="joining" :disabled="!manualHost.trim() || !joinCode.trim()" @click="joinManual">加入</el-button>
-        </div>
-      </section>
+        <section class="collab__panel collab__members">
+          <header class="collab__section-head">
+            <div>
+              <span class="collab__section-kicker">固定班子</span>
+              <h3>班委成员</h3>
+              <p>成员用于记录联系人，不会限制业务数据权限。</p>
+            </div>
+            <el-button size="small" aria-label="添加班委成员" @click="openMemberDialog()">
+              <el-icon><Plus /></el-icon>添加成员
+            </el-button>
+          </header>
 
-      <section v-if="selfCheckResult.length" class="collab__section">
-        <h3>连接自检</h3>
-        <ul class="collab__check">
-          <li v-for="(line, i) in selfCheckResult" :key="i">{{ line }}</li>
-        </ul>
-      </section>
+          <div v-if="activeMembers.length" class="collab__member-list">
+            <button
+              v-for="member in activeMembers"
+              :key="member.id"
+              type="button"
+              class="collab__member"
+              @click="openMemberDialog(member)"
+            >
+              <span class="collab__member-avatar">{{ memberInitial(member.name) }}</span>
+              <span>
+                <strong>{{ member.name }}</strong>
+                <small>{{ member.position || '班委成员' }}</small>
+              </span>
+              <el-icon><ArrowRight /></el-icon>
+            </button>
+          </div>
+          <button v-else type="button" class="collab__member-empty" @click="openMemberDialog()">
+            <span><el-icon><Plus /></el-icon></span>
+            <strong>添加第一位班委</strong>
+            <small>固定成员会长期保留，可随时编辑或标记离任。</small>
+          </button>
+          <p v-if="leftMembers.length" class="collab__member-left">
+            已离任：{{ leftMembers.map(m => m.name).join('、') }}
+          </p>
+        </section>
+      </div>
+
+      <details class="collab__advanced">
+        <summary>
+          <span><el-icon><SetUp /></el-icon>连接与诊断</span>
+          <small>自动发现失败时，可手动输入地址或运行连接自检</small>
+          <el-icon class="collab__advanced-arrow"><ArrowRight /></el-icon>
+        </summary>
+        <div class="collab__advanced-body">
+          <section v-if="!isMonitor">
+            <h4>手动连接班长电脑</h4>
+            <p>输入班长电脑显示的「本机地址」和 6 位加入码。</p>
+            <div class="collab__manual-row">
+              <el-input v-model="manualHost" placeholder="班长电脑的本机地址，如 192.168.1.9" />
+              <el-input v-model="joinCode" placeholder="6 位加入码" maxlength="6" />
+              <el-button :loading="joining" :disabled="!manualHost.trim() || !joinCode.trim()" @click="joinManual">加入</el-button>
+            </div>
+          </section>
+          <section>
+            <h4>连接自检</h4>
+            <p>本机服务、网络地址和班级状态逐项检查，并给出下一步。</p>
+            <el-button :loading="checking" @click="selfCheck">
+              <el-icon><SetUp /></el-icon>运行连接自检
+            </el-button>
+          </section>
+        </div>
+      </details>
     </template>
 
+    <el-dialog v-model="joinCodeOpen" title="邀请班委加入" width="420px">
+      <div class="collab__code-panel">
+        <span>一次性加入码</span>
+        <strong>{{ joinCode || '------' }}</strong>
+        <p>请让班委在「连接与诊断」中输入班长电脑地址和这组数字。加入成功后，这组码立即失效。</p>
+      </div>
+      <template #footer>
+        <el-button @click="joinCodeOpen = false">关闭</el-button>
+        <el-button type="primary" :disabled="!joinCode" @click="copyText(joinCode, '加入码已复制')">
+          <el-icon><CopyDocument /></el-icon>复制加入码
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="diagnosticOpen" title="连接自检" width="480px">
+      <ul class="collab__diagnostic-list">
+        <li v-for="(line, i) in selfCheckResult" :key="i">
+          <el-icon><InfoFilled /></el-icon>
+          <span>{{ line }}</span>
+        </li>
+      </ul>
+      <template #footer>
+        <el-button @click="diagnosticOpen = false">关闭</el-button>
+        <el-button type="primary" :loading="checking" @click="selfCheck">重新检查</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="memberDialogOpen" :title="memberEditingId ? '编辑班委成员' : '添加班委成员'" width="420px">
-      <el-form label-width="64px">
+      <el-form label-position="top">
         <el-form-item label="姓名">
           <el-input v-model="memberForm.name" maxlength="20" placeholder="成员姓名" />
         </el-form-item>
@@ -189,7 +325,7 @@
       </el-form>
       <template #footer>
         <el-button @click="memberDialogOpen = false">取消</el-button>
-        <el-button type="primary" @click="saveMember">保存</el-button>
+        <el-button type="primary" @click="saveMember">保存成员</el-button>
       </template>
     </el-dialog>
 
@@ -214,7 +350,10 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import {
+  ArrowRight, CircleCheck, Connection, CopyDocument, InfoFilled,
+  Monitor, Plus, QuestionFilled, Refresh, Search, SetUp, Upload, WarningFilled
+} from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { useTierStore } from '../../features/tierStore'
@@ -251,6 +390,9 @@ const localAddress = ref('')
 const localPort = ref('')
 const selfCheckResult = ref([])
 const helpOpen = ref(false)
+const joinCodeOpen = ref(false)
+const diagnosticOpen = ref(false)
+const checking = ref(false)
 // R2-6：附件同步进度（同步期间显示，完成置空）。
 const attachmentProgress = ref(null)
 
@@ -264,6 +406,86 @@ const sessions = computed(() => (status.value && Array.isArray(status.value.sess
 const sessionCount = computed(() => sessions.value.filter((/** @type {any} */ s) => !s.revokedAt).length)
 const conflictCount = computed(() => (status.value && Array.isArray(status.value.conflicts)) ? status.value.conflicts.filter((/** @type {any} */ c) => c.status === 'open').length : 0)
 const conflictsOpen = computed(() => (status.value && Array.isArray(status.value.conflicts)) ? status.value.conflicts.filter((/** @type {any} */ c) => c.status === 'open') : [])
+const activeSessions = computed(() => sessions.value.filter((/** @type {any} */ item) => !item.revokedAt))
+const deviceRows = computed(() => {
+  /** @type {Map<string, any>} */
+  const rows = new Map()
+  for (const session of activeSessions.value) {
+    rows.set(String(session.deviceId), {
+      ...session,
+      paired: true,
+      online: false,
+      address: '',
+      port: 0
+    })
+  }
+  for (const peer of peers.value) {
+    const id = String(peer.deviceId || '')
+    if (!id) continue
+    const previous = rows.get(id)
+    rows.set(id, {
+      ...(previous || {}),
+      ...peer,
+      paired: Boolean(previous),
+      online: true
+    })
+  }
+  return [...rows.values()]
+})
+const latestSyncText = computed(() => {
+  const times = Object.values(status.value?.cursors || {})
+    .map((cursor) => cursor && cursor.syncedAt)
+    .filter(Boolean)
+    .sort()
+  if (!times.length) return '尚未完成首次同步'
+  return recentSyncTextByTime(String(times[times.length - 1]))
+})
+const syncHeadline = computed(() => {
+  if (syncing.value) return '正在对齐本班数据'
+  if (conflictCount.value) return '有记录需要确认'
+  if (pendingCount.value) return `${pendingCount.value} 条改动等待同步`
+  if (!deviceRows.value.length) return '等待另一台班委电脑'
+  return '本班数据已对齐'
+})
+const syncSummary = computed(() => {
+  if (conflictCount.value) return `先处理 ${conflictCount.value} 处字段出入，再继续同步。`
+  if (pendingCount.value) return '连接可用后，本机改动会按操作日志发送给班长节点。'
+  if (!deviceRows.value.length) return '先连接同一 WiFi 下的设备；完成配对后即可开始同步。'
+  return '当前没有待发送记录，也没有未处理冲突。'
+})
+const syncTone = computed(() => ({
+  'is-syncing': syncing.value,
+  'is-warning': !syncing.value && conflictCount.value > 0,
+  'is-idle': !syncing.value && !conflictCount.value && !deviceRows.value.length,
+  'is-ready': !syncing.value && !conflictCount.value && deviceRows.value.length > 0
+}))
+
+const COLLECTION_LABELS = /** @type {Record<string,string>} */ ({
+  students: '学生档案',
+  talks: '谈心谈话',
+  attendance: '考勤管理',
+  dorm: '宿舍管理',
+  leave: '假期动向',
+  pcontact: '家长联系',
+  stay: '校外住宿',
+  discipline: '记过处分',
+  focus: '重点学生',
+  psych: '心理摸排',
+  warnhelp: '学业预警',
+  scores: '成绩管理',
+  finance: '家庭困难',
+  honor: '评优榜样',
+  comp: '科创竞赛',
+  org: '班团组织',
+  party: '党建工作',
+  meeting: '主题班会',
+  safety: '安全事件'
+})
+
+/** @param {string} collection */
+function collectionLabel(collection) {
+  return COLLECTION_LABELS[String(collection || '')] || String(collection || '记录')
+}
 
 /** R2-1：把冲突快照的某个字段显示成人话（整条冲突显示摘要）。 */
 function valueText(snapshot, field) {
@@ -313,9 +535,30 @@ async function resolveConflict(conflict, resolution) {
 function recentSyncText(deviceIdValue) {
   const cur = status.value && status.value.cursors && status.value.cursors[deviceIdValue]
   if (!cur || !cur.syncedAt) return '还没有同步过'
-  const d = new Date(cur.syncedAt)
+  return recentSyncTextByTime(String(cur.syncedAt))
+}
+
+/** @param {string} value */
+function recentSyncTextByTime(value) {
+  const d = new Date(value)
   const pad = (/** @type {number} */ n) => String(n).padStart(2, '0')
   return `最近同步 ${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** @param {string} text @param {string} successMessage */
+async function copyText(text, successMessage) {
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(successMessage)
+  } catch (_) {
+    ElMessage.warning('复制失败，请手动选择文本')
+  }
+}
+
+/** @param {string} value */
+function memberInitial(value) {
+  return String(value || '班').trim().slice(0, 1) || '班'
 }
 
 async function refreshStatus() {
@@ -487,7 +730,12 @@ async function openJoinCode() {
     return
   }
   const result = await cadreSyncGeneratePairCode({ ttlMs: 5 * 60 * 1000 })
-  if (result.ok) joinCode.value = result.code
+  if (!result.ok) {
+    ElMessage.warning(result.reason || '生成加入码失败')
+    return
+  }
+  joinCode.value = result.code
+  joinCodeOpen.value = true
 }
 
 async function discover(quiet = false) {
@@ -495,7 +743,10 @@ async function discover(quiet = false) {
   try {
     const result = await cadreSyncDiscover({ httpPort: localPort.value })
     peers.value = result.ok ? (result.peers || []) : []
-    if (!quiet) ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
+    if (!quiet) {
+      if (peers.value.length) ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
+      else ElMessage.info('暂时没有发现同班电脑，可展开「连接与诊断」手动连接')
+    }
   } finally {
     discovering.value = false
   }
@@ -544,24 +795,34 @@ async function joinManual() {
 
 /** C-11：连接自检——逐项输出，失败给下一步。 */
 async function selfCheck() {
-  const lines = []
-  const st = await cadreSyncStatus()
-  const running = !!(st.ok && st.status && st.status.running)
-  lines.push(running ? '① 本机协作服务：已开启' : '① 本机协作服务没开启——请退出应用重开一次')
-  const addr = await cadreSyncLocalAddress()
-  if (addr.ok && addr.address) {
-    localAddress.value = String(addr.address)
-    lines.push(`② 本机地址：${localAddress.value}（同一 WiFi 下的其他电脑用它找到你）`)
-  } else {
-    lines.push('② 没取到本机地址——请确认电脑连上了 WiFi')
+  if (checking.value) return
+  checking.value = true
+  diagnosticOpen.value = true
+  selfCheckResult.value = []
+  try {
+    const lines = []
+    const st = await cadreSyncStatus()
+    const running = !!(st.ok && st.status && st.status.running)
+    lines.push(running ? '① 本机协作服务：已开启' : '① 本机协作服务没开启——请退出应用重开一次')
+    const addr = await cadreSyncLocalAddress()
+    if (addr.ok && addr.address) {
+      localAddress.value = String(addr.address)
+      lines.push(`② 本机地址：${localAddress.value}（同一 WiFi 下的其他电脑用它找到你）`)
+    } else {
+      lines.push('② 没取到本机地址——请确认电脑连上了 WiFi')
+    }
+    if (isDemoWorkspace.value) {
+      lines.push('③ 本班包含演示数据——协作暂不可用；要正式使用，请清除演示数据或录入真实名单')
+    } else {
+      lines.push('③ 本班数据：正式数据，可以参与协作')
+    }
+    lines.push('④ 两台电脑需连同一个 WiFi；还连不上，检查路由器是否开启了「访客网络/设备隔离」')
+    selfCheckResult.value = lines
+  } catch (error) {
+    selfCheckResult.value = [`连接自检没有完成：${error && error.message ? error.message : String(error)}`]
+  } finally {
+    checking.value = false
   }
-  if (isDemoWorkspace.value) {
-    lines.push('③ 本班包含演示数据——协作暂不可用；要正式使用，请清除演示数据或录入真实名单')
-  } else {
-    lines.push('③ 本班数据：正式数据，可以参与协作')
-  }
-  lines.push('④ 两台电脑需连同一个 WiFi；还连不上，检查路由器是否开启了「访客网络/设备隔离」')
-  selfCheckResult.value = lines
 }
 
 async function revokeSession(session) {
@@ -625,6 +886,7 @@ onMounted(async () => {
   const addr = await cadreSyncLocalAddress()
   if (addr.ok) localAddress.value = String(addr.address || '')
   if (!isDemoWorkspace.value) {
+    await discover(true)
     presenceTimer = setInterval(() => { void discover(true) }, 30 * 1000)
   }
 })
@@ -636,71 +898,641 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.collab { display: flex; flex-direction: column; gap: 14px; max-width: 880px; margin-inline: auto; }
-.collab__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.collab__title { margin: 0; font-size: 20px; color: var(--text-1); }
-.collab__sub { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-sm); }
-.collab__icons { display: flex; gap: 8px; }
-.collab__status {
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--card);
+.collab {
+  display: flex;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  flex-direction: column;
+  gap: 18px;
 }
-.collab__who { display: flex; align-items: center; gap: 8px; }
-.collab__name { font-size: 16px; font-weight: 600; color: var(--text-1); }
-.collab__addr { margin: 6px 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.collab__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.collab__chip {
-  padding: 2px 10px;
-  border-radius: var(--r-pill);
-  background: var(--card-2);
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-}
-.collab__chip.is-busy { color: var(--accent-ink); background: var(--accent-soft); }
-.collab__chip.is-warn { color: var(--warn-ink); background: var(--warn-soft); }
-.collab__actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.collab__code { margin: 10px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
-.collab__code b { font-size: 18px; letter-spacing: .1em; color: var(--accent-ink); }
-.collab__guide, .collab__section {
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--card);
-}
-.collab__guide h3, .collab__section h3 { margin: 0 0 10px; font-size: 15px; color: var(--text-1); }
-.collab__guide ol, .collab__help { margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.9; }
-.collab__guide-note, .collab__manual-hint { margin: 8px 0 0; color: var(--text-3); font-size: var(--fs-xs); }
-.collab__row {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 8px 0; border-top: 1px dashed var(--line-2);
-  font-size: var(--fs-sm); color: var(--text-2);
-}
-.collab__row-name { min-width: 120px; font-weight: 600; color: var(--text-1); }
-.collab__row-addr, .collab__row-time { margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.collab__member-add, .collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.collab__members-head { display: flex; align-items: center; gap: 8px; }
-.collab__member-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.collab__member-chip { cursor: pointer; }
-.collab__member-left { margin-top: 8px; font-size: var(--fs-xs); color: var(--text-3); }
-.collab__conflict { padding: 10px 0; border-top: 1px dashed var(--line-2); }
-.collab__conflict-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.collab__conflict-vals { display: flex; flex-wrap: wrap; gap: 16px; font-size: var(--fs-sm); color: var(--text-2); }
-.collab__conflict-side b { color: var(--text-1); }
-.collab__conflict-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
-.collab__check { margin: 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-sm); line-height: 2; }
-.collab__help-note { color: var(--warn-ink); }
-.collab__alert { margin-bottom: 0; }
-.collab__empty { padding: 40px; text-align: center; color: var(--text-3); }
 
-/* P-5：窄屏适配——按钮组换行、地址与标题不挤压 */
+.collab__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 4px 2px 2px;
+  animation: collab-rise 320ms var(--ease) both;
+}
+
+.collab__eyebrow,
+.collab__section-kicker {
+  margin: 0 0 8px;
+  color: var(--accent-ink);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: .08em;
+}
+
+.collab__title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: clamp(25px, 2.3vw, 30px);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -.03em;
+}
+
+.collab__sub {
+  max-width: 660px;
+  margin: 8px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+}
+
+.collab__icons,
+.collab__console-actions,
+.collab__conflict-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.collab__icons :deep(.el-button) {
+  margin-left: 0;
+}
+
+.collab__alert {
+  margin-bottom: 0;
+}
+
+.collab__console {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "status actions"
+    "meta meta"
+    "progress progress";
+  gap: 20px 28px;
+  padding: 24px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(circle at 100% 0%, var(--accent-soft), transparent 34%),
+    var(--card-grad, var(--card));
+  box-shadow: var(--sh-sm), inset 0 1px 0 var(--card-hi, rgba(255,255,255,.55));
+  animation: collab-rise 380ms var(--ease) both;
+}
+
+.collab__console::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--accent);
+}
+
+.collab__console.is-warning::before { background: var(--warn); }
+.collab__console.is-ready::before { background: var(--ok); }
+.collab__console.is-idle::before { background: var(--line-strong); }
+
+.collab__console-status {
+  grid-area: status;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+}
+
+.collab__signal {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 1px solid var(--accent-line);
+  border-radius: 50%;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font-size: 23px;
+}
+
+.collab__signal::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 13%, transparent);
+  border-radius: inherit;
+}
+
+.collab__console.is-ready .collab__signal {
+  color: var(--success-ink);
+  border-color: var(--ok-line);
+  background: var(--ok-soft);
+}
+
+.collab__console.is-warning .collab__signal {
+  color: var(--warn-ink);
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.collab__console-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.collab__console-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.collab__role {
+  padding: 1px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.collab__console-copy strong {
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: clamp(19px, 1.8vw, 23px);
+  font-weight: 680;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collab__console-copy small {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+}
+
+.collab__console-actions {
+  grid-area: actions;
+  align-self: center;
+  justify-content: flex-end;
+}
+
+.collab__console-actions :deep(.el-button) {
+  min-height: 40px;
+  margin-left: 0;
+  border-radius: var(--r-sm);
+}
+
+.collab__console-actions :deep(.el-button--primary) {
+  min-width: 134px;
+  font-weight: 650;
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.collab__console-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line-2);
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.collab__console-meta > span,
+.collab__address {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.collab__status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-mute);
+}
+
+.collab__status-dot.is-online {
+  background: var(--ok);
+  box-shadow: 0 0 0 4px var(--ok-soft);
+}
+
+.collab__address {
+  padding: 0;
+  border: 0;
+  color: var(--text-2);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.collab__address:hover {
+  color: var(--accent-ink);
+}
+
+.collab__att-progress {
+  grid-area: progress;
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+}
+
+.collab__att-name {
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.collab__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+
+.collab__metrics article {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 14px 18px;
+  border-left: 1px solid var(--line-2);
+}
+
+.collab__metrics article:first-child { border-left: 0; }
+.collab__metrics article > span { color: var(--text-3); font-size: var(--fs-xs); font-weight: 600; }
+.collab__metrics article > strong { grid-row: 1 / 3; grid-column: 2; align-self: center; color: var(--text-1); font-size: 25px; line-height: 1; font-variant-numeric: tabular-nums; }
+.collab__metrics article > small { color: var(--text-3); font-size: var(--fs-2xs); }
+.collab__metrics article.is-warning > strong { color: var(--warn-ink); }
+
+.collab__onboarding {
+  display: grid;
+  grid-template-columns: minmax(220px, .8fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 24px;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--accent-soft) 34%, var(--card));
+}
+
+.collab__onboarding-intro h3,
+.collab__section-head h3 {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-h3);
+  font-weight: 650;
+}
+
+.collab__onboarding-intro p,
+.collab__section-head p {
+  margin: 5px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+}
+
+.collab__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collab__steps li {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+
+.collab__steps b {
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.collab__steps span { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.collab__steps strong { color: var(--text-1); font-size: var(--fs-xs); font-weight: 650; }
+.collab__steps small { color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.45; }
+.collab__onboarding > :deep(.el-button) { margin-left: 0; white-space: nowrap; }
+
+.collab__attention {
+  padding: 20px 22px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--warn-soft) 44%, var(--card));
+}
+
+.collab__section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.collab__section-head h3 span {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  margin-left: 4px;
+  place-items: center;
+  border-radius: var(--r-pill);
+  color: var(--warn-ink);
+  background: var(--warn-soft);
+  font-size: var(--fs-2xs);
+}
+
+.collab__attention-icon {
+  color: var(--warn-ink);
+  font-size: 24px;
+}
+
+.collab__conflict {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--warn-line) 64%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+}
+
+.collab__conflict + .collab__conflict { margin-top: 10px; }
+.collab__conflict-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.collab__row-name { color: var(--text-1); font-size: var(--fs-sm); font-weight: 650; }
+.collab__conflict-vals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.collab__conflict-side { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2); }
+.collab__conflict-side small { color: var(--text-3); font-size: var(--fs-2xs); }
+.collab__conflict-side b { overflow-wrap: anywhere; color: var(--text-1); font-size: var(--fs-sm); font-weight: 600; }
+.collab__conflict-actions { margin-top: 10px; }
+.collab__manual-hint { margin: 10px 0 0; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.55; }
+
+.collab__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.collab__panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-xs);
+}
+
+.collab__section-head :deep(.el-button) { flex: 0 0 auto; margin-left: 0; }
+
+.collab__device-list { margin-top: 16px; }
+
+.collab__device {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.collab__device:first-child { border-top: 0; padding-top: 0; }
+.collab__device-avatar,
+.collab__member-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  font-size: 17px;
+  font-weight: 650;
+}
+.collab__device-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.collab__device-name { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-1); font-size: var(--fs-sm); font-weight: 650; }
+.collab__device-name :deep(.el-tag) { height: 19px; }
+.collab__device-copy small { overflow: hidden; color: var(--text-3); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.collab__device-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-mute); font-size: var(--fs-2xs); white-space: nowrap; }
+.collab__device-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); }
+.collab__device-state.is-online { color: var(--success-ink); }
+.collab__device-state.is-online::before { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+
+.collab__mini-empty {
+  display: flex;
+  min-height: 190px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 24px;
+  text-align: center;
+}
+
+.collab__mini-empty > span {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 10px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--accent-ink);
+  background: var(--card-2);
+  font-size: 20px;
+}
+.collab__mini-empty strong { color: var(--text-1); font-size: var(--fs-sm); }
+.collab__mini-empty p { max-width: 320px; margin: 6px 0 14px; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.55; }
+
+.collab__member-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.collab__member {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--text-1);
+  background: var(--card-2);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.collab__member:hover { border-color: var(--accent-line); background: var(--card); box-shadow: var(--sh-xs); }
+.collab__member > span:nth-child(2) { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.collab__member strong { overflow: hidden; font-size: var(--fs-sm); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.collab__member small { color: var(--text-3); font-size: var(--fs-2xs); }
+.collab__member > :deep(.el-icon) { color: var(--text-mute); }
+
+.collab__member-empty {
+  display: flex;
+  width: 100%;
+  min-height: 150px;
+  margin-top: 16px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+  color: var(--text-3);
+  background: var(--card-2);
+  cursor: pointer;
+}
+.collab__member-empty > span { display: grid; width: 34px; height: 34px; margin-bottom: 8px; place-items: center; border-radius: 50%; color: var(--accent-ink); background: var(--accent-soft); }
+.collab__member-empty strong { color: var(--text-1); font-size: var(--fs-sm); }
+.collab__member-empty small { margin-top: 4px; font-size: var(--fs-2xs); }
+.collab__member-left { margin: 12px 0 0; color: var(--text-3); font-size: var(--fs-2xs); }
+
+.collab__advanced {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+
+.collab__advanced summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+.collab__advanced summary::-webkit-details-marker { display: none; }
+.collab__advanced summary > span { display: inline-flex; align-items: center; gap: 8px; color: var(--text-1); font-size: var(--fs-sm); font-weight: 650; }
+.collab__advanced summary small { color: var(--text-3); font-size: var(--fs-2xs); }
+.collab__advanced-arrow { color: var(--text-mute); transition: transform var(--dur) var(--ease); }
+.collab__advanced[open] .collab__advanced-arrow { transform: rotate(90deg); }
+.collab__advanced-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 18px; border-top: 1px solid var(--line-2); background: var(--card-2); }
+.collab__advanced-body section { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.collab__advanced-body h4 { margin: 0; color: var(--text-1); font-size: var(--fs-sm); font-weight: 650; }
+.collab__advanced-body p { margin: 5px 0 12px; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.55; }
+.collab__manual-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.collab__manual-row :deep(.el-input:first-child) { flex: 1 1 220px; }
+.collab__manual-row :deep(.el-input:nth-child(2)) { width: 140px; }
+
+.collab__empty {
+  display: flex;
+  min-height: 300px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--text-3);
+  background: var(--card);
+  text-align: center;
+}
+.collab__empty-icon { display: grid; width: 50px; height: 50px; margin-bottom: 12px; place-items: center; border-radius: 50%; color: var(--accent-ink); background: var(--accent-soft); font-size: 22px; }
+.collab__empty h3 { margin: 0; color: var(--text-1); font-size: var(--fs-h3); }
+.collab__empty p { max-width: 440px; margin: 7px 0 0; font-size: var(--fs-sm); line-height: 1.6; }
+
+.collab__code-panel {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 10px 0 2px;
+  text-align: center;
+}
+.collab__code-panel > span { color: var(--text-3); font-size: var(--fs-xs); }
+.collab__code-panel > strong { margin: 10px 0; color: var(--accent-ink); font-family: var(--font-mono, "Cascadia Code", Consolas, monospace); font-size: 38px; letter-spacing: .18em; line-height: 1; }
+.collab__code-panel p { max-width: 330px; margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.6; }
+
+.collab__diagnostic-list { display: flex; margin: 0; padding: 0; flex-direction: column; gap: 8px; list-style: none; }
+.collab__diagnostic-list li { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-radius: var(--r-sm); color: var(--text-2); background: var(--card-2); font-size: var(--fs-xs); line-height: 1.55; }
+.collab__diagnostic-list :deep(.el-icon) { flex: 0 0 auto; margin-top: 2px; color: var(--accent-ink); }
+
+.collab__help { margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.9; }
+.collab__help-note { color: var(--warn-ink); }
+
+.collab__address:focus-visible,
+.collab__member:focus-visible,
+.collab__member-empty:focus-visible,
+.collab__advanced summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.is-spinning { animation: collab-spin 900ms linear infinite; }
+
+@keyframes collab-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes collab-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1180px) {
+  .collab__console { grid-template-columns: 1fr; grid-template-areas: "status" "actions" "meta" "progress"; gap: 16px; }
+  .collab__console-actions { justify-content: flex-start; }
+  .collab__onboarding { grid-template-columns: 1fr; gap: 16px; }
+  .collab__workspace { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 720px) {
-  .collab__actions { flex-direction: column; align-items: stretch; }
-  .collab__actions :deep(.el-button) { width: 100%; margin-left: 0; }
-  .collab__member-add, .collab__manual-row { flex-direction: column; align-items: stretch; }
-  .collab__member-add :deep(.el-input), .collab__manual-row :deep(.el-input) { width: 100% !important; }
-  .collab__row-name { min-width: 0; }
-  .collab__row-addr, .collab__row-time { margin-left: 0; }
+  .collab__head { align-items: stretch; flex-direction: column; gap: 16px; }
+  .collab__icons :deep(.el-button) { flex: 1; }
+  .collab__console { padding: 20px 18px; }
+  .collab__console-actions { align-items: stretch; flex-direction: column; }
+  .collab__console-actions :deep(.el-button) { width: 100%; }
+  .collab__console-copy strong { white-space: normal; }
+  .collab__metrics { grid-template-columns: 1fr; }
+  .collab__metrics article { border-top: 1px solid var(--line-2); border-left: 0; }
+  .collab__metrics article:first-child { border-top: 0; }
+  .collab__steps { grid-template-columns: 1fr; }
+  .collab__attention,
+  .collab__panel { padding: 16px; }
+  .collab__device { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .collab__device-state { grid-column: 2; }
+  .collab__device :deep(.el-button) { grid-column: 3; grid-row: 1 / 3; }
+  .collab__conflict-vals,
+  .collab__advanced-body { grid-template-columns: 1fr; }
+  .collab__advanced summary { grid-template-columns: 1fr auto; }
+  .collab__advanced summary small { display: none; }
+  .collab__manual-row { align-items: stretch; flex-direction: column; }
+  .collab__manual-row :deep(.el-input),
+  .collab__manual-row :deep(.el-input:nth-child(2)),
+  .collab__manual-row :deep(.el-button) { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collab__head,
+  .collab__console,
+  .is-spinning {
+    animation: none;
+  }
+
+  .collab__member,
+  .collab__advanced-arrow {
+    transition: none;
+  }
 }
 </style>

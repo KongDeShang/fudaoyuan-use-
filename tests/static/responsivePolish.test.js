@@ -12,10 +12,11 @@ describe('P-5 宽窄屏适配契约', () => {
     expect(css).toContain('margin: 0 auto')
   })
 
-  it('班内协作页限宽 880px、行允许换行、窄屏按钮竖排', () => {
+  it('班内协作页限宽 1120px、行允许换行、窄屏按钮竖排', () => {
     const css = read('apps/cadre/CadreCollab.vue')
-    expect(css).toContain('max-width: 880px')
+    expect(css).toContain('max-width: 1120px')
     expect(css).toContain('flex-wrap: wrap')
+    expect(css).toContain('@media (max-width: 1180px)')
     expect(css).toContain('@media (max-width: 720px)')
     expect(css).toContain('flex-direction: column')
   })
