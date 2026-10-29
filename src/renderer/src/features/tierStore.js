@@ -28,6 +28,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { daysUntil } from '../utils/dates'
+import { useAppStore } from '../stores/appStore'
 import { tickDependency } from '../utils/nowTick'
 import { isPermanentLicenseDate } from '../utils/licenseNotice'
 import {
@@ -420,7 +421,21 @@ export const useTierStore = defineStore('tier', () => {
     if (!api || !api.activate) return { ok: false, reason: 'no-electron' }
     try {
       const r = await api.activate(code)
-      if (r && r.ok) applyLicenseStatus(r)
+      if (r && r.ok) {
+        applyLicenseStatus(r)
+        // 商业化最小闭环：激活结果进操作日志（只记档位与授权编号，不记激活码原文）。
+        try {
+          const store = useAppStore()
+          if (typeof store.addLog === 'function') {
+            store.addLog({
+              module: '授权',
+              action: '激活',
+              target: `${String((/** @type {any} */ (r)).tier || 'standard')} · ${String((/** @type {any} */ (r)).licenseInfo?.lic || '')}`,
+              undoDelete: null
+            })
+          }
+        } catch (_) { /* 日志失败不影响激活结果 */ }
+      }
       return r
     } catch (e) {
       return { ok: false, reason: (e && e.message) || String(e) }
