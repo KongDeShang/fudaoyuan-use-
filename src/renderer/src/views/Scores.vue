@@ -1,4 +1,4 @@
-﻿/* ==================================================
+/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -36,16 +36,17 @@
         <el-button v-else-if="ui.activeTab === 'zongce'" type="primary" @click="openAddZongce">
           <el-icon><Plus /></el-icon> 录入综测
         </el-button>
-        <ImportAction v-if="ui.activeTab === 'academic'" collection="scores" @done="onImported" />
+        <span v-if="ui.activeTab === 'academic'" v-show="false"><ImportAction ref="scoresImportRef" collection="scores" @done="onImported" /></span>
         <el-radio-group v-if="singleClass" v-model="ui.scope" size="small" style="margin-right: 8px">
           <el-radio-button value="class">本班</el-radio-button>
           <el-radio-button value="major">专业视图</el-radio-button>
         </el-radio-group>
-        <ImportAction v-if="ui.activeTab === 'zongce'" collection="zongce" @done="onImported" />
+        <span v-if="ui.activeTab === 'zongce'" v-show="false"><ImportAction ref="zongceImportRef" collection="zongce" @done="onImported" /></span>
         <el-dropdown v-if="ui.activeTab === 'academic'" trigger="click" @command="onHeaderMore">
           <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item command="import">批量导入成绩</el-dropdown-item>
               <el-dropdown-item command="export"><el-icon><Download /></el-icon> 导出成绩</el-dropdown-item>
               <el-dropdown-item command="template">下载导入模板</el-dropdown-item>
               <el-dropdown-item divided command="exam">新建考试</el-dropdown-item>
@@ -56,6 +57,7 @@
           <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item command="zongce-import">批量导入综测</el-dropdown-item>
               <el-dropdown-item command="zongce-template">下载综测模板</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -896,6 +898,8 @@ function zongceDimsText(row) {
     .join(' · ')
 }
 function onHeaderMore(cmd) {
+  if (cmd === 'import') return scoresImportRef.value?.open()
+  if (cmd === 'zongce-import') return zongceImportRef.value?.open()
   if (cmd === 'export') return onExportScores()
   if (cmd === 'template') return downloadScoreTemplate()
   if (cmd === 'exam') return openAddExam()
@@ -907,6 +911,9 @@ function downloadZongceTemplate() {
 }
 
 // ===== 录入（沿用原 CRUD） =====
+const scoresImportRef = ref(null)
+const zongceImportRef = ref(null)
+
 const {
   editorRef: scoreEditorRef, editingId: editingScoreId, formData: scoreFormData,
   openAdd: openAddScore, openEdit: openEditScore, confirmDelete: confirmDeleteScore,
