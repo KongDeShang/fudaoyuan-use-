@@ -22,6 +22,8 @@
 | I-011 | P2 | candidate | 班委 | 同步 | 当前非班长设备间是否存在可独立推进的“临时水位”，需要与班长正式水位区分 | `cadreSyncCycle.js`、`syncStore.js` | 实现与 ADR 新口径需要逐路径核对 | E1/E2 追踪后定级 |
 | I-012 | P2 | confirmed | 双端 | 架构 | 共享设置、启动锁屏、欢迎页、工作范围仍直接读取 `__APP_EDITION__`，产品差异未完全通过 capability/product config 表达 | `Settings.vue`、`StartupGate.vue`、`Onboarding.vue`、`LockScreen.vue`、`WorkspaceScope.vue`、`BootSplash.vue` | 迭代过程中直接加 edition 分支 | 归入 R3/R5：收敛到 capability 或产品配置，保留必要外壳差异 |
 | I-013 | P2 | confirmed | 工程 | 文档治理 | `docs/README.md` 仍把多个互斥计划描述为“唯一汇总/唯一执行”，与 active/README 冲突 | `docs/README.md` | 历史计划迁移后索引未收口 | 已改为唯一执行队列入口；保留历史计划为输入 |
+| I-014 | P1 | closed-fixed | 双端 | 组件测试 | 隐私政策文案把 Markdown 星号当作正文渲染，导致 `privacyPolicyDialog` 断言失败、全量测试红灯 | `PrivacyPolicyDialog.vue`，运行日志 `tmp-a2-full-test.log` | 文案修改误把 Markdown 当模板文本 | 已改为 `<strong>`；定点 2/2 通过，全量 6346/6351 通过 |
+| I-015 | P2 | candidate | 工程 | 覆盖率 | 部分高风险/基础设施模块覆盖率偏低：`utils/attachments` 55.86%、`utils/diagnostics` 16.45%、workers 0% | `test:coverage` 报告 | 既有测试结构偏功能路径，非关键工具未全测 | 评估是否由 E2E/真实附件路径覆盖，必要时补测 |
 
 ## 2. 问题字段模板
 
