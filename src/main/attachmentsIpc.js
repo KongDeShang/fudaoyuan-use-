@@ -25,6 +25,7 @@ const fs = require('fs')
 const { randomUUID, createHash } = require('crypto')
 const { shell } = require('electron')
 const { isAllowedExt, extOf, MAX_BYTES, safeFileName } = require('./docsIpc')
+const { createBlobStore } = require('./cadre/blobStore')
 const { isInsideDir } = require('./trust')
 const { makeZip } = require('./zip')
 
@@ -69,6 +70,8 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
   const reveal = revealPath || ((p) => shell.showItemInFolder(p))
   const root = () => path.join(userDataDir(), 'attachments')
   const trashRoot = () => path.join(userDataDir(), 'attachments-trash')
+  const openRoot = () => path.join(userDataDir(), 'attachments-open')
+  const blobStore = createBlobStore({ dir: userDataDir() })
   const ch = (/** @type {string} */ name) => `attachments:${name}`
 
   /** @param {string} ownerType @param {string} ownerId */
@@ -91,6 +94,43 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
     if (!raw || raw.startsWith('/') || /^[A-Za-z]:/.test(raw) || raw.split('/').includes('..')) return null
     const target = path.resolve(trashRoot(), raw)
     return isInside(trashRoot(), target) ? target : null
+  }
+
+  /** @param {string} storedName */
+  function isBlobName(storedName) {
+    return /^_blobs\/[0-9a-f]{64}$/i.test(String(storedName || '').replace(/\\/g, '/'))
+  }
+
+  /** @param {string} storedName */
+  function shaFromBlobName(storedName) {
+    const match = String(storedName || '').replace(/\\/g, '/').match(/^_blobs\/([0-9a-f]{64})$/i)
+    return match ? match[1].toLowerCase() : ''
+  }
+
+  /** @param {any} payload @param {string} storedName */
+  function resolveReference(payload, storedName) {
+    return blobStore.findReference({
+      fileId: String(payload && payload.fileId || ''),
+      sha256: String(payload && payload.sha256 || shaFromBlobName(storedName)),
+      ownerType: String(payload && payload.ownerType || ''),
+      ownerId: String(payload && payload.ownerId || ''),
+      name: String(payload && payload.name || '')
+    })
+  }
+
+  /** @param {any} reference @param {string} storedName */
+  function openAlias(reference, storedName) {
+    const sha = String(reference && reference.sha256 || shaFromBlobName(storedName))
+    const name = safeDisplayName(reference && reference.name || 'file')
+    const ext = extOf(name)
+    if (!isAllowedExt(name) || !SAFE_EXT_RE.test(ext)) throw new Error('不支持的文件类型，已拒绝打开')
+    const source = resolveStored(storedName)
+    if (!source || !fs.existsSync(source)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
+    const dir = openRoot()
+    fs.mkdirSync(dir, { recursive: true })
+    const target = path.join(dir, `${sha}.${ext}`)
+    if (!fs.existsSync(target)) fs.copyFileSync(source, target)
+    return target
   }
 
   /** 统计 owner 目录中真实文件数与总字节；不跟随符号链接。 */
@@ -135,7 +175,12 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
     if (data.length > MAX_BYTES) throw new Error(`文件过大（上限 ${MAX_BYTES / 1024 / 1024}MB）`)
 
     const dir = ownerDir(ownerType, ownerId)
-    const stats = ownerStats(dir)
+    const legacyStats = ownerStats(dir)
+    const refStats = blobStore.ownerUsage(ownerType, ownerId)
+    const stats = {
+      files: legacyStats.files + refStats.files,
+      bytes: legacyStats.bytes + refStats.bytes
+    }
     if (stats.files >= MAX_FILES_PER_OWNER) {
       throw new Error(`这条记录已有 ${MAX_FILES_PER_OWNER} 个材料，请先清理或合并`)
     }
@@ -143,27 +188,43 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
       throw new Error(`这条记录的材料超过 ${MAX_BYTES_PER_OWNER / 1024 / 1024}MB，请先清理`)
     }
 
-    const storedName = `${ownerType}/${ownerId}/${randomUUID()}.${ext}`
-    const target = resolveStored(storedName)
-    if (!target) throw new Error('路径越界')
-    await fs.promises.mkdir(path.dirname(target), { recursive: true })
-    const temp = target + '.part'
-    try {
-      await fs.promises.writeFile(temp, data)
-      await fs.promises.rename(temp, target)
-    } catch (error) {
-      try { await fs.promises.unlink(temp) } catch (_) {}
-      throw error
-    }
     const sha256 = createHash('sha256').update(data).digest('hex')
-    return { ok: true, storedName, name, ext, bytes: data.length, sha256 }
+    const committed = blobStore.commitBuffer(sha256, data)
+    if (!committed.ok) throw new Error(committed.reason || '附件写入失败')
+    const requestedFileId = String(payload && payload.fileId || '')
+    const fileId = /^[A-Za-z0-9_-]{1,100}$/.test(requestedFileId) ? requestedFileId : randomUUID()
+    const referenced = blobStore.addReference({
+      fileId,
+      sha256,
+      ownerType,
+      ownerId,
+      name,
+      ext,
+      bytes: data.length
+    })
+    if (!referenced.ok) throw new Error(referenced.reason || '附件引用写入失败')
+    return {
+      ok: true,
+      id: String(referenced.reference?.fileId || fileId),
+      storedName: `_blobs/${sha256}`,
+      name,
+      ext,
+      bytes: data.length,
+      sha256,
+      deduplicated: referenced.deduplicated === true
+    }
   })
 
   ipcMain.handle(ch('readFile'), async (event, payload) => {
     assertTrusted(event, 'attachments:readFile')
-    const target = resolveStored(payload && payload.storedName)
+    const storedName = String(payload && payload.storedName || '')
+    const target = resolveStored(storedName)
     if (!target) throw new Error('路径越界')
-    if (!isAllowedExt(target)) throw new Error('不支持的文件类型')
+    const blob = isBlobName(storedName)
+    const reference = resolveReference(payload, storedName)
+    const displayName = String(reference && reference.name || payload && payload.name || '')
+    if (!blob && !isAllowedExt(target)) throw new Error('不支持的文件类型')
+    if (blob && (!displayName || !isAllowedExt(displayName))) throw new Error('不支持的文件类型')
     let stat
     try { stat = await fs.promises.stat(target) } catch (error) {
       throw new Error('文件已不在本机（可能被手动删除或清理过）', { cause: error })
@@ -173,26 +234,31 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
       throw new Error(`文件过大（${Math.round(stat.size / 1024 / 1024)}MB），无法内嵌预览`)
     }
     const data = await fs.promises.readFile(target)
-    return { ok: true, data, size: data.length, ext: extOf(target) }
+    return { ok: true, data, size: data.length, ext: blob ? extOf(displayName) : extOf(target) }
   })
 
   ipcMain.handle(ch('openFile'), async (event, payload) => {
     assertTrusted(event, 'attachments:openFile')
-    const target = resolveStored(payload && payload.storedName)
+    const storedName = String(payload && payload.storedName || '')
+    const target = resolveStored(storedName)
     if (!target) throw new Error('路径越界')
-    if (!isAllowedExt(target)) throw new Error('不支持的文件类型，已拒绝打开')
-    if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
-    const err = await open(target)
+    const targetToOpen = isBlobName(storedName)
+      ? openAlias(resolveReference(payload, storedName), storedName)
+      : target
+    if (!isBlobName(storedName) && !isAllowedExt(target)) throw new Error('不支持的文件类型，已拒绝打开')
+    if (!fs.existsSync(targetToOpen)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
+    const err = await open(targetToOpen)
     if (err) throw new Error(String(err))
     return { ok: true }
   })
 
   ipcMain.handle(ch('revealFile'), async (event, payload) => {
     assertTrusted(event, 'attachments:revealFile')
-    const target = resolveStored(payload && payload.storedName)
+    const storedName = String(payload && payload.storedName || '')
+    const target = resolveStored(storedName)
     if (!target) throw new Error('路径越界')
     if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
-    reveal(target)
+    reveal(isBlobName(storedName) ? openAlias(resolveReference(payload, storedName), storedName) : target)
     return { ok: true }
   })
 
@@ -205,6 +271,13 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
     const storedName = String(payload && payload.storedName || '')
     const target = resolveStored(storedName)
     if (!target) throw new Error('路径越界')
+    if (isBlobName(storedName)) {
+      const reference = resolveReference(payload, storedName)
+      if (!reference) return { ok: true, storedName, kept: true }
+      const removed = blobStore.removeReference(reference.fileId)
+      if (!removed.ok) throw new Error(removed.reason || '删除附件引用失败')
+      if (Number(removed.activeReferences) > 0) return { ok: true, storedName, kept: true }
+    }
     if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
     const trash = resolveTrash(storedName)
     if (!trash) throw new Error('路径越界')
@@ -235,14 +308,24 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
       await fs.promises.copyFile(trash, target)
       await fs.promises.unlink(trash)
     }
+    if (isBlobName(storedName)) {
+      const reference = resolveReference(payload, storedName)
+      if (reference) blobStore.restoreReference(reference.fileId)
+    }
     return { ok: true, storedName }
   })
 
   /** 只给 30 天清理用：直接 unlink，不进 trash。 */
   ipcMain.handle(ch('purgeFile'), async (event, payload) => {
     assertTrusted(event, 'attachments:purgeFile')
-    const target = resolveStored(payload && payload.storedName)
+    const storedName = String(payload && payload.storedName || '')
+    const target = resolveStored(storedName)
     if (!target) throw new Error('路径越界')
+    if (isBlobName(storedName)) {
+      const active = blobStore.referencesForSha(shaFromBlobName(storedName))
+        .filter((reference) => !reference.deletedAt)
+      if (active.length) return { ok: true, kept: true }
+    }
     try {
       await fs.promises.unlink(target)
     } catch (error) {
@@ -266,7 +349,10 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) stack.push(full)
-        else if (entry.isFile()) out.push(path.relative(base, full).replace(/\\/g, '/'))
+        else if (entry.isFile()) {
+          const relative = path.relative(base, full).replace(/\\/g, '/')
+          if (!relative.startsWith('_staging/')) out.push(relative)
+        }
       }
     }
     return out

@@ -26,6 +26,24 @@ function createBlobStore({ dir }) {
   const attachmentsRoot = path.join(dir, 'attachments')
   const blobRoot = path.join(attachmentsRoot, '_blobs')
   const stagingRoot = path.join(attachmentsRoot, '_staging')
+  const refsFile = path.join(dir, 'cadre-sync', 'attachment-refs.json')
+
+  function loadRefs() {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(refsFile, 'utf8'))
+      return parsed && parsed.refs && typeof parsed.refs === 'object' ? parsed : { version: 1, refs: {} }
+    } catch (_) {
+      return { version: 1, refs: {} }
+    }
+  }
+
+  /** @param {any} value */
+  function saveRefs(value) {
+    fs.mkdirSync(path.dirname(refsFile), { recursive: true })
+    const temp = `${refsFile}.${process.pid}.tmp`
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2))
+    fs.renameSync(temp, refsFile)
+  }
 
   /** @param {string} sha256Value */
   function validSha(sha256Value) {
@@ -171,6 +189,107 @@ function createBlobStore({ dir }) {
       .map((entry) => entry.name.toLowerCase())
   }
 
+  /** @param {any} input */
+  function addReference(input) {
+    const state = loadRefs()
+    const fileId = String(input?.fileId || '')
+    const sha = validSha(input?.sha256)
+    const ownerType = String(input?.ownerType || '')
+    const ownerId = String(input?.ownerId || '')
+    if (!fileId || !sha || !ownerType || !ownerId) return { ok: false, reason: '附件引用字段不完整' }
+    const existing = Object.values(state.refs).find((/** @type {any} */ ref) =>
+      ref && ref.sha256 === sha
+      && ref.ownerType === ownerType
+      && ref.ownerId === ownerId
+      && ref.name === String(input?.name || '')
+      && !ref.deletedAt
+    )
+    if (existing) return { ok: true, reference: { ...existing }, deduplicated: true }
+    state.refs[fileId] = {
+      fileId,
+      sha256: sha,
+      ownerType,
+      ownerId,
+      name: String(input?.name || ''),
+      ext: String(input?.ext || '').toLowerCase(),
+      bytes: Math.max(0, Number(input?.bytes) || 0),
+      createdAt: String(input?.createdAt || new Date().toISOString()),
+      deletedAt: null
+    }
+    try {
+      saveRefs(state)
+      return { ok: true, reference: { ...state.refs[fileId] }, deduplicated: false }
+    } catch (error) {
+      return { ok: false, reason: (error && error.message) || String(error) }
+    }
+  }
+
+  /** @param {{fileId?:string, sha256?:string, ownerType?:string, ownerId?:string, name?:string}} input */
+  function findReference(input = {}) {
+    const state = loadRefs()
+    if (input.fileId && state.refs[input.fileId]) return { ...state.refs[input.fileId] }
+    const sha = validSha(input.sha256)
+    return Object.values(state.refs)
+      .find((/** @type {any} */ ref) => ref
+        && (!sha || ref.sha256 === sha)
+        && (!input.ownerType || ref.ownerType === input.ownerType)
+        && (!input.ownerId || ref.ownerId === input.ownerId)
+        && (!input.name || ref.name === input.name)
+        && !ref.deletedAt) || null
+  }
+
+  /** @param {string} sha256Value */
+  function referencesForSha(sha256Value) {
+    const sha = validSha(sha256Value)
+    if (!sha) return []
+    const state = loadRefs()
+    return Object.values(state.refs).filter((/** @type {any} */ ref) => ref && ref.sha256 === sha)
+  }
+
+  /** @param {string} fileId */
+  function removeReference(fileId) {
+    const state = loadRefs()
+    const ref = state.refs[String(fileId || '')]
+    if (!ref) return { ok: false, reason: '附件引用不存在' }
+    ref.deletedAt = new Date().toISOString()
+    try {
+      saveRefs(state)
+      return {
+        ok: true,
+        reference: { ...ref },
+        activeReferences: Object.values(state.refs).filter((/** @type {any} */ item) =>
+          item && item.sha256 === ref.sha256 && !item.deletedAt).length
+      }
+    } catch (error) {
+      return { ok: false, reason: (error && error.message) || String(error) }
+    }
+  }
+
+  /** @param {string} fileId */
+  function restoreReference(fileId) {
+    const state = loadRefs()
+    const ref = state.refs[String(fileId || '')]
+    if (!ref) return { ok: false, reason: '附件引用不存在' }
+    ref.deletedAt = null
+    try {
+      saveRefs(state)
+      return { ok: true, reference: { ...ref } }
+    } catch (error) {
+      return { ok: false, reason: (error && error.message) || String(error) }
+    }
+  }
+
+  /** @param {string} ownerType @param {string} ownerId */
+  function ownerUsage(ownerType, ownerId) {
+    const state = loadRefs()
+    const active = Object.values(state.refs).filter((/** @type {any} */ ref) =>
+      ref && ref.ownerType === ownerType && ref.ownerId === ownerId && !ref.deletedAt)
+    return {
+      files: active.length,
+      bytes: active.reduce((sum, ref) => sum + Number(ref.bytes || 0), 0)
+    }
+  }
+
   return {
     attachmentsRoot,
     blobRoot,
@@ -185,7 +304,13 @@ function createBlobStore({ dir }) {
     read,
     readChunk,
     resolveStoredName,
-    listShas
+    listShas,
+    addReference,
+    findReference,
+    referencesForSha,
+    removeReference,
+    restoreReference,
+    ownerUsage
   }
 }
 

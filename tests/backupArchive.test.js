@@ -24,6 +24,8 @@ describe('完整备份归档', () => {
     const userData = tmpDir()
     fs.mkdirSync(path.join(userData, 'attachments', 'honor', 'h1'), { recursive: true })
     fs.writeFileSync(path.join(userData, 'attachments', 'honor', 'h1', 'x.pdf'), 'pdf')
+    fs.mkdirSync(path.join(userData, 'attachments', '_blobs'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'attachments', '_blobs', 'a'.repeat(64)), 'blob')
     fs.mkdirSync(path.join(userData, 'documents'), { recursive: true })
     fs.writeFileSync(path.join(userData, 'documents', 'a.txt'), 'doc')
     fs.mkdirSync(path.join(userData, 'comp-files'), { recursive: true })
@@ -32,16 +34,17 @@ describe('完整备份归档', () => {
     fs.writeFileSync(path.join(userData, 'photos', 'p.jpg'), 'photo')
 
     const made = buildArchive({ userDataDir: userData, payload })
-    expect(made.stats.files).toBe(4)
-    expect(made.manifest.files.length).toBe(4)
+    expect(made.stats.files).toBe(5)
+    expect(made.manifest.files.length).toBe(5)
     expect(made.manifest.files.map(f => f.name).sort()).toEqual([
-      'attachments/honor/h1/x.pdf', 'comp-files/n.pdf', 'documents/a.txt', 'photos/p.jpg'
+      `attachments/_blobs/${'a'.repeat(64)}`, 'attachments/honor/h1/x.pdf', 'comp-files/n.pdf', 'documents/a.txt', 'photos/p.jpg'
     ])
 
     const staged = stageArchive({ buffer: made.buffer, userDataDir: userData })
     expect(staged.data.schemaVersion).toBe(5)
-    expect(staged.stats.files).toBe(4)
+    expect(staged.stats.files).toBe(5)
     expect(fs.existsSync(path.join(userData, '.backup-import', staged.stagingId, 'attachments/honor/h1/x.pdf'))).toBe(true)
+    expect(fs.existsSync(path.join(userData, '.backup-import', staged.stagingId, 'attachments', '_blobs', 'a'.repeat(64)))).toBe(true)
 
     // 正式目录已有旧文件：commit 应替换成归档里的版本
     fs.writeFileSync(path.join(userData, 'documents', 'old.txt'), 'old')
@@ -50,6 +53,7 @@ describe('完整备份归档', () => {
     expect(fs.readFileSync(path.join(userData, 'documents', 'a.txt'), 'utf8')).toBe('doc')
     expect(fs.existsSync(path.join(userData, 'documents', 'old.txt'))).toBe(false)
     expect(fs.existsSync(path.join(userData, 'attachments', 'honor', 'h1', 'x.pdf'))).toBe(true)
+    expect(fs.existsSync(path.join(userData, 'attachments', '_blobs', 'a'.repeat(64)))).toBe(true)
   })
 
   it('取消导入只丢弃暂存，不动正式目录', () => {

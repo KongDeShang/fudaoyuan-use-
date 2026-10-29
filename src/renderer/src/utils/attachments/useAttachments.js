@@ -103,7 +103,9 @@ export function useAttachments(store, ownerType, ownerId) {
     for (const file of list) {
       try {
         const buffer = new Uint8Array(await file.arrayBuffer())
+        const attachmentId = uid('att')
         const res = await addAttachmentFile({
+          fileId: attachmentId,
           ownerType: ownerKey.value,
           ownerId: idKey.value,
           name: file.name,
@@ -111,7 +113,7 @@ export function useAttachments(store, ownerType, ownerId) {
         })
         if (!res || res.ok === false) throw new Error((res && res.error) || '上传失败')
         const meta = {
-          id: uid('att'),
+          id: String(res.id || attachmentId),
           ownerType: ownerKey.value,
           ownerId: idKey.value,
           category: category || policy.value.categories[0]?.value || 'other',
@@ -177,7 +179,12 @@ export function useAttachments(store, ownerType, ownerId) {
   async function open(item) {
     if (!item) return
     try {
-      const r = await openAttachmentFile({ storedName: item.storedName })
+      const r = await openAttachmentFile({
+        storedName: item.storedName,
+        fileId: item.id,
+        name: item.name,
+        sha256: item.sha256
+      })
       if (r && r.ok === false) throw new Error(r.error || '打不开文件')
     } catch (e) {
       error.value = readableIpcError(e)
@@ -188,7 +195,12 @@ export function useAttachments(store, ownerType, ownerId) {
   async function reveal(item) {
     if (!item) return
     try {
-      const r = await revealAttachmentFile({ storedName: item.storedName })
+      const r = await revealAttachmentFile({
+        storedName: item.storedName,
+        fileId: item.id,
+        name: item.name,
+        sha256: item.sha256
+      })
       if (r && r.ok === false) throw new Error(r.error || '定位失败')
     } catch (e) {
       error.value = readableIpcError(e)
@@ -199,7 +211,12 @@ export function useAttachments(store, ownerType, ownerId) {
   async function read(item) {
     if (!item) return null
     try {
-      const r = await readAttachmentFile({ storedName: item.storedName })
+      const r = await readAttachmentFile({
+        storedName: item.storedName,
+        fileId: item.id,
+        name: item.name,
+        sha256: item.sha256
+      })
       if (!r || r.ok === false) throw new Error((r && r.error) || '读取失败')
       return r
     } catch (e) {
@@ -212,7 +229,12 @@ export function useAttachments(store, ownerType, ownerId) {
   async function permanentDelete(item) {
     if (!item) return false
     try {
-      const r = await deleteAttachmentFile({ storedName: item.storedName })
+      const r = await deleteAttachmentFile({
+        storedName: item.storedName,
+        fileId: item.id,
+        name: item.name,
+        sha256: item.sha256
+      })
       if (!r || r.ok === false) throw new Error((r && r.error) || '删除失败')
       return true
     } catch (e) {

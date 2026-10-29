@@ -628,7 +628,9 @@ async function syncAttachments(target) {
       })
       if (downloaded.ok && downloaded.bytes) {
         const owner = primaryOwner(entry)
+        const attachmentId = `att-sync-${String(entry.sha256).slice(0, 12)}`
         const saved = await addAttachmentFile({
+          fileId: attachmentId,
           ownerType: owner.ownerType,
           ownerId: owner.ownerId,
           name: String(entry.name || ''),
@@ -636,7 +638,7 @@ async function syncAttachments(target) {
         })
         if (saved && saved.ok) {
           const record = {
-            id: String(entry.id || `att-sync-${Date.now()}-${fetched}`),
+            id: String(saved.id || attachmentId),
             ownerType: owner.ownerType,
             ownerId: owner.ownerId,
             name: String(entry.name || ''),

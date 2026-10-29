@@ -150,7 +150,12 @@ async function doExport() {
       if (!exportedModules.has(meta.ownerType)) continue
       // 单模块勾选模式下，附件必须属于被勾选的记录。
       if (mode.value === 'single' && selected.size && !(meta.ownerType === module.value && selected.has(String(meta.ownerId)))) continue
-      const read = await readAttachmentFile({ storedName: meta.storedName })
+      const read = await readAttachmentFile({
+        storedName: meta.storedName,
+        fileId: meta.id,
+        name: meta.name,
+        sha256: meta.sha256
+      })
       if (!read.ok || !read.data) {
         missingFiles += 1
         continue

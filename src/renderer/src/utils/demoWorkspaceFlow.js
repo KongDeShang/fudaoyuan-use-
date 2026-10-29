@@ -49,12 +49,14 @@ async function seedDemoAttachmentFiles(store) {
     if (!meta) continue
     try {
       const saved = await addAttachmentFile({
+        fileId: String(meta.id || ''),
         ownerType: String(meta.ownerType || ''),
         ownerId: String(meta.ownerId || ''),
         name: String(meta.name || ''),
         buffer: item.buffer
       })
       if (saved && saved.ok) {
+        meta.id = String(saved.id || meta.id)
         meta.storedName = String(saved.storedName || '')
         meta.ext = String(saved.ext || meta.ext)
         meta.bytes = Number(saved.bytes) || meta.bytes

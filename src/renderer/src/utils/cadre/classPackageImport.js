@@ -214,7 +214,9 @@ export async function importClassPackageAttachments(store, manifest, attachments
     if (!sha || have.has(sha)) continue
     const blob = attachments[sha]
     if (!blob || !blob.data) continue
+    const attachmentId = `att-pkg-${sha.slice(0, 12)}`
     const saved = await addAttachmentFile({
+      fileId: attachmentId,
       ownerType: String(item.ownerType || ''),
       ownerId: String(item.ownerId || ''),
       name: String(item.name || ''),
@@ -222,7 +224,7 @@ export async function importClassPackageAttachments(store, manifest, attachments
     })
     if (!saved || saved.ok !== true) continue
     local.push({
-      id: `att-pkg-${sha.slice(0, 12)}`,
+      id: String(saved.id || attachmentId),
       ownerType: String(item.ownerType || ''),
       ownerId: String(item.ownerId || ''),
       category: String(item.category || 'other'),
