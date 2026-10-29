@@ -70,6 +70,12 @@ npm run verify:package
 断网机器可以手动把 GGUF 放进 `resources/models/<plus|strong>/` 或用户数据目录的
 `models/<plus|strong>/`。
 
+### 隐私与数据说明
+
+面向学校与家长的完整说明见 [docs/privacy.md](docs/privacy.md)：数据在本机、不上云；
+
+能看数据的只有本机使用者与你主动同步的班级设备；卸载不删数据、恢复出厂才清空。
+
 ### 安装提示「Windows 已保护你的电脑 / 未知发布者」怎么办
 
 安装包目前使用开发者自签名证书，Windows SmartScreen 会提示「未知发布者」。
