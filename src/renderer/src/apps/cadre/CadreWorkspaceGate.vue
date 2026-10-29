@@ -23,9 +23,10 @@ import { useAppStore } from '../../stores/appStore'
 import { useCadreWorkspace } from './cadreWorkspace'
 import CadreWorkspaceSetup from './CadreWorkspaceSetup.vue'
 import { useTierStore } from '../../features/tierStore'
+import { PRODUCT_CAPABILITIES } from '../../features/productContext'
 import { cadreSyncInit, cadreSyncStart } from '../../utils/cadreSyncBridge'
 
-const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const isCadre = PRODUCT_CAPABILITIES.isCadre
 const store = useAppStore()
 const { workspace, hasWorkspace, createWorkspace, ensureClassId, clearWorkspace } = useCadreWorkspace(store)
 const tier = useTierStore()

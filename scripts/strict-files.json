@@ -217,6 +217,7 @@
   "src/renderer/src/domains/timetable/domain.js",
   "src/renderer/src/domains/warnhelp/domain.js",
   "src/renderer/src/features/featureFlags.js",
+  "src/renderer/src/features/productContext.js",
   "src/renderer/src/features/routeGuard.js",
   "src/renderer/src/features/tierService.js",
   "src/renderer/src/features/tierStore.js",

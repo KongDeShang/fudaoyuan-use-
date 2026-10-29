@@ -32,7 +32,7 @@ function runEval(corpus, index, k = 3) {
   }
 }
 
-describe('检索评测基线（BM25 · 黄金集 12 条）', () => {
+describe('检索评测基线（BM25 · 黄金集 200+ 条）', () => {
   it('recall@3 ≥ 0.8 且 MRR ≥ 0.7', () => {
     const corpus = buildPolicyCorpus(POLICY_STORE)
     const index = buildTokenIndex(corpus)
@@ -42,7 +42,8 @@ describe('检索评测基线（BM25 · 黄金集 12 条）', () => {
   })
 
   it('真实语料注入后仍与黄金集同源（fixture 可扩展但门禁不变）', () => {
-    expect(GOLDEN.length).toBeGreaterThanOrEqual(12)
+    expect(GOLDEN.length).toBeGreaterThanOrEqual(200)
+    expect(new Set(GOLDEN.map(g => g.query)).size).toBe(GOLDEN.length)
     for (const g of GOLDEN) {
       expect(g.query && g.expect, '黄金集条目必须含 query/expect').toBeTruthy()
     }

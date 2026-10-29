@@ -404,8 +404,10 @@ async function runCadreSyncCycleOnce({
   if (!greeted.ok || !greeted.body) {
     return { ok: false, reason: greeted.reason || greeted.body?.reason || '班长电脑没有回应' }
   }
-  const monitorHead = greeted.body.head || null
-  const monitorBusy = greeted.body.activity?.active === true
+  const peerIsMonitor = greeted.body.peer?.isMonitor === true
+  // 只有目标是班长电脑时，对方 head 才能作为班级正式水位。
+  const monitorHead = peerIsMonitor ? (greeted.body.head || null) : null
+  const monitorBusy = peerIsMonitor && greeted.body.activity?.active === true
 
   let cursors = current.status.cursors || {}
   let pulled = 0

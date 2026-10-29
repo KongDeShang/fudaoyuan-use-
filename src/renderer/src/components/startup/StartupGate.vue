@@ -25,6 +25,7 @@ import LockScreen from './LockScreen.vue'
 import Onboarding from './Onboarding.vue'
 import { getBootInfo, getLockState, markOnboarded, onLockRequested, notifyLockPrepared } from '../../utils/ebridge'
 import { readStartupAnimPref, readLastBootId, markLastBootId, shouldPlayBoot, stageAfterGate, nextStageAfterUnlock } from '../../utils/startupFlow'
+import { PRODUCT_CAPABILITIES } from '../../features/productContext'
 
 /**
  * 启动门控（阶段D；J1/J2 重构）——编排启动链路：
@@ -97,7 +98,7 @@ export default {
     function onUnlocked() {
       const next = nextStageAfterUnlock({
         onboarded: lockState.value.onboarded,
-        isCadre: typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+        isCadre: PRODUCT_CAPABILITIES.isCadre
       })
       // 班干部端：跳过辅导员式首启引导，直接进；本机身份在「绑定班级」工作区引导里填。
       if (next === 'done' && !lockState.value.onboarded) {

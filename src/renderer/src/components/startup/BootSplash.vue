@@ -38,6 +38,7 @@
 <script>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import BrandMark from './BrandMark.vue'
+import { PRODUCT_CAPABILITIES } from '../../features/productContext'
 
 export default {
   name: 'BootSplash',
@@ -51,8 +52,8 @@ export default {
   setup(props, { emit }) {
     const pct = ref(0)
     // 开机动画按产品形态区分：班委端不再显示「辅导员工作平台」。
-    const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
-    const bootTitle = isCadre ? '班干部工作平台' : '辅导员工作平台'
+    const isCadre = PRODUCT_CAPABILITIES.isCadre
+    const bootTitle = PRODUCT_CAPABILITIES.productName
     const bootSub = isCadre
       ? 'class-cadre-workbench · 班干部专用离线 AI 工作台'
       : 'edu-workbench · 辅导员专用离线 AI 工作台'

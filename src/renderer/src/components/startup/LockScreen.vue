@@ -401,6 +401,7 @@
 <script>
 import { ref, computed, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import { useAppStore } from '../../stores/appStore'
+import { PRODUCT_CAPABILITIES } from '../../features/productContext'
 import {
   setLockPin, verifyLockPin, verifyLockRecovery, resetLock
 } from '../../utils/ebridge'
@@ -469,9 +470,8 @@ export default {
       const userName = String((store.settings && store.settings.userName) || '').trim()
       return lockedName || userName
     })
-    const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
-    const honorific = computed(() => (isCadre ? '同学' : '老师'))
-    const productName = isCadre ? '班干部工作平台' : '辅导员工作平台'
+    const honorific = computed(() => PRODUCT_CAPABILITIES.honorific)
+    const productName = PRODUCT_CAPABILITIES.productName
     const displayName = computed(() => {
       const n = profileName.value
       if (!n) return ''

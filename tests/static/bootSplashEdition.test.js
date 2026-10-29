@@ -12,9 +12,9 @@ const boot = readFileSync(join(root, 'src/renderer/src/components/startup/BootSp
 const lock = readFileSync(join(root, 'src/renderer/src/components/startup/LockScreen.vue'), 'utf8')
 
 describe('开机动画 / 锁屏文案按端区分', () => {
-  it('BootSplash 按 __APP_EDITION__ 取标题与副标题，不再写死辅导员', () => {
-    expect(boot).toContain('__APP_EDITION__')
-    expect(boot).toContain('班干部工作平台')
+  it('BootSplash 消费产品能力上下文，不直接判断 edition', () => {
+    expect(boot).toContain('PRODUCT_CAPABILITIES.isCadre')
+    expect(boot).toContain('PRODUCT_CAPABILITIES.productName')
     expect(boot).toContain('class-cadre-workbench')
     expect(boot).not.toContain('<span>辅导员工作平台</span>')
   })

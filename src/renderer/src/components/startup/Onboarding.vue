@@ -105,6 +105,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { modelsList, modelsDownload } from '../../utils/modelsClient'
 import { generateDemoWorkspace } from '../../utils/demoWorkspaceFlow'
+import { PRODUCT_CAPABILITIES } from '../../features/productContext'
 
 export default {
   name: 'OnboardingGuide',
@@ -112,8 +113,8 @@ export default {
   setup(props, { emit }) {
     const store = useAppStore()
     const router = useRouter()
-    const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
-    const honorific = isCadre ? '同学' : '老师'
+    const isCadre = PRODUCT_CAPABILITIES.isCadre
+    const honorific = PRODUCT_CAPABILITIES.honorific
     const step = ref(0)
     const dir = ref('right')
     /** C-2：班委演示只生成本班（40 人、工作区班名）。 */

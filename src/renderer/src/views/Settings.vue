@@ -106,6 +106,7 @@ import { LOG_RETENTION_DEFAULT, pruneLogs, logChangeTo, diffObjects } from '../u
 import { dataStatsOf } from '../utils/diagnosticsExport'
 import { createSettingsDataSection } from '../utils/settingsDataSection'
 import { useTierStore } from '../features/tierStore'
+import { PRODUCT_CAPABILITIES } from '../features/productContext'
 import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
 // 批次六：「本地模型」「数据体检」从侧边栏搬进设置页（批次九并栏后分别在
 // 第 2 栏「模型与联网」与第 3 栏「数据与备份」）。
@@ -132,7 +133,7 @@ import {
 } from '../utils/updaterClient'
 
 const store = useAppStore()
-const isCadreEdition = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const isCadreEdition = PRODUCT_CAPABILITIES.isCadre
 const cadreWorkspace = useCadreWorkspace(store)
 const cadreClassName = computed(() => cadreWorkspaceClassName(store.settings))
 const route = useRoute()

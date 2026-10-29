@@ -208,4 +208,43 @@ describe('班委同步完整周期', () => {
     expect(deps.downloadBlob).not.toHaveBeenCalled()
     expect(deps.uploadBlob).not.toHaveBeenCalled()
   })
+
+  it('只有目标是班长电脑时，对端 head 才作为班级正式水位', async () => {
+    const store = makeStore()
+    const normal = await runCadreSyncCycle({
+      store,
+      deviceId: 'local',
+      isMonitor: false,
+      deps: makeDeps({
+        hello: vi.fn(async () => ({
+          ok: true,
+          body: {
+            peer: { deviceId: 'hub', isMonitor: false },
+            head: { count: 5, updatedAt: '2026-10-30T01:00:00.000Z' },
+            activity: { active: true }
+          }
+        }))
+      })
+    })
+    expect(normal.monitorHead).toBeNull()
+    expect(normal.monitorBusy).toBe(false)
+
+    const monitor = await runCadreSyncCycle({
+      store,
+      deviceId: 'local',
+      isMonitor: false,
+      deps: makeDeps({
+        hello: vi.fn(async () => ({
+          ok: true,
+          body: {
+            peer: { deviceId: 'hub', isMonitor: true },
+            head: { count: 5, updatedAt: '2026-10-30T01:00:00.000Z' },
+            activity: { active: true }
+          }
+        }))
+      })
+    })
+    expect(monitor.monitorHead).toMatchObject({ count: 5 })
+    expect(monitor.monitorBusy).toBe(true)
+  })
 })

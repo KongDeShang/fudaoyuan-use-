@@ -18,13 +18,11 @@
  */
 import { computed, isRef, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { isCadreEdition } from '../features/productContext'
 import { TERM_OPTIONS } from './dates'
 import { termOptions } from './term'
 
-/** 班委版只认单班工作区，不复用“全部班级”的自由范围。 */
-export function isCadreEdition() {
-  return typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
-}
+export { isCadreEdition }
 
 /** @param {Record<string, any>|null|undefined} settings */
 export function cadreWorkspaceClassName(settings) {

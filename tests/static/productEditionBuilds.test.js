@@ -26,9 +26,9 @@ describe('双产品构建入口', () => {
     expect(entry).toContain('bootstrapApp(App)')
     const ctx = read('src/renderer/src/utils/workspaceContext.js')
     expect(ctx).toContain('cadreWorkspaceClassName')
-    expect(ctx).toContain("__APP_EDITION__ === 'cadre'")
+    expect(ctx).toContain("from '../features/productContext'")
     const scope = read('src/renderer/src/components/layout/WorkspaceScope.vue')
-    expect(scope).toContain('isCadre')
+    expect(scope).toContain('PRODUCT_CAPABILITIES.isCadre')
   })
 
   it('班委交接导出使用工作区稳定 classId，而不是班名派生', () => {

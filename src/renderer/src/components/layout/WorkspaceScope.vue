@@ -81,9 +81,10 @@
 import { computed, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useWorkspaceContext } from '../../utils/workspaceContext'
+import { PRODUCT_CAPABILITIES } from '../../features/productContext'
 
 const open = ref(false)
-const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const isCadre = PRODUCT_CAPABILITIES.isCadre
 const {
   className,
   semesterLabel,

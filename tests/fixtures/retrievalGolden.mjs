@@ -26,7 +26,7 @@ export const POLICY_STORE = {
   ]
 }
 
-export const GOLDEN = [
+const GOLDEN_BASE = [
   { query: '家庭困难能申请什么资助', expect: 'policy:p1' },
   { query: '挂科几门会学业预警', expect: 'policy:p3' },
   { query: '连续缺勤怎么处理', expect: 'policy:p4' },
@@ -41,3 +41,39 @@ export const GOLDEN = [
   { query: '就业协议找谁审核', expect: 'policy:p11' },
   { query: '心理咨询会告诉辅导员吗', expect: 'policy:p12' }
 ]
+
+/**
+ * 分层扩样：每个政策至少覆盖两种业务称呼 × 八种常见问法。
+ * 这些是模板化合成问句，用于扩大召回稳定性样本；真实用户语料仍应继续追加。
+ */
+const EXPANSION_SUBJECTS = {
+  'policy:p1': ['家庭经济困难认定', '困难生资助申请'],
+  'policy:p2': ['评优评奖', '奖学金评优'],
+  'policy:p3': ['学业预警', '挂科预警帮扶'],
+  'policy:p4': ['考勤缺勤处理', '连续缺勤处理'],
+  'policy:p5': ['心理危机干预', '学生自伤危机'],
+  'policy:p6': ['学生请假审批', '三天以上请假'],
+  'policy:p7': ['违纪处分', '记过处分'],
+  'policy:p8': ['宿舍安全管理', '宿舍违禁电器'],
+  'policy:p9': ['国家助学金评定', '助学金发放'],
+  'policy:p10': ['入党积极分子确定', '党团发展程序'],
+  'policy:p11': ['毕业生就业协议', '就业派遣手续'],
+  'policy:p12': ['心理咨询预约', '心理咨询保密']
+}
+
+const EXPANSION_PATTERNS = [
+  subject => `${subject}的申请条件是什么`,
+  subject => `${subject}怎么办理`,
+  subject => `${subject}找谁审批`,
+  subject => `${subject}需要哪些材料`,
+  subject => `${subject}什么时候能办`,
+  subject => `请说明${subject}的流程`,
+  subject => `我想了解${subject}`,
+  subject => `${subject}有什么规定`
+]
+
+const GOLDEN_GENERATED = Object.entries(EXPANSION_SUBJECTS).flatMap(([expect, subjects]) =>
+  subjects.flatMap(subject => EXPANSION_PATTERNS.map(make => ({ query: make(subject), expect })))
+)
+
+export const GOLDEN = [...GOLDEN_BASE, ...GOLDEN_GENERATED]

@@ -218,6 +218,7 @@ import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'
 import { markBoot } from './utils/bootTiming'
 import { cleanupDeletedAttachments } from './utils/attachments/cleanup'
 import { useFeature, visibleByTier } from './features/useFeature'
+import { PRODUCT_CAPABILITIES } from './features/productContext'
 import { getMenus } from './domains/registry'
 import { menuPathSet, navigationShortcutItems, recordNavigationVisit } from './utils/navigationPrefs'
 import { recordPageNavigation } from './utils/navigationHistory'
@@ -240,7 +241,7 @@ const store = useAppStore()
 const tierStore = useTierStore()
 const route = useRoute()
 const router = useRouter()
-const isCadreEdition = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const isCadreEdition = PRODUCT_CAPABILITIES.isCadre
 const cadreIsMonitor = computed(() => store.settings?.cadreWorkspace?.isMonitor === true)
 const { isMobile, mobileNavOpen, closeMobileNav } = useResponsiveNav()
 /** 旧数据检测的弹窗（批次六 · 8b）：装载完之后由 onMounted 调它的 check() */
