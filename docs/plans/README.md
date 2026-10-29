@@ -17,6 +17,7 @@
 - [双端优化执行规格（开工版）](active/2026Q4-dual-edition-execution-spec.md)
 - [局域网同步 v2 优化实施计划](active/2026Q4-lan-sync-v2-optimization-plan.md)
 - [开源能力接入计划（OS 系列）](active/2026Q4-open-source-adoption-plan.md)
+- [优化升级补全计划（架构收口 · G 系列）](active/2026Q4-architecture-hardening-plan.md)
 
 已完成的计划（工程加固数据底座、班委边界收口、M3 验收、预警引擎深度增强、Phase 0/T1/T2/T3 执行记录、D/U/DM/C/P/Q 系列等）已移入 [archive/](archive/README.md)。
 
