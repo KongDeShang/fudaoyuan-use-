@@ -69,18 +69,96 @@
 7. **备份**：补「恢复前预览」（列出会变动的记录数）与差异备份。
 8. **同步**：改版后的协作页已有状态与冲突入口；继续补「冲突字段并排对比 + 一键采用」。
 
-## 4. 可直接对照的开源项目
+## 4. 开源对照详情
 
-| 项目 | 用途 | 备注 |
-|---|---|---|
-| [MiniSearch](https://github.com/lucaong/minisearch) / [Orama](https://github.com/oramasearch/orama) | 替换自写检索；Orama 可一套做 hybrid | 中文需自定义 bigram 分词 |
-| [RapidOCR](https://rapidai.github.io/RapidOCRDocs/) / [PaddleOCR-json](https://github.com/Gavin1937/PaddleOCR-json) | 中文 OCR 替换 tesseract | RapidOCR 无 AVX 要求 |
-| [bonjour-service](https://github.com/node-opcua/bonjour-service) | 替换固定端口 UDP 广播 | 纯 JS，无原生依赖 |
-| [node-llama-cpp grammar](https://node-llama-cpp.withcat.ai/guide/grammar) | JSON Schema 约束解码 | 项目已在用该库 |
-| [node-llama-cpp RankingContext](https://github.com/withcatai/node-llama-cpp) | 本地重排，无需新依赖 | 排在「真 BM25 + 评测」之后 |
-| [Element Plus el-table-v2](https://github.com/element-plus/element-plus/blob/48b0170c43991ddc5c8f8f5b3399441a030e5596/docs/en-US/component/table-v2.md) | 长表虚拟化 | 官方组件 |
-| [Dexie](https://github.com/dexie/Dexie.js) / [better-sqlite3](https://github.com/WiseLibs/better-sqlite3/releases) | 只有到十万级/多窗口才考虑 | 当前不建议迁 |
-| [sentry-electron](https://github.com/timfish/sentry-electron) | 崩溃上报 | 先本地 minidump，上报需用户同意 |
+以下元数据取自 2026-10-29 的 GitHub API 与 npm registry（star 数为当时快照，仅供判断活跃度）。
+
+### 4.0 选型原则
+
+1. **能不加依赖就不加**：已随包的能力（node-llama-cpp 的 grammar / RankingContext）优先于新库。
+2. **先量再换**：换检索、换 OCR 之前先补评测；没有基线的「换」只是换一种不确定。
+3. **许可与体积一起看**：Apache-2.0 要带 NOTICE，OCR/模型类还会让安装包变大；许可不明的（Orama 的 GitHub 许可识别为 NOASSERTION）以包内 LICENSE 为准。
+
+### 4.1 决策总表
+
+| 项目 | 定位 | 许可 | 版本/活跃度 | 本项目落点 | 结论 |
+|---|---|---|---|---|---|
+| [MiniSearch](https://github.com/lucaong/minisearch) | 内存全文检索 | MIT | 7.2.0 / 2025-09 | `utils/ai/policyIndex.js` | **采用（首选）** |
+| [Orama](https://github.com/oramasearch/orama) | 全文 + 向量 + RAG | Apache-2.0（包内） | 2.0.6 / 2026-10-18 | 同上，一步做 hybrid | 观察 |
+| [FlexSearch](https://github.com/nextapps-de/flexsearch) | 高性能全文检索 | Apache-2.0 | 0.8.212 / 2026-06 | 同上 | 备选 |
+| [RapidOCR](https://github.com/RapidAI/RapidOCR) | 离线中文 OCR（ONNX） | Apache-2.0 | 8.4k★ / 2026-10-28 | `utils/docParser.js` | **采用** |
+| [PaddleOCR-json](https://github.com/hiroi-sora/PaddleOCR-json) | PaddleOCR 的离线 CLI | Apache-2.0 | 1.5k★ / 2025-04 | 同上（备选引擎） | 不采用 |
+| [Umi-OCR](https://github.com/hiroi-sora/Umi-OCR) | 离线 OCR 桌面软件 | MIT | 48k★ / 2025-11 | 工程化参考 | 参考 |
+| [bonjour-service](https://github.com/onlxltd/bonjour-service) | mDNS 发布/发现 | MIT | 116★ / 2026-10-18 | `main/cadre/syncDiscovery.js` | **采用** |
+| [node-llama-cpp](https://github.com/withcatai/node-llama-cpp) | 本地推理 | MIT | 3.22.2 / 2026-10-20 | 已是依赖 | **复用其 grammar / RankingContext** |
+| [Element Plus](https://github.com/element-plus/element-plus) `el-table-v2` | 虚拟化表格 | MIT | 27.8k★ / 2026-10-29 | 长表视图 | **采用** |
+| [Dexie](https://github.com/dexie/Dexie.js) | IndexedDB 封装 | Apache-2.0 | 4.4.7 / 2026-10-27 | `stores/persistence` | 观察 |
+| [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) | 同步 SQLite | MIT | 13.0.3 / 2026-08 | 十万级/多窗口时 | 观察 |
+| `node:sqlite`（Node 24 内置） | 主进程同步库 | Node | 随 Electron 44 | `main/cadre/syncStore.js` | **优先于 better-sqlite3** |
+| [sqlite-vec](https://github.com/asg017/sqlite-vec) | SQLite 向量检索 | Apache-2.0 | 8.2k★ / pre-v1 | 仅在迁移 SQLite 后 | 不采用 |
+| [sentry-electron](https://github.com/getsentry/sentry-electron) | 崩溃上报 | MIT | 260★ / 2026-10-28 | 诊断包 | 观察（先本地 minidump） |
+
+### 4.2 逐个说明
+
+#### MiniSearch（采用）
+
+- **解决什么**：替换 `policyIndex.js` 里「bigram 命中计数」的近似检索，补 IDF、文档长度归一、前缀与模糊匹配。
+- **怎么接**：`buildPolicyCorpus` 产出的 chunk 作为文档；`tokenize` 保留现有 bigram 规则并注册为自定义 tokenizer；`searchPolicy` 改为 `MiniSearch.search(query, { prefix: true, fuzzy: 0.2, boost: { title: 3 } })`。
+- **改动量**：S（一个文件 + 测试）。零依赖、纯 JS、浏览器/Node 都能跑。
+- **代价**：内存索引随语料增长（几千 chunk 可忽略）；中文同义词仍是词表问题，不靠它解决。
+- **对比**：FlexSearch 更快但 API 复杂、定制分词门槛更高；Orama 一套能做 hybrid，但包体更大、许可需核对。
+
+#### Orama（观察）
+
+- 适合「以后要 hybrid 检索」时一步到位：全文 + 向量 + RAG 管线。
+- 但现在 embedding 是否开启还没定论（recall 0.8=0.8），先用 MiniSearch 验证收益，再决定要不要升到 Orama。
+- GitHub 许可识别为 NOASSERTION、npm 标 Apache-2.0 —— 采用前以包内 LICENSE 与 NOTICE 为准。
+
+#### RapidOCR（采用）
+
+- **解决什么**：tesseract.js 的中文弱项（手写、低质扫描、复杂版式）。
+- **怎么接**：OCR 仍在主进程/独立进程跑；`docParser` 的扫描件分支改为调用 RapidOCR（Python CLI 或 ONNX Runtime 绑定），输出统一成现有 `{ text, lines }` 结构；tesseract 保留为兜底（无模型/首次下载失败时）。
+- **代价**：部署体积约 80MB（无 AVX 要求），首次初始化 <0.1s；需要一个新的运行时依赖（Python 或 onnxruntime-node），打包要单列。
+- **为什么不选 PaddleOCR-json**：更快但要求 AVX、部署 369MB、仓库 2025-04 后停更；RapidOCR 是它的兼容替代。
+- **参考**：Umi-OCR 用同一批引擎做了完整桌面产品，可借鉴其引擎切换与批量任务设计，但不直接嵌入。
+
+#### bonjour-service（采用）
+
+- **解决什么**：替换固定 41234 端口的 UDP 广播（端口不一致、无 reuse、校园网广播抑制时静默失败）。
+- **怎么接**：工作区就绪后 advertise `_ewsync._tcp`，TXT 携带 `classId` 哈希、`deviceId`、角色；协作页 browse 列表 + 手输 `IP:端口` 兜底。
+- **代价**：多一个纯 JS 依赖；部分校园网禁 mDNS，**必须保留 UDP 广播作为第二通道**。
+- **配套**：NSIS 安装时用 `netsh advfirewall` 放行该 exe 的 TCP/UDP（现在没有）。
+
+#### node-llama-cpp 的 grammar 与 RankingContext（复用，不新增依赖）
+
+- **grammar**：`createGrammarForJsonSchema` 约束 plan / query / agent step 三处 JSON，把「解析失败再试一轮」变成结构保证；现有 `parse*`/`validate*` 保留为第二道。
+- **RankingContext**：`rank/rankAndSort` 可直接接 bge-reranker（GGUF），不需要引入 transformers.js；但**排在「真 BM25 + 评测」之后**，先证明 top-5 precision 有提升空间。
+
+#### el-table-v2（采用）
+
+- 记录类长表（考勤/成绩/日志）换虚拟滚动；官方组件，MIT。
+- 注意：`width/height` 必填、默认无边框、动态行高要用 `estimated-row-height`；学生名单已分页 50，可后置。
+
+#### Dexie / better-sqlite3 / node:sqlite（观察，分场景）
+
+- **现在**：不迁移业务主库（240 人、1 万条 dirty save 9.2ms）。
+- **同步状态文件**（`main/cadre/syncStore.js`）优先用 **`node:sqlite`**：Electron 44 自带 Node 24，实测 `require('node:sqlite')` 可用，零原生依赖、WAL、事务，比引入 better-sqlite3 更轻。
+- **业务库**到十万级或多窗口再评估：Dexie 约 3–7 天、better-sqlite3 约 2–4 周；最大成本不在库，而在 35+ 个直接读数组的视图与 98 处 `markDirty`。
+
+#### sqlite-vec（不采用）
+
+- 语料只有几百到几千 chunk，暴力余弦亚毫秒级；它仍是 pre-v1，提前绑定会带来升级风险。迁移 SQLite 且语料过万再评估。
+
+#### sentry-electron（观察）
+
+- 先做**本地** `crashReporter` minidump + hidden sourcemap（零外泄、零服务）；确需远程定位时，自建 Sentry 兼容服务（如 GlitchTip）并让用户显式同意，不默认接 SaaS。
+
+### 4.3 许可与打包注意
+
+- Apache-2.0（RapidOCR、FlexSearch、Dexie、sqlite-vec）：安装包内需附 LICENSE/NOTICE，并保留版权声明。
+- MIT（MiniSearch、bonjour-service、node-llama-cpp、better-sqlite3、el-table-v2、sentry-electron）：保留版权与许可文本。
+- 模型许可单独核对：bge 系列以 Hugging Face 模型卡标注为准；随包模型还要在 `resources` 里附许可说明。
+- Orama 的 GitHub 许可识别与 npm 声明不一致，采用前必须人工确认包内 LICENSE。
 
 ## 5. 建议路线
 
