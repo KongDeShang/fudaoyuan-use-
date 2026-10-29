@@ -151,3 +151,4 @@ UX 基础评分为 **8/10**。已达标且不再改动：
 | 2026-10-29 | 批次 A | 新增 `utils/busyFeedback.js`（withBusy 统一进行中反馈）；PDF 导出与 Excel 解析接入；补 busyFeedback 测试。verify 6321 通过 |
 | 2026-10-29 | 批次 E | 新增 `utils/formErrors.js`（错误摘要）；EditorModal 加错误摘要条（role=alert）+ 打开聚焦首控件 + 校验失败聚焦首个错误字段；补 formErrors 测试。verify 6324 通过 |
 | 2026-10-29 | 批次 S | nodemailer 升 10.3.1（生产审计归零）、vite 升 8.3.5；RELEASE_GUIDE 补官方源审计步骤与 dev-only 例外清单（vitest/undici/内嵌 vite）。verify 6324 通过 |
+| 2026-10-29 | 批次 B（首片） | Settings 纯逻辑拆分：tab 归一（`normalizeSettingsTab`）与设置日志白名单/去重（`settingsLog.js`）迁出 Settings.vue；补 settingsCatalog/settingsLog 单测并同步 settingsPanes 静态守卫。verify 6330 通过 |
