@@ -49,4 +49,6 @@ T1 / T2 / T3 已完成至 M3，M3 与 G1 均于 2026-10-21 签字；v3.3.3 已�
 
 **v4.0.0 已就绪待发布**：版本号三处（package.json / CHANGELOG / RELEASE_NOTES）与推广页一致；数据层照片防回写、流式备份/导出、长列表统一增量渲染、keep-alive 内存预算、AI 索引缓存与考勤口径收口、双产品边界门禁、推广页校验与 bench/bundle 入 CI 均已完成；`npm run verify` 全绿（6060 项测试），counselor/cadre/unified 三产物打包与 verify:package、双端冒烟、140 张视觉基线全部通过。剩余仅 R-3（打 tag 并推送两个发布仓的 Release），需产品负责人授权。
 
+**v5.0.0 已发布（2026-10-29）**：合并 codex 分支全部功能与 class-review 历史设计档案，版本升至 5.0.0；完整 verify（6294 项测试）、三产物构建与 verify:package、双端冒烟、41 项 E2E、140 张视觉快照全部通过。局域网同步保持 `preview`，待真机签字后切 `standard`；后续 G/OS/P3/P4 任务统一由 `docs/plans/active/2026Q4-5.x-continuation-plan.md` 继续推进。
+
 > 新增文档前先看本索引：长期文档放 docs/，临时计划放 docs/plans/active/，不要继续堆在根目录。
