@@ -31,10 +31,14 @@ describe('v3.1.1 UI 修补静态守卫', () => {
 
   it('成绩排名表不再写死 max-height=560', () => {
     const scores = src('views/Scores.vue')
-    // 排名表（带 clickable-row 的 6 张）不再写死；详情抽屉那张可保留 560
+    // 排名表（6 张）不再写死；详情抽屉那张可保留 560。
+    // OS-3 之后三张「专业排名」换成 MajorRankTable 虚拟滚动，高度改由 :height 传入，
+    // 所以两种写法都要算——判据是「都用同一个响应式高度」，不是「都写成 max-height」。
     expect(scores).not.toContain('max-height="560" row-class-name="clickable-row"')
     expect(scores).toContain('scoreRankMaxHeight')
-    expect((scores.match(/:max-height="scoreRankMaxHeight"/g) || []).length).toBeGreaterThanOrEqual(6)
+    const maxHeightUses = (scores.match(/:max-height="scoreRankMaxHeight"/g) || []).length
+    const componentHeightUses = (scores.match(/:height="scoreRankMaxHeight"/g) || []).length
+    expect(maxHeightUses + componentHeightUses).toBeGreaterThanOrEqual(6)
   })
 
   it('顶栏没有通知铃铛/弹层', () => {
