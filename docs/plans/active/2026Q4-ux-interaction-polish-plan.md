@@ -1,6 +1,6 @@
 # 2026Q4 · UX / 交互 / UI 质感提升计划
 
-- 状态：**待确认（未开工）**
+- 状态：**全部完成（S/A/E/B/C/D，2026-10-29）**
 - 计划版本：v1.1
 - 日期：2026-10-29
 - 基线：`v5.1.0`（`package.json`）；分支 `master`
@@ -152,6 +152,9 @@ UX 基础评分为 **8/10**。已达标且不再改动：
 pm audit --omit=dev（官方源）硬门禁；dev 例外清单 docs/audits/dev-audit-exceptions.md |
 | 2026-10-29 | 批次 A | A-1~A-3/A-5 已由并行工作落地（busyFeedback + PDF/导入接入 + 测试）；本轮补 A-4：交接包导出（按钮 loading + 打包 withBusy）与诊断导出接入，接线测试扩到 4 条 |
 | 2026-10-29 | 批次 E | E-1 错误摘要条、E-2 焦点管理已由并行工作落地；本轮补 E-3（aria-invalid/aria-describedby 收口 + 通过后清理 + 源码守卫测试）；E-4 反馈分级由 A 批次的导出结果提示承担，记录在案 |
+| 2026-10-29 | 批次 B | B-1 Settings.vue 数据与存储整块搬进 settingsDataSection.js（1643→1253 行，157 测试绿）；B-2 StudentProfileDrawer 画像页签拆为 ProfileTabPane（样式随迁，103 测试绿）；B-3 其余大文件按需暂缓（记入审计）；B-4 拆出组件间距/字号/圆角收回 token + 静态守卫 |
+| 2026-10-29 | 批次 C | 5.1.0 视觉基线刷新（140 张快照，diff 为版本串与 5.1 界面），visual:check 全绿 |
+| 2026-10-29 | 批次 D | D-1/D-2 KPI 卡悬停抬升+按下反馈（u-lift，reduced-motion 关闭）、数字等宽（tnum）；D-3 主 CTA 审计结论：头部已收敛，无需改动（design-plans/2026-10-29-cta-audit.md） |
 | 2026-10-29 | 批次 A | 新增 `utils/busyFeedback.js`（withBusy 统一进行中反馈）；PDF 导出与 Excel 解析接入；补 busyFeedback 测试。verify 6321 通过 |
 | 2026-10-29 | 批次 E | 新增 `utils/formErrors.js`（错误摘要）；EditorModal 加错误摘要条（role=alert）+ 打开聚焦首控件 + 校验失败聚焦首个错误字段；补 formErrors 测试。verify 6324 通过 |
 | 2026-10-29 | 批次 S | nodemailer 升 10.3.1（生产审计归零）、vite 升 8.3.5；RELEASE_GUIDE 补官方源审计步骤与 dev-only 例外清单（vitest/undici/内嵌 vite）。verify 6324 通过 |
