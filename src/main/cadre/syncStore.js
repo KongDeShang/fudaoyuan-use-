@@ -7,6 +7,7 @@
 
 const path = require('path')
 const { deriveKey, encryptEnvelope, decryptEnvelope } = require('./syncCrypto')
+const { writeFileAtomic } = require('../atomicWrite')
 
 /**
  * 班内同步的本地持久化（ADR-011）：设备会话、远端游标、待裁定冲突、删除墓碑。
@@ -55,6 +56,8 @@ function createSyncStore(options = {}) {
   const file = path.join(dir, DEFAULT_FILE)
   const nodeFs = require('fs')
   const fs = options.fs || nodeFs
+  // 只有没注入 fs（生产路径）才走原子写：测试注入的是最小内存 fs（无 rename/openSync）。
+  const useAtomicWrite = !options.fs
   const now = options.now || (() => new Date().toISOString())
   const secret = String(options.secret || '')
 
@@ -94,7 +97,11 @@ function createSyncStore(options = {}) {
   }
 
   function save() {
-    fs.writeFileSync(file, JSON.stringify(state, null, 2))
+    const text = JSON.stringify(state, null, 2)
+    // G-10：整份状态写回必须原子 —— 半截 JSON 会让下一次启动直接丢全部会话与操作日志。
+    // 生产走临时文件 + rename；测试注入的内存 fs 没有 rename，保持原样。
+    if (useAtomicWrite) writeFileAtomic(file, text)
+    else fs.writeFileSync(file, text)
     return state
   }
 

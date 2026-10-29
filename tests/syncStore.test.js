@@ -170,4 +170,28 @@ describe('班内同步持久化 store（ADR-011）', () => {
     const reloaded = createSyncStore({ dir: 'C:/tmp', fs, secret, now: () => '2026-10-26T00:00:00.000Z' })
     expect(reloaded.getSession('dev-a').token).toBe('tok-plain')
   })
+
+  it('生产路径用原子写：保存后不留临时文件，重启能读回（G-10）', async () => {
+    const fsReal = await import('node:fs')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const dir = fsReal.mkdtempSync(path.join(os.tmpdir(), 'cadre-sync-store-'))
+    try {
+      const store = createSyncStore({ dir, now: () => '2026-10-29T00:00:00.000Z' })
+      store.bindClass('class-1')
+      store.putSession({ deviceId: 'dev-a', token: 'tok', isMonitor: true })
+      store.save()
+
+      const file = path.join(dir, 'cadre-sync.json')
+      expect(fsReal.existsSync(file)).toBe(true)
+      // 临时文件必须已经被 rename 掉，不能留下半截 .tmp
+      expect(fsReal.readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([])
+
+      const reloaded = createSyncStore({ dir }).load()
+      expect(reloaded.classId).toBe('class-1')
+      expect(reloaded.sessions['dev-a'].deviceId).toBe('dev-a')
+    } finally {
+      fsReal.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
