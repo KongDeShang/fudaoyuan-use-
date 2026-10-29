@@ -274,6 +274,9 @@
             <el-button :loading="checking" @click="selfCheck">
               <el-icon><SetUp /></el-icon>运行连接自检
             </el-button>
+            <el-button size="small" @click="exportTrace">
+              <el-icon><Download /></el-icon>导出一份同步记录（{{ traceCount }} 条）
+            </el-button>
           </section>
         </div>
       </details>
@@ -347,7 +350,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowRight, CircleCheck, Connection, CopyDocument, InfoFilled,
-  Monitor, Plus, QuestionFilled, Refresh, Search, SetUp, Upload, WarningFilled
+  Download, Monitor, Plus, QuestionFilled, Refresh, Search, SetUp, Upload, WarningFilled
 } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
@@ -366,6 +369,7 @@ import {
 } from '../../utils/cadreSyncBridge'
 import { transferByteSummary } from './attachmentSync'
 import { DEFAULT_CADRE_SYNC_PORT, runCadreSyncCycle, transferTaskKey } from './cadreSyncCycle'
+import { recordSyncTrace, exportSyncTrace, syncTraceCount } from './syncTrace'
 
 const store = useAppStore()
 const router = useRouter()
@@ -461,6 +465,8 @@ function markAttachmentTask(task) {
 
 function markAttachmentDone(result) {
   if (!activeTransferState || !result) return
+  if (result.ok) recordSyncTrace('attachment', `${result.key} ${Number(result.bytes) || 0}B`)
+  else recordSyncTrace('attachment-error', String(result.error || result.key).slice(0, 120))
   if (result.ok) activeTransferState.transferred.set(result.key, Number(result.bytes) || 0)
   else activeTransferState.failed += 1
   activeTransferState.done += 1
@@ -612,6 +618,7 @@ async function resolveConflict(conflict, resolution) {
   }
   const done = await cadreSyncResolveConflict({ id: conflict.id, resolution })
   if (!done.ok) return ElMessage.warning(done.reason || '处理失败')
+  recordSyncTrace('conflict-resolved', `${conflict.collection || '?'}.${conflict.field || '整条'} → ${resolution}`)
   ElMessage.success(resolution === 'merge' ? '已记录为手动合并' : resolution === 'local' ? '已保留本机' : '已保留对方')
   await refreshStatus()
 }
@@ -689,6 +696,7 @@ async function syncNow(peer, options = {}) {
       onAttachmentDone: markAttachmentDone
     })
     if (!result.ok) {
+      recordSyncTrace('sync-error', String(result.reason || '未知原因').slice(0, 120))
       if (!quiet) {
         ElMessage.error(/班长电脑/.test(String(result.reason || ''))
           ? result.reason
@@ -696,6 +704,7 @@ async function syncNow(peer, options = {}) {
       }
       return
     }
+    recordSyncTrace('sync', `完成：收 ${result.pulled} 送 ${result.pushed} 附件收 ${result.downloaded || 0} 发 ${result.uploaded || 0}` + (result.failed ? ` 失败 ${result.failed}` : ''))
     if (!quiet) {
       ElMessage.success(
         `同步完成：收到 ${result.pulled} 条，送出 ${result.pushed} 条`
@@ -725,6 +734,7 @@ async function openJoinCode() {
   }
   joinCode.value = result.code
   joinCodeOpen.value = true
+  recordSyncTrace('pair-code', '生成 6 位加入码')
 }
 
 async function discover(quiet = false) {
@@ -733,6 +743,7 @@ async function discover(quiet = false) {
     const result = await cadreSyncDiscover({ httpPort: localPort.value })
     peers.value = result.ok ? (result.peers || []) : []
     if (!quiet) {
+      recordSyncTrace('discover', `发现 ${peers.value.length} 台同班电脑`)
       if (peers.value.length) ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
       else ElMessage.info('暂时没有发现同班电脑，可展开「连接与诊断」手动连接')
     }
@@ -767,19 +778,37 @@ async function joinManual() {
       host, port: port || 41234, deviceId: deviceId.value, classId: hubClassId,
       name: deviceName.value, isMonitor: false, pairCode: code
     })
-    if (!paired.ok) return ElMessage.error('加入失败：' + (paired.reason || paired.body?.reason || '加入码不对或已用过'))
+    if (!paired.ok) {
+      recordSyncTrace('join-error', String(paired.reason || paired.body?.reason || '加入码不对或已用过').slice(0, 120))
+      return ElMessage.error('加入失败：' + (paired.reason || paired.body?.reason || '加入码不对或已用过'))
+    }
     // 记住班长电脑地址，并把本机班级绑到同一班级。
     const hub = status.value?.hub || paired.body?.hub
     const hubPort = port || 41234
     if (hub) await cadreSyncStatus() // 触发主进程已存的 hub 地址刷新
     void hubPort
     joinCode.value = ''
+    recordSyncTrace('join', '加入班长班级成功')
     ElMessage.success('已加入班长班级，正在自动同步…')
     await refreshStatus()
     await syncNow()
   } finally {
     joining.value = false
   }
+}
+
+/** A-2：导出一份同步记录（JSONL），真机验收留档用。 */
+const traceCount = computed(() => syncTraceCount())
+function exportTrace() {
+  const text = exportSyncTrace()
+  const blob = new Blob([text], { type: 'application/x-ndjson' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `同步记录-${new Date().toISOString().slice(0, 10)}.jsonl`
+  a.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success(`已导出 ${syncTraceCount()} 条同步记录`)
 }
 
 /** C-11：连接自检——逐项输出，失败给下一步。 */
@@ -836,6 +865,7 @@ async function selfCheck() {
 async function revokeSession(session) {
   const result = await cadreSyncRevoke({ deviceId: session.deviceId })
   if (!result.ok) return ElMessage.warning(result.reason || '移除失败')
+  recordSyncTrace('revoke', `移除设备 ${String(session.deviceId || '').slice(0, 8)}…`)
   ElMessage.success('已移除这台设备，对方会立即失效')
   await refreshStatus()
 }
