@@ -28,6 +28,7 @@
 | I-017 | P2 | candidate | 班委 | 同步 | 现有同步测试覆盖了心跳中的协议版本字段和撤销，但没有看到明确的“主/次版本不兼容 → 拒绝/降级”行为用例 | `tests/syncServer.test.js`、`tests/syncLanE2E.test.js` | 版本协商可能只有声明无测试 | A4/E 阶段补版本不匹配用例，或在 R5 补守卫 |
 | I-018 | P2 | confirmed | AI | 检索评测 | 测试黄金集已扩到 12 条，但 `eval-hybrid-retrieval.mjs` 仍保留 5 条本地 `GOLDEN`，脚本与测试数据漂移 | `tests/fixtures/retrievalGolden.mjs`、`scripts/eval-hybrid-retrieval.mjs` | 扩样只改了一处，没有共享同一数据源 | R5 统一复用同一黄金集，再重跑 |
 | I-019 | P1 | blocked-external | AI | 真实模型/人工 | 本机 `%APPDATA%\\edu-workbench\\models` 未安装 4B/8B 模型，无法产生本轮真实模型输出和人工盲测 | 模型目录为空；历史 4B/8B fixture 为旧版本记录 | 模型和人工评审未提供 | 提供模型并执行 4B/8B 样本/盲测后再关闭 |
+| I-020 | P2 | blocked-external | 双端 | 真实用户研究 | 当前只有自动化 E2E 和视觉快照，没有真实用户任务走查与满意度/卡点记录 | 本轮环境 | 真人研究未安排 | 提供 3–5 名测试用户后执行 A6-1 |
 
 ## 2. 问题字段模板
 
