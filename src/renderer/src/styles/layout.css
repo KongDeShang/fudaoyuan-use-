@@ -454,3 +454,12 @@
   /* 表头底色在纸上不打印（浏览器默认），改成加粗就够分辨 */
   .el-table th.el-table__cell { font-weight: 700; }
 }
+
+/* ── D 批次 · 手感层（只动 transform/opacity，尊重 reduced-motion）── */
+.u-lift { transition: transform .12s ease, box-shadow .12s ease; }
+.u-lift:hover { transform: translateY(-1px); box-shadow: var(--shadow-soft, 0 8px 20px rgba(16,88,180,.08)); }
+.u-lift:active { transform: translateY(0) scale(.995); transition-duration: 90ms; }
+.tnum { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .u-lift, .u-lift:hover, .u-lift:active { transition: none; transform: none; box-shadow: none; }
+}

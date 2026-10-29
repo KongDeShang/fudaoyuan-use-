@@ -89,7 +89,7 @@
       <button
         v-for="item in visibleKpiItems"
         :key="item.label"
-        class="ws-cap"
+        class="ws-cap u-lift"
         type="button"
         @click="navigate(item.to)"
       >
@@ -98,7 +98,7 @@
         </span>
         <span class="ws-cap__body">
           <span class="ws-cap__label">{{ item.label }}</span>
-          <span class="ws-cap__value">{{ item.value }}</span>
+          <span class="ws-cap__value tnum">{{ item.value }}</span>
           <span class="ws-cap__sub">{{ kpiSub(item) }}</span>
         </span>
       </button>
