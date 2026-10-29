@@ -1,4 +1,4 @@
-﻿/* ==================================================
+/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -340,74 +340,18 @@
       @edit="openEdit"
     />
 
-    <!-- 导入：选文件 → 对列 → 预演 → 落入。落库与撤销都在对话框里
-         （utils/importRows 认人、store.restoreImport 回退），本页只管"打开它"。
-         导入完成后学生列表是实时从 store 重算的，不需要在这里再刷新一次。 -->
-    <el-dialog
+    <!-- 导出班级花名册包（B-3 拆进 ClassArchiveDialog，落包逻辑仍在本页 startClassArchive） -->
+    <ClassArchiveDialog
       v-model="archiveOpen"
-      title="导出班级花名册包"
-      width="520px"
-      :close-on-click-modal="!archiveBusy"
-      :close-on-press-escape="!archiveBusy"
-      :show-close="!archiveBusy"
-    >
-      <p class="archive-lead">
-        生成一个班的花名册、记录表、学生照片和说明文件。照片按“学号-姓名”命名，
-        文件只保存在你选择的本地位置。
-      </p>
-      <el-form label-width="92px" class="archive-form">
-        <el-form-item label="班级">
-          <el-select v-model="archiveClass" placeholder="选择班级" style="width: 100%" :disabled="archiveBusy">
-            <el-option
-              v-for="c in archiveClassOptions"
-              :key="c.className"
-              :label="`${c.className} · ${c.total} 人 · ${c.photoCount} 张照片`"
-              :value="c.className"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="敏感内容">
-          <el-checkbox v-model="archiveIncludeSensitive" :disabled="archiveBusy">
-            包含身份证号、家庭住址、家长联系方式
-          </el-checkbox>
-          <div class="archive-tip">
-            默认不导出；勾选后请按学校数据管理规定保管。个人记录是否包含由下方“记录内容”单独控制。
-          </div>
-        </el-form-item>
-        <el-form-item label="记录内容">
-          <el-checkbox-group v-model="archiveRecordKeys" class="archive-records">
-            <el-checkbox
-              v-for="option in ARCHIVE_RECORD_OPTIONS"
-              :key="option.key"
-              :value="option.key"
-              :disabled="archiveBusy"
-            >
-              {{ option.label }}
-            </el-checkbox>
-          </el-checkbox-group>
-          <div class="archive-tip">
-            七类记录默认全部包含；取消勾选可主动排除，无法可靠归属到本班的数据不会进入档案包。
-          </div>
-        </el-form-item>
-      </el-form>
-
-      <div v-if="archiveBusy" class="archive-progress" aria-live="polite">
-        <el-progress :percentage="archiveProgress" :stroke-width="8" />
-        <span>{{ archiveStage }}</span>
-      </div>
-
-      <template #footer>
-        <el-button :disabled="archiveBusy" @click="archiveOpen = false">取消</el-button>
-        <el-button
-          type="primary"
-          :loading="archiveBusy"
-          :disabled="!archiveClass || !archiveClassOptions.length"
-          @click="startClassArchive"
-        >
-          开始导出
-        </el-button>
-      </template>
-    </el-dialog>
+      v-model:class-value="archiveClass"
+      v-model:record-keys="archiveRecordKeys"
+      v-model:include-sensitive="archiveIncludeSensitive"
+      :class-options="archiveClassOptions"
+      :busy="archiveBusy"
+      :progress="archiveProgress"
+      :stage="archiveStage"
+      @start="startClassArchive"
+    />
   </div>
 </template>
 
@@ -444,12 +388,12 @@ import ListToolbar from '../components/common/ListToolbar.vue'
 import FilterBar from '../components/common/FilterBar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import ClassArchiveDialog from '../components/student/ClassArchiveDialog.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { naturalCompare, managedClasses } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
 import { buildClassArchive } from '../utils/classArchive'
 import {
-  ARCHIVE_RECORD_OPTIONS,
   DEFAULT_ARCHIVE_RECORD_KEYS
 } from '../utils/classArchiveSheets'
 import { getAppVersion, saveClassArchive } from '../utils/ebridge'
@@ -1478,39 +1422,6 @@ async function onExport (cmd) {
 .student-bulk-bar__text { font-size: 13px; color: var(--text-2); }
 .student-bulk-bar__spacer { flex: 1; }
 
-.archive-lead {
-  margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text-2);
-}
-.archive-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
-.archive-tip {
-  width: 100%;
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-3);
-}
-.archive-records {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 14px;
-  width: 100%;
-}
-.archive-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 18px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--bg-sunken);
-}
-.archive-progress > span {
-  font-size: 12.5px;
-  color: var(--text-3);
-}
 
 @media (max-width: 768px) {
   .stat-bar {

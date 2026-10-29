@@ -35,7 +35,7 @@ describe('withBusy 接线（源码守卫）', () => {
 
   it('Excel 解析与 PDF 导出都走统一反馈', () => {
     expect(read('src/renderer/src/components/import/ImportDialog.vue')).toContain("withBusy(() => readTable(file)")
-    expect(read('src/renderer/src/views/Students.vue')).toContain("withBusy(\n      () => exportPrintPDF(")
+    expect(read('src/renderer/src/views/Students.vue')).toMatch(/withBusy\(\s*\n?\s*\(\) => exportPrintPDF\(/)
   })
 
   it('交接包导出与诊断导出也走统一反馈（A-4）', () => {
