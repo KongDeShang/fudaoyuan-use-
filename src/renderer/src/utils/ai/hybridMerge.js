@@ -35,7 +35,7 @@ export function reciprocalRankFusion(lists, k = 60) {
  * 混合检索：BM25 与 embedding 并行召回后融合。
  * @param {{
  *   corpus:Array<any>,
- *   index:Map<string, Set<string>>,
+ *   index:any,
  *   vectors:Map<string, number[]>,
  *   queryVector:number[],
  *   query:string,

@@ -47,6 +47,26 @@ describe('retrieveRelevant：检索命中', () => {
     expect(allText).not.toContain('t2')
   })
 
+  it('政策问题 → 命中政策库并作为一组上下文（OS-1）', () => {
+    const store = makeStore()
+    store.policy = [
+      { id: 'p1', title: '家庭经济困难学生认定办法', category: '资助', content: '按 A/B/C 三等认定，需提交申请表与证明材料。' },
+      { id: 'p2', title: '评优评奖实施细则', category: '评优', content: '综合测评前 30% 可参评。' }
+    ]
+    const r = retrieveRelevant('家庭经济困难学生认定的申请条件是什么', store)
+    expect(r).not.toBeNull()
+    const group = r.groups.find(g => g.collection === 'policy')
+    expect(group).toBeTruthy()
+    expect(group.rows[0].title).toContain('家庭经济困难')
+  })
+
+  it('普通问题不塞政策条文（触发词要窄）', () => {
+    const store = makeStore()
+    store.policy = [{ id: 'p1', title: '家庭经济困难学生认定办法', content: '按 A/B/C 三等认定。' }]
+    const r = retrieveRelevant('张三最近怎么样', store)
+    expect(r.groups.map(g => g.collection)).not.toContain('policy')
+  })
+
   it('问班级 → 捞班级在考勤/成绩等集合的记录', () => {
     const r = retrieveRelevant('计算机1班这学期考勤怎么样', makeStore())
     expect(r).not.toBeNull()

@@ -35,6 +35,7 @@ import { llmAvailable, llmStatus, llmGenerate } from '../llmClient'
 import { assembleAnswer } from './answerDraft'
 import { extractStudentName, fuzzyStudentMatch, resolveStudentMatches } from './studentQuery'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
+import { buildPolicyCorpus, buildTokenIndex, searchPolicy } from './policyIndex'
 
 /**
  * 检索会用到的集合键（与 ToolStore 同族，但 RAG 覆盖面更全 ——
@@ -121,6 +122,28 @@ function collectionLabel(key, store) {
   return (/** @type {Record<string, string>} */ (labelMap))[key] || key
 }
 
+/** 政策/帮助问题的触发词：窄一点，避免普通问题也塞一段政策进上下文。 */
+const POLICY_HINT_WORDS = ['政策', '规定', '办法', '细则', '制度', '申请条件', '办理流程', '需要什么材料', '评选', '依据']
+
+/** 索引按 policy 数组引用缓存：政策库变了（数组被替换）才重建。 */
+let _policyIndexCache = { key: /** @type {any} */ (null), corpus: /** @type {any[]} */ ([]), index: /** @type {any} */ (null) }
+
+/**
+ * 政策/帮助检索（OS-1）：把以前只在评测里跑的 policyIndex 真正接进生产 RAG。
+ * @param {any} store
+ * @param {string} question
+ */
+function policyHitsFor(store, question) {
+  if (!POLICY_HINT_WORDS.some((w) => question.includes(w))) return []
+  const policy = Array.isArray(store?.policy) ? store.policy : []
+  if (!policy.length) return []
+  if (_policyIndexCache.key !== policy) {
+    const corpus = buildPolicyCorpus(store)
+    _policyIndexCache = { key: policy, corpus, index: buildTokenIndex(corpus) }
+  }
+  return searchPolicy(_policyIndexCache.corpus, _policyIndexCache.index, question, 3)
+}
+
 /**
  * ① 检索（1.2.1）：从问题里抓学生名 / 班级 / 栏目，把相关记录分组捞出来。
  *
@@ -201,6 +224,16 @@ export function retrieveRelevant(question, store) {
     if (rows.length) {
       groups.push({ collection: 'students', label: '学生档案', rows: rows.slice(0, MAX_ROWS_PER_GROUP) })
     }
+  }
+
+  // ⑤ 政策/帮助命中：只在问题带政策类措辞时追加，避免普通问题被政策条文淹没。
+  const policyHits = policyHitsFor(st, q)
+  if (policyHits.length) {
+    groups.push({
+      collection: 'policy',
+      label: '制度与帮助',
+      rows: policyHits.map((/** @type {any} */ h) => ({ id: h.id, title: h.title, content: h.text }))
+    })
   }
 
   return groups.length ? { groups, names, className, touched } : null

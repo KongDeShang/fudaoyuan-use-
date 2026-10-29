@@ -11,6 +11,7 @@
  * semanticRetriever。纯函数、零依赖、离线。
  */
 
+import MiniSearch from 'minisearch'
 import { HELP_SCENARIOS } from '../../content/help/scenarios'
 
 /**
@@ -50,37 +51,51 @@ export function buildPolicyCorpus(store) {
   return chunks
 }
 
-/** @param {Array<any>} corpus */
+/**
+ * 建索引（OS-1）：MiniSearch 提供真正的 TF-IDF 排序、标题加权、前缀与轻微容错。
+ * 分词仍用本文件的中文二元组规则（MiniSearch 不负责中文切词）。
+ * @param {Array<any>} corpus
+ */
 export function buildTokenIndex(corpus) {
-  const index = new Map()
-  for (const c of corpus) {
-    for (const token of tokenize(c.text)) {
-      if (!index.has(token)) index.set(token, new Set())
-      index.get(token).add(c.id)
+  const index = new MiniSearch({
+    fields: ['title', 'text'],
+    storeFields: ['id', 'source', 'title', 'text'],
+    tokenize: (/** @type {string} */ text) => tokenize(text),
+    processTerm: (/** @type {string} */ term) => term,
+    searchOptions: {
+      boost: { title: 3 },
+      // 中文不靠前缀/编辑距离做宽容：短查询会补单字兜底，开 prefix 时
+      // 单字 '资' 会命中 '资料'、'助' 会命中 '助手' —— 噪音远大于收益。
+      prefix: false,
+      fuzzy: false,
+      combineWith: 'OR'
     }
-  }
+  })
+  index.addAll((Array.isArray(corpus) ? corpus : []).map((c) => ({
+    id: String(c.id),
+    source: c.source || '',
+    title: String(c.title || ''),
+    text: String(c.text || '')
+  })))
   return index
 }
 
 /**
- * 按词元重叠检索（BM25 的轻量近似，无 IDF）。返回带 score 的 chunk。
- * @param {Array<any>} corpus
- * @param {Map<string, Set<string>>} index
+ * 检索政策/帮助语料。返回带 score 的 chunk（按相关度降序）。
+ * 旧签名保留 corpus 参数，避免调用方全改。
+ * @param {Array<any>} _corpus
+ * @param {any} index buildTokenIndex 的返回值
  * @param {string} query
  * @param {number} [limit]
  */
-export function searchPolicy(corpus, index, query, limit = 8) {
-  const qTokens = tokenize(query)
-  if (!qTokens.length) return []
-  const scores = new Map()
-  for (const token of qTokens) {
-    const docs = index.get(token)
-    if (!docs) continue
-    for (const id of docs) scores.set(id, (scores.get(id) || 0) + 1)
-  }
-  const byId = new Map(corpus.map((/** @type {any} */ c) => [c.id, c]))
-  return [...scores.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([id, score]) => ({ ...byId.get(id), score }))
+export function searchPolicy(_corpus, index, query, limit = 8) {
+  const q = String(query || '').trim()
+  if (!q || !index || typeof index.search !== 'function') return []
+  return index.search(q).slice(0, limit).map((/** @type {any} */ hit) => ({
+    id: hit.id,
+    source: hit.source,
+    title: hit.title,
+    text: hit.text,
+    score: hit.score
+  }))
 }
