@@ -16,7 +16,7 @@
 
 - OS-1 MiniSearch：替换自写近似检索；
 - OS-2 RapidOCR：替换扫描件 OCR；
-- OS-3 el-table-v2：长表虚拟化；
+- OS-3 el-table-v2：仅专业排名长表（RecordTable 已按 200 条分页、Logs 已用 VirtualList）；
 - OS-4 node-llama-cpp grammar：结构化输出约束；
 - OS-5 node-llama-cpp RankingContext：本地重排（评测达标后才开）。
 
@@ -35,7 +35,7 @@
 |---|---|---|---|---|---|---|---|
 | OS-1 | P1 | 检索内核换成 MiniSearch | `utils/ai/policyIndex.js`、`utils/ai/rag.js`、`scripts/eval-hybrid-retrieval.mjs` | 保留现有 bigram 分词并注册为自定义 tokenizer；`buildTokenIndex/searchPolicy` 改为 MiniSearch 索引与查询（`prefix/fuzzy/field boost`）；`rag.js` 的政策/帮助路径改为调用它；评测集从 5 条扩到 ≥100 条，记录 recall@5、nDCG@5、p95 | 同一评测集上 recall@5 不低于当前、nDCG 不降；政策页搜索 p95 ≤ 150ms（1 千 chunk）；旧接口签名保持兼容，feature flag 可退回 | 共享层，双端都受益；班委端单班无政策库时为空路径 | S–M |
 | OS-2 | P1 | 扫描件 OCR 换 RapidOCR | `utils/docParser.js`、`scripts/`（引擎路径/打包）、`electron-builder.yml` | 新增 OCR 引擎适配层：优先 RapidOCR（ONNX/Python CLI），失败或模型缺失时回退 tesseract.js；扫描件 PDF 仍走 pdfjs 渲染逐页；输出统一为现有 `{ text, lines }` | 20 份中文扫描件样本（成绩单/通知/表格）字符准确率不低于 tesseract 基线，表格类明显更好；断网可用；未安装 RapidOCR 时功能不报错、自动回退 | 共享层；班委端若不需要 OCR 可通过打包配置裁剪 | M |
-| OS-3 | P2 | 长表虚拟化 | `components/table/RecordTable.vue`、`views/Attendance.vue`、`views/Scores.vue`、`views/Logs.vue` | 记录类长表改用 `el-table-v2`（固定列、`estimated-row-height`、空态 slot）；分页仍保留，虚拟滚动用于单页行数 ≥200 的场景 | 1 万条记录滚动不掉帧、无空白区；键盘可达与现有行操作不回归；双端视觉检查 | 共享组件，双端都改 | S–M |
+| OS-3 | P2 | 长表虚拟化（**范围收窄**） | `views/Scores.vue` 的三张「专业排名」表 | 现状核实：RecordTable 已按 200 条分页、Logs 已用 VirtualList、学生名单 50 条/页 —— 只有「专业排名」会渲染整个专业（数百到数千行）。试点把这三张只读排名表换 `el-table-v2`（固定列、`estimated-row-height`、行点击打开成绩明细保持不变） | 1000 行专业排名滚动不掉帧、无空白区；行点击与排序不回归；双端视觉检查 | 共享视图，双端都改 | S–M |
 | OS-4 | P2 | 结构化输出加 grammar | `main/llm/ModelSession.js`、`main/llm/llmEngine.js`、`renderer/ai-core/planning.js`、`agentLoop.js` | 为 plan / query / agent-step 三个 schema 生成 `LlamaJsonSchemaGrammar`，经 IPC 传入 generation options；保留现有 `parse*`/`validate*` 作为第二道；用 feature flag 按档位灰度 | 4B/8B 上 JSON 合法率 ≥99%（当前基线见评测报告）；同任务延迟增幅 ≤15%；非法输出仍能走旧重试路径 | 共享 AI 链路，双端一致 | S–M |
 | OS-5 | P3 | 本地重排（RankingContext） | `main/llm/embeddingEngine.js`（或新 `rankingEngine.js`）、`utils/ai/rag.js` | 用 node-llama-cpp `LlamaRankingContext` + bge-reranker GGUF，对 policy/help 的 top-20 重排到 5；只在 OS-1 评测证明 top-5 precision 有空间时启用 | 黄金集 nDCG@5 提升 ≥10% 且 p95 增量 ≤300ms；未启用时行为与 OS-1 完全一致 | 共享层；学生数据 RAG 不走重排 | M |
 

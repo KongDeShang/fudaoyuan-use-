@@ -95,3 +95,4 @@
 | 2026-10-29 | G-1 | 锁定态自动备份直接跳过并在设置页说明原因；恢复页对“有学生但敏感集合为 0”的备份提示可能来自锁定态；完整备份 manifest 显式声明 `containsCryptoVault`。自动备份日期轮换此前已由 R2-2 落地，保留最近 5 份。 |
 | 2026-10-29 | G-10 | `cadre-sync.json` 生产路径改走 `atomicWrite.js` 原子写；补真实临时目录回归测试，验证无残留 `.tmp` 且重启可读回。 |
 | 2026-10-29 | G-4 | 新增 `promptBudget.js` 按 token 预算保留头尾，`ModelSession` 生成前套用；`llmEngine` 去掉 4000 字符硬截断，状态新增上下文大小与 GPU offload 层数；纯函数单测覆盖预算、超长与无 tokenizer 回退。 |
+| 2026-10-29 | G-5 | 已落 `electronLanguages: ['zh-CN']`（静态测试钉住）；**引擎分层暂缓**：班委端 `src/main/cadre.js` 只是 `require('./index')`，与辅导员端共用同一主进程入口，剪掉 llama/OCR 会直接破坏 AI/OCR，需先确认班委端是否保留 AI。 |
