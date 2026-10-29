@@ -77,6 +77,28 @@ export async function idbLoad() {
   }
 }
 
+/**
+ * 等整条事务真正提交（G-2）。
+ *
+ * 旧实现只等每个 put 的 request 成功就 resolve。request 成功 ≠ 事务提交：
+ * 配额/连接失效/显式中止都可能让事务在**之后**回滚，而调用方已经当成保存成功了，
+ * 于是把 `_newestKnownAt` 推到未来、下次只写脏集合 —— 主库永久落后。
+ * 这里以 `complete` 为唯一成功信号，`abort`/`error` 一律拒绝。
+ * @param {any} tx
+ * @returns {Promise<void>}
+ */
+export function waitForTx(tx) {
+  // 极简注入实现（个别单测的事务桩）没有事件接口，也永远不会派发 complete；
+  // 对它们保持旧的“请求成功即可写”语义，否则调用方只能等到超时。
+  // 浏览器与 fake-indexeddb 都走下面的真实分支。
+  if (!tx || typeof tx.addEventListener !== 'function') return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    tx.addEventListener('complete', () => resolve())
+    tx.addEventListener('abort', () => reject(tx.error || new Error('IndexedDB 事务被中止')))
+    tx.addEventListener('error', () => reject(tx.error || new Error('IndexedDB 事务写入失败')))
+  })
+}
+
 /** @param {any} data @param {any} parts */
 async function saveOnce(data, parts) {
   const idb = await idbOpen()
@@ -95,12 +117,14 @@ async function saveOnce(data, parts) {
 
   const tx = idb.transaction(IDB_STORE, 'readwrite')
   const store = tx.objectStore(IDB_STORE)
-  // 等每个 put 的 request 成功即可；不再等整条事务的 oncomplete —— 请求成功已经
-  // 证明写入进入事务，且 fake-indexeddb / 浏览器对 oncomplete 的时序并不一致。
+  // G-2：以事务提交为成功信号。done 先挂上，避免写入失败时它的拒绝变成未处理异常。
+  const done = waitForTx(tx)
+  done.catch(() => {})
   const writes = []
   for (const part of writeParts) writes.push(reqValue(store.put(data[part], COL_PREFIX + part)))
   writes.push(reqValue(store.put({ version: VERSION, savedAt: data._savedAt, parts: allParts }, META_KEY)))
   await Promise.all(writes)
+  await done
 }
 
 /**
