@@ -115,6 +115,9 @@ if (notesOnly) {
   // 放在构建**之前**：密钥不配对属于"包发出去就是废的"那类错
   // （用新私钥签的码在旧公钥的包里一律验签失败），没必要等四分钟构建完才发现。
   run('node', ['scripts/check-license-keys.js'])
+  // S-2：生产依赖安全审计入发布清单。npmmirror 没有 audit 接口，必须走官方源；
+  // 只查生产依赖（--omit=dev），dev 链上的已知例外见 docs/audits/dev-audit-exceptions.md。
+  run('npm', ['audit', '--omit=dev', '--registry=https://registry.npmjs.org'])
 
   console.log('══ 2/3 构建三产物（统一包 + 辅导员更新包 + 班干部更新包）══')
   console.log('── 不含模型，模型在「本地模型」页下载 ──')
