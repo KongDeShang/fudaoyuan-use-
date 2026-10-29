@@ -148,3 +148,6 @@ UX 基础评分为 **8/10**。已达标且不再改动：
 |---|---|---|
 | 2026-10-29 | 计划编写 | 基于四组 skill 审计产出 v1.0，未动业务代码 |
 | 2026-10-29 | 计划完善 | v1.1：新增批次 S 安全快修与批次 E 表单交互深化；补具体改法、工作量、提交粒度、决策清单 |
+| 2026-10-29 | 批次 A | 新增 `utils/busyFeedback.js`（withBusy 统一进行中反馈）；PDF 导出与 Excel 解析接入；补 busyFeedback 测试。verify 6321 通过 |
+| 2026-10-29 | 批次 E | 新增 `utils/formErrors.js`（错误摘要）；EditorModal 加错误摘要条（role=alert）+ 打开聚焦首控件 + 校验失败聚焦首个错误字段；补 formErrors 测试。verify 6324 通过 |
+| 2026-10-29 | 批次 S | nodemailer 升 10.3.1（生产审计归零）、vite 升 8.3.5；RELEASE_GUIDE 补官方源审计步骤与 dev-only 例外清单（vitest/undici/内嵌 vite）。verify 6324 通过 |
