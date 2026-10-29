@@ -5,6 +5,8 @@
 
 ## 当前计划
 
+- 当前唯一执行队列与状态索引：[active/README.md](active/README.md)
+
 - [2026Q4 5.x 稳定发布与后续推进计划](active/2026Q4-5.x-continuation-plan.md)
 - [2026Q4 剩余任务计划](active/2026Q4-remaining-tasks-plan.md)
 - [2026Q4 整体实施计划 v2](active/2026Q4-master-implementation-plan-v2.md)

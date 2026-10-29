@@ -36,3 +36,6 @@ ADR 记录“我们为什么这样做”，而不是“代码怎么写”。一�
 | 0011 | [局域网增量同步协议](0011-lan-incremental-sync.md) | 已接受 | 传操作不传库 + 班长权威 |
 | 0012 | [数据存储维持 IndexedDB（十万级基准）](0012-data-store-100k-benchmark.md) | 已接受 | 10 万条无拐点，不迁 SQLite |
 | 0013 | [敏感集合本地静态加密](0013-static-encryption-at-rest.md) | 已接受 | 口令派生 DEK/KEK，持久化层收口 |
+| 0013 | [检索路线冻结为 BM25](0013-retrieval-bm25-freeze.md) | 已接受 | 编号与静态加密重复；待治理。语义检索未启用 |
+| 0014 | [加密数据换机与灾难恢复](0014-encrypted-data-migration-and-recovery.md) | 已接受 | vault 随完整备份，口令不随包 |
+| 0015 | [班内同步拓扑、班长权威与正式水位](0015-cadre-sync-topology-and-authority.md) | 已接受 | 全量传输 + 班长正式水位；未确认不得显示最新 |

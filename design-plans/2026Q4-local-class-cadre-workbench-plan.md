@@ -1,6 +1,6 @@
 # 本地班干部工作平台 · 单班协作与辅导员汇总计划
 
-> 2026-10-25 决策更新：班委端采用共享 `App.vue` / `Settings.vue` 外壳（方案 B），并作为完整独立应用交付；本文件中的 `CadreApp.vue` / `CadreSettings.vue` / “班委轻量外壳”段落属于历史设计，具体执行以 `docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md` 和 `AGENTS.md` 为准。
+> 2026-10-25 决策更新：班委端采用共享 `App.vue` / `Settings.vue` 外壳（方案 B），并作为完整独立应用交付；本文件中的 `CadreApp.vue` / `CadreSettings.vue` / “班委轻量外壳”段落属于历史设计，具体执行以 `docs/plans/archive/2026Q4-v3.3.1-stabilization-hardening-plan.md`、`docs/plans/active/README.md` 和 `AGENTS.md` 为准。
 >
 > 状态：**待确认**
 >

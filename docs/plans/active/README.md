@@ -1,0 +1,71 @@
+# 活跃计划执行索引
+
+- 更新日期：2026-10-30
+- 当前版本基线：5.1.0 / `master` `6ee590ee`
+- 当前唯一执行队列：`2026Q4-deep-assessment-and-remediation-plan.md`
+
+## 1. 当前执行
+
+| 计划 | 状态 | 说明 |
+|---|---|---|
+| [全面深度测评与问题优化闭环](2026Q4-deep-assessment-and-remediation-plan.md) | 执行中 | 负责本轮测评、整改、复测、评分和发布结论 |
+
+执行规则：
+
+- 本文件所指计划是当前唯一的逐项执行队列；
+- 其它活跃计划作为输入、历史背景或候选 backlog；
+- 其它计划中的未完成项必须被本计划吸收为问题或后续决策，不能与本计划并行“各自开工”；
+- 任何与 `AGENTS.md`、ADR 或本计划冲突的内容，先冻结口径，再进入整改。
+
+## 2. 作为本轮重点输入的活跃计划
+
+| 计划 | 用途 |
+|---|---|
+| [5.x 稳定发布与后续推进](2026Q4-5.x-continuation-plan.md) | 5.x 后续能力与已知遗留 |
+| [真机验收 + 换机闭环 + 发布信任链](2026Q4-two-machine-acceptance-and-recovery-plan.md) | E4 真机、换机和发布演练输入 |
+| [全面收尾优化完善（5.2 收口）](2026Q4-full-finishing-and-optimization-plan.md) | 5.2 候选整改项 |
+| [架构收口 G 系列](2026Q4-architecture-hardening-plan.md) | 安全、存储和架构技术债 |
+| [局域网同步 v2](2026Q4-lan-sync-v2-optimization-plan.md) | 同步、附件、续传和诊断输入 |
+| [双端优化总计划](2026Q4-dual-edition-optimization-plan.md) | 双端差异、班委边界和产品一致性 |
+| [双端执行规格](2026Q4-dual-edition-execution-spec.md) | 批次拆解参考 |
+
+## 3. 已基本完成但保留历史记录的计划
+
+| 计划 | 状态 |
+|---|---|
+| [UX / 交互 / UI 质感提升](2026Q4-ux-interaction-polish-plan.md) | 已完成 |
+| [项目稳定化与双产品底座](2026Q4-project-stabilization-and-dual-product-foundation-plan.md) | 已完成 |
+| [班委端单班体验收口](2026Q4-cadre-single-class-polish-plan.md) | 已完成 |
+| [AI / 导入 / 设置控制台](2026Q4-ai-import-ui-refinement.md) | 已完成 |
+| [体验完善 v3](2026Q4-experience-polish-v3-plan.md) | 已完成 |
+| [最终清扫](2026Q4-final-sweep-plan.md) | 已完成 |
+
+保留原因：它们的验收结论、守卫和问题背景仍被本轮测评引用。
+
+## 4. 需要在本轮中重新确认的候选计划
+
+以下计划不应直接开工，相关未完成项必须先被本轮测评确认并纳入唯一任务队列：
+
+- `2026Q4-remaining-tasks-plan.md`
+- `2026Q4-master-implementation-plan-v2.md`
+- `2026Q4-product-strategy-and-master-plan-v2.md`
+- `2026Q4-product-vision-and-master-plan.md`
+- `2026Q4-vision-implementation-plan.md`
+- `2026Q4-deep-optimization-plan.md`
+- `2026Q4-deep-optimization-remaining-plan.md`
+- `2026Q4-open-source-adoption-plan.md`
+- `2026Q4-experience-polish-v2-plan.md`
+
+## 5. 计划状态规则
+
+```text
+待确认 → 执行中 → 已完成 → 已归档
+             └→ 被替代/已废弃
+```
+
+- 同一时间只有一个主执行队列；
+- 任务完成必须有测试或 E4 证据；
+- 计划完成后移入 `archive/`；
+- 不删除历史计划；
+- 引用路径必须可解析。
+
