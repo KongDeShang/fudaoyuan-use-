@@ -70,6 +70,7 @@
   "src/main/permissionPolicy.js",
   "src/main/policyIpc.js",
   "src/main/preUpdateBackup.js",
+  "src/main/printPdf.js",
   "src/main/recordFilesIpc.js",
   "src/main/recoverScan.js",
   "src/main/reportIpc.js",

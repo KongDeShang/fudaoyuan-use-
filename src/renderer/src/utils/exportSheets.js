@@ -100,15 +100,16 @@ export function exportXLS (filename, title, headers, rows, footers) {
   blobDownload(html, `${filename}-${toDateStr()}.xls`, 'application/vnd.ms-excel')
 }
 
-/** 打印友好 HTML（Electron 打印/另存 PDF 用）。
- * @param {any} filename
+/**
+ * 生成打印友好 HTML（Electron 打印 / 另存 PDF / 原生 PDF 导出共用）。
  * @param {any} title
  * @param {any[]} sections
+ * @returns {string}
  */
-export function exportPrintHTML (filename, title, sections) {
+export function buildPrintHtml (title, sections) {
   const sectionsHtml = sections.map((/** @type {any} */ s) => `
     <h3 style="margin:18px 0 8px;font-size:16px;">${esc(s.title)}</h3>
-    ${s.table ? `<table style="border-collapse:collapse;width:100%;font-size:13px;">
+    ${(Array.isArray(s.headers) && Array.isArray(s.rows)) ? `<table style="border-collapse:collapse;width:100%;font-size:13px;">
       <tr>${s.headers.map((/** @type {any} */ h) => `<th style="background:#eef3fb;border:1px solid #ccc;padding:6px 8px;text-align:left;">${esc(h)}</th>`).join('')}</tr>
       ${s.rows.map((/** @type {any} */ r) => `<tr>${r.map((/** @type {any} */ c) => `<td style="border:1px solid #ddd;padding:5px 8px;">${esc(c)}</td>`).join('')}</tr>`).join('')}
     </table>` : (s.html || '')}
@@ -119,5 +120,34 @@ export function exportPrintHTML (filename, title, sections) {
     .meta{color:#666;font-size:12px;margin-bottom:16px;}</style></head>
     <body><h1>${esc(title)}</h1><div class="meta">生成时间：${new Date().toLocaleString('zh-CN')}</div>${sectionsHtml}
     </body></html>`
+  return html
+}
+
+/** 打印友好 HTML（Electron 打印/另存 PDF 用）。
+ * @param {any} filename
+ * @param {any} title
+ * @param {any[]} sections
+ */
+export function exportPrintHTML (filename, title, sections) {
+  const html = buildPrintHtml(title, sections)
   blobDownload(html, `${filename}-${toDateStr()}.html`, 'text/html;charset=utf-8')
+}
+
+/**
+ * 原生 PDF 导出（G-9）：把打印 HTML 交给主进程隐藏窗口渲染成 PDF 并落盘。
+ * 浏览器预览模式没有 Electron API，退回下载 HTML（用户自己在浏览器打印成 PDF）。
+ *
+ * @param {any} filename
+ * @param {any} title
+ * @param {any[]} sections
+ * @returns {Promise<any>} 主进程返回 { ok, path } / { ok, canceled }
+ */
+export async function exportPrintPDF (filename, title, sections) {
+  const html = buildPrintHtml(title, sections)
+  const api = /** @type {any} */ (window.electronAPI)
+  if (api && api.print && typeof api.print.exportPdf === 'function') {
+    return api.print.exportPdf({ html, fileName: filename })
+  }
+  exportPrintHTML(filename, title, sections)
+  return { ok: false, canceled: true }
 }

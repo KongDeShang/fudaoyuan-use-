@@ -28,6 +28,7 @@
               <el-dropdown-item command="csv">导出 CSV（Excel 表格）</el-dropdown-item>
               <el-dropdown-item command="xls">导出 Excel（.xls 带样式）</el-dropdown-item>
               <el-dropdown-item command="html">打印模板（可存 PDF）</el-dropdown-item>
+              <el-dropdown-item command="pdf">导出 PDF（一键）</el-dropdown-item>
               <el-dropdown-item divided command="class-archive">导出班级花名册包（含照片）</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -419,7 +420,7 @@ import { normalizeStudent, normalizeGrade, normalizeNation, optionsWith } from '
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
-import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/exportSheets'
+import { exportCSV, exportJSON, exportXLS, exportPrintHTML, exportPrintPDF } from '../utils/exportSheets'
 import { demoModeOn, maskDeepForDemo, maskTableForDemo } from '../ai-core/demoMask'
 import { getStudentPhoto, recentDynamicsForAll } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
@@ -1191,7 +1192,7 @@ function recentDynamics(student) {
  */
 
 // P15：导出多样化（JSON / CSV / Excel / 打印 HTML）
-function onExport (cmd) {
+async function onExport (cmd) {
   // 演示模式脱敏：离开这台机器的导出物必须与界面/报告同一套打码（见 demoMask.js）。
   const demo = demoModeOn(store.settings)
   if (cmd === 'json') {
@@ -1220,6 +1221,14 @@ function onExport (cmd) {
     exportPrintHTML('学生档案打印模板', `学生档案（${store.students.length} 人）`, [
       { title: '学生名册', headers, rows: exportRows }
     ])
+  } else if (cmd === 'pdf') {
+    const result = await exportPrintPDF('学生档案', `学生档案（${store.students.length} 人）`, [
+      { title: '学生名册', headers, rows: exportRows }
+    ])
+    if (result && result.ok) ElMessage.success('PDF 已导出')
+    else if (result && result.canceled) ElMessage.info('已取消导出')
+    else ElMessage.error('PDF 导出失败：' + ((result && result.error) || '未知错误'))
+    return
   }
   ElMessage.success('导出成功')
 }

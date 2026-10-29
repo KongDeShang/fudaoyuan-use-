@@ -26,6 +26,7 @@ const { registerBackupIpc } = require('./backupIpc')
 const { registerBackupArchiveIpc } = require('./backupArchive')
 const { registerClassArchiveIpc } = require('./classArchiveIpc')
 const { registerClassPackageIpc } = require('./cadre/classPackageIpc')
+const { registerPrintPdfIpc } = require('./printPdf')
 const { registerCadreSyncIpc } = require('./cadre/syncIpc')
 const { isPermissionAllowed } = require('./permissionPolicy')
 /** D-3：班内同步控制器（whenReady 里注册，退出时在主进程收口）。 */
@@ -328,6 +329,13 @@ function registerIpc() {
 
   // `.ewclass` 班级交接包：独立于花名册 ZIP，校验与哈希在 cadre/classPackage.js。
   registerClassPackageIpc({
+    ipcMain,
+    assertTrusted,
+    getWindow: () => mainWindow
+  })
+
+  // 原生 PDF 导出（G-9）：渲染层把脱敏好的打印 HTML 交过来，主进程隐藏窗口渲染后落盘。
+  registerPrintPdfIpc({
     ipcMain,
     assertTrusted,
     getWindow: () => mainWindow

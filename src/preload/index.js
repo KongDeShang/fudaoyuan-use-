@@ -143,6 +143,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     save: (payload) => ipcRenderer.invoke('class-archive:save', payload)
   },
 
+  // 原生 PDF 导出（G-9）：渲染层把脱敏好的打印 HTML 交过来，主进程渲染后落盘。
+  print: {
+    exportPdf: (payload) => ipcRenderer.invoke('print:pdf', payload)
+  },
+
   // `.ewclass` 班级交接包：manifest + 模块 JSON + SHA256SUMS。
   classPackage: {
     save: (payload) => ipcRenderer.invoke('class-package:save', payload),
