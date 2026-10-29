@@ -957,15 +957,15 @@ export function createMutationService(options) {
     }
 
     // 已确认的 outbox 保留最近 maxOutbox 条；pending 一律保留。
-    const pendingOutbox = state.outbox.filter(item => item && item.status !== 'synced')
+    const pendingOutbox = state.outbox.filter((/** @type {any} */ item) => item && item.status !== 'synced')
     const syncedOutbox = state.outbox
-      .filter(item => item && item.status === 'synced')
-      .filter(item => Date.parse(String(item.syncedAt || item.enqueuedAt || '')) >= cutoff)
+      .filter((/** @type {any} */ item) => item && item.status === 'synced')
+      .filter((/** @type {any} */ item) => Date.parse(String(item.syncedAt || item.enqueuedAt || '')) >= cutoff)
       .slice(-Math.max(0, maxOutbox - pendingOutbox.length))
     state.outbox = [...pendingOutbox, ...syncedOutbox]
 
     // 未同步 changes 绝不裁剪；已同步 changes 按记录保留最近 maxChanges 条。
-    const pendingChanges = state.changes.filter(item => item && item.syncStatus !== 'synced')
+    const pendingChanges = state.changes.filter((/** @type {any} */ item) => item && item.syncStatus !== 'synced')
     const syncedByKey = new Map()
     for (const change of state.changes) {
       if (!change || change.syncStatus === 'pending') continue
@@ -977,14 +977,14 @@ export function createMutationService(options) {
     const keptSynced = []
     for (const list of syncedByKey.values()) {
       keptSynced.push(...list
-        .sort((a, b) => Number(b.sequence || 0) - Number(a.sequence || 0))
+        .sort((/** @type {any} */ a, /** @type {any} */ b) => Number(b.sequence || 0) - Number(a.sequence || 0))
         .slice(0, maxChanges))
     }
-    keptSynced.sort((a, b) => Number(a.sequence || 0) - Number(b.sequence || 0))
+    keptSynced.sort((/** @type {any} */ a, /** @type {any} */ b) => Number(a.sequence || 0) - Number(b.sequence || 0))
     state.changes = [...pendingChanges, ...keptSynced]
 
     state.batches = state.batches
-      .filter(batch => batch && Date.parse(String(batch.timestamp || '')) >= cutoff)
+      .filter((/** @type {any} */ batch) => batch && Date.parse(String(batch.timestamp || '')) >= cutoff)
       .slice(-maxBatches)
 
     const after = {

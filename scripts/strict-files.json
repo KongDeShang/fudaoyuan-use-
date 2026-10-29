@@ -67,6 +67,7 @@
   "src/main/mailSender.js",
   "src/main/netGuard.js",
   "src/main/netIpc.js",
+  "src/main/permissionPolicy.js",
   "src/main/policyIpc.js",
   "src/main/preUpdateBackup.js",
   "src/main/recordFilesIpc.js",
