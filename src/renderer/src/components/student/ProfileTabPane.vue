@@ -207,25 +207,25 @@ const viewProxy = computed({
 
 .timeline__item {
   display: flex;
-  gap: 12px;
-  padding: 8px 0;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
   border-bottom: 1px dashed var(--line-2);
 }
 
-.timeline__date { font-size: 12px; color: var(--text-3); width: 88px; flex-shrink: 0; }
+.timeline__date { font-size: var(--fs-2xs); color: var(--text-3); width: 88px; flex-shrink: 0; }
 
-.timeline__body { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.timeline__body { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: baseline; }
 
 .timeline__kind {
   font-size: 11px;
   color: var(--text-2);
   background: var(--accent-soft, rgba(107,138,255,0.12));
   border-radius: var(--r-pill, 999px);
-  padding: 0 8px;
+  padding: 0 var(--sp-2);
 }
 
-.timeline__title { font-size: 13px; color: var(--text-1); font-weight: 500; }
-.timeline__text { font-size: 12px; color: var(--text-3); }
+.timeline__title { font-size: var(--fs-sm); color: var(--text-1); font-weight: 500; }
+.timeline__text { font-size: var(--fs-2xs); color: var(--text-3); }
 
 /* 画像页里那几条可以点着跳页签（概览页的那份是只读的，所以用修饰类区分） */
 .timeline__item--jump {
@@ -241,7 +241,7 @@ const viewProxy = computed({
   margin-left: auto;
   align-self: center;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--fs-2xs);
   color: var(--accent, #6b8aff);
   opacity: 0.55;
 }
@@ -250,7 +250,7 @@ const viewProxy = computed({
 
 /* ===== 画像页（批次三 3B） ===== */
 
-.pf-block { padding: 6px 0 4px; }
+.pf-block { padding: var(--sp-2) 0 var(--sp-1); }
 .pf-block + .pf-block {
   margin-top: 10px;
   padding-top: 16px;
@@ -259,14 +259,14 @@ const viewProxy = computed({
 .pf-block__head {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sp-2);
   margin-bottom: 10px;
 }
 .pf-block__label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: var(--sp-2);
+  font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: .08em;
   color: var(--text-2);
@@ -278,20 +278,20 @@ const viewProxy = computed({
   border-radius: 50%;
   background: var(--accent, #6b8aff);
 }
-.pf-block__hint { font-size: 11.5px; color: var(--text-mute); }
+.pf-block__hint { font-size: var(--fs-2xs); color: var(--text-mute); }
 
 .pf-ident {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-3);
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
-.pf-ident__name { font-size: 16px; font-weight: 700; color: var(--text-1); margin-right: 8px; }
-.pf-ident__meta { font-size: 12px; color: var(--text-3); }
-.pf-ident__tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.pf-ident__notag { font-size: 12px; color: var(--text-3); }
+.pf-ident__name { font-size: var(--fs-h3); font-weight: 700; color: var(--text-1); margin-right: 8px; }
+.pf-ident__meta { font-size: var(--fs-2xs); color: var(--text-3); }
+.pf-ident__tags { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.pf-ident__notag { font-size: var(--fs-2xs); color: var(--text-3); }
 
 .pf-grid {
   display: grid;
@@ -302,17 +302,17 @@ const viewProxy = computed({
 .pf-modules {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
 }
 .pf-module {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: var(--card, #fff);
   font: inherit;
   text-align: left;
@@ -325,18 +325,18 @@ const viewProxy = computed({
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
 }
-.pf-module__label { font-size: 13px; font-weight: 600; color: var(--text-1); }
-.pf-module__count { font-size: 11.5px; color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.pf-module__label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); }
+.pf-module__count { font-size: var(--fs-2xs); color: var(--text-mute); font-variant-numeric: tabular-nums; }
 .pf-module__latest {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-2xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pf-module__state { font-size: 11.5px; }
+.pf-module__state { font-size: var(--fs-2xs); }
 .pf-module__state .is-pending { color: var(--warn-ink, #8a5d0a); }
 .pf-module__state .is-gap { color: var(--text-mute); }
 .pf-module__state .is-ok { color: var(--success-ink, #0b7a51); }
@@ -345,14 +345,14 @@ const viewProxy = computed({
   .pf-modules { grid-template-columns: 1fr; }
 }
 .pf-card {
-  padding: 12px;
+  padding: var(--sp-3);
   /* 左边那条色条是全卡唯一的"语气"：颜色不重复表达，正文一律用中性色 */
   border: 1px solid var(--line);
   border-left: 3px solid var(--line-2);
   border-radius: var(--r-sm, 10px);
   background: var(--card, #fff);
 }
-.pf-card__label { font-size: 12px; color: var(--text-3); }
+.pf-card__label { font-size: var(--fs-2xs); color: var(--text-3); }
 .pf-card__value {
   font-size: 18px;
   font-weight: 700;
@@ -360,8 +360,8 @@ const viewProxy = computed({
   line-height: 1.35;
   word-break: break-all;
 }
-.pf-card__unit { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 2px; font-style: normal; }
-.pf-card__note { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.pf-card__unit { font-size: var(--fs-2xs); font-weight: 500; color: var(--text-3); margin-left: 2px; font-style: normal; }
+.pf-card__note { font-size: var(--fs-2xs); color: var(--text-2); margin-top: 2px; }
 .pf-card.is-ok { border-left-color: var(--success-ink, #0b7a51); }
 .pf-card.is-watch { border-left-color: var(--warn-ink, #8a5d0a); }
 .pf-card.is-risk { border-left-color: var(--danger-ink, #b33431); }

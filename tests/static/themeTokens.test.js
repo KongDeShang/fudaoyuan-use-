@@ -97,6 +97,22 @@ describe('设计令牌：引用得到的东西必须真的存在', () => {
   })
 })
 
+describe('设计令牌：拆出的组件不重新写死间距/字号/圆角（B-4）', () => {
+  // 只钉"有对应 token 的硬编码"这几个已清扫的精确字面量——11px 字级、10px 间距
+  // 这类没有 token 的少量遗留不在此列（避免为了凑令牌把视觉改坏）。
+  const readRel = (p) => fs.readFileSync(path.join(RENDERER, 'src', p), 'utf8')
+
+  it('ProfileTabPane / settingsDataSection 不再含可映射 token 的硬编码', () => {
+    const pane = readRel('components/student/ProfileTabPane.vue')
+    for (const lit of ['font-size: 12px;', 'font-size: 13px;', 'font-size: 16px;', 'padding: 12px;', 'gap: 8px;', 'gap: 12px;', 'border-radius: 10px;']) {
+      expect(pane, `ProfileTabPane 里还有硬编码 ${lit}`).not.toContain(lit)
+    }
+    const section = readRel('utils/settingsDataSection.js')
+    expect(section).not.toContain('font-size:')
+    expect(section).not.toContain('padding:')
+  })
+})
+
 describe('设计令牌：深色方案必须自己开口', () => {
   const css = stripComments(fs.readFileSync(path.join(RENDERER, 'src', 'styles', 'tokens.css'), 'utf8'))
   const darkBlock = (css.match(/:root\.dark\s*\{([\s\S]*?)\n\}/) || [])[1] || ''
