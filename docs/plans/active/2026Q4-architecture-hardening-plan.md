@@ -96,3 +96,5 @@
 | 2026-10-29 | G-10 | `cadre-sync.json` 生产路径改走 `atomicWrite.js` 原子写；补真实临时目录回归测试，验证无残留 `.tmp` 且重启可读回。 |
 | 2026-10-29 | G-4 | 新增 `promptBudget.js` 按 token 预算保留头尾，`ModelSession` 生成前套用；`llmEngine` 去掉 4000 字符硬截断，状态新增上下文大小与 GPU offload 层数；纯函数单测覆盖预算、超长与无 tokenizer 回退。 |
 | 2026-10-29 | G-5 | 已落 `electronLanguages: ['zh-CN']`（静态测试钉住）；**引擎分层暂缓**：班委端 `src/main/cadre.js` 只是 `require('./index')`，与辅导员端共用同一主进程入口，剪掉 llama/OCR 会直接破坏 AI/OCR，需先确认班委端是否保留 AI。 |
+| 2026-10-29 | G-3 | `mutation.pruneSyncState` 给 outbox/changes/batches 设上界（pending 永不裁剪、已同步按窗口保留），并修复剪枝导致的顺序错乱；补 `mutationSyncPrune` 与 `syncJournal` 回归。 |
+| 2026-10-29 | G-8 | 本地 `crashReporter` minidump、权限白名单、`cadre-sync:*` 按 edition 注册、preload 只暴露 `ocrBase` 均已落；本轮补 `sourcemap: 'hidden'` + electron-builder 排除 `.map` + CI 单独存档 sourcemap，`verify-package` 反向比对跳过 `.map`。 |
