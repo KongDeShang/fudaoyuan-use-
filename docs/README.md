@@ -12,6 +12,7 @@
 - 发布自动化：docs/runbooks/release-automation.md
 - 批量导入类型覆盖审计：docs/audits/2026-10-22-import-types.md
 - 双端优化与密钥发放平台建议书（2026-10-28，含三份计划的索引与状态）：docs/audits/2026-10-28-optimization-recommendations.md
+- 优化升级建议（2026-10-29，v4.2.2 现状版，P0/P1/P2 收口与功能升级）：docs/audits/2026-10-29-optimization-upgrade-proposal.md
 - 当前工程计划：docs/plans/active/2026Q4-remaining-tasks-plan.md
 - 产品策略与优化升级总纲 v2（重定位稿，唯一汇总文档，待确认后开工）：docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md
 - 产品愿景与总体计划（最新蓝图：教育工作台 + 两产品 + 角色×档位 + 三产物）：docs/plans/active/2026Q4-product-vision-and-master-plan.md
