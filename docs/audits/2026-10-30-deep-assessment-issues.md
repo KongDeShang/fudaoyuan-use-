@@ -26,6 +26,8 @@
 | I-015 | P2 | candidate | 工程 | 覆盖率 | 部分高风险/基础设施模块覆盖率偏低：`utils/attachments` 55.86%、`utils/diagnostics` 16.45%、workers 0% | `test:coverage` 报告 | 既有测试结构偏功能路径，非关键工具未全测 | 评估是否由 E2E/真实附件路径覆盖，必要时补测 |
 | I-016 | P2 | confirmed | 发布 | 打包验证 | `smoke`/`smoke:cadre` 启动的是已有 `release*` 产物，其中 Electron 为 44.4.5；当前 `node_modules/electron` 为 44.10.0，说明冒烟没有验证本轮刚构建的安装包 | smoke 日志与 `npm ls electron` | 发布目录未随本轮构建刷新 | A7 重新打三产物后重跑冒烟和 `verify:package` |
 | I-017 | P2 | candidate | 班委 | 同步 | 现有同步测试覆盖了心跳中的协议版本字段和撤销，但没有看到明确的“主/次版本不兼容 → 拒绝/降级”行为用例 | `tests/syncServer.test.js`、`tests/syncLanE2E.test.js` | 版本协商可能只有声明无测试 | A4/E 阶段补版本不匹配用例，或在 R5 补守卫 |
+| I-018 | P2 | confirmed | AI | 检索评测 | 测试黄金集已扩到 12 条，但 `eval-hybrid-retrieval.mjs` 仍保留 5 条本地 `GOLDEN`，脚本与测试数据漂移 | `tests/fixtures/retrievalGolden.mjs`、`scripts/eval-hybrid-retrieval.mjs` | 扩样只改了一处，没有共享同一数据源 | R5 统一复用同一黄金集，再重跑 |
+| I-019 | P1 | blocked-external | AI | 真实模型/人工 | 本机 `%APPDATA%\\edu-workbench\\models` 未安装 4B/8B 模型，无法产生本轮真实模型输出和人工盲测 | 模型目录为空；历史 4B/8B fixture 为旧版本记录 | 模型和人工评审未提供 | 提供模型并执行 4B/8B 样本/盲测后再关闭 |
 
 ## 2. 问题字段模板
 
