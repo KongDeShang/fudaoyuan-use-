@@ -33,6 +33,17 @@
       <span class="tmpl-bar__hint">把常用话术/内容保存下来，下次一键套用</span>
     </div>
 
+    <!-- E-1：提交校验失败时顶部给一份「还有 N 处」摘要，读屏可播报，配合 scroll-to-error 定位。 -->
+    <div v-if="errorSummary.length" class="form-error-summary" role="alert" aria-live="assertive">
+      <div class="form-error-summary__title">还有 {{ errorSummary.length }} 处需要处理</div>
+      <ul class="form-error-summary__list">
+        <li v-for="(item, i) in errorSummary" :key="item.key + i">
+          <span class="form-error-summary__label">{{ item.label }}</span>
+          <span class="form-error-summary__msg">{{ item.message }}</span>
+        </li>
+      </ul>
+    </div>
+
     <el-form
       ref="formRef"
       :model="formData"
@@ -225,13 +236,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uid } from '../../utils/dates'
 import { useAppStore } from '../../stores/appStore'
 import { splitNames, joinNames, splitTokens, joinTokens } from '../../utils/nameList'
 import { useFormDraft } from '../../utils/useFormDraft'
 import { resetFormTo } from '../../utils/formReset'
+import { summarizeFormErrors } from '../../utils/formErrors'
 import { sortStudentsByNo } from '../../utils/studentSort'
 import { resolveStudent } from '../../utils/studentRelation'
 import PhotoUpload from '../input/PhotoUpload.vue'
@@ -271,6 +283,8 @@ const emit = defineEmits(['update:modelValue', 'submit', 'close'])
 
 const visible = ref(false)
 const saving = ref(false)
+/** E-1：校验失败时的错误摘要（label + message 列表）。 */
+const errorSummary = ref([])
 const formRef = ref(null)
 const formData = reactive({})
 
@@ -450,7 +464,9 @@ function open(data) {
   // 基准要在**自动套用草稿之后**取：新增时草稿已经填进去了，那不是"用户改的"，
   // 打开就关不该弹确认（草稿本来就还留在 localStorage 里，关掉并没弄丢什么）
   baseline = formSignature()
+  errorSummary.value = []
   visible.value = true
+  focusFirstControl()
 }
 
 /**
@@ -504,6 +520,28 @@ function close() {
   guardClose().then(ok => { if (ok) visible.value = false })
 }
 
+/** E-2：聚焦表单里第一个控件（打开弹窗时用）。 */
+function focusFirstControl() {
+  nextTick(() => {
+    const el = formRef.value && formRef.value.$el
+    if (!el) return
+    const control = el.querySelector('input, textarea')
+    if (control) control.focus()
+  })
+}
+
+/** E-2：聚焦第一个带错误的字段（校验失败后用 Element Plus 的 is-error 定位）。 */
+function focusFirstError() {
+  nextTick(() => {
+    const el = formRef.value && formRef.value.$el
+    if (!el) return
+    const control = el.querySelector(
+      '.el-form-item.is-error input, .el-form-item.is-error textarea, .el-form-item.is-error .el-select'
+    )
+    if (control) control.focus()
+  })
+}
+
 /**
  * 提交前把 `idKey` 与选中的姓名对齐。
  *
@@ -544,8 +582,10 @@ async function onSubmit() {
   saving.value = true
   try {
     await formRef.value.validate()
-  } catch (_) {
+  } catch (err) {
+    errorSummary.value = summarizeFormErrors(err, props.fields)
     saving.value = false   // 校验失败：弹窗不关，让用户改
+    focusFirstError()
     return
   }
   try {
@@ -554,6 +594,7 @@ async function onSubmit() {
       ElMessage.error(resolved.error)
       return
     }
+    errorSummary.value = []
     emit('submit', resolved.payload)
     draftClear()
     visible.value = false
@@ -581,6 +622,35 @@ defineExpose({ open, close, submit: onSubmit })
 .tmpl-bar__hint {
   font-size: 12px;
   color: var(--text-3, #8a8a8a);
+}
+
+.form-error-summary {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--danger-line, rgba(201, 77, 77, 0.24));
+  border-left: 3px solid var(--danger, #c94d4d);
+  border-radius: var(--r-sm, 10px);
+  background: var(--danger-soft, rgba(201, 77, 77, 0.10));
+}
+.form-error-summary__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger-ink, #a63d3d);
+}
+.form-error-summary__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text-2, #334155);
+}
+.form-error-summary__list li {
+  margin: 2px 0;
+}
+.form-error-summary__label {
+  font-weight: 600;
+}
+.form-error-summary__msg {
+  margin-left: 6px;
 }
 
 .student-option__meta {
