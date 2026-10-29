@@ -49,6 +49,15 @@ jobs:
             release/SHA256SUMS.txt
             RELEASE_NOTES.md
           if-no-files-found: warn
+      - name: 存档隐藏 sourcemap（崩溃栈回源定位用，不随安装包发布）
+        uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: sourcemaps
+          path: |
+            dist/**/*.map
+            dist-cadre/**/*.map
+          if-no-files-found: warn
 
   publish:
     needs: build

@@ -155,3 +155,7 @@ tmp-ai-*.mjs
 .e2e-archive-*
 .e2e-manual-*
 .smoke-*
+.e2e-pkg-probe-*
+# electron-builder / asar 打包时在仓库根留下的临时解包目录（构建中断时可能残留）
+._asar-*/
+._asar-*

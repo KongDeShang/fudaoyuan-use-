@@ -153,7 +153,9 @@ for (const dir of dirs) {
       else diff.push(`${p}（内容不同）`)
     }
     // 反向也查一遍：本地 dist 有而包里没有的（改完代码忘了重新打包）
-    const localDist = walk(join(root, "dist"), root)
+    // G-8：隐藏 sourcemap（dist/assets/*.map）刻意不进安装包，只由 CI 存档，
+    // 所以反向比对时把它们排除，避免「本地有 .map、包里没有」被误报成漏打包。
+    const localDist = walk(join(root, "dist"), root).filter((/** @type {string} */ p) => !p.endsWith('.map'))
     const missing = localDist.filter(p => !distFiles.includes(p))
     if (!distFiles.length) { console.log('  ✗ 渲染层 dist/：包里一个文件都没有'); failed++ }
     else report(`渲染层 dist/：${same}/${distFiles.length} 个文件逐字节相同`, diff)

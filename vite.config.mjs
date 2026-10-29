@@ -35,6 +35,9 @@ export default defineConfig({
   build: {
     outDir: '../../dist',
     emptyOutDir: true,
+    // G-8：隐藏 sourcemap —— 产物里生成 .map（供崩溃栈回源定位），但不在 JS 里写
+    // sourceMappingURL 引用；.map 由 CI 单独存档，不进安装包（见 electron-builder.yml）。
+    sourcemap: 'hidden',
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       input: resolve(projectRoot, 'src/renderer', rendererHtml),
