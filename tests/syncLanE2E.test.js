@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSyncRuntime } from '../src/main/cadre/syncRuntime.js'
-import { pairWith, hello, pullFrom, pushTo } from '../src/main/cadre/syncClient.js'
+import { pairWith, hello, pullFrom, pushTo, requestNodeRole, getNodeRoleState } from '../src/main/cadre/syncClient.js'
 
 /**
  * 班内同步的多设备集成测试（ADR-011）：用**真实 HTTP + 回环地址**起多个
@@ -262,5 +262,39 @@ describe('班内同步多设备集成（真实 HTTP 传输）', () => {
     expect(second.body.applied).toBe(1)
     expect(hub.store.operationsSince({})).toHaveLength(1)
     expect(hub.store.getCursor('node-flaky').sequence).toBe(1)
+  })
+
+  it('主节点接管：副节点申请 → 主节点确认 → 申请方会话转主节点', async () => {
+    const hub = makeRuntime('hub-role')
+    const port = await startOn(hub, 'cls_role', '主节点机', true)
+    const node = makeRuntime('node-role')
+    await startOn(node, 'cls_role', '副节点A', false)
+
+    const { code } = hub.generatePairCodeNow()
+    const paired = await pairWith({
+      host: '127.0.0.1', port,
+      payload: { deviceId: 'node-role', classId: 'cls_role', name: '副节点A', isMonitor: false, pairCode: code }
+    })
+    expect(paired.ok).toBe(true)
+    node.store.putSession({ deviceId: 'hub-role', classId: 'cls_role', token: paired.body.token, isMonitor: true, name: '主节点机' })
+    const token = node.store.getSession('hub-role').token
+
+    const requested = await requestNodeRole({
+      host: '127.0.0.1', port,
+      payload: { deviceId: 'node-role', classId: 'cls_role', token, name: '副节点A' }
+    })
+    expect(requested.ok).toBe(true)
+    expect(requested.body.request.status).toBe('pending')
+
+    const decided = hub.decideNodeRoleRequest(requested.body.request.id, 'granted', 'hub-role')
+    expect(decided.ok).toBe(true)
+    expect(hub.store.getSession('node-role').isMonitor).toBe(true)
+
+    const state = await getNodeRoleState({
+      host: '127.0.0.1', port,
+      payload: { deviceId: 'node-role', classId: 'cls_role', token }
+    })
+    expect(state.ok).toBe(true)
+    expect(state.body.request.status).toBe('granted')
   })
 })
