@@ -92,6 +92,17 @@
           <span v-if="!isMonitor && roleRequestState === 'pending'" class="collab__role-pending">接管申请等待主节点确认</span>
         </div>
 
+        <div class="collab__node-row" aria-label="本机节点">
+          <span class="collab__node-label">本机节点</span>
+          <el-radio-group size="small" :model-value="currentNodeRole" :disabled="roleRequestBusy" @update:model-value="onNodeRoleChange">
+            <el-radio-button value="main">主节点</el-radio-button>
+            <el-radio-button value="secondary">副节点</el-radio-button>
+            <el-radio-button value="">未设置</el-radio-button>
+          </el-radio-group>
+          <small class="collab__node-note">主节点是班内裁定角色，与班长职务无关；任何一台电脑都能成为主节点。</small>
+          <small v-if="hasOtherMain" class="collab__node-hint">已有主节点，选主节点会发起接管申请。</small>
+        </div>
+
         <div v-if="attachmentProgress" class="collab__att-progress">
           <span class="collab__att-name">
             附件：{{ attachmentProgress.name || '…' }}
@@ -111,20 +122,6 @@
           </span>
           <el-progress :percentage="attachmentProgress.percent || (attachmentProgress.total ? Math.round(attachmentProgress.done / attachmentProgress.total * 100) : 0)" :stroke-width="6" :show-text="false" aria-label="附件同步进度" />
         </div>
-      </section>
-
-      <section class="collab__node" aria-label="本机节点">
-        <div class="collab__node-copy">
-          <span class="collab__section-kicker">本机节点</span>
-          <strong>{{ currentNodeRole === 'main' ? '主节点' : currentNodeRole === 'secondary' ? '副节点' : '未设置' }}</strong>
-          <small>主节点是班内裁定角色，与班长职务是两码事；任何一台电脑都能成为主节点。</small>
-          <small v-if="hasOtherMain" class="collab__node-hint">班里已有主节点；选主节点会发起接管申请，由原主节点确认。</small>
-        </div>
-        <el-radio-group :model-value="currentNodeRole" @update:model-value="onNodeRoleChange">
-          <el-radio-button value="main">主节点</el-radio-button>
-          <el-radio-button value="secondary">副节点</el-radio-button>
-          <el-radio-button value="">未设置</el-radio-button>
-        </el-radio-group>
       </section>
 
       <section class="collab__metrics" aria-label="同步概况">
@@ -220,6 +217,8 @@
                 size="small"
                 type="primary"
                 plain
+                :loading="syncingDeviceId === device.deviceId"
+                :disabled="syncing"
                 @click="syncNow({ host: device.address, port: device.port, deviceId: device.deviceId })"
               >
                 同步
@@ -446,6 +445,7 @@ const { workspace, hasWorkspace, setNodeRole } = useCadreWorkspace(store)
 const identity = useCadreIdentity(store)
 
 const syncing = ref(false)
+const syncingDeviceId = ref('')
 const joining = ref(false)
 const discovering = ref(false)
 const status = ref(null)
@@ -870,6 +870,7 @@ async function syncNow(peer, options = {}) {
     return
   }
   syncing.value = true
+  syncingDeviceId.value = peer?.deviceId ? String(peer.deviceId) : 'all'
   beginSyncAttempt()
   try {
     await refreshOutbox()
@@ -917,6 +918,7 @@ async function syncNow(peer, options = {}) {
     if (!quiet) ElMessage.error('同步没完成：' + reason)
   } finally {
     syncing.value = false
+    syncingDeviceId.value = ''
     attachmentProgress.value = null
     activeTransferState = null
     await refreshStatus()
@@ -1066,6 +1068,15 @@ async function selfCheck() {
 }
 
 async function revokeSession(session) {
+  try {
+    await ElMessageBox.confirm(
+      `将移除设备「${session.name || session.deviceId}」，对方会立即失效。`,
+      '移除设备',
+      { type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
   const result = await cadreSyncRevoke({ deviceId: session.deviceId })
   if (!result.ok) return ElMessage.warning(result.reason || '移除失败')
   recordSyncTrace('revoke', `移除设备 ${String(session.deviceId || '').slice(0, 8)}…`)
@@ -1244,6 +1255,7 @@ onBeforeUnmount(() => {
   grid-template-areas:
     "status actions"
     "meta meta"
+    "node node"
     "progress progress";
   gap: 20px 28px;
   padding: 24px;
@@ -1416,6 +1428,18 @@ onBeforeUnmount(() => {
 .collab__address:hover {
   color: var(--accent-ink);
 }
+
+.collab__node-row {
+  grid-area: node;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-2);
+}
+.collab__node-label { color: var(--text-3); font-size: var(--fs-2xs); font-weight: 600; }
+.collab__node-note { color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; }
 
 .collab__att-progress {
   grid-area: progress;
