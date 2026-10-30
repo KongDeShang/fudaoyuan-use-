@@ -5,7 +5,7 @@
 - 日期：2026-10-30
 - 目标版本：5.3.0
 - 基线：5.2.0 已发布
-- 关联：`AGENTS.md`、`docs/architecture/dual-product-boundaries.md`、`DESIGN.md`、`docs/runbooks/5.2.0-release-runbook.md`
+- 关联：`AGENTS.md`、`docs/architecture/dual-product-boundaries.md`、`DESIGN.md`、`docs/runbooks/5.2.0-release-runbook.md`、`docs/runbooks/5.3.0-release-runbook.md`
 
 ## 0. 目标与使用方式
 
