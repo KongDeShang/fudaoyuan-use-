@@ -117,10 +117,9 @@ extraResources:
     to: embeddings
     filter:
       - '*.gguf'
-  # 班干部资料库的随包只读固定资产。统一包与班委包都会携带；
-  # 辅导员端不展示，文件也不进入 userData，不参与备份或同步。
-  - from: resources/library/cadre
-    to: library/cadre
+  # 双端资料库的只读固定资产。文件不进入 userData，不参与备份或同步。
+  - from: resources/library/shared
+    to: library/shared
     filter:
       - '*.html'
 

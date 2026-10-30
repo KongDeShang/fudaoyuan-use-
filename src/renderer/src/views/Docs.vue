@@ -42,7 +42,7 @@
         <el-icon><InfoFilled /></el-icon>
         <span>
           文件存在本机数据目录的 <code>documents</code> 里，<b>不随备份导出</b>；
-          只收办公文档、图片、纯文本与压缩包，其他类型会被拒绝。随程序安装的固定资产为只读，
+          只收办公文档、图片、纯文本与压缩包，其他类型会被拒绝。只读资料由程序提供，
           不进入本机数据，也不参与备份或班内同步。
         </span>
       </div>
@@ -61,7 +61,6 @@
             <div class="doc-item__info">
               <div class="doc-item__name" :title="f.title || f.name">
                 <span class="doc-item__title">{{ f.title || f.name }}</span>
-                <span v-if="f.readonly" class="doc-item__badge">随程序安装</span>
               </div>
               <div v-if="f.description" class="doc-item__description">{{ f.description }}</div>
               <div class="doc-item__meta">
@@ -292,17 +291,6 @@ onMounted(load)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.doc-item__badge {
-  flex: none;
-  padding: 1px 7px;
-  border: 1px solid var(--accent-line, rgba(31,79,122,.18));
-  border-radius: 999px;
-  color: var(--accent-ink);
-  background: var(--card);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.6;
 }
 .doc-item__description {
   margin-top: 3px;

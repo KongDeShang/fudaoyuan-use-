@@ -56,11 +56,11 @@ const ALLOWED_EXT = new Set([
  */
 const BUNDLED_DOCS = Object.freeze([
   Object.freeze({
-    id: 'cadre-life-guide',
-    edition: 'cadre',
+    id: 'life-guide',
+    editions: ['counselor', 'cadre'],
     title: '高性价比人生指南',
     file: '高性价比人生指南.html',
-    relativePath: path.join('library', 'cadre', '高性价比人生指南.html'),
+    relativePath: path.join('library', 'shared', '高性价比人生指南.html'),
     sha256: '7fc4a71cc60d16a9e469fb32fb5a5fe07b7d1197cf9fe8ca45331833c9f09937',
     description: '767 条按成本、收益与证据等级整理的生活、健康、财务、法律与成长建议'
   })
@@ -129,10 +129,10 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath, editio
   }
 
   const bundledDocs = () => {
-    if (edition !== 'cadre' || !resourcesDir) return []
+    if (!resourcesDir) return []
     const root = bundledRoot()
     if (!root) return []
-    return BUNDLED_DOCS.filter(item => item.edition === edition).flatMap((item) => {
+    return BUNDLED_DOCS.filter(item => item.editions.includes(edition)).flatMap((item) => {
       try {
         const { stat } = inspectBundledFile(item)
         return [{
@@ -211,17 +211,17 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath, editio
 
   ipcMain.handle('docs:openBundled', async (event, payload) => {
     assertTrusted(event)
-    if (edition !== 'cadre' || !resourcesDir) throw new Error('当前产品没有随包资料')
+    if (!resourcesDir) throw new Error('当前产品没有只读资料')
     const id = String((payload && payload.id) || '')
-    const item = BUNDLED_DOCS.find(doc => doc.id === id && doc.edition === edition)
-    if (!item) throw new Error('随包资料不存在')
+    const item = BUNDLED_DOCS.find(doc => doc.id === id && doc.editions.includes(edition))
+    if (!item) throw new Error('只读资料不存在')
     /** @type {string} */
     let target
     try {
       target = inspectBundledFile(item).full
     } catch (error) {
       throw new Error(
-        error && error.message === '随包资料校验失败' ? '随包资料校验失败' : '随包资料文件缺失',
+        error && error.message === '随包资料校验失败' ? '只读资料校验失败' : '只读资料文件缺失',
         { cause: error }
       )
     }

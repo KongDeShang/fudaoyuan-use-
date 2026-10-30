@@ -208,15 +208,16 @@ describe('isAllowedExt', () => {
 })
 
 describe('随包只读资料', () => {
-  it('只有班委角色能看到固定资产，列表不泄露可删除路径', async () => {
+  it('辅导员与班委角色都能看到只读资料，列表不泄露可删除路径', async () => {
     const counselor = setup({ resourcesDir: () => REAL_RESOURCES })
-    expect(await counselor.h['docs:readAll']({})).toEqual([])
+    const counselorList = await counselor.h['docs:readAll']({})
+    expect(counselorList).toHaveLength(1)
 
     const cadre = setup({ edition: 'cadre', resourcesDir: () => REAL_RESOURCES })
     const list = await cadre.h['docs:readAll']({})
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({
-      id: 'cadre-life-guide',
+      id: 'life-guide',
       title: '高性价比人生指南',
       source: 'bundled',
       readonly: true
@@ -224,22 +225,21 @@ describe('随包只读资料', () => {
     expect(list[0].path).toBeUndefined()
   })
 
-  it('只按固定 id 打开随包文件，未知 id 与辅导员角色都拒绝', async () => {
-    const file = path.join(REAL_RESOURCES, 'library', 'cadre', '高性价比人生指南.html')
+  it('双端只按固定 id 打开只读资料，未知 id 拒绝', async () => {
+    const file = path.join(REAL_RESOURCES, 'library', 'shared', '高性价比人生指南.html')
     const cadre = setup({ edition: 'cadre', resourcesDir: () => REAL_RESOURCES })
 
-    expect((await call(cadre.h, 'docs:openBundled', { id: 'cadre-life-guide' })).ok).toBe(true)
+    expect((await call(cadre.h, 'docs:openBundled', { id: 'life-guide' })).ok).toBe(true)
     expect(cadre.opened).toEqual([file])
     expect((await call(cadre.h, 'docs:openBundled', { id: '../license.json' })).ok).toBe(false)
 
     const counselor = setup({ resourcesDir: () => REAL_RESOURCES })
-    const denied = await call(counselor.h, 'docs:openBundled', { id: 'cadre-life-guide' })
-    expect(denied.ok).toBe(false)
-    expect(counselor.opened).toEqual([])
+    expect((await call(counselor.h, 'docs:openBundled', { id: 'life-guide' })).ok).toBe(true)
+    expect(counselor.opened).toEqual([file])
   })
 
   it('固定资产的声明是只读的，且用户资料库仍不接受 HTML', () => {
-    expect(BUNDLED_DOCS.every(item => item.edition === 'cadre')).toBe(true)
+    expect(BUNDLED_DOCS.every(item => item.editions.includes('counselor') && item.editions.includes('cadre'))).toBe(true)
     expect(isAllowedExt('高性价比人生指南.html')).toBe(false)
   })
 })

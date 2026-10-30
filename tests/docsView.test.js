@@ -96,8 +96,8 @@ describe('ebridge 的文档包装仍在（界面依赖它们的降级语义）',
   })
 })
 
-describe('班干部随包固定资产', () => {
-  const guide = read('resources/library/cadre/高性价比人生指南.html')
+describe('双端资料库只读固定资产', () => {
+  const guide = read('resources/library/shared/高性价比人生指南.html')
 
   it('文件存在、标题正确且不加载外部字体', () => {
     expect(guide).toContain('<title>高性价比人生指南')
@@ -105,5 +105,10 @@ describe('班干部随包固定资产', () => {
     expect(guide).not.toContain('fonts.googleapis.com')
     expect(guide).not.toContain('fonts.gstatic.com')
     expect(guide).toContain("connect-src 'none'")
+  })
+
+  it('资料库不再显示“随程序安装”或删除入口', () => {
+    expect(read(VIEW)).not.toContain('随程序安装')
+    expect(read(VIEW)).toContain('v-if="!f.readonly"')
   })
 })

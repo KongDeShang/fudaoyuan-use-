@@ -221,12 +221,12 @@ for (const dir of dirs) {
     const embDir = join(root, dir, 'win-unpacked', 'resources', 'embeddings')
     const embFiles = existsSync(embDir) ? readdirSync(embDir).filter(f => f.endsWith('.gguf')) : []
     report('resources/embeddings 随包一个 bge GGUF', embFiles.length ? [] : ['缺少 resources/embeddings/*.gguf'])
-    const lifeGuide = join(root, dir, 'win-unpacked', 'resources', 'library', 'cadre', '高性价比人生指南.html')
+    const lifeGuide = join(root, dir, 'win-unpacked', 'resources', 'library', 'shared', '高性价比人生指南.html')
     report(
-      '班干部资料库固定资产随包',
+      '双端资料库只读固定资产随包',
       existsSync(lifeGuide) && statSync(lifeGuide).size > 1024
         ? []
-        : ['缺少 resources/library/cadre/高性价比人生指南.html']
+        : ['缺少 resources/library/shared/高性价比人生指南.html']
     )
     // 4) 向导里的数据目录必须来自构建期的 APP_FILENAME，并与当前产品配置一致。
     //

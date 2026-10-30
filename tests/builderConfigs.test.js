@@ -93,13 +93,13 @@ describe('打包配置', () => {
     expect(cfg.productName).toBe('辅导员工作平台')
   })
 
-  it('班干部资料库的随包只读固定资产进入 extraResources', () => {
+  it('双端资料库的只读固定资产进入 extraResources', () => {
     const extra = load().extraResources || []
-    const guide = extra.find(item => String(item.from || '').replace(/\\/g, '/').endsWith('resources/library/cadre'))
+    const guide = extra.find(item => String(item.from || '').replace(/\\/g, '/').endsWith('resources/library/shared'))
     expect(guide).toBeTruthy()
-    expect(String(guide.to || '').replace(/\\/g, '/')).toContain('library/cadre')
+    expect(String(guide.to || '').replace(/\\/g, '/')).toContain('library/shared')
     expect(guide.filter).toContain('*.html')
-    expect(fs.existsSync(path.join(ROOT, 'resources', 'library', 'cadre', '高性价比人生指南.html'))).toBe(true)
+    expect(fs.existsSync(path.join(ROOT, 'resources', 'library', 'shared', '高性价比人生指南.html'))).toBe(true)
   })
 
   it('C-1：班委安装器身份与快捷方式名固定为「班干部工作平台」，不出现「辅导员」', () => {
