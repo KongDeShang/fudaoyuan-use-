@@ -163,7 +163,7 @@ function createSyncRuntime(options) {
   /** 中枢侧：校验配对码与班级后，为节点签发会话 token。 */
   /** @param {any} body */
   function pair(body) {
-    // D-5：一个班只有一个班长节点——班长不需要「加入」，第二台自称班长的直接拒。
+    // D-5：一个班只有一个主节点——主节点不需要「加入」，第二台自称主节点的直接拒。
     if ((body && body.isMonitor) === true) return { ok: false, reason: '班级已有主节点，请先申请接管' }
     const classId = getClassId()
     const incomingClassId = text(body && body.classId)

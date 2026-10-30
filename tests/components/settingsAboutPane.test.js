@@ -113,20 +113,19 @@ describe('设置页关于栏目', () => {
     wrapper.unmount()
   })
 
-  it('P-2：关于本程序默认折叠，展开后才看到详细信息', async () => {
+  it('B-23：详细信息移到关于本程序底部，点击打开卡片；隐私政策独立', async () => {
     const wrapper = mount(SettingsAboutPane, {
       props: { ctx: makeCtx() },
       global: appGlobal(),
       attachTo: document.body
     })
     await wrapper.vm.$nextTick()
-    const header = wrapper.find('.about-details .el-collapse-item__header')
-    expect(header.exists()).toBe(true)
-    expect(header.attributes('aria-expanded')).toBe('false')
-    await header.trigger('click')
+    const detailsRow = wrapper.findAll('.settings-row').find(row => row.text().includes('详细信息'))
+    expect(detailsRow).toBeTruthy()
+    expect(wrapper.text()).toContain('隐私政策')
+    await detailsRow.find('.settings-row__button').trigger('click')
     await wrapper.vm.$nextTick()
-    expect(wrapper.find('.about-details .el-collapse-item__header').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.text()).toContain('开发者')
+    expect(document.body.textContent).toContain('开发者')
     wrapper.unmount()
   })
 })

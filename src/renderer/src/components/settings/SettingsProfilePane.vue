@@ -52,11 +52,11 @@
       </el-collapse-item>
     </el-collapse>
   </el-card>
-  <!-- 班干部端：个人资料只有班级/姓名/学号/班级职务/协同节点，与工作区同一份事实源 -->
+  <!-- 班干部端：个人资料只有班级/姓名/学号/班级职务，与工作区同一份事实源 -->
   <el-card v-if="section !== 'lock' && isCadre" id="sec-profile" shadow="never" class="settings-card profile-card">
     <SettingsRow
       label="个人资料"
-      description="本机身份会随班内同步一起标记到数据来源；主节点负责冲突裁定。"
+      description="本机身份会随班内同步一起标记到数据来源。"
       :value="cadreProfile.name || '未填写姓名'"
       :action-label="profileFormOpen.includes('form') ? '收起' : '编辑'"
       :expanded="profileFormOpen.includes('form')"
@@ -93,17 +93,6 @@
               <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
             </el-select>
           </el-form-item>
-          <el-form-item label="协同节点">
-            <el-radio-group
-              :model-value="cadreNodeRole"
-              @update:model-value="setCadreNodeRole"
-            >
-              <el-radio-button value="main">主节点</el-radio-button>
-              <el-radio-button value="secondary">副节点</el-radio-button>
-              <el-radio-button value="">不填</el-radio-button>
-            </el-radio-group>
-            <div class="form-tip">主节点负责冲突裁定，不要求是班长；一个班最多一台，不填按副节点处理。</div>
-          </el-form-item>
         </el-form>
       </el-collapse-item>
     </el-collapse>
@@ -111,7 +100,7 @@
         <!-- ── 班级与学期（M4）──
              班级清单、班级档案、当前学期、摸排周期都是同一组"我正在带哪批学生"
              的上下文；分成两张卡只会让常用栏显得更长。 -->
-        <el-card v-if="section !== 'lock'" id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
+        <el-card v-if="section !== 'lock' && !isCadre" id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">班级概览</span>
@@ -383,8 +372,6 @@ const {
   cadreClassName,
   cadreProfile,
   setCadreProfile,
-  cadreNodeRole,
-  setCadreNodeRole,
   settingsForm,
   profileFormOpen,
   toggleProfileForm,

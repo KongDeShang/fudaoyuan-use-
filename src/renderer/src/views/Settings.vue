@@ -93,7 +93,7 @@ import PageHeader from '../components/common/PageHeader.vue'
 import NetPanel from '../components/settings/NetPanel.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { exportBackupFlow, importBackupFlow, exportArchiveFlow, importArchiveFlow, validateBackupFlow } from '../utils/backupFlow'
+import { exportBackupFlow, exportArchiveFlow, importArchiveFlow } from '../utils/backupFlow'
 import { withBusy } from '../utils/busyFeedback'
 
 
@@ -907,20 +907,12 @@ function exportEncryptedData() {
   return exportBackupFlow(store, { encrypted: true })
 }
 
-function importData() {
-  return importBackupFlow(store)
-}
-
 function exportArchiveData() {
   return exportData()
 }
 
 function importArchiveData() {
   return importArchiveFlow(store)
-}
-
-function validateBackup() {
-  return validateBackupFlow(store)
 }
 
 // ===== 数据与存储 / 自动备份 / 迁移留底 / 更新前备份（B-1：整块搬进 utils/settingsDataSection.js，行为不变）=====
@@ -1099,10 +1091,8 @@ const dataPaneCtx = reactive({
   migrationBackupBusy,
   demoMode,
   exportData,
-  importData,
   exportArchiveData,
   importArchiveData,
-  validateBackup,
   togglePreUpdate,
   loadPreUpdateBackups,
   preUpdateDateText,
@@ -1147,7 +1137,6 @@ const aboutPaneCtx = reactive({
   licenseActivating,
   submitLicense,
   exportData,
-  importData,
   exportArchiveData,
   importArchiveData,
   factoryReset,
@@ -1178,8 +1167,6 @@ const profilePaneCtx = reactive({
   cadreClassName,
   cadreProfile: computed(() => cadreWorkspace.workspace.value?.profile || { name: '', studentNo: '', position: '' }),
   setCadreProfile: (/** @type {any} */ profile) => cadreWorkspace.setProfile(profile),
-  cadreNodeRole: computed(() => cadreWorkspace.workspace.value?.nodeRole || ''),
-  setCadreNodeRole: (/** @type {'main'|'secondary'|''} */ role) => cadreWorkspace.setNodeRole(role),
   settingsForm,
   profileFormOpen,
   toggleProfileForm,

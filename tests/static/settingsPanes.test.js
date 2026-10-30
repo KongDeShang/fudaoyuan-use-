@@ -370,7 +370,8 @@ describe('设置页 · 数据栏入口与危险操作分层', () => {
     expect(encryptionCard).toContain('id="sec-encryption"')
     expect(dataPaneTemplate).toContain('完整备份（含全部数据）')
     expect(dataPaneTemplate).toContain('从完整备份恢复')
-    expect(dataPaneTemplate).toContain('导入旧版 JSON')
+    // B-20：旧版 JSON 入口与功能已移除。
+    expect(dataPaneTemplate).not.toContain('导入旧版 JSON')
     expect(dataPaneTemplate).toContain('id="sec-storage"')
     expect(dataPaneTemplate).toContain('id="sec-health"')
     expect(dataPaneTemplate).toContain('<DataCheckPanel')

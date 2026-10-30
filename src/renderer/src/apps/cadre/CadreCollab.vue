@@ -113,6 +113,20 @@
         </div>
       </section>
 
+      <section class="collab__node" aria-label="本机节点">
+        <div class="collab__node-copy">
+          <span class="collab__section-kicker">本机节点</span>
+          <strong>{{ currentNodeRole === 'main' ? '主节点' : currentNodeRole === 'secondary' ? '副节点' : '未设置' }}</strong>
+          <small>主节点是班内裁定角色，与班长职务是两码事；任何一台电脑都能成为主节点。</small>
+          <small v-if="hasOtherMain" class="collab__node-hint">班里已有主节点；选主节点会发起接管申请，由原主节点确认。</small>
+        </div>
+        <el-radio-group :model-value="currentNodeRole" @update:model-value="onNodeRoleChange">
+          <el-radio-button value="main">主节点</el-radio-button>
+          <el-radio-button value="secondary">副节点</el-radio-button>
+          <el-radio-button value="">未设置</el-radio-button>
+        </el-radio-group>
+      </section>
+
       <section class="collab__metrics" aria-label="同步概况">
         <article>
           <span>待发送</span>
@@ -529,6 +543,9 @@ const pendingRoleRequests = computed(() =>
 const hubInfo = computed(() => status.value?.hub || null)
 const canRequestMain = computed(() =>
   !isMonitor.value && !!hubInfo.value && roleRequestState.value !== 'pending')
+const currentNodeRole = computed(() => workspace.value?.nodeRole || '')
+const hasOtherMain = computed(() =>
+  deviceRows.value.some((/** @type {any} */ device) => device.isMonitor && String(device.deviceId) !== String(deviceId.value)))
 const deviceName = computed(() => String(store.settings?.userName || '本机'))
 const pendingCount = computed(() => (store.mutations?.outbox?.() || []).filter((/** @type {any} */ o) => o.status === 'pending').length)
 const sessions = computed(() => (status.value && Array.isArray(status.value.sessions)) ? status.value.sessions : [])
@@ -780,6 +797,40 @@ async function decideRoleRequest(id, approve) {
   await refreshStatus()
 }
 
+/** B-24：本机节点控制——已有主节点时选主节点必须走接管申请。 */
+async function onNodeRoleChange(next) {
+  const value = next === 'main' || next === 'secondary' ? next : ''
+  if (value === currentNodeRole.value) return
+  if (value === 'main') {
+    if (hasOtherMain.value) {
+      if (!hubInfo.value) {
+        ElMessage.warning('先配对主节点，再申请接管')
+        return
+      }
+      await requestMainNode()
+      return
+    }
+    setNodeRole('main')
+    ElMessage.success('本机已设为班内主节点')
+    await refreshStatus()
+    return
+  }
+  if (isMonitor.value) {
+    try {
+      await ElMessageBox.confirm(
+        '本机将不再负责班内冲突裁定；如果班里没有其他主节点，冲突会转为人工处理。确定切换吗？',
+        '切换本机节点',
+        { type: 'warning', confirmButtonText: '确认切换', cancelButtonText: '取消' }
+      )
+    } catch (_) {
+      return
+    }
+  }
+  setNodeRole(value)
+  ElMessage.success(value === 'secondary' ? '本机已设为副节点' : '本机节点已设为未设置')
+  await refreshStatus()
+}
+
 async function refreshOutbox() {
   await cadreSyncSetOutbox(buildWireOperations(store, deviceId.value))
 }
@@ -809,12 +860,12 @@ async function syncNow(peer, options = {}) {
     if (!result.ok) {
       recordSyncTrace('sync-error', String(result.reason || '未知原因').slice(0, 120))
       if (!quiet) {
-        ElMessage.error(/主节点|班长电脑/.test(String(result.reason || ''))
+        ElMessage.error(/主节点/.test(String(result.reason || ''))
           ? result.reason
           : `同步没完成：${result.reason || '对方没回应'}。可以点「连接自检」看卡在哪一步`)
       }
       failSync(String(result.reason || '同步失败'), {
-        monitorOffline: /班长|连接|没回应|超时|offline/i.test(String(result.reason || ''))
+        monitorOffline: /主节点|连接|没回应|超时|offline/i.test(String(result.reason || ''))
       })
       return
     }
@@ -1331,6 +1382,23 @@ onBeforeUnmount(() => {
   font-size: var(--fs-2xs);
   white-space: nowrap;
 }
+
+.collab__node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+.collab__node-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.collab__node-copy strong { color: var(--text-1); font-size: var(--fs-sm); }
+.collab__node-copy small { color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; }
+.collab__node-hint { color: var(--warn-ink); }
 
 .collab__metrics {
   display: grid;

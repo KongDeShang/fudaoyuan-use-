@@ -18,11 +18,11 @@
 
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import {
-  buildBackupPayload, applyBackup, analyzeBackup, labelOf, hasAnyRows, migrateBackup, validateBackup,
+  buildBackupPayload, applyBackup, analyzeBackup, labelOf, hasAnyRows,
   withBackupFailure, withoutBackupFailure, BACKUP_VERSION
 } from './backup'
-import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
-import { isElectron, exportBackupNative, importBackupNative,
+import { encryptBackup, decryptBackup, MIN_PASSWORD_LENGTH } from './crypto'
+import { isElectron, exportBackupNative,
   exportBackupArchiveNative, autoExportBackupArchiveNative, importBackupArchiveNative,
   commitBackupArchiveNative, discardBackupArchiveNative } from './ebridge'
 import { toDateStr } from './dates'
@@ -133,26 +133,6 @@ function download(filename, text) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
-}
-
-/** 让用户挑一个本地 JSON 文件（浏览器降级路径） */
-function pickFile() {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = '.json,application/json'
-    input.onchange = async () => {
-      const file = input.files?.[0]
-      if (!file) {
-        reject(CANCELED)
-        return
-      }
-      resolve(file)
-    }
-    // 用户直接关掉系统选择框时 onchange 不会触发，这里只能靠调用方超时兜底，
-    // 因此不额外监听 cancel 事件（各浏览器支持度不一致）。
-    input.click()
-  })
 }
 
 /**
@@ -336,64 +316,6 @@ export function buildImportReport(store, data, { action = '导入' } = {}) {
 }
 
 /**
- * 导入备份（明文或加密都走这里）。会覆盖当前数据。
- * @param {Object} store
- */
-export async function validateBackupFlow(store) {
-  try {
-    let source
-    if (isElectron()) {
-      const result = await importBackupNative()
-      if (result?.canceled) return
-      if (!result?.ok) {
-        ElMessage.error('检查失败：无法读取文件')
-        return
-      }
-      source = result.data
-    } else {
-      const file = await pickFile()
-      try { source = JSON.parse(await file.text()) } catch (_) {
-        ElMessage.error('检查失败：文件不是有效的 JSON')
-        return
-      }
-    }
-    let data = source
-    if (isEncryptedBackup(source)) {
-      const password = await askPassword('该文件是加密备份，请输入导出时设置的口令。')
-      data = await decryptBackup(source, password)
-    }
-    const original = validateBackup(data)
-    if (!original.ok) {
-      ElMessage.error('这份文件不能作为备份恢复：' + original.error)
-      return
-    }
-    const migrated = migrateBackup(data)
-    const check = validateBackup(migrated.data)
-    if (!check.ok) {
-      ElMessage.error('备份迁移后仍不可用：' + check.error)
-      return
-    }
-    const incoming = analyzeBackup(migrated.data)
-    const current = analyzeBackup(buildBackupPayload(store))
-    const missing = incoming.missing.length
-      ? '<p><b>缺少：</b>' + incoming.missing.join('、') + '。恢复后这些栏目会为空。</p>'
-      : ''
-    const steps = migrated.steps?.length
-      ? '<p><b>版本升级：</b>v' + migrated.fromVersion + ' → 当前版本（' + migrated.steps.length + ' 步）。</p>'
-      : ''
-    await ElMessageBox.alert(
-      '<p><b>可以恢复。</b>这份备份包含 ' + ((/** @type {any} */ (incoming.stats)).students || 0) + ' 名学生、' + incoming.total + ' 条记录；' +
-      '当前本机是 ' + ((/** @type {any} */ (current.stats)).students || 0) + ' 名学生、' + current.total + ' 条记录。</p>' + steps + missing +
-      '<p>本次只检查，没有改动任何数据。</p>',
-      '备份检查',
-      { dangerouslyUseHTMLString: true, confirmButtonText: '知道了' }
-    )
-  } catch (err) {
-    if (!isCancel(err)) ElMessage.error('检查失败：' + (err?.message || err))
-  }
-}
-
-/**
  * 完整备份（含附件/资料文件）。与 JSON 备份并存：
  *   · JSON = 仅数据，体积小、旧版也能导入；
  *   · ZIP = 数据 + attachments/documents/旧附件目录，换机用这个。
@@ -534,77 +456,6 @@ export async function importArchiveFlow(store) {
     if (!applied) await discardBackupArchiveNative(stagingId).catch(() => {})
   }
 }
-
-/** @param {any} store */
-export async function importBackupFlow(store) {
-  try {
-    let source
-    if (isElectron()) {
-      const result = await importBackupNative()
-      if (result?.canceled) return
-      if (!result?.ok) {
-        ElMessage.error('导入失败：无法读取文件')
-        return
-      }
-      source = result.data
-    } else {
-      const file = await pickFile()
-      try {
-        source = JSON.parse(await file.text())
-      } catch (_) {
-        ElMessage.error('导入失败：文件不是有效的 JSON')
-        return
-      }
-    }
-
-    // 加密备份先解出口令，再走统一校验；明文文件直接进入校验。
-    let data = source
-    if (isEncryptedBackup(source)) {
-      const password = await askPassword('该文件是加密备份，请输入导出时设置的口令。')
-      const loading = ElLoading.service({
-        lock: true,
-        text: '正在解密备份…',
-        background: 'rgba(0,0,0,0.35)'
-      })
-      try {
-        data = await decryptBackup(source, password)
-      } catch (err) {
-        ElMessage.error('解密失败：' + err.message)
-        return
-      } finally {
-        loading.close()
-      }
-    }
-
-    await ElMessageBox.confirm(buildImportReport(store, data), '导入前请确认', {
-      type: 'warning',
-      dangerouslyUseHTMLString: true,
-      customClass: 'import-report-box',
-      confirmButtonText: '确定导入',
-      cancelButtonText: '取消'
-    })
-
-    // applyBackup 内部会 await 落盘完成，否则"导入成功"但重启后数据消失
-    const applied = await applyBackup(store, data)
-    if (!applied.ok) {
-      ElMessage.error('导入失败：' + applied.error)
-      return
-    }
-    // 必须在 applyBackup 之后记：它会把 settings 整个换成备份文件里的那份，
-    // 先记的话这一笔会被覆盖掉。
-    recordImport(store, applied.stats)
-    // 迁移过的旧备份要说一声，否则用户不会知道"学生档案里那些空白列是怎么好的"。
-    const migratedNote = (/** @type {any} */ (applied.migration))?.steps?.length
-      ? `（已从 v${(/** @type {any} */ (applied.migration)).fromVersion} 备份升级）`
-      : ''
-    ElMessage.success(
-      `导入成功，共恢复 ${(/** @type {any} */ (applied.stats)).students} 名学生${migratedNote}`
-    )
-  } catch (err) {
-    if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))
-  }
-}
-
 
 /**
  * 自动备份（静默）：供启动时调用。

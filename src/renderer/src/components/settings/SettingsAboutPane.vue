@@ -143,49 +143,55 @@
       tone="danger"
       @action="factoryReset"
     />
+    <!-- P-3：卸载程序（仅安装版显示；开发环境自动隐藏）。 -->
+    <SettingsRow
+      v-if="uninstallAvailable"
+      label="卸载程序"
+      description="打开卸载向导；本机数据不会随卸载删除，可在卸载前先备份"
+      action-label="卸载"
+      action-aria-label="卸载程序"
+      tone="danger"
+      @action="confirmUninstall"
+    />
   </el-card>
 
   <el-card id="sec-details" shadow="never" class="settings-card">
     <template #header>
       <div class="card-head"><span class="card-title">关于本程序</span></div>
     </template>
-    <!-- P-2：详细内容默认折叠，下拉才展开（搜索定位到本卡时自动展开）。 -->
-    <el-collapse v-model="detailsOpen" class="about-details">
-      <el-collapse-item title="详细信息" name="details">
-        <SettingsRow
-          label="版本"
-          :description="advancedUnlocked ? '高级入口已解锁' : '连点版本号 5 次可打开高级入口'"
-        >
-          <template #value>
-            <button type="button" class="detail-version" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</button>
-          </template>
-        </SettingsRow>
-        <SettingsRow label="开发者" value="石家庄铁道大学 · 机械工程学院 · 孔德尚" />
-        <SettingsRow label="版权" value="Copyright © 2026 保留所有权利" />
-        <SettingsRow label="运行方式" :value="isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据'" />
-        <SettingsRow
-          label="隐私政策"
-          description="数据保存在哪里、什么情况下会联网、诊断与加密的默认做法"
-          value="本地优先 · 不上传学生数据"
-          action-label="查看"
-          action-aria-label="查看隐私政策"
-          @action="privacyOpen = true"
-        />
-        <!-- P-3：卸载程序（仅安装版显示；开发环境自动隐藏）。 -->
-        <SettingsRow
-          v-if="uninstallAvailable"
-          label="卸载程序"
-          description="打开卸载向导；本机数据不会随卸载删除，可在卸载前先备份"
-          action-label="卸载"
-          action-aria-label="卸载程序"
-          tone="danger"
-          @action="confirmUninstall"
-        />
-      </el-collapse-item>
-    </el-collapse>
+    <SettingsRow
+      label="隐私政策"
+      description="数据保存在哪里、什么情况下会联网、诊断与加密的默认做法"
+      value="本地优先 · 不上传学生数据"
+      action-label="查看"
+      action-aria-label="查看隐私政策"
+      @action="privacyOpen = true"
+    />
+    <SettingsRow
+      label="详细信息"
+      description="版本、开发者、版权与运行方式"
+      value="关于本程序"
+      action-label="查看"
+      action-aria-label="查看详细信息"
+      @action="detailsDialogOpen = true"
+    />
   </el-card>
 
   <PrivacyPolicyDialog v-model="privacyOpen" />
+
+  <el-dialog v-model="detailsDialogOpen" title="详细信息" width="520px">
+    <SettingsRow
+      label="版本"
+      :description="advancedUnlocked ? '高级入口已解锁' : '连点版本号 5 次可打开高级入口'"
+    >
+      <template #value>
+        <button type="button" class="detail-version" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</button>
+      </template>
+    </SettingsRow>
+    <SettingsRow label="开发者" value="石家庄铁道大学 · 机械工程学院 · 孔德尚" />
+    <SettingsRow label="版权" value="Copyright © 2026 保留所有权利" />
+    <SettingsRow label="运行方式" :value="isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据'" />
+  </el-dialog>
 </template>
 
 <script setup>
@@ -237,7 +243,7 @@ const isDownloading = computed(() => String(updateS.value?.status || '') === 'do
 const updateProgress = computed(() => formatUpdateProgress(updateS.value?.progress))
 
 // P-2：关于本程序默认折叠；搜索/深链定位到本卡时自动展开。
-const detailsOpen = ref(route.query.section === 'sec-details' ? ['details'] : [])
+const detailsDialogOpen = ref(false)
 
 // P-3：卸载程序（只在安装版可用；开发环境隐藏）。
 const uninstallAvailable = ref(false)

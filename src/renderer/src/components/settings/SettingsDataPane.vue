@@ -32,7 +32,6 @@
     <div class="data-actions">
       <el-button type="primary" @click="exportArchiveData"><el-icon><Download /></el-icon> 完整备份（含全部数据）</el-button>
       <el-button @click="importArchiveData"><el-icon><Upload /></el-icon> 从完整备份恢复</el-button>
-      <el-button link @click="importData">导入旧版 JSON</el-button>
       <el-button link @click="migrationOpen = true"><el-icon><Switch /></el-icon> 换机迁移向导</el-button>
     </div>
 
@@ -55,7 +54,6 @@
     <p class="data-note">
       完整备份是一个 ZIP：业务数据、设置偏好、上传的材料/照片/资料文件都在里面。
       AI 模型和运行时缓存属于可重新下载/生成的内容，不放进包，避免几个 GB 的模型把备份拖垮。
-      只保留这一份完整包；旧版 JSON 只用于读取以前导出的数据。
       每次安装更新前，应用会先留一份更新前安全副本；它只含数据，材料请用完整备份。
     </p>
   </el-card>
@@ -149,7 +147,7 @@ const migrationOpen = ref(false)
 const cleanupBusy = ref('')
 const {
   isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError,
-  exportArchiveData, importArchiveData, importData,
+  exportArchiveData, importArchiveData,
   openDataDir, dataStats, loadStorageInfo, cleanupStorageCategory
 } = toRefs(props.ctx)
 
