@@ -28,6 +28,12 @@
       </template>
     </ListToolbar>
 
+    <ReviewTimelineStrip
+      :rounds="financeTimeline"
+      :selected-id="selectedRoundId"
+      @select="selectedRoundId = $event"
+    />
+
     <!-- 分组卡片 -->
     <ClassGrid v-if="!singleClass && !ui.drillIn" class="finance-groups">
       <ClassCard
@@ -176,8 +182,9 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
-import { roundLabel, roundsFor } from '../utils/reviewRounds'
+import { linkedRecords, roundLabel, roundsFor } from '../utils/reviewRounds'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
+import ReviewTimelineStrip from '../components/review/ReviewTimelineStrip.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -218,6 +225,7 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('finance',
 const scopedFinance = computed(() => {
   let list = store.finance
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
+  if (selectedRoundId.value) list = list.filter(r => r.roundId === selectedRoundId.value)
   return list
 })
 
@@ -238,6 +246,11 @@ const financeRounds = computed(() => roundsFor(store, {
   className: ui.viewMode === 'class' ? ui.drillIn : '',
   term: ui.filterTerm
 }))
+const selectedRoundId = ref('')
+const financeTimeline = computed(() => financeRounds.value.map(round => ({
+  ...round,
+  linkedCount: linkedRecords(store, round.id).length
+})))
 const reviewRoundsOpen = ref(false)
 const reviewRoundCount = computed(() => roundsFor(store, {
   module: 'finance',

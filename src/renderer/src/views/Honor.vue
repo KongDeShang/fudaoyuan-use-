@@ -29,6 +29,12 @@
       </template>
     </ListToolbar>
 
+    <ReviewTimelineStrip
+      :rounds="honorTimeline"
+      :selected-id="selectedRoundId"
+      @select="selectedRoundId = $event"
+    />
+
     <!-- C5：批量登记荣誉（多选学生 → 同一批奖项） -->
     <BatchBar
       :student-options="batchStudents"
@@ -192,8 +198,9 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
-import { roundLabel, roundsFor } from '../utils/reviewRounds'
+import { linkedRecords, roundLabel, roundsFor } from '../utils/reviewRounds'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
+import ReviewTimelineStrip from '../components/review/ReviewTimelineStrip.vue'
 import ClassHonorsDrawer from '../components/honor/ClassHonorsDrawer.vue'
 import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
@@ -259,6 +266,7 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('honor', s
 const scopedHonor = computed(() => {
   let list = store.honor.filter(r => r && r.subjectType !== 'class')
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
+  if (selectedRoundId.value) list = list.filter(r => r.roundId === selectedRoundId.value)
   return list
 })
 const classHonorOpen = ref(false)
@@ -301,6 +309,11 @@ const honorRounds = computed(() => roundsFor(store, {
   className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
   term: ui.detailTerm || ui.filterTerm
 }))
+const selectedRoundId = ref('')
+const honorTimeline = computed(() => honorRounds.value.map(round => ({
+  ...round,
+  linkedCount: linkedRecords(store, round.id).length
+})))
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
