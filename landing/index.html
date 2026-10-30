@@ -1326,6 +1326,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .tu-progress__head b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--brand-text)}
 .tu-progress__bar{height:3px;border-radius:3px;background:rgba(22,119,255,.08);margin-top:6px;overflow:hidden}
 .tu-progress__bar i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#0fb8e6,#1677ff);box-shadow:0 0 10px rgba(22,119,255,.4)}
+.tu-freshness{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px}
+.tu-freshness span{font-size:8px;color:var(--ink3);background:rgba(22,119,255,.045);border:1px solid rgba(22,119,255,.1);border-radius:999px;padding:2px 6px;white-space:nowrap}
+.tu-freshness span.ok{color:#07866a;background:rgba(16,185,129,.08);border-color:rgba(16,185,129,.16)}
 .tu-conflict-row{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;border:1px solid rgba(245,158,11,.18);background:rgba(245,158,11,.07)}
 .tu-alert{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:rgba(245,158,11,.16);color:#8a5d0a;font-size:11px;font-weight:900;flex:none}
 .tu-conflict-row b{display:block;font-size:10px;color:var(--ink)}
@@ -2711,7 +2714,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
     </div>
     <p class="hero-work hero-work--tagline reveal" aria-label="别让表格和材料，把学生工作挤没了。"><span class="hero-work__title" aria-hidden="true">别让表格和材料，</span><span class="hero-work__roles" aria-hidden="true">把学生工作挤没了。</span></p>
     <div class="hero-stats reveal" role="list" aria-label="关键数据">
-      <div class="stat" role="listitem"><b data-n="33" data-suffix="+">33+</b><span>功能模块</span></div>
+      <div class="stat" role="listitem"><b data-n="34" data-suffix="">34</b><span>个可见功能模块</span></div>
       <div class="stat" role="listitem"><b data-n="100" data-suffix="%">100%</b><span>数据留在本机</span></div>
       <div class="stat" role="listitem"><b data-n="1" data-suffix="">1</b><span>统一安装包 · 装时选角色</span></div>
       <div class="stat" role="listitem"><b data-n="0" data-suffix="">0</b><span>云端依赖 · 离线可用</span></div>
@@ -2873,6 +2876,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
         <div class="mrow"><dt>班级范围</dt><dd>一个实例只绑定<b>一个班级</b>，不提供跨班切换；当前班级就是工作区边界。</dd></div>
         <div class="mrow"><dt>安装与更新</dt><dd>统一安装包，<b>装时选角色</b>；装后独立更新源。</dd></div>
         <div class="mrow"><dt>数据</dt><dd>本机独立数据目录，与辅导员端互不读写。</dd></div>
+        <div class="mrow"><dt>班内同步</dt><dd>上次成功、班长水位、本机落后、待班长确认、成员同步中与班长离线分别提示；<b>同字段冲突必须人工确认</b>。</dd></div>
         <div class="mrow"><dt>与辅导员端</dt><dd>按周期打包本班新增记录与材料为 <b>.ewclass</b> 上交；删除只能作「建议删除」。</dd></div>
       </dl>
       <div class="tags"><span class="tag">学生档案</span><span class="tag">成绩</span><span class="tag">考勤</span><span class="tag">谈话</span><span class="tag">待办</span><span class="tag">班级评议</span><span class="tag">材料归档</span><span class="tag">一人一档材料包</span></div>
@@ -2958,11 +2962,11 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
       <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
       <h2 id="team-title">班委<span class="g2">局域网协同</span></h2>
       <p class="team-subtitle">各记各的，<span>也能共同维护同一份班级数据。</span></p>
-      <p class="team-lead">班长、团支书、学委、心理委员、卫生委员……各管自己那块，在各自电脑上记；同一个 Wi-Fi 下同步改动，数据汇总成一份完整的班级数据。</p>
+      <p class="team-lead">班长、团支书、学委、心理委员、卫生委员……各管自己那块，在各自电脑上记；同一个 Wi-Fi 下同步改动。上次成功同步、班长正式水位、本机是否落后与谁待确认都会写清楚，不再只显示一个模糊的“同步中”。</p>
     </div>
   </div>
 
-  <div class="team-ui reveal" role="img" aria-label="班委版协同界面：左侧是班长、团支书、学委、心理委员、卫生委员、生活委员各自的电脑，右侧是班长汇总后的班级主数据，中间只双向同步增量">
+  <div class="team-ui reveal" role="img" aria-label="班委版协同界面：左侧是班长、团支书、学委、心理委员、卫生委员、生活委员各自的电脑，右侧是班长汇总后的班级主数据；中间只双向同步增量，并显示上次成功同步、班长正式水位、本机已最新和待确认冲突">
     <div class="tu-bar">
       <span class="tu-dots"><i></i><i></i><i></i></span>
       <b>班委版协同</b>
@@ -3004,6 +3008,11 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
         <div class="tu-progress">
           <div class="tu-progress__head"><span>本次增量</span><b>6 / 6 已汇总</b></div>
           <div class="tu-progress__bar"><i></i></div>
+        </div>
+        <div class="tu-freshness" aria-label="同步状态：上次成功同步 14:02，班长正式水位 128，本机已是最新">
+          <span class="ok">上次成功同步 14:02</span>
+          <span>班长水位 #128</span>
+          <span>本机已最新</span>
         </div>
         <div class="tu-conflict-row"><span class="tu-alert">!</span><div><b>1 条字段冲突待确认</b><small>心理记录 · 选择保留哪一边后才会入库</small></div><em>待确认</em></div>
       </main>
@@ -3136,13 +3145,13 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
       </ul>
       <div class="tier-dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-unified-setup.exe" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「辅导员工作平台」或「班干部工作平台」</span></div>
     </div>
-    <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力，加 AI、政策检索与局域网多人协作；首次安装试用 30 天。</div>
+    <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力，加 AI、政策检索与局域网多人协作（预览）；首次安装试用 30 天。</div>
       <div class="tier-price"><b>30 天</b><span>首次安装试用</span></div>
       <ul class="tier-feats">
         <li>AI 问答 / 聚合查询（附依据）</li>
-        <li>政策语义检索 + 自动采集</li>
+        <li>政策检索 + 自动采集</li>
         <li>学生画像 / 风险雷达</li>
-        <li>局域网多机同步（多班干部协作）</li>
+        <li>局域网多机同步（班干部协作，预览）</li>
         <li>自动更新</li>
       </ul>
       <div class="tier-dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-unified-setup.exe" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「辅导员工作平台」或「班干部工作平台」</span></div>
@@ -3159,7 +3168,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
     <h2 id="about-title">从一线需求里，<br /><span>长出来的工具。</span></h2>
     <p class="about-lead">数据散在 Excel、政策文件难找、云端 AI 不敢碰学生数据——这不是抽象痛点，是每天都要处理的麻烦。</p>
     <div class="about-body">
-      <p>项目由石家庄铁道大学 机械工程学院 · 孔德尚（学生干部 · 项目开发者）、曹京亚（老师 · 项目开发者）牵头，苏康辅导员全程参与需求打磨与功能设计。我们从真实学工场景出发，把日常痛点做成完整产品：33 个功能模块、本机大模型、政策智库、加密备份。原则只有一条——数据存本地，学生隐私是底线。希望它能帮你省点时间、少点重复劳动；有想法，欢迎随时交流。</p>
+      <p>项目由石家庄铁道大学 机械工程学院 · 孔德尚（学生干部 · 项目开发者）、曹京亚（老师 · 项目开发者）牵头，苏康辅导员全程参与需求打磨与功能设计。我们从真实学工场景出发，把日常痛点做成完整产品：34 个可见功能模块、本机大模型、政策智库、加密备份，以及能解释“谁已同步、哪里待确认”的班内协作。原则只有一条——学生业务数据存本地，学生隐私是底线。希望它能帮你省点时间、少点重复劳动；有想法，欢迎随时交流。</p>
     </div>
   </div>
 </div></section>
@@ -3192,7 +3201,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
     </div>
     <div class="qa reveal">
       <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a6">班内同步的成熟度如何？<span class="qi" aria-hidden="true">+</span></button></h4>
-      <p class="a" id="faq-a6">班内同步当前为「预览」状态：核心链路（加入码、增量同步、冲突台账、附件分块断点续传）已可用，但尚未完成双机真机验收签字；建议先在两台同 Wi-Fi 的电脑上小范围使用。验收清单会随版本公布，签字后即转为正式能力。</p>
+      <p class="a" id="faq-a6">5.2.0 已补齐上次成功同步、班长正式水位、本机落后、待班长确认、成员同步中、班长离线等状态提示；非班长的同字段冲突统一进入人工裁定，同步诊断也可导出。发布说明仍按「预览」标注，因为真实双机 25 场景签字尚未归档；建议先在同 Wi-Fi 的两台电脑上小范围使用。</p>
     </div>
     <div class="qa reveal">
       <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a7">安装时提示「未知发布者」怎么办？<span class="qi" aria-hidden="true">+</span></button></h4>
@@ -3207,8 +3216,8 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
       <p class="a" id="faq-a5">增强档 Qwen3-4B 下载约 2.3GB，强力档 Qwen3-8B 约 4.7GB。模型按需下载，装好后完全离线；建议额外预留空间用于解压和运行。</p>
     </div>
     <div class="qa reveal">
-      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a6">同一个安装包，怎么安装我需要的版本？<span class="qi" aria-hidden="true">+</span></button></h4>
-      <p class="a" id="faq-a6">统一安装包在安装时让你选角色：辅导员工作平台或班干部工作平台。选完装好就是对应单一产品，应用内不再切换角色。基础版 / 标准版由激活码决定，不影响安装包；装错角色可卸载重装重选。</p>
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a8">同一个安装包，怎么安装我需要的版本？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a8">统一安装包在安装时让你选角色：辅导员工作平台或班干部工作平台。选完装好就是对应单一产品，应用内不再切换角色。基础版 / 标准版由激活码决定，不影响安装包；装错角色可卸载重装重选。</p>
     </div>
   </div>
 </div></section>
