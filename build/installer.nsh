@@ -71,6 +71,7 @@
 ; （NSDIALOGS_INCLUDED / LOGICLIB），重复引一遍不会冲突，也不会重复定义。
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "WordFunc.nsh"
 
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "安装 ${PRODUCT_NAME}"
@@ -126,7 +127,67 @@
 ; 写进安装目录下的 edition.json，并按角色创建快捷方式。独立包不写、不建。
 ; 静默安装（/S）不经过角色页，变量为空 —— 一律落 counselor（与主进程兜底一致）。
 !macro customInstall
+  ; 5.3.1 防降级：已装版本比本包更新时拒绝覆盖。
+  ClearErrors
+  ReadRegStr $R9 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
+  ${IfNot} ${Errors}
+    StrCpy $R8 "0"
+    ${VersionCompare} "${VERSION}" "$R9" $R8
+    ${If} $R8 == 1
+      MessageBox MB_OK|MB_ICONSTOP "本机已安装 $R9，比这个安装包（${VERSION}）更新。要回到旧版本请先卸载当前版本。" /SD IDOK
+      Abort
+    ${EndIf}
+  ${EndIf}
+
+  ; 5.3.1 独立包防跨产品覆盖：统一包装的机器（存在 edition.json）只能继续用统一包更新；
+  ; 辅导员独立包也不能覆盖班委角色。
+  !if "${PRODUCT_NAME}" == "班干部工作平台"
+    ${If} ${FileExists} "$INSTDIR\edition.json"
+      MessageBox MB_OK|MB_ICONSTOP "这台电脑是用统一安装包（教育工作台）安装的。更新请继续使用统一安装包；班干部独立包只用于独立安装的机器。" /SD IDOK
+      Abort
+    ${EndIf}
+  !endif
+  !if "${PRODUCT_NAME}" == "辅导员工作平台"
+    ${If} ${FileExists} "$INSTDIR\edition.json"
+      FileOpen $9 "$INSTDIR\edition.json" r
+      FileRead $9 $8
+      FileClose $9
+      ${If} $8 == '{"edition":"cadre"}'
+        MessageBox MB_OK|MB_ICONSTOP "这台电脑当前是班干部版，辅导员安装包不能覆盖它。请改用统一安装包并选择班干部。" /SD IDOK
+        Abort
+      ${EndIf}
+    ${EndIf}
+  !endif
+
+  ; 独立包只保留自己角色的快捷方式，清掉另一种角色的残留入口。
+  !if "${PRODUCT_NAME}" == "班干部工作平台"
+    Delete "$DESKTOP\辅导员工作平台.lnk"
+    Delete "$SMPROGRAMS\辅导员工作平台.lnk"
+  !endif
+  !if "${PRODUCT_NAME}" == "辅导员工作平台"
+    Delete "$DESKTOP\班干部工作平台.lnk"
+    Delete "$SMPROGRAMS\班干部工作平台.lnk"
+  !endif
+
   !if "${PRODUCT_NAME}" == "教育工作台"
+    ; 统一包：静默更新时保留已装角色（绝不默认翻成辅导员）；
+    ; 交互安装由角色页决定 $eduEditionRole，这里只在静默且 marker 存在时回读。
+    ${If} ${Silent}
+      ${If} ${FileExists} "$INSTDIR\edition.json"
+        FileOpen $9 "$INSTDIR\edition.json" r
+        FileRead $9 $8
+        FileClose $9
+        ${If} $8 == '{"edition":"cadre"}'
+          StrCpy $eduEditionRole "cadre"
+        ${ElseIf} $8 == '{"edition":"counselor"}'
+          StrCpy $eduEditionRole "counselor"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ${If} $eduEditionRole != "cadre"
+    ${AndIf} $eduEditionRole != "counselor"
+      StrCpy $eduEditionRole "counselor"   ; 全新/静默全新：默认辅导员（与主进程兜底一致）
+    ${EndIf}
     FileOpen $0 "$INSTDIR\edition.json" w
     ${If} $eduEditionRole == "cadre"
       FileWrite $0 '{"edition":"cadre"}'

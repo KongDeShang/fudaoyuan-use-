@@ -82,10 +82,39 @@ for (const t of targets) {
   }
 }
 
-// 统一包是独立构建（装时选角色），不参与自动更新——只确认它在、供落地页直链。
-const unified = join(root, 'release', 'edu-workbench-unified-setup.exe')
-if (existsSync(unified)) {
-  console.log(`✓ 统一包存在：${statSync(unified).size} 字节（落地页直链目标）`)
+// 统一包是独立构建（装时选角色）。5.3.1 起它参与统一包机器的自动更新：
+// 固定名副本必须与 release-unified 的版本化构建**逐字节一致**（上一次事故正是这里
+// 只查了大小、没查哈希，放过了 18:16 的旧副本），并且有 latest-unified.yml 这份 feed。
+const unifiedStable = join(root, 'release', 'edu-workbench-unified-setup.exe')
+const unifiedVersioned = join(root, 'release-unified', `edu-workbench-${VERSION}-setup.exe`)
+if (existsSync(unifiedStable)) {
+  if (existsSync(unifiedVersioned)) {
+    if (sha256hex(unifiedStable) === sha256hex(unifiedVersioned)) {
+      console.log('✓ 统一包固定名副本与统一包构建逐字节一致')
+    } else {
+      fail('统一包固定名副本与 release-unified 版本化构建不一致（旧副本没换掉，禁止发布）')
+    }
+  } else {
+    fail(`缺少统一包版本化构建 ${unifiedVersioned}`)
+  }
+  const uyml = join(root, 'release', 'latest-unified.yml')
+  if (existsSync(uyml)) {
+    const t = readFileSync(uyml, 'utf8')
+    const v = /^version:\s*(\S+)/m.exec(t)
+    const u = /url:\s*(\S+)/m.exec(t)
+    const sh = /sha512:\s*(\S+)/m.exec(t)
+    const sz = /size:\s*(\d+)/m.exec(t)
+    if (v && v[1] === VERSION) console.log('✓ latest-unified.yml 版本一致')
+    else fail('latest-unified.yml 版本号不一致')
+    if (u && u[1] === 'edu-workbench-unified-setup.exe') console.log('✓ latest-unified.yml 指向统一包固定名资产')
+    else fail(`latest-unified.yml url 错误：${u?.[1]}`)
+    if (sz && Number(sz[1]) === statSync(unifiedStable).size) console.log('✓ latest-unified.yml size 一致')
+    else fail('latest-unified.yml size 不一致')
+    if (sh && sh[1] === sha512b64(unifiedStable)) console.log('✓ latest-unified.yml sha512 一致')
+    else fail('latest-unified.yml sha512 不一致')
+  } else {
+    fail('缺少 release/latest-unified.yml（统一包机器的自动更新 feed，禁止发布）')
+  }
 } else {
   fail('缺少统一包 release/edu-workbench-unified-setup.exe（落地页直链目标）')
 }

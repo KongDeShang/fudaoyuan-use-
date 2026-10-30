@@ -36,6 +36,7 @@
     "test:e2e": "playwright test",
     "check:docs": "node scripts/check-docs.mjs && node scripts/check-landing.mjs",
     "check:landing": "node scripts/check-landing.mjs",
+    "check:release": "node scripts/check-release-assets.mjs",
     "check:static-policy": "node scripts/static-guard-audit.mjs",
     "coverage:ratchet": "node scripts/coverage-ratchet.mjs",
     "ai:eval": "vite-node scripts/ai-eval.mjs",

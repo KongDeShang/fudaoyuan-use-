@@ -58,9 +58,23 @@ const { wasAbnormalExit, markRunning, markCleanShutdown } = require('./startupHe
 const { scheduleDeferredUserDataPurge } = require('./userDataPurge')
 
 // ADR-010：单安装包按安装目录的 edition.json 取角色；环境变量优先（开发/构建期身份）。
-const PRODUCT_CONFIG = getProductEdition(resolveEdition())
+const edition = resolveEdition()
+const PRODUCT_CONFIG = getProductEdition(edition)
 const PRODUCT_CONFIG_VALID = validateProductEditions()
 if (!PRODUCT_CONFIG_VALID.ok) throw new Error(PRODUCT_CONFIG_VALID.reason)
+
+// 5.3.1：按「安装形态 × 角色」路由更新源（见 main/updateRoute.js）。
+// 统一包（安装目录有 edition.json）永远走统一包 feed，不再信任内置 app-update.yml 的仓库。
+const { resolveUpdateRoute } = require('./updateRoute')
+const editionRoute = (() => {
+  let unifiedMarker = false
+  try {
+    unifiedMarker = fs.existsSync(path.join(path.dirname(process.execPath), 'edition.json'))
+  } catch (_) {
+    // 读不到就按“独立包”处理，路由逻辑会走各自产品仓库
+  }
+  return resolveUpdateRoute({ edition: PRODUCT_CONFIG.edition, unifiedMarker })
+})()
 
 /**
  * E2E（Playwright/Electron）钩子：只在显式 EDU_E2E=1 时生效。
@@ -571,6 +585,7 @@ function registerIpc() {
   let pushState = () => {}
   updateController = createUpdateController({
     updater,
+    editionRoute,
     currentVersion: app.getVersion(),
     userDataDir: app.getPath('userData'),
     // process.resourcesPath 在开发模式下也存在（指向 electron 的目录），

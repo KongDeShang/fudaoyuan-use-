@@ -44,6 +44,29 @@
  * `error` 与 `no-source` 分开：前者可能只是这次网络不好，重试有用；
  * 后者重试一万次也一样，得换安装包。界面上的话术与按钮完全不同。
  */
+const { routeMatches } = require('./updateRoute')
+
+/** 把 "5.3.1" / "5.3.1.0" 拆成数字三元组；解析不出返回 null。 */
+/** @param {any} raw */
+function parseVersion(raw) {
+  const m = String(raw == null ? '' : raw).trim().match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?/)
+  if (!m) return null
+  return [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)]
+}
+
+/** -1 = a 更旧，1 = a 更新，0 = 相同/无法比较（不按更旧处理）。 */
+/** @param {any} a
+ *  @param {any} b */
+function compareVersions(a, b) {
+  const A = parseVersion(a)
+  const B = parseVersion(b)
+  if (!A || !B) return 0
+  for (let i = 0; i < 3; i++) {
+    if (A[i] !== B[i]) return A[i] < B[i] ? -1 : 1
+  }
+  return 0
+}
+
 const defaultFs = require('fs')
 const defaultPath = require('path')
 // 自建更新源（第 6 期 · 修正 6）：默认什么都不做，只有部署的人显式写下地址才生效
@@ -173,7 +196,8 @@ function writePref(file, pref, fs) {
  *     reset:() => void}|null,
  *   resourcesPath?:string|null, setTimeout?:Function, clearTimeout?:Function, now?:Function,
  *   log?:Function, fs?:typeof import('fs'), path?:typeof import('path'),
- *   netGuard?:{refuseIfOff:(kind:string) => any}|null, env?:Record<string, any>}} [o]
+ *   netGuard?:{refuseIfOff:(kind:string) => any}|null, env?:Record<string, any>,
+   editionRoute?:{kind:'cadre'|'counselor'|'unified', url:string, channel?:string, expectedFile?:string, cacheDirName?:string}|null}} [o]
  *   updater 是 electron-updater 的 autoUpdater（或测试里的假件）；currentVersion 是 app.getVersion()；
  *   userDataDir 是偏好文件落点；emit 是状态变化回调（主进程拿它 webContents.send 给界面）；
  *   preUpdateBackup 是更新前备份的守卫（批次六 · 8a，没有备份过就不放行安装）；
@@ -193,6 +217,7 @@ function createUpdateController({
   resourcesPath = null,
   preUpdateBackup = null,
   netGuard = null,
+  editionRoute = null,
   fs = defaultFs,
   path = defaultPath,
   /** 环境变量（只有 EDU_UPDATE_URL 会被读；**默认空对象**，测试与探针不受宿主环境干扰） */
@@ -221,9 +246,22 @@ function createUpdateController({
    */
   const override = readUpdateSourceOverride({ fs, path, userDataDir, env })
   const builtinSource = detectSource({ fs, path, resourcesPath, isPackaged })
-  const source = /** @type {any} */ (override.ok
-    ? { ok: true, file: builtinSource.file, url: override.url, origin: override.origin }
-    : builtinSource)
+
+  // 5.3.1：按「安装形态 × 角色」路由更新源。统一包（edition.json 存在）走
+  // latest-unified feed；独立班委/辅导员走各自仓库。自建源优先，不参与路由校验。
+  const editionRouteOk = !override.ok && !!editionRoute && typeof editionRoute === 'object' && !!editionRoute.url
+  const editionRouteMismatch = editionRouteOk
+    ? !routeMatches(editionRoute, { url: editionRoute.url, channel: editionRoute.channel || 'latest' })
+    : false
+
+  /** @type {any} */
+  const source = override.ok
+    ? { ok: true, file: builtinSource.file, url: override.url, origin: override.origin, warning: override.warning || '', channel: null, routeKind: null }
+    : (builtinSource.ok && editionRouteOk)
+      ? (editionRouteMismatch
+        ? { ok: false, reason: 'route-mismatch', detail: '这台机器的更新源与产品角色不匹配，自动更新已停止。请用与当前产品一致的安装包更新。' }
+        : { ok: true, file: builtinSource.file, url: editionRoute.url, origin: 'edition', warning: '', channel: editionRoute.channel || null, routeKind: editionRoute.kind || null })
+      : builtinSource
 
   /**
    * 配了自建源但**写错**时，不能悄悄退回内置源（审计 L6）。
@@ -252,6 +290,22 @@ function createUpdateController({
     }
   }
 
+  // 5.3.1：没配自建源时，按「安装形态 × 角色」路由设置 feed 与频道。
+  // 统一包 → latest-unified 频道（同一仓库里的 latest-unified.yml，指向统一包固定名资产）；
+  // 班委独立包 → 班委仓库 latest.yml；辅导员独立包 → 辅导员仓库 latest.yml。
+  if (!override.ok && editionRouteOk && !editionRouteMismatch && updater && typeof updater.setFeedURL === 'function') {
+    try {
+      updater.setFeedURL({ provider: 'generic', url: editionRoute.url })
+      try {
+        updater.channel = editionRoute.channel || 'latest'
+      } catch (_) {
+        // 假件/旧版 electron-updater 没有 channel 属性：不影响 URL 路由本身
+      }
+    } catch (e) {
+      log('[更新] 设置按形态路由的更新源失败：', (e && e.message) || e)
+    }
+  }
+
   const state = /** @type {any} */ ({
     status: 'idle',
     strategy,
@@ -269,9 +323,11 @@ function createUpdateController({
       ? {
           ok: true,
           file: source.file || null,
-          origin: override.ok ? override.origin : 'builtin',
-          url: override.ok ? override.url : '',
-          warning: override.ok ? (override.warning || '') : '',
+          origin: override.ok ? override.origin : (source.origin === 'edition' ? 'edition' : 'builtin'),
+          url: source.url || '',
+          channel: source.channel || null,
+          routeKind: source.routeKind || null,
+          warning: override.ok ? (override.warning || '') : (source.warning || ''),
           ignoredOverride
         }
       : { ok: false, reason: source.reason, detail: source.detail, ignoredOverride },
@@ -351,6 +407,17 @@ function createUpdateController({
     })
     updater.on('update-available', (/** @type {any} */ info) => {
       const version = String((info && info.version) || '')
+      // 5.3.1：防降级 —— 更新源给了一个比当前更旧的版本，一律拒绝（不下、不装）。
+      if (compareVersions(version, currentVersion) < 0) {
+        state.status = 'error'
+        state.error = `更新源返回的版本 ${version} 比当前版本 ${currentVersion} 更旧，已拒绝更新`
+        state.available = null
+        state.progress = null
+        if (updater) updater.autoDownload = false
+        remember('拒绝降级更新', version)
+        publish()
+        return
+      }
       state.available = {
         version,
         notes: toPlainNotes(info && info.releaseNotes),
@@ -470,6 +537,13 @@ function createUpdateController({
     if (!source.ok) {
       // 开发模式：不报错，安静地不动
       if (source.reason === 'dev') return { ok: false, reason: 'dev', error: source.detail, state: snapshot() }
+      // 路由不匹配是明确的错误（错包/错仓库），不是"没配更新源"
+      if (source.reason === 'route-mismatch') {
+        state.status = 'error'
+        state.error = source.detail
+        publish()
+        return { ok: false, reason: 'route-mismatch', error: source.detail, state: snapshot() }
+      }
       state.status = 'no-source'
       publish()
       return { ok: false, reason: 'no-source', error: source.detail, state: snapshot() }
@@ -568,6 +642,20 @@ function createUpdateController({
     if (state.status !== 'downloaded') {
       return { ok: false, error: '更新还没有下载完成，不能安装', state: snapshot() }
     }
+    // 5.3.1：安装前再次校验（防错包 + 防降级）。主进程这一层谁调都绕不过去。
+    if (source.origin === 'edition' && editionRoute && !routeMatches(editionRoute, { url: source.url, channel: source.channel || 'latest' })) {
+      state.status = 'error'
+      state.error = '更新源与当前产品不匹配，已取消安装'
+      publish()
+      return { ok: false, reason: 'route-mismatch', error: state.error, state: snapshot() }
+    }
+    const installingVersion = String((state.available && state.available.version) || '')
+    if (installingVersion && compareVersions(installingVersion, currentVersion) < 0) {
+      state.status = 'error'
+      state.error = `拒绝安装更旧的版本 ${installingVersion}（当前 ${currentVersion}）`
+      publish()
+      return { ok: false, reason: 'downgrade', error: state.error, state: snapshot() }
+    }
     if (preUpdateBackup && !preUpdateBackup.ready()) {
       return {
         ok: false,
@@ -661,6 +749,7 @@ module.exports = {
   createUpdateController,
   detectSource,
   toPlainNotes,
+  compareVersions,
   STRATEGIES,
   DEFAULT_STRATEGY,
   HISTORY_MAX,

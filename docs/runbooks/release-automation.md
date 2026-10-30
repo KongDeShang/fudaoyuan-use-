@@ -56,7 +56,7 @@ npm run electron:build:unified   # 双端渲染产物 + 一个 NSIS 安装包
 ```
 
 - 安装向导「选择角色」页把角色写进安装目录 `edition.json`；主进程据此决定产品身份、userData 目录、渲染入口（`dist/` 或 `dist-cadre/`）与更新源；
-- 统一包发布到辅导员 release 仓；装后的自动更新两端各走各的 `latest.yml`（辅导员 → `fudaoyuan-releases`，班干部 → `fudaoyuan-cadre-releases`），不锁同一版本号；
+- 统一包发布到辅导员 release 仓，并额外上传 `latest-unified.yml`（5.3.1 起统一包装的机器走统一包更新：`latest-unified.yml` → `edu-workbench-unified-setup.exe`，安装器保留已选角色）；独立包装的机器两端各走各的 `latest.yml`（辅导员 → `fudaoyuan-releases`，班干部 → `fudaoyuan-cadre-releases`），不锁同一版本号；
 - 旧双包构建路径（`electron:build:win` / `electron:build:cadre`）保留，存量安装照常更新。
 
 ## 回滚

@@ -122,7 +122,7 @@ if (notesOnly) {
   console.log('══ 2/3 构建三产物（统一包 + 辅导员更新包 + 班干部更新包）══')
   console.log('── 不含模型，模型在「本地模型」页下载 ──')
   // ADR-010 + 愿景 A3：三产物。
-  //   release-unified/  统一包（教育工作台，首次安装选角色，只下载不参与自动更新）
+  //   release-unified/  统一包（教育工作台，首次安装选角色；5.3.1 起统一包装的机器用 latest-unified.yml 更新）
   //   release/          辅导员更新包（辅导员端自动更新链）
   //   release-cadre/    班干部更新包（班干部端自动更新链）
   run('npm', ['run', 'electron:build:unified'])
@@ -201,14 +201,26 @@ if (!exe.length) {
   const src = path.join(outDir, exe[0])
   const dst = path.join(outDir, STABLE)
   if (src !== dst) { fs.copyFileSync(src, dst); console.log(`已生成固定名副本 ${STABLE}（供网页"始终下载最新"）`) }
-  // A-3：统一包也出一份固定名副本，供落地页「下载统一安装包」直链。
-  // 统一包只做首次安装选角色，不参与自动更新，所以不写进 latest.yml。
+  // 统一包固定名副本：落地页「下载统一安装包」直链。
+  // 5.3.1 起统一包装的机器也走这份资产自动更新（latest-unified.yml），
+  // 所以固定名副本必须从 release-unified 的最终构建逐字节复制，并配自己的 feed。
   const UNIFIED_STABLE = 'edu-workbench-unified-setup.exe'
   const unifiedSrc = path.join(root, 'release-unified', `edu-workbench-${VERSION}-setup.exe`)
   const unifiedDst = path.join(outDir, UNIFIED_STABLE)
   if (fs.existsSync(unifiedSrc) && unifiedSrc !== unifiedDst) {
     fs.copyFileSync(unifiedSrc, unifiedDst)
-    console.log(`已生成统一包固定名副本 ${UNIFIED_STABLE}（供落地页直链）`)
+    console.log(`已生成统一包固定名副本 ${UNIFIED_STABLE}（落地页直链 + 统一包自动更新）`)
+  }
+  if (fs.existsSync(unifiedDst)) {
+    const unifiedYml = latestYmlFor([UNIFIED_STABLE], outDir)
+    const unifiedCheck = verifyLatestYml({ text: unifiedYml, version: VERSION, io: dirIo(outDir) })
+    if (!unifiedCheck.ok) {
+      console.error('\n✗ latest-unified.yml 复核没过 —— 统一包机器的自动更新会断：')
+      for (const prob of unifiedCheck.problems) console.error('   · ' + prob)
+      process.exit(1)
+    }
+    fs.writeFileSync(path.join(outDir, 'latest-unified.yml'), unifiedYml)
+    console.log('已生成 latest-unified.yml（统一包机器的自动更新 feed）')
   }
   console.log(`${OUT}/latest.yml 与 SHA256SUMS.txt 已生成`)
 }
@@ -316,7 +328,7 @@ const notes = [
   '',
   '## 统一包（首次安装）',
   `- 统一包：\`release-unified/edu-workbench-${VERSION}-setup.exe\`（品牌「教育工作台」，安装时选角色）。`,
-  '- 首次安装用统一包；装后自动更新走各自产品更新包（辅导员/班干部），不再走统一包。',
+  '- 首次安装用统一包；统一包装的机器**继续用统一包更新**（latest-unified.yml → edu-workbench-unified-setup.exe，安装器保留已选角色），独立包装的机器走各自产品更新包。',
   '',
   '## 本次变更',
   ...changesFor(VERSION).map((line) => `- ${line}`),
@@ -327,7 +339,7 @@ const notes = [
   '```',
   `gh release create v${VERSION} --repo ${repo || '<owner>/<repo>'} --notes-file RELEASE_NOTES.md \\`,
   `  ${OUT}/edu-workbench-${VERSION}-setup.exe ${OUT}/latest.yml ${OUT}/edu-workbench-${VERSION}-setup.exe.blockmap \\`,
-  `  ${OUT}/edu-workbench-setup.exe ${OUT}/edu-workbench-unified-setup.exe ${OUT}/SHA256SUMS.txt`,
+  `  ${OUT}/edu-workbench-setup.exe ${OUT}/edu-workbench-unified-setup.exe ${OUT}/latest-unified.yml ${OUT}/SHA256SUMS.txt`,
   '```',
   '',
   '- 缺最新版本的 latest.yml → 客户端查不到更新（状态变成 no-source）；',
@@ -352,6 +364,9 @@ const notes = [
 ].join('\n')
 fs.writeFileSync(path.join(root, 'RELEASE_NOTES.md'), notes + '\n')
 console.log('RELEASE_NOTES.md 已生成')
+
+// 5.3.1：发布资产一致性门禁（固定名副本哈希比对 + 三份 feed 检查）。不过就中止。
+run('node', ['scripts/check-release-assets.mjs'])
 
 // ── 4. 打 tag（P0-1）────────────────────────────────────────
 /**

@@ -25,4 +25,11 @@
                   "rendererEntry":  "cadre.html",
                   "rendererDir":  "dist-cadre"
               }
+,
+    "unified": {
+        "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/",
+        "updateChannel": "latest-unified",
+        "updateFile": "edu-workbench-unified-setup.exe",
+        "cacheDirName": "edu-workbench-updater"
+    }
 }
