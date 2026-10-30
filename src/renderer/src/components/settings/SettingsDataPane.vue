@@ -113,7 +113,25 @@
         <el-button :loading="storageBusy" @click="reloadStorage">{{ storageBusy ? '统计中…' : '重新统计' }}</el-button>
       </div>
 
-      <p class="storage-result" :class="{ 'storage-result--error': storageLastResult && !storageLastResult.ok }" aria-live="polite">
+      <div
+        v-if="storageNotice"
+        class="storage-feedback"
+        :class="[`storage-feedback--${storageNotice.tone}`]"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="storage-feedback__dot" aria-hidden="true" />
+        <span class="storage-feedback__body">
+          <span class="storage-feedback__text">{{ storageNotice.text }}</span>
+          <span class="storage-feedback__meta">{{ storageResultText }}</span>
+        </span>
+      </div>
+      <p
+        v-else
+        class="storage-result"
+        :class="{ 'storage-result--error': storageLastResult && !storageLastResult.ok }"
+        aria-live="polite"
+      >
         {{ storageResultText }}
       </p>
     </div>
@@ -150,6 +168,7 @@ const storageOpen = ref(false)
 // R2-3：换机迁移向导
 const migrationOpen = ref(false)
 const cleanupBusy = ref('')
+const storageNotice = ref(null)
 const {
   isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError, storageLastResult,
   exportArchiveData, importArchiveData,
@@ -287,8 +306,10 @@ const storageCategories = computed(() => {
 async function reloadStorage() {
   const result = await loadStorageInfo.value()
   if (result?.ok) {
-    ElMessage.success(`统计完成：${storageResultText.value}`)
+    storageNotice.value = { tone: 'success', text: '统计完成，明细已更新。' }
+    ElMessage.success('重新统计完成')
   } else {
+    storageNotice.value = { tone: 'error', text: result?.error || '重新统计失败' }
     ElMessage.error(result?.error || '重新统计失败')
   }
 }
@@ -338,16 +359,20 @@ async function cleanupCategory(item) {
         ? result.failed.map(entry => entry?.name).filter(Boolean).join('、')
         : ''
       const released = formatBytes(Number(result?.removedBytes) || 0)
-      ElMessage.warning(
-        `${result?.error || '清理未完成'}${failedNames ? `：${failedNames}` : ''}。已释放 ${released}；请退出应用后再次点击清理。`
-      )
+      const text = `${result?.error || '清理未完成'}${failedNames ? `：${failedNames}` : ''}。已释放 ${released}；请退出应用后再次点击清理。`
+      storageNotice.value = { tone: 'warning', text }
+      ElMessage.warning(text)
       await loadStorageInfo.value()
       return
     }
-    ElMessage.success(`清理完成，实际释放 ${formatBytes(result.removedBytes || 0)}；剩余 ${formatBytes(result.remainingBytes || 0)}`)
+    const text = `清理完成，实际释放 ${formatBytes(result.removedBytes || 0)}；剩余 ${formatBytes(result.remainingBytes || 0)}。`
+    storageNotice.value = { tone: 'success', text }
+    ElMessage.success(text)
     await loadStorageInfo.value()
   } catch (error) {
-    ElMessage.error(`清理失败：${error?.message || error}`)
+    const text = `清理失败：${error?.message || error}`
+    storageNotice.value = { tone: 'error', text }
+    ElMessage.error(text)
   } finally {
     cleanupBusy.value = ''
   }
@@ -404,6 +429,36 @@ onBeforeUnmount(() => {
   line-height: 1.6;
 }
 .storage-result--error { color: var(--danger-ink); }
+.storage-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.storage-feedback__dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--text-mute);
+}
+.storage-feedback__body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.storage-feedback__text { color: var(--text-2); }
+.storage-feedback__meta { color: var(--text-3); font-size: 11.5px; }
+.storage-feedback--success { border-color: var(--ok-line); background: var(--ok-soft); }
+.storage-feedback--success .storage-feedback__dot { background: var(--ok); }
+.storage-feedback--warning { border-color: var(--warn-line); background: var(--warn-soft); }
+.storage-feedback--warning .storage-feedback__dot { background: var(--warn); }
+.storage-feedback--error { border-color: var(--danger-line); background: var(--danger-soft); }
+.storage-feedback--error .storage-feedback__dot { background: var(--danger); }
 .storage-toggle {
   width: 100%;
   display: flex;

@@ -996,7 +996,7 @@ async function factoryReset() {
     `附件与资料 ${countLabel(stats.attachments)} 个`,
     `日志与诊断 ${countLabel(stats.diagnostics)} 个`,
     '授权、设备绑定、试用台账与更新源配置',
-    '缓存、临时文件与本地模型'
+    '缓存、临时文件与 Chromium 会话数据'
   ]
   const keepLines = info.keeps.length ? info.keeps.join('、') : '程序安装文件'
   const message = [
@@ -1005,7 +1005,6 @@ async function factoryReset() {
     '',
     `将保留：${keepLines}。`,
     '',
-    '主动保存在应用数据目录之外的文件不会被删除。',
     '请输入「删除全部」确认执行：'
   ].join('\n')
 
@@ -1049,7 +1048,7 @@ async function factoryReset() {
     // 删不掉的通常是正被占用的文件，关掉应用再试一次多半就好了。
     await ElMessageBox.alert(
       '恢复出厂没有完全成功，以下 ' + failures.length + ' 项未完成：\n' + failures.join('\n') + '\n\n' +
-        '可能有文件正被占用。关闭程序后重试一次通常就好了。',
+        '请先停止录入或导出新数据，退出应用后重新尝试；若仍失败，请把上述项目发给开发者排查。',
       '恢复出厂未完全成功',
       { type: 'error', confirmButtonText: '知道了' }
     ).catch(() => {})
@@ -1057,9 +1056,11 @@ async function factoryReset() {
   }
 
   if (electronResult?.quitRequired) {
+    const pendingCount = Array.isArray(electronResult.deferredItems) ? electronResult.deferredItems.length : 0
     await ElMessageBox.alert(
-      '业务数据已经删除。缓存、临时文件或本地模型仍被系统占用，应用将退出并在后台继续补删。'
-        + '\n\n补删完成后重新打开应用，就是完全未使用过的状态。',
+      `本机应用数据已完成首轮删除${pendingCount ? `，其中 ${pendingCount} 项正被系统占用` : ''}。`
+        + '\n\n应用退出后，后台清理进程会等待占用释放并再次确认整个数据目录为空。'
+        + '清理完成后再重新打开应用，就是完全未使用过的状态。',
       '最后一步清理',
       { type: 'warning', confirmButtonText: '退出并完成清理' }
     ).catch(() => {})
