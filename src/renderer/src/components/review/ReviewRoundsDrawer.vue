@@ -24,9 +24,13 @@
         <el-icon><Document /></el-icon>
         <span>还没有评议批次。新建一个，再上传评议照片和小组名单。</span>
       </div>
+      <div v-else-if="embedded && !editingId && !isNew" class="rr-empty">
+        <el-icon><Document /></el-icon>
+        <span>该评议批次不存在或已删除。</span>
+      </div>
 
       <div v-else class="rr-layout">
-        <div v-if="!embedded || !editingId" class="rr-list">
+        <div v-if="!embedded" class="rr-list">
           <button
             v-for="r in rounds"
             :key="r.id"
@@ -557,6 +561,20 @@ watch(() => props.modelValue, (v) => {
   if (first && !rounds.value.some(r => r.id === editingId.value)) selectRound(first)
   else if (!first) startCreate()
 })
+
+// P-4 补：全页/嵌入模式没有 modelValue 变化，进入时就要锁定路由带来的批次，
+// 否则列表与详情会同时渲染（用户看到的“重复卡片视图”）。
+watch(
+  () => [props.embedded, props.initialRoundId, rounds.value.length],
+  () => {
+    if (!props.embedded || editingId.value || isNew.value) return
+    const target = props.initialRoundId
+      ? rounds.value.find(r => r.id === props.initialRoundId)
+      : null
+    if (target) selectRound(target)
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped>
