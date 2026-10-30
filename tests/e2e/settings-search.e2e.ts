@@ -75,7 +75,7 @@ test('关于页反馈合并为一个完整弹窗', async () => {
     await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
     await page.evaluate(() => { window.location.hash = '#/settings?tab=support' })
     await expect(page.locator('.settings-view')).toBeVisible()
-    await expect(page.getByText('关于本程序', { exact: true })).toBeVisible()
+    await expect(page.locator('.settings-card .card-title').filter({ hasText: '关于本程序' })).toBeVisible()
     await expect(page.getByText('使用指南', { exact: true })).toHaveCount(0)
     await expect(page.getByText('当前版本', { exact: true })).toBeVisible()
     await expect(page.getByText('更新详情', { exact: true })).toBeVisible()

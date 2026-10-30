@@ -15,7 +15,7 @@ test('首次创建单班工作区后进入共享学生页', async () => {
 
     await page.getByPlaceholder('例如：机械2401班').fill('机械2401班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2401班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2401班')
     await expect(page.locator('.nav-groups')).toBeVisible()
     await page.getByRole('link', { name: '学生档案' }).click()
     await expect(page.locator('.students-view, .view')).toBeVisible({ timeout: 15_000 })
@@ -34,7 +34,7 @@ test('班委端设置里能找到软件更新', async () => {
     await expect(page.getByRole('link', { name: '信息采集' })).toBeVisible()
     await page.getByPlaceholder('例如：机械2401班').fill('机械2402班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2402班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2402班')
 
     await page.locator('button[aria-label="设置"]').click()
     await expect(page.getByRole('button', { name: '添加班级' })).toHaveCount(0)
@@ -56,7 +56,7 @@ test('R8 班委端不出现多班控件：顶栏/首页/学生页/设置', async
     await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
     await page.getByPlaceholder('例如：机械2401班').fill('机械2406班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2406班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2406班')
 
     // 顶栏只显示当前班，没有「全部班级」
     await expect(page.locator('.workspace-scope__class')).toHaveText('机械2406班')
@@ -93,7 +93,7 @@ test('R8 班委端课表导入范围锁定当前班，不提供班级选择', as
     await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
     await page.getByPlaceholder('例如：机械2401班').fill('机械2407班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2407班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2407班')
 
     await page.evaluate(() => { window.location.hash = '#/import-center' })
     await expect(page.locator('.import-center-view')).toBeVisible({ timeout: 15_000 })
@@ -116,7 +116,7 @@ test('班委端可以在班内协作页维护成员并打开交接导出', async
     await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
     await page.getByPlaceholder('例如：机械2401班').fill('机械2403班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2403班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2403班')
 
     // C-6：成员维护在「班内协作」页；交接导出为页内图标入口。
     await page.getByRole('link', { name: '班内协作' }).click()

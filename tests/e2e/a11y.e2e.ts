@@ -55,7 +55,7 @@ test('班委端核心面板没有 critical/serious a11y 违规', async () => {
     await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
     await page.getByPlaceholder('例如：机械2401班').fill('机械2405班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2405班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2405班')
     await page.getByRole('link', { name: '学生档案' }).click()
     await expect(page.locator('.students-view, .view')).toBeVisible({ timeout: 20_000 })
     for (const item of [

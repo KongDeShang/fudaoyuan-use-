@@ -25,7 +25,6 @@ test('班会记录能上传、重开和恢复材料', async () => {
     await dialog.getByRole('button', { name: '保存' }).click()
     await expect(dialog).toBeHidden({ timeout: 10_000 })
 
-    await page.getByText('24测试1班').first().click()
     await expect(page.getByText('材料测试班会')).toBeVisible()
     await page.getByRole('button', { name: /材料/ }).last().click()
     const drawer = page.locator('.el-drawer').filter({ hasText: '材料测试班会' })
@@ -64,7 +63,7 @@ test('班会记录能上传、重开和恢复材料', async () => {
     // 恢复后材料文件仍能打开（不是只恢复了 JSON 元数据）
     await page.evaluate(() => { window.location.hash = '#/meeting' })
     await expect(page.locator('.meeting-view')).toBeVisible()
-    await page.getByText('24测试1班').first().click()
+    await expect(page.getByText('材料测试班会')).toBeVisible()
     await page.getByRole('button', { name: /材料/ }).last().click()
     const restored = page.locator('.el-drawer').filter({ hasText: '材料测试班会' })
     await expect(restored.getByText('班会照片.png')).toBeVisible()

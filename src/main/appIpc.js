@@ -70,6 +70,18 @@ const FACTORY_RESET_SUMMARY = {
 }
 
 /**
+ * Chromium 正在持有的进程级锁文件不能在第一轮删除。
+ * 删除 userData 中的 lockfile 会让 Electron 提前退出，界面没机会提示用户
+ * “退出并完成清理”。它们留给退出后的补删进程最后清掉。
+ */
+const DEFERRED_FACTORY_RESET_ENTRIES = new Set([
+  'lockfile',
+  'SingletonCookie',
+  'SingletonLock',
+  'SingletonSocket'
+])
+
+/**
  * 设置页数据明细里允许直接清理的类别。
  *
  * 这里只收“丢了也会自动重建”的目录。学生数据、附件、模型和备份必须走各自
@@ -516,49 +528,60 @@ function registerAppIpc({
     }
     attemptFailed.push(...await clearChromiumStorage(session))
 
-    for (const name of fs.existsSync(userData) ? fs.readdirSync(userData) : []) {
-      const full = path.join(userData, name)
-      try {
-        removePathWithRetry(full, fs)
-      } catch (error) {
-        attemptFailed.push({ name, error: String((error && error.message) || error) })
-      }
-    }
-    for (const target of targets.filter(target => target !== userData)) {
-      try {
-        removePathWithRetry(target, fs)
-      } catch (error) {
-        attemptFailed.push({
-          name: path.basename(target),
-          error: String((error && error.message) || error)
-        })
-      }
-    }
-
-    // 空壳也要尝试收掉。当前进程退出后，仍有残留时会再交给补删进程。
-    let rootRemoved = false
-    try {
-      if (fs.existsSync(userData) && fs.readdirSync(userData).length === 0) {
-        fs.rmdirSync(userData)
-        rootRemoved = true
-      }
-    } catch (_) {
-      rootRemoved = false
-    }
-
-    const remainingItems = targets.flatMap((target) => listTopLevel(target, fs, path))
-    const remaining = [...new Set(remainingItems.map((/** @type {{name:string}} */ item) => item.name))]
+    /**
+     * 安装版有退出后补删进程时，不在主进程里递归删除整个 userData。
+     * Chromium 的 IndexedDB / Cache / lockfile 仍被当前进程持有，同步删除
+     * 会阻塞主进程甚至让窗口在清理完成前失去响应。这里只释放模型、同步、
+     * updater 与浏览器存储，随后立刻安排退出后的整目录补删。
+     */
     let deferred = false
     let deferredError = ''
     if (typeof scheduleDeferredPurge === 'function') {
       try {
-        const scheduled = await scheduleDeferredPurge({ targets, remaining })
+        const scheduled = await scheduleDeferredPurge({ targets, remaining: [] })
         deferred = !!(scheduled && scheduled.ok)
         if (!deferred) deferredError = String((scheduled && scheduled.error) || '无法安排退出后补删')
       } catch (error) {
         deferredError = String((error && error.message) || error)
       }
     }
+
+    // 没有补删能力（如纯单测环境）或补删进程启动失败时，才回退到同步删除。
+    let rootRemoved = false
+    if (!deferred) {
+      for (const name of fs.existsSync(userData) ? fs.readdirSync(userData) : []) {
+        if (DEFERRED_FACTORY_RESET_ENTRIES.has(name)) continue
+        const full = path.join(userData, name)
+        try {
+          removePathWithRetry(full, fs)
+        } catch (error) {
+          attemptFailed.push({ name, error: String((error && error.message) || error) })
+        }
+      }
+      for (const target of targets.filter(target => target !== userData)) {
+        try {
+          removePathWithRetry(target, fs)
+        } catch (error) {
+          attemptFailed.push({
+            name: path.basename(target),
+            error: String((error && error.message) || error)
+          })
+        }
+      }
+
+      // 空壳也要尝试收掉。
+      try {
+        if (fs.existsSync(userData) && fs.readdirSync(userData).length === 0) {
+          fs.rmdirSync(userData)
+          rootRemoved = true
+        }
+      } catch (_) {
+        rootRemoved = false
+      }
+    }
+
+    const remainingItems = targets.flatMap((target) => listTopLevel(target, fs, path))
+    const remaining = [...new Set(remainingItems.map((/** @type {{name:string}} */ item) => item.name))]
     const failed = deferredError
       ? [...attemptFailed, { name: '退出后补删', error: deferredError }]
       : (deferred ? [] : attemptFailed)

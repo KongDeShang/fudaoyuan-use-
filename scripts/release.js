@@ -322,7 +322,7 @@ const notes = [
   ...changesFor(VERSION).map((line) => `- ${line}`),
   '',
   '## 更新源（GitHub Releases）',
-  `把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 ${repo || '（electron-builder.yml 里没读到 publish.repo）'} 的 Release：`,
+  `把版本化安装包、blockmap、latest.yml、两个固定名安装包和 SHA256SUMS 六项资产一起上传到 ${repo || '（electron-builder.yml 里没读到 publish.repo）'} 的 Release：`,
   '',
   '```',
   `gh release create v${VERSION} --repo ${repo || '<owner>/<repo>'} --notes-file RELEASE_NOTES.md \\`,

@@ -21,7 +21,8 @@ async function importStudents(page) {
   await page.getByRole('button', { name: '完成' }).click()
 }
 
-test('恢复出厂真的清空本机并回到首次引导', async () => {
+test('恢复出厂首轮清空后退出，并由后台补删本机目录', async () => {
+  test.setTimeout(120_000)
   const ctx = await launchApp()
   try {
     await importStudents(ctx.page)
@@ -33,10 +34,12 @@ test('恢复出厂真的清空本机并回到首次引导', async () => {
     await dialog.getByPlaceholder('删除全部').fill('删除全部')
     await dialog.getByRole('button', { name: '永久删除' }).click()
 
-    // 重置成功后 lock.json 一并清掉，启动门控回到首次设置（称呼 → PIN）。
-    await expect(ctx.page.locator('.setup-progress')).toBeVisible({ timeout: 30_000 })
-    await expect(ctx.page.getByRole('button', { name: '跳过称呼' })).toBeVisible()
-    expect(existsSync(join(ctx.userData, 'lock.json'))).toBe(false)
+    // 5.3.0 起恢复出厂会清空全部应用数据；被 Chromium / 模型短暂占用的文件
+    // 由应用退出后的补删进程完成，界面会明确要求退出。
+    const finalDialog = ctx.page.locator('.el-message-box').filter({ hasText: '最后一步清理' })
+    await expect(finalDialog).toBeVisible({ timeout: 30_000 })
+    await finalDialog.getByRole('button', { name: '退出并完成清理' }).click()
+    await expect.poll(() => existsSync(ctx.userData), { timeout: 30_000 }).toBe(false)
   } finally {
     await ctx.close()
   }

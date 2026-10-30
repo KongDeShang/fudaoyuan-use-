@@ -12,7 +12,7 @@
 | 发布仓 | `KongDeShang/fudaoyuan-releases` | **公开**（客户端靠它拉更新） |
 | 安装包产物名 | `edu-workbench-${version}-setup.exe` | 必须 ASCII，见 `electron-builder.yml` `win.artifactName` |
 | 应用名 | `辅导员工作平台`（productName） | 安装后显示名，不受产物名影响 |
-| 数据目录 | `%APPDATA%\edu-workbench\` | 不在安装目录里，卸载不删 |
+| 数据目录 | `%APPDATA%\edu-workbench\` / `%APPDATA%\class-cadre-workbench\` | 两端独立；覆盖安装和自动更新保留，主动卸载默认彻底删除 |
 | 差分更新 | `differentialPackage: true` | 开启；**永远别删旧 Release** |
 
 ---
@@ -29,7 +29,7 @@ npm test
 
 ## 2. 升版本号
 
-改 `package.json` 里的 `version`（如 `2.1.0` → `2.2.0`）。**版本号是唯一事实源**：
+改 `package.json` 里的 `version`（如 `5.2.0` → `5.3.0`），同步更新 `package-lock.json`、`CHANGELOG.md`、`scripts/release-changes.js` 与 `RELEASE_NOTES.md`。**版本号是唯一事实源**：
 - `release.js` 读取它来命名安装包、写 `latest.yml` 和 `RELEASE_NOTES.md`；
 - 客户端 electron-updater 用它判断"有没有新版本"。
 
@@ -55,16 +55,15 @@ npm run release
 ```
 自动依次完成：
 1. 质量门禁：eslint + 全量单测 + 授权密钥配对；
-2. vite 构建 + electron-builder 打包（NSIS，x64）；
+2. vite 构建 + electron-builder 打包三产物（NSIS，x64）：统一安装包、辅导员更新包、班干部更新包；
 3. 产物校验（`verify-package.mjs`：dist 逐字节一致、包内公钥与本机私钥配对、向导文字新于安装包、更新源指向 `fudaoyuan-releases`）；
 4. 生成 `release/latest.yml`、`release/SHA256SUMS.txt`、`RELEASE_NOTES.md`。
 
-产物在 `release\`：
+主要产物：
 ```
-edu-workbench-<版本>-setup.exe      # 安装包
-edu-workbench-<版本>-setup.exe.blockmap   # 差分更新块
-latest.yml                          # 自动更新源
-SHA256SUMS.txt
+release-unified\edu-workbench-<版本>-setup.exe  # 首次安装，装时选角色
+release\edu-workbench-<版本>-setup.exe          # 辅导员自动更新包
+release-cadre\class-cadre-workbench-<版本>-setup.exe # 班干部自动更新包
 ```
 
 > 校验不过会直接失败（fail closed），不要跳过。构建输出目录保持 ASCII（现在是 `D:\edu-workbench\release`，正常）。
@@ -108,11 +107,20 @@ gh release create v<版本> --repo KongDeShang/fudaoyuan-releases \
   release/latest.yml \
   release/edu-workbench-<版本>-setup.exe.blockmap \
   release/edu-workbench-setup.exe \
+  release/edu-workbench-unified-setup.exe \
   release/SHA256SUMS.txt
+
+gh release create v<版本>-cadre --repo KongDeShang/fudaoyuan-cadre-releases \
+  --title "班干部工作平台 v<版本>" \
+  release-cadre/class-cadre-workbench-<版本>-setup.exe \
+  release-cadre/latest.yml \
+  release-cadre/class-cadre-workbench-<版本>-setup.exe.blockmap \
+  release-cadre/class-cadre-workbench-setup.exe \
+  release-cadre/SHA256SUMS.txt
 ```
 - 发布后：**老用户**启动应用自动检查更新并差分下载；**新用户**直接给安装包直链：
   `https://github.com/KongDeShang/fudaoyuan-releases/releases/download/v<版本>/edu-workbench-<版本>-setup.exe`
-- 五个资产**必须一起传**：版本化安装包 + `latest.yml` + `.blockmap` + 固定名安装包 + `SHA256SUMS.txt`。缺 `latest.yml` → 客户端查不到更新；缺 `.blockmap` → 差分静默退化成全量下载；缺固定名安装包 → 落地页下载 404。
+- 辅导员仓需六项资产（含统一固定名副本）；班委仓需五项。缺 `latest.yml` → 客户端查不到更新；缺 `.blockmap` → 差分静默退化成全量下载；缺固定名安装包 → 落地页下载 404。
 
 ### 绝对不要
 - **删除任何旧 Release**——旧 blockmap 是差分更新的另一半；删了不报错，只会让所有老用户静默变成全量下载。

@@ -94,7 +94,7 @@ test('班委端在 1024 / 1366 / 1920 下没有全局横向溢出', async () => 
     await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
     await page.getByPlaceholder('例如：机械2401班').fill('机械2404班')
     await page.getByRole('button', { name: '创建工作区' }).click()
-    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2404班')
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2404班')
     for (const viewport of [
       { width: 1024, height: 768, label: '1024×768' },
       { width: 1366, height: 960, label: '1366×960' },

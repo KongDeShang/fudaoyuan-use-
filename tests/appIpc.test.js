@@ -327,7 +327,7 @@ describe('app:factoryReset：清空整个本机数据目录，删不掉的要报
     expect(result).toMatchObject({ ok: true, failed: [], deferred: true, quitRequired: true })
     expect(result.remaining).toEqual(expect.arrayContaining(['IndexedDB', 'Cache']))
     expect(scheduled).toHaveLength(1)
-    expect(fs.existsSync(path.join(userData, 'students-keep.txt'))).toBe(false)
+    expect(fs.existsSync(path.join(userData, 'students-keep.txt'))).toBe(true)
   })
 
   it('session 没清成功且无法安排补删时，失败仍要如实报', async () => {
@@ -361,6 +361,26 @@ describe('app:factoryReset：清空整个本机数据目录，删不掉的要报
     const userData = tmpDir()
     const c = setup({ userData })
     expect(await c.call('app:factoryReset')).toMatchObject({ ok: true, failed: [] })
+  })
+
+  it('Chromium 锁文件保留到退出后补删，避免应用提前退出', async () => {
+    const userData = tmpDir()
+    fs.writeFileSync(path.join(userData, 'lockfile'), 'locked')
+    const scheduled = []
+    const c = setup({
+      userData,
+      scheduleDeferredPurge: async (payload) => {
+        scheduled.push(payload)
+        return { ok: true }
+      }
+    })
+
+    const result = await c.call('app:factoryReset')
+
+    expect(result).toMatchObject({ ok: true, deferred: true, quitRequired: true })
+    expect(result.remaining).toContain('lockfile')
+    expect(fs.existsSync(path.join(userData, 'lockfile'))).toBe(true)
+    expect(scheduled[0].targets).toContain(userData)
   })
 
   it('恢复出厂同时删除 updater 缓存目录', async () => {
