@@ -4,7 +4,7 @@
  * 版权所有 · All rights reserved
  * ================================================== */
 <!-- CollabConflictLedger：有出入的记录台账（R2-1 / B-3 拆出）。
-     纯展示：每条冲突给双方值，班长选保留本机/对方/手动合并——处理经事件回抛。 -->
+     纯展示：每条冲突给双方值，主节点选保留本机/对方/手动合并——处理经事件回抛。 -->
 <script setup>
 import { WarningFilled } from '@element-plus/icons-vue'
 
@@ -23,7 +23,7 @@ function onResolve(conflict, mode) { emit('resolve', conflict, mode) }
       <div>
         <span class="collab__section-kicker">需要处理</span>
         <h3>有出入的记录 <span>{{ conflicts.length }}</span></h3>
-        <p>两台设备修改了同一个字段。班长确认后，处理结果会再次留痕。</p>
+        <p>两台设备修改了同一个字段。主节点确认后，处理结果会再次留痕。</p>
       </div>
       <el-icon class="collab__attention-icon"><WarningFilled /></el-icon>
     </header>

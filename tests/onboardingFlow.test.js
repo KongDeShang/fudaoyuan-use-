@@ -33,8 +33,8 @@ describe('J4 首次引导：任务流与模型步降级', () => {
     expect(onboarding).toContain('导入{{ isCadre ? \'本班名单\' : \'学生名单\' }}')
     expect(onboarding).toContain("router.push('/import-center')")
     expect(onboarding).toContain('先生成演示数据看看')
-    // C-2：班委端多一条「加入班长班级」，且演示只生成本班。
-    expect(onboarding).toContain('加入班长班级')
+    // C-2：班委端多一条「加入已有班级」，且演示只生成本班。
+    expect(onboarding).toContain('加入已有班级')
     expect(onboarding).toContain('studentCount: 40')
   })
 

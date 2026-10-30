@@ -391,7 +391,7 @@ async function runCadreSyncCycleOnce({
     ? { host: String(hub.host || ''), port: Number(hub.port) || 0, deviceId: String(hub.deviceId) }
     : null)
   if (!selected || !selected.host || !selected.port || !selected.deviceId) {
-    return { ok: false, reason: '先找到或加入班长电脑，再发起同步' }
+    return { ok: false, reason: '先找到或加入主节点，再发起同步' }
   }
 
   const greeted = await deps.hello({
@@ -402,10 +402,10 @@ async function runCadreSyncCycleOnce({
     protocolVersion: 1
   })
   if (!greeted.ok || !greeted.body) {
-    return { ok: false, reason: greeted.reason || greeted.body?.reason || '班长电脑没有回应' }
+    return { ok: false, reason: greeted.reason || greeted.body?.reason || '主节点没有回应' }
   }
   const peerIsMonitor = greeted.body.peer?.isMonitor === true
-  // 只有目标是班长电脑时，对方 head 才能作为班级正式水位。
+  // 只有目标是主节点时，对方 head 才能作为班级正式水位。
   const monitorHead = peerIsMonitor ? (greeted.body.head || null) : null
   const monitorBusy = peerIsMonitor && greeted.body.activity?.active === true
 

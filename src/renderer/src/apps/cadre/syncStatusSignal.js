@@ -9,11 +9,11 @@
  * 班内同步状态信号（ADR-0015）。
  *
  * 这不只是“同步服务有没有在跑”，而是用户判断数据是否最新的唯一状态源：
- * - 上次何时与班长成功同步；
- * - 班长端是否有新数据；
- * - 本机是否有修改等待班长确认；
+ * - 上次何时与主节点成功同步；
+ * - 主节点是否有新数据；
+ * - 本机是否有修改等待主节点确认；
  * - 是否检测到其他成员正在同步、本机没有参与；
- * - 班长电脑是否离线。
+ * - 主节点是否离线。
  */
 
 import { reactive } from 'vue'
@@ -45,7 +45,7 @@ export const syncSignal = reactive({
   running: false,
   /** 本轮是否正在拉取/推送。 */
   inFlight: false,
-  /** 本机待班长确认的操作数。 */
+  /** 本机待主节点确认的操作数。 */
   pending: 0,
   /** 未裁定冲突数。 */
   conflicts: 0,
@@ -53,21 +53,21 @@ export const syncSignal = reactive({
   port: 0,
   /** 是否已绑定真实班级。 */
   bound: false,
-  /** 本机是否是班长电脑。 */
+  /** 本机是否是主节点。 */
   isMonitor: false,
   /** 已发现的同班在线设备数。 */
   peerCount: 0,
-  /** 已知班长电脑是否在线。 */
+  /** 已知主节点是否在线。 */
   monitorOnline: false,
-  /** 班长电脑是否正在与其他设备同步。 */
+  /** 主节点是否正在与其他设备同步。 */
   monitorBusy: false,
   /** 最近一次尝试同步时间。 */
   lastAttemptAt: '',
   /** 最近一次成功同步时间（持久化）。 */
   lastSuccessAt: String(persisted.lastSuccessAt || ''),
-  /** 最近一次观察到的班长正式水位时间（持久化）。 */
+  /** 最近一次观察到的主节点正式水位时间（持久化）。 */
   monitorHeadAt: String(persisted.monitorHeadAt || ''),
-  /** 最近一次观察到的班长正式水位条数（持久化）。 */
+  /** 最近一次观察到的主节点正式水位条数（持久化）。 */
   monitorHeadCount: Number(persisted.monitorHeadCount) || 0,
   /** 最近一次同步/连接错误。 */
   error: ''
@@ -125,7 +125,7 @@ export function beginSyncAttempt() {
 }
 
 /**
- * 收到班长 `/hello`：更新正式水位摘要和“其他成员正在同步”提示。
+ * 收到主节点 `/hello`：更新正式水位摘要和“其他成员正在同步”提示。
  * @param {any} body
  */
 export function recordMonitorHello(body) {
@@ -205,18 +205,18 @@ export function shortSyncTime(value) {
 export function syncStatusLabel(signal = syncSignal) {
   const kind = syncStatusKind(signal)
   if (kind === 'not_joined') return '尚未绑定班级'
-  if (kind === 'syncing') return '正在与班长电脑同步'
-  if (kind === 'conflict_waiting') return `${signal.conflicts} 处待班长确认`
+  if (kind === 'syncing') return '正在与主节点同步'
+  if (kind === 'conflict_waiting') return `${signal.conflicts} 处待主节点确认`
   if (kind === 'monitor_offline') {
     const last = shortSyncTime(signal.lastSuccessAt)
-    return last ? `班长电脑离线 · 上次同步 ${last}` : '班长电脑离线'
+    return last ? `主节点离线 · 上次同步 ${last}` : '主节点离线'
   }
-  if (kind === 'syncing_other') return '班长正在与其他成员同步 · 本机尚未参与'
-  if (kind === 'behind') return '班长端有新数据 · 本机尚未同步'
-  if (kind === 'waiting_confirm') return `${signal.pending} 条修改待班长确认`
+  if (kind === 'syncing_other') return '主节点正在与其他成员同步 · 本机尚未参与'
+  if (kind === 'behind') return '主节点有新数据 · 本机尚未同步'
+  if (kind === 'waiting_confirm') return `${signal.pending} 条修改待主节点确认`
   if (kind === 'up_to_date') {
     const last = shortSyncTime(signal.lastSuccessAt)
-    return last ? `与班长同步 ${last} · 已是最新` : '已是最新'
+    return last ? `与主节点同步 ${last} · 已是最新` : '已是最新'
   }
   return '尚未完成首次同步'
 }

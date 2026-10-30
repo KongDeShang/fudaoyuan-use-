@@ -73,11 +73,11 @@ function mountCollab({ isMonitor = true, name = '机械2401班' } = {}) {
 }
 
 describe('CadreCollab 班内协作页', () => {
-  it('班长空态显示三步指引与生成加入码按钮', async () => {
+  it('主节点空态显示三步指引与生成加入码按钮', async () => {
     const w = mountCollab({ isMonitor: true })
     await w.vm.$nextTick()
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(w.text()).toContain('班长这样开始')
+    expect(w.text()).toContain('主节点这样开始')
     expect(w.text()).toContain('生成 6 位加入码')
     expect(w.text()).toContain('本机地址（同一 WiFi 下）')
   })
@@ -85,7 +85,7 @@ describe('CadreCollab 班内协作页', () => {
   it('班委空态显示三步指引，不出现生成加入码', async () => {
     const w = mountCollab({ isMonitor: false })
     await w.vm.$nextTick()
-    expect(w.text()).toContain('班委这样开始')
+    expect(w.text()).toContain('副节点这样开始')
     expect(w.text()).toContain('找到同班电脑')
     expect(w.text()).not.toContain('生成 6 位加入码')
   })

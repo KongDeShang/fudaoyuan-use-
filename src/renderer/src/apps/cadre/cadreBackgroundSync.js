@@ -72,7 +72,7 @@ export function createCadreBackgroundSync({
     if (!started?.ok) return { ok: false, reason: started?.reason || '同步服务启动失败' }
     const currentStatus = await deps.status()
     if (!currentStatus?.ok || !currentStatus.status?.hub?.deviceId) {
-      return { ok: false, skipped: true, reason: '尚未加入班长电脑' }
+      return { ok: false, skipped: true, reason: '尚未加入主节点' }
     }
     return { ok: true, current, status: currentStatus.status, hub: currentStatus.status.hub }
   }
@@ -84,7 +84,7 @@ export function createCadreBackgroundSync({
   async function pollStatus() {
     const ready = await ensureReady()
     if (!ready.ok) {
-      if (ready.reason === '尚未加入班长电脑') failSync(ready.reason, { monitorOffline: true })
+      if (ready.reason === '尚未加入主节点') failSync(ready.reason, { monitorOffline: true })
       return ready
     }
     updateSyncSignal(ready.status, pendingCount(), {
@@ -99,7 +99,7 @@ export function createCadreBackgroundSync({
       protocolVersion: 1
     })
     if (!greeted?.ok || !greeted.body) {
-      const reason = greeted?.reason || greeted?.body?.reason || '班长电脑没有回应'
+      const reason = greeted?.reason || greeted?.body?.reason || '主节点没有回应'
       failSync(reason, { monitorOffline: true })
       return { ok: false, reason }
     }
@@ -146,7 +146,7 @@ export function createCadreBackgroundSync({
       } else {
         const reason = String(result?.reason || '同步失败')
         failSync(reason, {
-          monitorOffline: !ready.current.isMonitor && /班长|连接|没回应|超时|offline/i.test(reason),
+          monitorOffline: !ready.current.isMonitor && /班长|主节点|连接|没回应|超时|offline/i.test(reason),
           remoteHead: result.monitorHead,
           remoteBusy: result.monitorBusy
         })

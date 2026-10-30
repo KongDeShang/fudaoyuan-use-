@@ -51,7 +51,7 @@ const title = computed(() => {
   const last = shortSyncTime(syncSignal.lastSuccessAt)
   const lines = [`班内协作：${label.value}`, portText]
   if (last) lines.push(`上次成功 ${last}`)
-  if (syncSignal.pending) lines.push(`待班长确认 ${syncSignal.pending} 条`)
+  if (syncSignal.pending) lines.push(`待主节点确认 ${syncSignal.pending} 条`)
   if (syncSignal.error) lines.push(syncSignal.error)
   return lines.join(' · ')
 })

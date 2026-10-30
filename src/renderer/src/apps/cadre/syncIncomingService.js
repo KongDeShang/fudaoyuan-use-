@@ -91,7 +91,7 @@ export function ensureSyncIncoming({ store, isMonitor }) {
         const { toApply, conflicts } = detectLocalConflicts(deps.store, operations, sourceDeviceId)
         for (const conflict of conflicts) {
           const enqueued = await cadreSyncConflict(conflict)
-          // 班长权威（ADR-011）：班长节点上的冲突以本机为准，直接裁定为 local。
+          // 主节点权威（ADR-011）：主节点上的冲突以本机为准，直接裁定为 local。
           if (deps.isMonitor.value && enqueued.ok && enqueued.conflict) {
             await cadreSyncResolveConflict({ id: enqueued.conflict.id, resolution: 'local' })
           }

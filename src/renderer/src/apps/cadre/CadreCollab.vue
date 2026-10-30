@@ -50,7 +50,7 @@
           <span class="collab__console-copy">
             <span class="collab__console-kicker">
               {{ workspace.name }}
-              <span class="collab__role">{{ isMonitor ? '班长电脑' : '班委设备' }}</span>
+              <span class="collab__role">{{ isMonitor ? '主节点' : '副节点' }}</span>
             </span>
             <strong>{{ syncHeadline }}</strong>
             <small>{{ syncSummary }}</small>
@@ -122,14 +122,14 @@
         <article :class="{ 'is-warning': conflictCount > 0 }">
           <span>待处理出入</span>
           <strong>{{ conflictCount }}</strong>
-          <small>{{ conflictCount ? '需要班长确认' : '没有记录出入' }}</small>
+          <small>{{ conflictCount ? '需要主节点确认' : '没有记录出入' }}</small>
         </article>
       </section>
 
       <section v-if="!deviceRows.length" class="collab__onboarding">
         <div class="collab__onboarding-intro">
           <span class="collab__section-kicker">第一次连接</span>
-          <h3>{{ isMonitor ? '班长这样开始' : '班委这样开始' }}</h3>
+          <h3>{{ isMonitor ? '主节点这样开始' : '副节点这样开始' }}</h3>
           <p>两台电脑接入同一个可信 WiFi 后，建立一次设备配对，后续同步无需重复输入。</p>
         </div>
         <ol class="collab__steps">
@@ -139,8 +139,8 @@
             <li><b>03</b><span><strong>开始同步</strong><small>连接建立后一键对齐本班记录</small></span></li>
           </template>
           <template v-else>
-            <li><b>01</b><span><strong>找到设备</strong><small>查找同一 WiFi 下的班长电脑</small></span></li>
-            <li><b>02</b><span><strong>输入加入码</strong><small>使用班长提供的一次性加入码</small></span></li>
+            <li><b>01</b><span><strong>找到设备</strong><small>查找同一 WiFi 下的主节点</small></span></li>
+            <li><b>02</b><span><strong>输入加入码</strong><small>使用主节点提供的一次性加入码</small></span></li>
             <li><b>03</b><span><strong>自动对齐</strong><small>加入成功后拉取本班最新记录</small></span></li>
           </template>
         </ol>
@@ -183,7 +183,7 @@
               <span class="collab__device-copy">
                 <span class="collab__device-name">
                   {{ device.name || device.deviceId }}
-                  <el-tag v-if="device.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>
+                  <el-tag v-if="device.isMonitor" type="primary" effect="plain" size="small">主节点</el-tag>
                 </span>
                 <small>
                   {{ device.online ? (device.address ? `${device.address}:${device.port}` : '当前在线') : recentSyncText(device.deviceId) }}
@@ -260,10 +260,10 @@
         </summary>
         <div class="collab__advanced-body">
           <section v-if="!isMonitor">
-            <h4>手动连接班长电脑</h4>
-            <p>输入班长电脑显示的「本机地址」和 6 位加入码。</p>
+            <h4>手动连接主节点</h4>
+            <p>输入主节点显示的「本机地址」和 6 位加入码。</p>
             <div class="collab__manual-row">
-              <el-input v-model="manualHost" placeholder="班长电脑的本机地址，如 192.168.1.9" />
+              <el-input v-model="manualHost" placeholder="主节点的本机地址，如 192.168.1.9" />
               <el-input v-model="joinCode" placeholder="6 位加入码" maxlength="6" />
               <el-button :loading="joining" :disabled="!manualHost.trim() || !joinCode.trim()" @click="joinManual">加入</el-button>
             </div>
@@ -286,7 +286,7 @@
       <div class="collab__code-panel">
         <span>一次性加入码</span>
         <strong>{{ joinCode || '------' }}</strong>
-        <p>请让班委在「连接与诊断」中输入班长电脑地址和这组数字。加入成功后，这组码立即失效。</p>
+        <p>请让副节点在「连接与诊断」中输入主节点地址和这组数字。加入成功后，这组码立即失效。</p>
       </div>
       <template #footer>
         <el-button @click="joinCodeOpen = false">关闭</el-button>
@@ -335,8 +335,8 @@
           <li>班委加入后，两边点「一键同步」，谁改的都能看到。</li>
         </template>
         <template v-else>
-          <li>点「找到同班电脑」，选中班长那台；</li>
-          <li>输入班长给的 6 位加入码；</li>
+          <li>点「找到同班电脑」，选中主节点那台；</li>
+          <li>输入主节点给的 6 位加入码；</li>
           <li>加入后自动同步；以后每次点「一键同步」。</li>
         </template>
         <li class="collab__help-note">仅在可信局域网（家里/办公室自己的 WiFi）使用；加入码一次有效。</li>
@@ -542,7 +542,7 @@ const syncHeadline = computed(() => {
 })
 const syncSummary = computed(() => {
   if (conflictCount.value) return `先处理 ${conflictCount.value} 处字段出入，再继续同步。`
-  if (pendingCount.value) return '连接可用后，本机改动会按操作日志发送给班长节点。'
+  if (pendingCount.value) return '连接可用后，本机改动会按操作日志发送给主节点。'
   if (!deviceRows.value.length) return '先连接同一 WiFi 下的设备；完成配对后即可开始同步。'
   return '当前没有待发送记录，也没有未处理冲突。'
 })
@@ -588,7 +588,7 @@ function valueText(snapshot, field) {
   return title ? `整条记录（${title}）` : '整条记录'
 }
 
-/** R2-1：班长定夺冲突（本机/对方/手动合并），全部留痕。 */
+/** R2-1：主节点定夺冲突（本机/对方/手动合并），全部留痕。 */
 async function resolveConflict(conflict, resolution) {
   if (resolution === 'merge') {
     try {
@@ -701,7 +701,7 @@ async function syncNow(peer, options = {}) {
     if (!result.ok) {
       recordSyncTrace('sync-error', String(result.reason || '未知原因').slice(0, 120))
       if (!quiet) {
-        ElMessage.error(/班长电脑/.test(String(result.reason || ''))
+        ElMessage.error(/主节点|班长电脑/.test(String(result.reason || ''))
           ? result.reason
           : `同步没完成：${result.reason || '对方没回应'}。可以点「连接自检」看卡在哪一步`)
       }
@@ -771,7 +771,7 @@ async function discover(quiet = false) {
 // Q-9：每 30 秒自动找一次同班电脑，成员电脑在列表里显示「已上线」（页面打开期间）。
 let presenceTimer = null
 
-/** C-9：手动连接——单框地址（自动补端口），加入后记住班长电脑并自动同步。 */
+/** C-9：手动连接——单框地址（自动补端口），加入后记住主节点并自动同步。 */
 async function joinManual() {
   if (joining.value) return
   const raw = manualHost.value.trim()
@@ -785,12 +785,12 @@ async function joinManual() {
   try {
     const greeted = await cadreSyncHello({ host, port: port || 41234 })
     if (!greeted.ok) {
-      ElMessage.error('连不上班长电脑：' + (greeted.reason || '请确认两台电脑连同一个 WiFi'))
+      ElMessage.error('连不上主节点：' + (greeted.reason || '请确认两台电脑连同一个 WiFi'))
       return
     }
     const hubClassId = String(greeted.body?.classId || '')
     recordMonitorHello(greeted.body)
-    if (!hubClassId) return ElMessage.error('班长电脑还没有绑定班级')
+    if (!hubClassId) return ElMessage.error('主节点还没有绑定班级')
     const paired = await cadreSyncPair({
       host, port: port || 41234, deviceId: deviceId.value, classId: hubClassId,
       name: deviceName.value, isMonitor: false, pairCode: code
@@ -799,14 +799,14 @@ async function joinManual() {
       recordSyncTrace('join-error', String(paired.reason || paired.body?.reason || '加入码不对或已用过').slice(0, 120))
       return ElMessage.error('加入失败：' + (paired.reason || paired.body?.reason || '加入码不对或已用过'))
     }
-    // 记住班长电脑地址，并把本机班级绑到同一班级。
+    // 记住主节点地址，并把本机班级绑到同一班级。
     const hub = status.value?.hub || paired.body?.hub
     const hubPort = port || 41234
     if (hub) await cadreSyncStatus() // 触发主进程已存的 hub 地址刷新
     void hubPort
     joinCode.value = ''
-    recordSyncTrace('join', '加入班长班级成功')
-    ElMessage.success('已加入班长班级，正在自动同步…')
+    recordSyncTrace('join', '加入班级成功')
+    ElMessage.success('已加入班级，正在自动同步…')
     await refreshStatus()
     await syncNow()
   } finally {

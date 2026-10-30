@@ -13,16 +13,16 @@ describe('班委同步状态（ADR-0015）', () => {
     expect(syncStatusLabel()).toContain('尚未绑定')
   })
 
-  it('正在同步、待班长确认和其他成员同步是可区分状态', () => {
+  it('正在同步、待主节点确认和其他成员同步是可区分状态', () => {
     updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 2)
     syncSignal.monitorOnline = true
     beginSyncAttempt()
     expect(syncStatusKind()).toBe('syncing')
-    expect(syncStatusLabel()).toContain('正在与班长电脑同步')
+    expect(syncStatusLabel()).toContain('正在与主节点同步')
 
     completeSync({ pulled: 1 }, { remoteHead: { count: 3, updatedAt: new Date().toISOString() } })
     expect(syncStatusKind()).toBe('waiting_confirm')
-    expect(syncStatusLabel()).toContain('待班长确认')
+    expect(syncStatusLabel()).toContain('待主节点确认')
 
     syncSignal.pending = 0
     recordMonitorHello({ head: { count: 4, updatedAt: new Date().toISOString() }, activity: { active: true } })
@@ -30,7 +30,7 @@ describe('班委同步状态（ADR-0015）', () => {
     expect(syncStatusLabel()).toContain('本机尚未参与')
   })
 
-  it('班长端有新水位时显示本机尚未同步', () => {
+  it('主节点有新水位时显示本机尚未同步', () => {
     updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
     syncSignal.monitorOnline = true
     syncSignal.lastSuccessAt = '2026-10-30T00:00:00.000Z'
@@ -39,13 +39,13 @@ describe('班委同步状态（ADR-0015）', () => {
     expect(syncStatusLabel()).toContain('本机尚未同步')
   })
 
-  it('班长离线时不显示已是最新，并保留上次同步时间', () => {
+  it('主节点离线时不显示已是最新，并保留上次同步时间', () => {
     updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
     syncSignal.lastSuccessAt = '2026-10-30T00:00:00.000Z'
     beginSyncAttempt()
     failSync('连接超时', { monitorOffline: true })
     expect(syncStatusKind()).toBe('monitor_offline')
-    expect(syncStatusLabel()).toContain('班长电脑离线')
+    expect(syncStatusLabel()).toContain('主节点离线')
     expect(syncStatusLabel()).not.toContain('已是最新')
   })
 })

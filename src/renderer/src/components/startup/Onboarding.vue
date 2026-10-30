@@ -34,13 +34,13 @@
           </div>
 
           <!-- ② 把学生名单装进来：两条路，都立即可用（J4 任务流）。
-               C-2：班委端是三条路——导入本班名单 / 生成本班演示（40 人）/ 加入班长班级。 -->
+               C-2：班委端是三条路——导入本班名单 / 生成本班演示（40 人）/ 加入已有班级。 -->
           <div v-if="step === 1" class="ob-form ob-form--row">
             <button class="primary" @click="importStudents">导入{{ isCadre ? '本班名单' : '学生名单' }}</button>
             <button class="ghost" :disabled="demoBusy" @click="makeDemo">
               {{ demoBusy ? '生成中…' : (isCadre ? '生成本班演示数据' : '先生成演示数据看看') }}
             </button>
-            <button v-if="isCadre" class="ghost" @click="joinMonitor">加入班长班级</button>
+            <button v-if="isCadre" class="ghost" @click="joinMonitor">加入已有班级</button>
           </div>
 
           <!-- ④（可选）AI 与本地模型：体检 → 推荐档位 → 下载；挪到最后一步，且明说可选 -->
@@ -165,7 +165,7 @@ export default {
       }
     }
 
-    /** C-2：班委「加入班长班级」——跳协作页（B-C3 后为 /cadre-collab）。 */
+    /** C-2：班委「加入已有班级」——跳协作页（B-C3 后为 /cadre-collab）。 */
     function joinMonitor() {
       saveIdentity()
       emit('done')
@@ -256,7 +256,7 @@ export default {
       {
         title: '② 把学生名单装进来',
         desc: isCadre
-          ? '三条路：导入本班名单、先生成本班演示数据逛逛（40 人、就是你的班名），或者输入班长的 6 位加入码加入已有班级。导入前先预览、可撤销。'
+          ? '三条路：导入本班名单、先生成本班演示数据逛逛（40 人、就是你的班名），或者输入主节点的 6 位加入码加入已有班级。导入前先预览、可撤销。'
           : '批量导入支持学生、成绩、课表、考勤、谈话、奖助、宿舍、请假等 28 类记录；导入前先预览、可撤销。也可以先生成一份演示数据逛逛。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="34" y="20" width="132" height="92" rx="12" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="48" y="34" width="42" height="10" rx="5" fill="url(#l1)"/><rect x="98" y="34" width="54" height="10" rx="5" fill="rgba(22,119,255,.18)"/><rect x="48" y="56" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><rect x="48" y="78" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><path d="M132 96 l10 10 18-22" stroke="#10b981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="l1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       },

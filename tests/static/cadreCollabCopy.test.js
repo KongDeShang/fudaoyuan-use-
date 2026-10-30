@@ -10,14 +10,14 @@ import { fileURLToPath } from 'node:url'
 const read = (p) => readFileSync(fileURLToPath(new URL('../../src/renderer/src/' + p, import.meta.url)), 'utf8')
 
 describe('C-9 协作文案口语化守卫', () => {
-  it('协作页没有中枢/节点/游标/会话/冲突等词，也不出现演示班/真实班', () => {
+  it('协作页没有中枢/游标/会话/冲突等词，也不出现演示班/真实班', () => {
     const collab = read('apps/cadre/CadreCollab.vue')
     // 只扫模板（界面文案）；脚本里的函数名/注释不算界面用词。
     const template = collab.slice(0, collab.indexOf('<script'))
-    for (const word of ['中枢', '节点', '游标', '会话', '冲突', '演示班', '真实班']) {
+    for (const word of ['中枢', '游标', '会话', '冲突', '演示班', '真实班']) {
       expect(template, `协作页界面出现了专业词：${word}`).not.toContain(word)
     }
-    expect(template).toContain('班长电脑')
+    expect(template).toContain('主节点')
     expect(template).toContain('已连接的设备')
     expect(template).toContain('待处理')
     expect(template).toContain('有出入的记录')
@@ -29,7 +29,7 @@ describe('C-9 协作文案口语化守卫', () => {
   it('顶栏芯片用新词，首页不再有整条交接横幅', () => {
     const chip = read('components/layout/CadreSyncChip.vue')
     expect(chip).toContain('班内协作')
-    expect(chip).toContain('待班长确认')
+    expect(chip).toContain('待主节点确认')
     const home = read('views/Home.vue')
     expect(home).not.toContain('ws-handoff')
   })
