@@ -22,9 +22,6 @@
           <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
                     <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
                   </el-select>
-          <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
-            缺材料筛选
-          </el-button>
       </template>
       <template #actions>
           <el-button type="primary" @click="openAdd">
@@ -229,7 +226,6 @@ import AttachmentCountButton from '../components/attachments/AttachmentCountButt
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
-import { hasMissingMaterials } from '../utils/attachments/filter'
 import PartyMeetingsPanel from '../components/party/PartyMeetingsPanel.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
@@ -298,7 +294,6 @@ const filteredRecords = computed(() => {
   let list = latestList.value
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
   if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
-  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
   /**
    * ⚠️ **先复制再排序**（审计 U4）。
    *
@@ -356,16 +351,14 @@ const leagueGroups = computed(() => {
 const leagueRecords = computed(() => {
   const g = leagueClassGroups.value.find(x => x.className === leagueDrillIn.value)
   let list = g?.records || []
-  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
   return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 // C-5：班委端单班——团员发展不分组，直接本班平铺。
 const leagueFlatRecords = computed(() => {
   const all = leagueClassGroups.value.flatMap(g => g.records || [])
-  let list = onlyMissingMaterials.value ? all.filter(r => hasMissingMaterials(store, 'party', r.id)) : all
+  const list = all
   return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
-const onlyMissingMaterials = ref(false)
 
 /**
  * 卡片的入参：大数字是**班级人数**（花名册口径，与另外七页一致），

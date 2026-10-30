@@ -4,10 +4,21 @@
     <PageHeader title="班级评议">
       <template #subtitle>评优与资助的评议批次、关联记录与材料缺项，都在这里汇总</template>
       <template #actions>
-        <el-radio-group v-model="viewMode" size="small">
-          <el-radio-button value="rounds">按评议</el-radio-button>
-          <el-radio-button v-if="!singleClass" value="classes">按班级</el-radio-button>
-        </el-radio-group>
+        <div class="reviews-actions">
+          <el-radio-group v-model="viewMode" size="small">
+            <el-radio-button value="rounds">按评议</el-radio-button>
+            <el-radio-button v-if="!singleClass" value="classes">按班级</el-radio-button>
+          </el-radio-group>
+          <el-dropdown trigger="click" @command="openCreateRound">
+            <el-button type="primary" size="small">新建评议</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="honor">评优评议</el-dropdown-item>
+                <el-dropdown-item command="finance">资助评议</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
       </template>
     </PageHeader>
 
@@ -56,7 +67,7 @@
           </button>
         </div>
       </el-card>
-      <EmptyState v-else icon="Stamp" title="暂无评议批次" description="在「评优榜样」或「资助奖助」页面点「评议批次」新建" />
+      <EmptyState v-else icon="Stamp" title="暂无评议批次" description="点击右上角「新建评议」，选择评优或资助评议" />
     </template>
 
     <!-- 按班级 -->
@@ -88,12 +99,13 @@
       <EmptyState v-else icon="Stamp" title="暂无评议相关数据" description="评议批次与学生记录关联后，会按班级汇总在这里" />
     </template>
 
+    <ReviewRoundsDrawer v-model="roundDrawerOpen" :module="roundModule" />
   </div>
 
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useViewState } from '../utils/useViewState'
@@ -104,12 +116,21 @@ import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 
 const store = useAppStore()
 const router = useRouter()
 // S-1：班委端单班口径——不渲染「按班级」视图，只留「按评议」。
 const { singleClass } = useWorkspaceCapabilities()
 const ui = useViewState('reviews', { viewMode: 'rounds', moduleFilter: '', classFilter: '', termFilter: '' })
+const roundDrawerOpen = ref(false)
+const roundModule = ref('honor')
+
+/** B-4：本页直接新建评优/资助评议，复用 ReviewRoundsDrawer，不新造创建逻辑。 */
+function openCreateRound(module) {
+  roundModule.value = module === 'finance' ? 'finance' : 'honor'
+  roundDrawerOpen.value = true
+}
 
 const viewMode = computed({
   get: () => (singleClass ? 'rounds' : ui.viewMode),
@@ -197,6 +218,7 @@ onMounted(() => {
 
 <style scoped>
 .reviews-view { max-width: 1200px; margin: 0 auto; }
+.reviews-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* P-4：长条卡片 + 左侧时间线 */
 .rev-timeline { display: flex; flex-direction: column; gap: 0; }
 .rev-tl-card {

@@ -16,9 +16,6 @@
           <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
-        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
-          缺材料筛选
-        </el-button>
       </template>
       <template #actions>
         <el-button size="small" @click="importOpen = true">
@@ -179,7 +176,6 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
-import { hasMissingMaterials } from '../utils/attachments/filter'
 import { roundLabel, roundsFor } from '../utils/reviewRounds'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -222,10 +218,8 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('finance',
 const scopedFinance = computed(() => {
   let list = store.finance
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
-  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'finance', r.id))
   return list
 })
-const onlyMissingMaterials = ref(false)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'finance',

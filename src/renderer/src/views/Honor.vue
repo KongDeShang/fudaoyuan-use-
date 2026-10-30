@@ -16,9 +16,6 @@
           <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
-        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
-          缺材料筛选
-        </el-button>
       </template>
       <template #actions>
         <el-button size="small" @click="importOpen = true">
@@ -195,7 +192,6 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
-import { hasMissingMaterials } from '../utils/attachments/filter'
 import { roundLabel, roundsFor } from '../utils/reviewRounds'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import ClassHonorsDrawer from '../components/honor/ClassHonorsDrawer.vue'
@@ -263,10 +259,8 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('honor', s
 const scopedHonor = computed(() => {
   let list = store.honor.filter(r => r && r.subjectType !== 'class')
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
-  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'honor', r.id))
   return list
 })
-const onlyMissingMaterials = ref(false)
 const classHonorOpen = ref(false)
 const classHonorCount = computed(() => store.honor.filter(r => r && r.subjectType === 'class').length)
 const reviewRoundsOpen = ref(false)

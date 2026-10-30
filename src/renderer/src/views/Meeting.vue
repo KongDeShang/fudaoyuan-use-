@@ -13,9 +13,6 @@
                     <el-radio-button value="全部">全部</el-radio-button>
                     <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
                   </el-radio-group>
-          <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
-            缺材料筛选
-          </el-button>
       </template>
       <template #actions>
           <el-button type="primary" @click="openAdd">
@@ -114,7 +111,6 @@ import AttachmentCountButton from '../components/attachments/AttachmentCountButt
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
-import { hasMissingMaterials } from '../utils/attachments/filter'
 
 const store = useAppStore()
 
@@ -161,10 +157,8 @@ const drillIn = ref('')
 const scopedRecords = computed(() => {
   let list = [...store.meeting]
   if (meetType.value !== '全部') list = list.filter(r => (r.type || '辅导员主题班会') === meetType.value)
-  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'meeting', r.id))
   return list
 })
-const onlyMissingMaterials = ref(false)
 
 /**
  * 分组骨架走 useGroupDrill —— 与其他分组页同一份实现。
