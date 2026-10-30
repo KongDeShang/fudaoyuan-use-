@@ -239,23 +239,28 @@
             <template #action><el-button type="primary" @click="openAddWork">新增成果</el-button></template>
           </EmptyState>
         </el-card>
+        <el-card v-if="detailRecord" shadow="never" class="comp-inline-detail">
+          <div class="comp-inline-detail__head">
+            <div>
+              <span class="comp-inline-detail__kicker">{{ detailKind === 'award' ? '获奖详情' : '成果详情' }}</span>
+              <h3>{{ detailKind === 'award' ? (detailRecord.compName || '获奖') : (detailRecord.title || '成果') }}</h3>
+            </div>
+            <el-button link @click="detailRecord = null">收起</el-button>
+          </div>
+          <div class="comp-inline-detail__grid">
+            <div v-for="field in detailFields" :key="field.key" class="comp-inline-detail__item">
+              <span>{{ field.label }}</span>
+              <strong>{{ detailRecord[field.key] || '—' }}</strong>
+            </div>
+          </div>
+          <div class="comp-inline-detail__actions">
+            <el-button size="small" @click="openTimeline(detailRecord.studentName)">时间线</el-button>
+            <el-button size="small" @click="detailKind === 'award' ? openEditAward(detailRecord) : openEditWork(detailRecord)">编辑</el-button>
+            <el-button size="small" type="danger" @click="detailKind === 'award' ? confirmDeleteAward(detailRecord) : confirmDeleteWork(detailRecord)">删除</el-button>
+          </div>
+        </el-card>
       </template>
     </template>
-
-    <!-- 获奖/成果记录详情抽屉 -->
-    <RecordDetailDrawer
-      v-model="detailOpen"
-      :collection="detailCollection"
-      :record-id="detailRecord?.id || ''"
-      :record="detailRecord"
-      :title="detailKind === 'award' ? '获奖详情' : '成果详情'"
-      :headline="detailKind === 'award' ? (detailRecord?.compName || '') : (detailRecord?.title || '')"
-      :student-name="detailRecord?.studentName || ''"
-      :fields="detailFields"
-      @open-timeline="detailRecord && openTimeline(detailRecord.studentName)"
-      @edit="detailKind === 'award' ? detailRecord && openEditAward(detailRecord) : detailRecord && openEditWork(detailRecord)"
-      @delete="detailKind === 'award' ? detailRecord && confirmDeleteAward(detailRecord) : detailRecord && confirmDeleteWork(detailRecord)"
-    />
 
     <!-- 学生获奖与成果时间线抽屉 -->
     <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
@@ -324,7 +329,6 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
-import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
@@ -386,7 +390,6 @@ function openCompDetail(record) {
 }
 
 // ===== 获奖/成果记录详情（C0 详情入口）=====
-const detailOpen = ref(false)
 const detailRecord = ref(null)
 const detailKind = ref('award')
 const awardDetailFields = [
@@ -405,16 +408,13 @@ const workDetailFields = [
   { key: 'notes', label: '备注' }
 ]
 const detailFields = computed(() => (detailKind.value === 'award' ? awardDetailFields : workDetailFields))
-const detailCollection = computed(() => (detailKind.value === 'award' ? 'comp.award' : 'comp.work'))
 function openAwardDetail(record) {
   detailKind.value = 'award'
   detailRecord.value = record
-  detailOpen.value = true
 }
 function openWorkDetail(record) {
   detailKind.value = 'work'
   detailRecord.value = record
-  detailOpen.value = true
 }
 
 // 获奖双视图（S-3：班委端单班口径，默认按赛事，不渲染按班级）
@@ -440,6 +440,7 @@ function switchTab() {
   worksDetailTerm.value = ''
   timelineOpen.value = false
   compDetailOpen.value = false
+  detailRecord.value = null
 }
 function switchView() {
   drillIn.value = ''
@@ -789,6 +790,15 @@ function openWorkMaterials(record) {
 /* 记录列表 */
 .comp-list { display: flex; flex-direction: column; gap: 8px; }
 .comp-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
+.comp-inline-detail { margin-top: 12px; }
+.comp-inline-detail__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.comp-inline-detail__kicker { color: var(--text-3); font-size: var(--fs-2xs); }
+.comp-inline-detail__head h3 { margin: 2px 0 0; color: var(--text-1); font-size: var(--fs-h3); }
+.comp-inline-detail__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 16px; margin-top: 12px; }
+.comp-inline-detail__item { display: flex; flex-direction: column; gap: 2px; }
+.comp-inline-detail__item span { color: var(--text-3); font-size: var(--fs-2xs); }
+.comp-inline-detail__item strong { color: var(--text-1); font-size: var(--fs-sm); font-weight: 600; }
+.comp-inline-detail__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .comp-item:hover { background: var(--card-2, #fafafa); }
 .comp-item__info { flex: 1; min-width: 0; }
 .comp-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
