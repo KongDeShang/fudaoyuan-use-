@@ -39,9 +39,9 @@ const VIEW = 'src/renderer/src/views/Docs.vue'
 const EBRIDGE = 'src/renderer/src/utils/ebridge.js'
 
 describe('资料库真的有入口了', () => {
-  it('四个通道在界面上都有调用方（否则就是"功能在、界面是死的"）', () => {
+  it('用户文件与随包只读资料通道在界面上都有调用方', () => {
     const src = read(VIEW)
-    for (const fn of ['addDocFile', 'openDocFile', 'deleteDocFile', 'readAllDocs']) {
+    for (const fn of ['addDocFile', 'openDocFile', 'deleteDocFile', 'readAllDocs', 'openBundledDoc']) {
       expect(src, `${fn} 在界面上没人调用`).toContain(fn)
     }
   })
@@ -88,10 +88,22 @@ describe('前后端的两处一致性', () => {
 describe('ebridge 的文档包装仍在（界面依赖它们的降级语义）', () => {
   it('四个函数都在，且非 Electron 环境不抛异常', () => {
     const src = read(EBRIDGE)
-    for (const fn of ['addDocFile', 'openDocFile', 'deleteDocFile', 'readAllDocs']) {
+    for (const fn of ['addDocFile', 'openDocFile', 'deleteDocFile', 'readAllDocs', 'openBundledDoc']) {
       expect(src).toContain(`export async function ${fn}`)
     }
     // 浏览器里必须返回降级值（false / []），而不是让调用方的 catch 去猜
     expect(src).toContain("非 Electron 环境")
+  })
+})
+
+describe('班干部随包固定资产', () => {
+  const guide = read('resources/library/cadre/高性价比人生指南.html')
+
+  it('文件存在、标题正确且不加载外部字体', () => {
+    expect(guide).toContain('<title>高性价比人生指南')
+    expect(guide.length).toBeGreaterThan(1024 * 1024)
+    expect(guide).not.toContain('fonts.googleapis.com')
+    expect(guide).not.toContain('fonts.gstatic.com')
+    expect(guide).toContain("connect-src 'none'")
   })
 })

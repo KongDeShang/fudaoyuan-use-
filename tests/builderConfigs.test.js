@@ -93,6 +93,15 @@ describe('打包配置', () => {
     expect(cfg.productName).toBe('辅导员工作平台')
   })
 
+  it('班干部资料库的随包只读固定资产进入 extraResources', () => {
+    const extra = load().extraResources || []
+    const guide = extra.find(item => String(item.from || '').replace(/\\/g, '/').endsWith('resources/library/cadre'))
+    expect(guide).toBeTruthy()
+    expect(String(guide.to || '').replace(/\\/g, '/')).toContain('library/cadre')
+    expect(guide.filter).toContain('*.html')
+    expect(fs.existsSync(path.join(ROOT, 'resources', 'library', 'cadre', '高性价比人生指南.html'))).toBe(true)
+  })
+
   it('C-1：班委安装器身份与快捷方式名固定为「班干部工作平台」，不出现「辅导员」', () => {
     const cadre = load('electron-builder.cadre.yml')
     expect(cadre.appId).toBe('com.edu.workbench.cadre')

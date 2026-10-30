@@ -134,4 +134,25 @@ test('班委端可以在班内协作页维护成员并打开交接导出', async
   }
 })
 
+test('班委端资料库显示随包只读固定资产且不可删除', async () => {
+  const ctx = await launchCadreApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
+    await page.getByPlaceholder('例如：机械2401班').fill('机械2410班')
+    await page.getByRole('button', { name: '创建工作区' }).click()
+    await expect(page.locator('.workspace-scope__class')).toHaveText('机械2410班')
+
+    await page.getByRole('link', { name: '资料库' }).click()
+    await expect(page.locator('.docs-view')).toBeVisible({ timeout: 15_000 })
+    const guide = page.locator('.doc-item--bundled').filter({ hasText: '高性价比人生指南' })
+    await expect(guide).toBeVisible()
+    await expect(guide).toContainText('随程序安装')
+    await expect(guide.getByRole('button', { name: '打开' })).toBeVisible()
+    await expect(guide.getByRole('button', { name: '删除' })).toHaveCount(0)
+  } finally {
+    await ctx.close()
+  }
+})
+
 

@@ -2,7 +2,9 @@ import { describe, it, expect, afterEach } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { registerDocsIpc, isAllowedExt, MAX_BYTES, safeFileName } from '../src/main/docsIpc.js'
+import { registerDocsIpc, isAllowedExt, MAX_BYTES, safeFileName, BUNDLED_DOCS } from '../src/main/docsIpc.js'
+
+const REAL_RESOURCES = path.resolve(__dirname, '..', 'resources')
 
 /**
  * 文档资料库的写入 / 打开边界。
@@ -26,13 +28,15 @@ afterEach(() => {
   }
 })
 
-function setup({ userData = tmpDir(), openPath } = {}) {
+function setup({ userData = tmpDir(), openPath, edition = 'counselor', resourcesDir } = {}) {
   const handlers = {}
   const opened = []
   registerDocsIpc({
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
     assertTrusted: () => {},
     userDataDir: () => userData,
+    edition,
+    resourcesDir,
     openPath: openPath || (async (p) => { opened.push(p); return '' })
   })
   return { h: handlers, userData, opened, docsDir: path.join(userData, 'documents') }
@@ -200,5 +204,42 @@ describe('isAllowedExt', () => {
     expect(isAllowedExt('a.html.txt')).toBe(true)  // 打开时按 txt
     expect(isAllowedExt('a.txt.html')).toBe(false) // 打开时按 html
     expect(isAllowedExt('')).toBe(false)
+  })
+})
+
+describe('随包只读资料', () => {
+  it('只有班委角色能看到固定资产，列表不泄露可删除路径', async () => {
+    const counselor = setup({ resourcesDir: () => REAL_RESOURCES })
+    expect(await counselor.h['docs:readAll']({})).toEqual([])
+
+    const cadre = setup({ edition: 'cadre', resourcesDir: () => REAL_RESOURCES })
+    const list = await cadre.h['docs:readAll']({})
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({
+      id: 'cadre-life-guide',
+      title: '高性价比人生指南',
+      source: 'bundled',
+      readonly: true
+    })
+    expect(list[0].path).toBeUndefined()
+  })
+
+  it('只按固定 id 打开随包文件，未知 id 与辅导员角色都拒绝', async () => {
+    const file = path.join(REAL_RESOURCES, 'library', 'cadre', '高性价比人生指南.html')
+    const cadre = setup({ edition: 'cadre', resourcesDir: () => REAL_RESOURCES })
+
+    expect((await call(cadre.h, 'docs:openBundled', { id: 'cadre-life-guide' })).ok).toBe(true)
+    expect(cadre.opened).toEqual([file])
+    expect((await call(cadre.h, 'docs:openBundled', { id: '../license.json' })).ok).toBe(false)
+
+    const counselor = setup({ resourcesDir: () => REAL_RESOURCES })
+    const denied = await call(counselor.h, 'docs:openBundled', { id: 'cadre-life-guide' })
+    expect(denied.ok).toBe(false)
+    expect(counselor.opened).toEqual([])
+  })
+
+  it('固定资产的声明是只读的，且用户资料库仍不接受 HTML', () => {
+    expect(BUNDLED_DOCS.every(item => item.edition === 'cadre')).toBe(true)
+    expect(isAllowedExt('高性价比人生指南.html')).toBe(false)
   })
 })

@@ -42,23 +42,36 @@
         <el-icon><InfoFilled /></el-icon>
         <span>
           文件存在本机数据目录的 <code>documents</code> 里，<b>不随备份导出</b>；
-          只收办公文档、图片、纯文本与压缩包，其他类型会被拒绝。
+          只收办公文档、图片、纯文本与压缩包，其他类型会被拒绝。随程序安装的固定资产为只读，
+          不进入本机数据，也不参与备份或班内同步。
         </span>
       </div>
 
       <el-card shadow="hover">
         <div v-if="files.length" class="doc-list">
-          <div v-for="f in files" :key="f.name" class="doc-item">
+          <div
+            v-for="f in files"
+            :key="f.id || f.name"
+            class="doc-item"
+            :class="{ 'doc-item--bundled': f.readonly }"
+          >
             <div class="doc-item__icon">
               <el-icon :size="20" color="var(--accent)"><Document /></el-icon>
             </div>
             <div class="doc-item__info">
-              <div class="doc-item__name" :title="f.name">{{ f.name }}</div>
-              <div class="doc-item__meta">{{ sizeText(f.size) }} · {{ timeText(f.mtime) }}</div>
+              <div class="doc-item__name" :title="f.title || f.name">
+                <span class="doc-item__title">{{ f.title || f.name }}</span>
+                <span v-if="f.readonly" class="doc-item__badge">随程序安装</span>
+              </div>
+              <div v-if="f.description" class="doc-item__description">{{ f.description }}</div>
+              <div class="doc-item__meta">
+                <template v-if="f.readonly">只读 · </template>{{ sizeText(f.size) }}
+                <template v-if="!f.readonly"> · {{ timeText(f.mtime) }}</template>
+              </div>
             </div>
             <div class="doc-item__actions">
               <el-button link size="small" @click="openFile(f)">打开</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(f)">删除</el-button>
+              <el-button v-if="!f.readonly" link size="small" type="danger" @click="confirmDelete(f)">删除</el-button>
             </div>
           </div>
         </div>
@@ -94,7 +107,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import EmptyState from '../components/feedback/EmptyState.vue'
-import { isElectron, addDocFile, openDocFile, deleteDocFile, readAllDocs } from '../utils/ebridge'
+import { isElectron, addDocFile, openDocFile, deleteDocFile, readAllDocs, openBundledDoc } from '../utils/ebridge'
 import { readableIpcError } from '../utils/ipcError'
 import { relativeTime } from '../utils/dates'
 
@@ -146,7 +159,10 @@ async function load() {
     // 最近放进去的排前面：刚存的文件会在第二屏等着，等于没存
     files.value = (Array.isArray(list) ? list : [])
       .filter(f => f && typeof f.name === 'string')
-      .sort((a, b) => String(b.mtime || '').localeCompare(String(a.mtime || '')))
+      .sort((a, b) => {
+        if (!!a.readonly !== !!b.readonly) return a.readonly ? -1 : 1
+        return String(b.mtime || '').localeCompare(String(a.mtime || ''))
+      })
   } catch (err) {
     ElMessage.error('读取资料库失败：' + readableIpcError(err))
   } finally {
@@ -188,7 +204,8 @@ async function onPicked(e) {
 
 async function openFile(f) {
   try {
-    await openDocFile({ path: f.path })
+    if (f.source === 'bundled') await openBundledDoc({ id: f.id })
+    else await openDocFile({ path: f.path })
   } catch (err) {
     ElMessage.error('打开失败：' + readableIpcError(err))
   }
@@ -246,6 +263,13 @@ onMounted(load)
   padding: 10px 4px;
   border-bottom: 1px solid var(--line-2, #f0f0f0);
 }
+.doc-item--bundled {
+  margin-bottom: 6px;
+  padding: 12px;
+  border: 1px solid var(--accent-line, rgba(31,79,122,.18));
+  border-radius: var(--r-sm, 10px);
+  background: var(--accent-soft, rgba(31,79,122,.06));
+}
 .doc-item:last-child {
   border-bottom: none;
 }
@@ -257,11 +281,34 @@ onMounted(load)
   min-width: 0;
 }
 .doc-item__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
   color: var(--text-1);
+}
+.doc-item__title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.doc-item__badge {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--accent-line, rgba(31,79,122,.18));
+  border-radius: 999px;
+  color: var(--accent-ink);
+  background: var(--card);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.doc-item__description {
+  margin-top: 3px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.55;
 }
 .doc-item__meta {
   margin-top: 2px;

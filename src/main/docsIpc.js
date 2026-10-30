@@ -35,6 +35,7 @@
  */
 const path = require('path')
 const fs = require('fs')
+const crypto = require('crypto')
 const { shell } = require('electron')
 
 /** 只放行"打开它不会执行代码"的类型。注意这里**没有** html/htm/svg/js/exe/bat/cmd/
@@ -44,6 +45,25 @@ const ALLOWED_EXT = new Set([
   'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'wps', 'et', 'dps',
   'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff',
   'zip', 'rar', '7z'
+])
+
+/**
+ * 随安装包分发的只读资料。
+ *
+ * 这些文件不在 userData/documents 里，也不接受渲染层传路径：
+ * `readAll` 只回固定 id，`openBundled` 再按 id 解析到安装目录里的唯一文件。
+ * 因此用户资料库仍然禁止 HTML，而经过审核、随包发布的 HTML 可以被安全打开。
+ */
+const BUNDLED_DOCS = Object.freeze([
+  Object.freeze({
+    id: 'cadre-life-guide',
+    edition: 'cadre',
+    title: '高性价比人生指南',
+    file: '高性价比人生指南.html',
+    relativePath: path.join('library', 'cadre', '高性价比人生指南.html'),
+    sha256: '7fc4a71cc60d16a9e469fb32fb5a5fe07b7d1197cf9fe8ca45331833c9f09937',
+    description: '767 条按成本、收益与证据等级整理的生活、健康、财务、法律与成长建议'
+  })
 ])
 
 /** 单文件上限 64MB。资料库放的是政策文件与材料，不是模型权重。 */
@@ -90,10 +110,46 @@ function isAllowedExt(name) {
  * @param {(event: any) => void} deps.assertTrusted 来源校验（由 index.js 传入）
  * @param {() => string} deps.userDataDir 取 userData 目录（探针可指向临时目录）
  * @param {(p: string) => Promise<string>} [deps.openPath] 打开方式，默认 shell.openPath
+ * @param {'counselor'|'cadre'} [deps.edition] 当前运行角色
+ * @param {() => string} [deps.resourcesDir] 随包 resources 根目录
  */
-function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
+function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath, edition = 'counselor', resourcesDir }) {
   const open = openPath || ((p) => shell.openPath(p))
   const docsDir = () => path.join(userDataDir(), 'documents')
+  const bundledRoot = () => path.resolve(String((resourcesDir && resourcesDir()) || ''))
+
+  /** @param {{relativePath:string,sha256:string}} item */
+  const inspectBundledFile = (item) => {
+    const full = path.resolve(path.join(bundledRoot(), item.relativePath))
+    const stat = fs.statSync(full)
+    if (!stat.isFile()) throw new Error('不是文件')
+    const sha256 = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')
+    if (sha256 !== item.sha256) throw new Error('随包资料校验失败')
+    return { full, stat }
+  }
+
+  const bundledDocs = () => {
+    if (edition !== 'cadre' || !resourcesDir) return []
+    const root = bundledRoot()
+    if (!root) return []
+    return BUNDLED_DOCS.filter(item => item.edition === edition).flatMap((item) => {
+      try {
+        const { stat } = inspectBundledFile(item)
+        return [{
+          id: item.id,
+          name: item.file,
+          title: item.title,
+          description: item.description,
+          size: stat.size,
+          mtime: stat.mtime.toISOString(),
+          source: 'bundled',
+          readonly: true
+        }]
+      } catch (_) {
+        return []
+      }
+    })
+  }
 
   const resolveInDocs = (/** @type {string} */ p) => {
     const root = path.resolve(docsDir())
@@ -153,6 +209,27 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
     return { ok: true }
   })
 
+  ipcMain.handle('docs:openBundled', async (event, payload) => {
+    assertTrusted(event)
+    if (edition !== 'cadre' || !resourcesDir) throw new Error('当前产品没有随包资料')
+    const id = String((payload && payload.id) || '')
+    const item = BUNDLED_DOCS.find(doc => doc.id === id && doc.edition === edition)
+    if (!item) throw new Error('随包资料不存在')
+    /** @type {string} */
+    let target
+    try {
+      target = inspectBundledFile(item).full
+    } catch (error) {
+      throw new Error(
+        error && error.message === '随包资料校验失败' ? '随包资料校验失败' : '随包资料文件缺失',
+        { cause: error }
+      )
+    }
+    const err = await open(target)
+    if (err) throw new Error(String(err))
+    return { ok: true }
+  })
+
   // 列表里回传 `path` 是给界面点「打开 / 删除」用的 —— 不返回它，界面就只能拿
   // name 自己拼路径，而它不知道 userData 在哪，于是只能传个 undefined 过来，
   // 被 resolveInDocs 判成越界：**列表看得见、按钮点不动**，且失败原因还指向
@@ -161,21 +238,30 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
   ipcMain.handle('docs:readAll', async (event) => {
     assertTrusted(event)
     const dir = docsDir()
-    if (!fs.existsSync(dir)) return []
     const files = []
-    for (const name of fs.readdirSync(dir)) {
-      const full = path.join(dir, name)
-      const stat = fs.statSync(full)
-      if (stat.isFile()) {
-        files.push({ name, size: stat.size, mtime: stat.mtime.toISOString(), path: full })
+    if (fs.existsSync(dir)) {
+      for (const name of fs.readdirSync(dir)) {
+        const full = path.join(dir, name)
+        const stat = fs.statSync(full)
+        if (stat.isFile()) {
+          files.push({
+            name,
+            size: stat.size,
+            mtime: stat.mtime.toISOString(),
+            path: full,
+            source: 'user',
+            readonly: false
+          })
+        }
       }
     }
-    return files
+    return [...bundledDocs(), ...files]
   })
 }
 
 module.exports = {
   registerDocsIpc, isAllowedExt, extOf, ALLOWED_EXT, MAX_BYTES,
+  BUNDLED_DOCS,
   // 落盘文件名的净化：recordFilesIpc 也用它（原先那边自己写了一份正则）
   safeFileName
 }

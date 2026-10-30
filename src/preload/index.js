@@ -208,6 +208,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   docs: {
     addFile: (payload) => ipcRenderer.invoke('docs:addFile', payload),
     open: (payload) => ipcRenderer.invoke('docs:open', payload),
+    openBundled: (payload) => ipcRenderer.invoke('docs:openBundled', payload),
     deleteFile: (payload) => ipcRenderer.invoke('docs:delete', payload),
     readAll: () => ipcRenderer.invoke('docs:readAll')
   },

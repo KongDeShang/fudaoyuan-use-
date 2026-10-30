@@ -341,6 +341,13 @@ export async function openDocFile(payload) {
   return await window.electronAPI.docs.open(payload)
 }
 
+/** 打开随安装包分发的只读资料；渲染层只传固定 id，不传路径。 */
+/** @param {any} payload */
+export async function openBundledDoc(payload) {
+  if (!window.electronAPI?.docs?.openBundled) return { ok: false, error: '当前产品没有随包资料' }
+  return await window.electronAPI.docs.openBundled(payload)
+}
+
 /**
  * 删除资料库文件
  */

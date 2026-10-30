@@ -465,7 +465,13 @@ function registerIpc() {
   registerDocsIpc({
     ipcMain,
     assertTrusted,
-    userDataDir: () => app.getPath('userData')
+    userDataDir: () => app.getPath('userData'),
+    edition: PRODUCT_CONFIG.edition,
+    resourcesDir: () => (
+      app.isPackaged
+        ? process.resourcesPath
+        : path.join(__dirname, '../../resources')
+    )
   })
 
   // 记录材料（v1）：按业务记录分目录；删除只移入 attachments-trash。
