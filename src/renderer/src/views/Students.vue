@@ -98,10 +98,6 @@
             <span class="class-view-title">{{ activeClass || (singleClass ? (workspaceClass || '本班学生') : '全部学生') }}</span>
             <span class="class-view-sub">{{ filteredStudents.length }} 人 · {{ activeCount }} 人在读</span>
           </div>
-          <el-radio-group v-model="viewMode" size="small" aria-label="学生视图">
-            <el-radio-button value="list">名单</el-radio-button>
-            <el-radio-button value="cards">档案卡片</el-radio-button>
-          </el-radio-group>
         </div>
 
         <FilterBar
@@ -153,7 +149,7 @@
         </FilterBar>
 
         <template v-if="filteredStudents.length">
-          <div v-if="viewMode === 'list'" class="student-list-view">
+          <div class="student-list-view">
             <el-table
               :data="pagedStudents"
               row-key="id"
@@ -238,43 +234,6 @@
             </div>
           </div>
 
-          <div v-else class="card-grid">
-            <StudentIdentityCard
-              v-for="student in visibleStudents"
-              :key="student.id"
-              class="student-card"
-              :identity="studentIdentity(student)"
-              :status-text="cardStatusText(student)"
-              :status-tone="cardStatusTone(student)"
-              @open="onStudentCardOpen"
-            >
-              <template #detail>
-                {{ recentText(student) }}
-              </template>
-              <template #actions>
-                <el-checkbox
-                  v-if="compareMode"
-                  :model-value="compareSel.includes(student.id)"
-                  :aria-label="`对比勾选 ${student.name}`"
-                  @click.stop
-                  @change="toggleComparePick(student.id)"
-                />
-                <RowMore
-                  v-else
-                  label="更多学生操作"
-                  @command="(cmd) => onStudentMore(cmd, student)"
-                >
-                  <el-dropdown-item command="edit">编辑学生</el-dropdown-item>
-                  <el-dropdown-item command="delete">删除学生</el-dropdown-item>
-                </RowMore>
-              </template>
-            </StudentIdentityCard>
-            <div
-              v-if="hasMore"
-              ref="loadMoreEl"
-              class="card-grid__sentinel"
-            ></div>
-          </div>
         </template>
 
         <div v-else class="student-list-empty">
@@ -373,7 +332,6 @@ import { isPsychCrisis } from '../utils/psych'
 import { customFieldsOf } from '../utils/studentCustomFields'
 import { buildFirstMatchIndex, buildFlagIndex } from '../utils/studentIndex'
 import { focusLevelLabel } from '../utils/focusLevel'
-import { useIncrementalList } from '../utils/useIncrementalList'
 import { GENDER, POLITICS, GRADES, ETHNICITIES } from '../utils/constants/dict'
 import { ENROLL_STATUS, HUKOU_TYPES } from '../utils/constants/status'
 import SearchBox from '../components/input/SearchBox.vue'
@@ -382,7 +340,6 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
-import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import FilterBar from '../components/common/FilterBar.vue'
@@ -414,29 +371,11 @@ const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
 const filterTag = ref('')
-const STUDENT_VIEW_KEY = 'edu-workbench.students.view'
-const viewMode = ref(readStudentViewMode())
 const LIST_PAGE_SIZE = 50
 const listPage = ref(1)
 const filterOpen = ref(false)
 // 单班能力：班委端隐藏班级导航与「班级数」，列表天然就是当前班（R8）
 const { className: workspaceClass, setClassName: setWorkspaceClass, singleClass, canPickClass, showClassSummary } = useWorkspaceContext()
-
-function readStudentViewMode () {
-  try {
-    return localStorage.getItem(STUDENT_VIEW_KEY) === 'cards' ? 'cards' : 'list'
-  } catch {
-    return 'list'
-  }
-}
-
-watch(viewMode, (value) => {
-  try {
-    localStorage.setItem(STUDENT_VIEW_KEY, value)
-  } catch {
-    // 隐私模式或存储受限时保持本次会话内切换即可。
-  }
-})
 
 // 导入对话框（通用组件，批次 2）：学生这一份不再单独写解析/预演/撤销那一套 ——
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
@@ -1006,40 +945,9 @@ function clearStudentFilters () {
   filterTag.value = ''
 }
 
-function studentIdentity (student) {
-  return {
-    id: student.id,
-    name: student.name,
-    gender: student.gender,
-    photo: getStudentPhoto(student),
-    className: classKeyOf(student),
-    studentNo: student.studentNo || ''
-  }
-}
-
-function cardStatusText (student) {
-  if (isCrisis(student)) return '心理危机'
-  const level = getFocusLevel(student)
-  if (level) return focusLevelLabel(level)
-  return student.status || ''
-}
-
-function cardStatusTone (student) {
-  if (isCrisis(student)) return 'danger'
-  if (getFocusLevel(student)) return 'warning'
-  return statusVariant(student.status)
-}
-
 function recentText (student) {
   const d = recentDynamics(student)[0]
   return d ? `${d.date} · ${d.sectionLabel} · ${d.title}` : '暂无近期动态'
-}
-
-function onStudentCardOpen (identity) {
-  const student = store.students.find(s => s.id === identity?.id || s.name === identity?.name)
-  if (!student) return
-  if (compareMode.value) toggleComparePick(student.id)
-  else openProfile(student)
 }
 
 function onStudentRowClick (row) {
@@ -1047,42 +955,14 @@ function onStudentRowClick (row) {
   else openProfile(row)
 }
 
-// ===== 虚拟滚动 / 分页（模块 F）=====
-// 只渲染前 CARD_PAGE_SIZE 张，底部哨兵进入视口就追加一页；筛选/班级/搜索变化时
-// 回到第一页。渲染窗口与哨兵生命周期统一由 useIncrementalList 管理（见该文件说明），
-// 本页只保留两条 watch：筛选条件变化复位、结果集大小变化只重连不动页码。
-const CARD_PAGE_SIZE = 60
-const {
-  visible: visibleStudents,
-  hasMore,
-  sentinel: loadMoreEl,
-  reset: resetPaging,
-  ensureObserve
-} = useIncrementalList(filteredStudents, { pageSize: CARD_PAGE_SIZE })
-
-/**
- * 分页复位与哨兵重连（审计 U5）。
- *
- * ⚠️ 原先写的是 `watch(filteredStudents, () => { resetPaging(); ensureObserve() })`：
- * `filteredStudents` 在**有筛选生效时**每次重算都是一个新数组，于是编辑/删除**任一**
- * 学生都会把它触发一遍 —— 用户翻到第 3 页、顺手改个备注，就被打回第一页。
- * 而没有筛选时它返回的是 `store.students` 同一个引用（watcher 不触发），
- * 所以这个毛病"有时出现有时不出现"，极难复现。
- *
- * 拆成两条，各管各的：
- *   · **筛选条件变了** → 回到第一页（这是"换了一批数据，从头看"的语义），并重连哨兵；
- *   · **结果集大小变了**（导入/删除/筛选命中数变化）→ 只重连哨兵，**不动页码** ——
- *     用户可能正翻到第 3 页，删掉一个人不该把他弹回顶部。
- */
+// ===== 分页 =====
+// B-9：档案卡片视图已移除，只保留名单分页；筛选条件变化回到第一页。
 watch([filterClass, filterStatus, filterFocus, filterTag, searchQuery], () => {
-  resetPaging()
   listPage.value = 1
-  ensureObserve()
 })
 watch(() => filteredStudents.value.length, (length) => {
   const pages = Math.max(1, Math.ceil(length / LIST_PAGE_SIZE))
   if (listPage.value > pages) listPage.value = pages
-  ensureObserve()
 })
 
 onMounted(() => {
@@ -1192,9 +1072,11 @@ async function onExport (cmd) {
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 /* 统计条 */
 .stat-bar {
-  display: flex;
-  gap: 28px;
-  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -1204,13 +1086,17 @@ async function onExport (cmd) {
 .stat-item {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  padding: 14px 18px;
+  border-left: 1px solid var(--line-2);
 }
+.stat-item:first-child { border-left: 0; }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 650;
   color: var(--text-1);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
@@ -1338,8 +1224,8 @@ async function onExport (cmd) {
 /* 班级卡片视图的栅格与卡片样式于 2026-10-06 删除 —— 换成共享的 ClassGrid +
    ClassCard（components/class/），本页此前那一份与另外三个页面逐字相同。 */
 
-.class-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.class-view-title { font-size: 20px; font-weight: 650; color: var(--text-1); }
+.class-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 2px 2px 0; }
+.class-view-title { font-size: 18px; font-weight: 650; color: var(--text-1); }
 .class-view-sub { display: block; margin-top: 3px; font-size: 12.5px; color: var(--text-3); }
 
 /* 名单视图：300 人规模下的默认主视图 */
@@ -1390,19 +1276,6 @@ async function onExport (cmd) {
 }
 .student-list-empty { padding: 32px 0; }
 
-/* 档案卡片：身份卡只负责“这是谁”，记录与管理动作不再铺满卡面 */
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(248px, 280px));
-  gap: 12px;
-  justify-content: start;
-}
-.student-card { width: 100%; }
-.card-grid__sentinel {
-  grid-column: 1 / -1;
-  height: 1px;
-}
-
 .student-bulk-bar {
   position: sticky;
   bottom: 12px;
@@ -1425,9 +1298,10 @@ async function onExport (cmd) {
 
 @media (max-width: 768px) {
   .stat-bar {
-    flex-wrap: wrap;
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
   }
+  .stat-item { padding: 12px 14px; }
 
   .student-bulk-bar {
     width: 100%;
@@ -1446,9 +1320,6 @@ async function onExport (cmd) {
   .class-view-bar {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
 }
 </style>

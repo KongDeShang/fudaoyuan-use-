@@ -91,8 +91,11 @@ describe('large workspace fixture', () => {
       new URL('../src/renderer/src/views/Logs.vue', import.meta.url),
       'utf8'
     )
-    expect(students).toContain('const CARD_PAGE_SIZE = 60')
-    expect(students).toContain('useIncrementalList(filteredStudents')
+    // B-9：学生页只剩名单分页，长列表仍按 50 人分页而不是一次挂满。
+    expect(students).toContain('const LIST_PAGE_SIZE = 50')
+    expect(students).toContain(':page-size="LIST_PAGE_SIZE"')
+    expect(students).not.toContain('CARD_PAGE_SIZE')
+    expect(students).not.toContain('useIncrementalList')
     expect(incremental).toContain('IntersectionObserver')
     expect(logs).toContain('<VirtualList')
   })
