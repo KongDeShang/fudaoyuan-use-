@@ -64,31 +64,6 @@
         </div>
         <el-switch v-model="agentFirst" aria-label="复杂问题先让本地模型多想一遍" />
       </div>
-      <!-- 跑在最低档时的升级提示。这里说清当前状态和可选动作，
-           不再用"功能够不够"这类判断替用户下结论。注意别写成"内置"：模型两档
-           都不随包（见 electron-builder.yml 文件头），用户看到"内置"会以为装完就有。 -->
-      <div v-if="currentIsLowest" class="tier-advice">
-        <el-icon class="tier-advice__icon"><InfoFilled /></el-icon>
-        <span class="tier-advice__text">
-          <template v-if="upgradeTarget">
-            当前使用的是本机最低档模型；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可提升长文本回答的稳定性。
-          </template>
-          <template v-else-if="upgradeBlockedText">
-            当前使用的是本机最低档模型。{{ upgradeBlockedText }}。
-          </template>
-          <template v-else>
-            当前使用的是本机最低档模型。
-          </template>
-        </span>
-        <el-button
-          v-if="upgradeTarget"
-          class="tier-advice__btn"
-          size="small"
-          type="primary"
-          :disabled="downloading"
-          @click="startDownload(upgradeTarget)"
-        >下载 {{ upgradeTarget.name }}</el-button>
-      </div>
       <!-- 本机硬件概览 + 推荐档位（2.4）：硬件检测结果与「检测我的电脑」同一份采集 -->
       <div v-if="hwScan" class="hw-card">
         <div class="hw-card__head">
@@ -519,15 +494,6 @@ const memoryGB = ref(0)
 /** 内存数字的展示口径：四舍五入到整数（16GB 机器系统实际报 15.6，显示 16 才不会让人困惑） */
 const memoryGBText = computed(() => (memoryGB.value ? `${Math.round(memoryGB.value)}GB` : '未知'))
 
-/**
- * 是否正跑在**最低档**上 —— 即档位表里的第一档。
- * 刻意用"列表第一项"而不是写死某个 id：档位改名/增删后这里自动跟着走，
- * 与 ModelRegistry「不写死 id」的口径一致（自动选档的兜底也是这么写的）。
- */
-const currentIsLowest = computed(() =>
-  !!currentTier.value && tiers.value.length > 1 && currentTier.value.id === tiers.value[0].id
-)
-
 // ---------- 硬件检测与推荐档位（2.4） ----------
 /** 硬件扫描结果 { hw, recommendation }；浏览器预览读不到 → null */
 const hwScan = ref(null)
@@ -559,32 +525,6 @@ async function applyRecommendation() {
   if (t.installed) await switchTo(t.id)
   else await startDownload(t)
 }
-
-/** 更高档位里，值得推荐用户去下的那一档：能下、还没装、且本机内存够。 */
-const upgradeTarget = computed(() => {
-  if (!currentTier.value) return null
-  const idx = tiers.value.findIndex(t => t.id === currentTier.value.id)
-  return tiers.value
-    .slice(idx + 1)
-    .find(t => t.available && !t.installed && t.memoryOk !== false) || null
-})
-
-/**
- * 更高的档位**全都**因内存不足而不可用时，把原因说出来 —— 否则提示语只说了
- * "最低档功能可用"，用户会以为是我们没提供更大的档，而不是他这台机器跑不动。
- * 还有任何一档能下就不说这句（那种情况由 upgradeTarget 给出去处）。
- */
-const upgradeBlockedText = computed(() => {
-  if (!currentTier.value) return ''
-  const idx = tiers.value.findIndex(t => t.id === currentTier.value.id)
-  const higher = tiers.value.slice(idx + 1)
-  if (!higher.length || upgradeTarget.value) return ''
-  const blocked = higher.filter(t => t.memoryOk === false)
-  if (!blocked.length) return ''
-  const need = Math.min(...blocked.map(t => t.minMemoryGB || 0))
-  return `更大的档位需要 ${need}GB 以上内存，本机约 ${memoryGBText.value}，不足以运行`
-})
-
 
 /** 是否跑在 Electron 里（有 preload 桥）。浏览器预览下这里是 false —— 用来把
  *  空档位清单的两种成因分开说：没桥 vs 桥在但引擎没给数据。 */
@@ -1143,16 +1083,6 @@ onBeforeUnmount(() => {
 .tm--nomem { background: var(--warn-soft); color: var(--warn-ink); cursor: help; }
 /* 灰掉的下载按钮外面这层只是 tooltip 的锚点（disabled 的按钮不派发鼠标事件） */
 .tier-dl-blocked { display: inline-flex; }
-/* 升级提示条：跨整行的说明，与档位卡片区分开（否则会被当成又一张档位卡） */
-.tier-advice {
-  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
-  margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-sm); border: 1px solid var(--accent-line);
-  background: var(--accent-soft); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.6;
-}
-.tier-advice__icon { color: var(--accent-active); flex: none; }
-.tier-advice__text { flex: 1; min-width: 12em; }
-.tier-advice__btn { flex: none; }
 .tier-dl { display: flex; flex-direction: column; gap: var(--sp-1); }
 .tier-dl__row { display: flex; align-items: center; gap: var(--sp-2); }
 .tier-dl__pct { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
