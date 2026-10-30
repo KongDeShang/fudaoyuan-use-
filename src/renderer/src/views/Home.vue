@@ -42,7 +42,10 @@
             <el-icon><Upload /></el-icon>
             {{ singleClass ? '导入本班学生名单' : '导入学生名单' }}
           </el-button>
-          <el-button :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
+          <div class="home-onboarding__demo">
+            <el-button :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
+            <span v-if="singleClass" class="home-onboarding__demo-hint">仅本机体验，不参与班内同步</span>
+          </div>
           <button v-if="!singleClass" class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile', section: 'sec-profile' } })">
             先设置学校与班级
           </button>
@@ -651,6 +654,8 @@ onMounted(() => {
   gap: 10px;
   margin-top: 26px;
 }
+.home-onboarding__demo { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.home-onboarding__demo-hint { color: var(--text-mute); font-size: var(--fs-2xs); line-height: 1.4; }
 .home-text-action {
   padding: 4px 2px;
   border: 0;
