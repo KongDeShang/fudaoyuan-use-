@@ -119,9 +119,6 @@
 
     <el-collapse class="update-details">
       <el-collapse-item title="更新详情" name="details">
-        <SettingsRow label="最近检查" :value="updateCheckedAtText" />
-        <SettingsRow label="更新源" :value="updateSourceText" />
-        <SettingsRow label="安装方式" value="下载完成后由你确认，不会自动重启" />
         <div v-if="updateS.history?.length" class="update-history">
           <div class="update-history__title">最近记录</div>
           <div v-for="(item, index) in updateS.history" :key="`${item.at}-${index}`" class="update-history__row">
@@ -129,6 +126,7 @@
             <time>{{ relativeTime(item.at) }}</time>
           </div>
         </div>
+        <p v-else class="update-history__empty">暂无更新记录</p>
       </el-collapse-item>
     </el-collapse>
   </el-card>
@@ -284,18 +282,6 @@ const updateDescription = computed(() => {
   return `当前 v${version} · ${strategy}`
 })
 
-const updateCheckedAtText = computed(() =>
-  updateS.value.checkedAt ? relativeTime(updateS.value.checkedAt) : '尚未检查'
-)
-
-const updateSourceText = computed(() => {
-  const source = updateS.value.source || {}
-  if (!source.ok) return source.detail || '当前安装包没有可用更新源'
-  if (source.origin === 'builtin') return '安装包内置更新源'
-  if (source.url) return source.url
-  return source.file || '安装包内置更新源'
-})
-
 function onSettingsAction(event) {
   if (event?.detail?.name === 'open-feedback') feedbackOpen.value = true
 }
@@ -364,6 +350,7 @@ onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAc
 .update-details :deep(.el-collapse-item__content) { padding-bottom: 10px; }
 .update-history { padding-top: 8px; border-top: 1px solid var(--line-2); }
 .update-history__title { margin-bottom: 6px; color: var(--text-3); font-size: var(--fs-2xs); }
+.update-history__empty { margin: 0; padding-top: 8px; border-top: 1px solid var(--line-2); color: var(--text-3); font-size: var(--fs-2xs); }
 .update-history__row {
   display: flex;
   justify-content: space-between;
