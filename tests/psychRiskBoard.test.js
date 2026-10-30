@@ -16,9 +16,8 @@ describe('心理摸排默认风险分层视图', () => {
 
   it('三列按高危/观察/一般分组，并复用学生身份卡', () => {
     expect(psych).toContain('const riskColumns = computed')
-    expect(psych).toContain("label: '高危'")
-    expect(psych).toContain("label: '观察'")
-    expect(psych).toContain("label: '一般'")
+    expect(psych).toContain('function buildStatusColumns')
+    expect(psych).toContain("labels = ['高危', '观察', '一般']")
     expect(psych).toContain('class="psych-risk-board"')
     expect(psych).toContain('<StudentIdentityCard')
   })

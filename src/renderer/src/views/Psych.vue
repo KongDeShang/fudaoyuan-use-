@@ -37,23 +37,70 @@
 
     <!-- Q-8：班委端只保留本班平铺（按学号），不提供视图切换与班级层级 -->
     <div v-if="singleClass" class="psych-flat">
-      <StudentIdentityCard
-        v-for="item in flatList"
-        :key="item.record.id"
-        variant="compact"
-        :identity="{
-          name: item.record.studentName,
-          className: store.classOf(item.record.studentName),
-          studentNo: item.student?.studentNo,
-          gender: store.genderOf(item.record.studentName)
-        }"
-        :status-text="psychLevelLabel(item.record)"
-        :status-tone="psychLevelVariant(item.record)"
-        @open="openTimeline(item.record)"
-      >
-        <template #detail>{{ item.record.date }} · {{ item.record.mood || '晴' }}<template v-if="item.record.assessment"> · {{ item.record.assessment }}</template></template>
-      </StudentIdentityCard>
-      <EmptyState v-if="!flatList.length" icon="Cherry" title="尚无摸排记录" description="新增一条心理摸排记录后会显示在这里" />
+      <div v-if="flatPeriods.length" class="psych-flat__periods" aria-label="摸排时间节点">
+        <button
+          type="button"
+          class="psych-flat__period"
+          :class="{ 'is-active': !flatSelectedPeriod }"
+          @click="flatSelectedPeriod = ''"
+        >全部</button>
+        <button
+          v-for="period in flatPeriods"
+          :key="period.key"
+          type="button"
+          class="psych-flat__period"
+          :class="{ 'is-active': flatSelectedPeriod === period.key }"
+          @click="flatSelectedPeriod = period.key"
+        >{{ period.label }} <b>{{ period.count }}</b></button>
+      </div>
+
+      <div v-if="flatSelectedPeriod" class="psych-risk-board">
+        <section v-for="column in flatStatusColumns" :key="column.key" class="psych-risk-col">
+          <header class="psych-risk-col__head">
+            <span>{{ column.label }}</span>
+            <b>{{ column.records.length }}</b>
+          </header>
+          <div class="psych-risk-col__list">
+            <StudentIdentityCard
+              v-for="record in column.records"
+              :key="record.id"
+              variant="compact"
+              :identity="{
+                name: record.studentName,
+                className: store.classOf(record.studentName),
+                studentNo: store.studentByName(record.studentName)?.studentNo,
+                gender: store.genderOf(record.studentName)
+              }"
+              :status-text="psychLevelLabel(record)"
+              :status-tone="psychLevelVariant(record)"
+              @open="openTimeline(record)"
+            >
+              <template #detail>{{ record.date }} · {{ record.mood || '晴' }}<template v-if="record.assessment"> · {{ record.assessment }}</template></template>
+            </StudentIdentityCard>
+            <p v-if="!column.records.length" class="psych-risk-col__empty">暂无</p>
+          </div>
+        </section>
+      </div>
+
+      <template v-else>
+        <StudentIdentityCard
+          v-for="item in flatList"
+          :key="item.record.id"
+          variant="compact"
+          :identity="{
+            name: item.record.studentName,
+            className: store.classOf(item.record.studentName),
+            studentNo: item.student?.studentNo,
+            gender: store.genderOf(item.record.studentName)
+          }"
+          :status-text="psychLevelLabel(item.record)"
+          :status-tone="psychLevelVariant(item.record)"
+          @open="openTimeline(item.record)"
+        >
+          <template #detail>{{ item.record.date }} · {{ item.record.mood || '晴' }}<template v-if="item.record.assessment"> · {{ item.record.assessment }}</template></template>
+        </StudentIdentityCard>
+        <EmptyState v-if="!flatList.length" icon="Cherry" title="尚无摸排记录" description="新增一条心理摸排记录后会显示在这里" />
+      </template>
     </div>
 
     <div v-else-if="ui.viewMode === 'risk'" class="psych-risk-board">
@@ -485,17 +532,30 @@ const flatList = computed(() => {
     .sort((a, b) => String(a.student?.studentNo || 'zzzz').localeCompare(String(b.student?.studentNo || 'zzzz'), 'zh-Hans-CN', { numeric: true }))
 })
 
-const riskColumns = computed(() => {
-  const latest = new Map()
+const flatSelectedPeriod = ref('')
+const flatPeriods = computed(() => {
+  const map = new Map()
   for (const record of scopedRecords.value) {
+    const key = periodOf(record.date, granularity.value)
+    if (!key) continue
+    const prev = map.get(key) || { key, label: periodLabel(key, granularity.value), count: 0 }
+    prev.count += 1
+    map.set(key, prev)
+  }
+  return [...map.values()].sort((a, b) => String(b.key).localeCompare(String(a.key)))
+})
+
+function buildStatusColumns(records, labels = ['高危', '观察', '一般']) {
+  const latest = new Map()
+  for (const record of records) {
     const key = record.studentId || record.studentName
     const prev = latest.get(key)
     if (!prev || String(record.date || '') > String(prev.date || '')) latest.set(key, record)
   }
   const columns = [
-    { key: 'high', label: '高危', records: [] },
-    { key: 'watch', label: '观察', records: [] },
-    { key: 'normal', label: '一般', records: [] }
+    { key: 'high', label: labels[0], records: [] },
+    { key: 'watch', label: labels[1], records: [] },
+    { key: 'normal', label: labels[2], records: [] }
   ]
   for (const record of latest.values()) {
     if (isPsychCrisis(record)) columns[0].records.push(record)
@@ -506,6 +566,14 @@ const riskColumns = computed(() => {
     col.records.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
   }
   return columns
+}
+
+const riskColumns = computed(() => buildStatusColumns(scopedRecords.value))
+const flatStatusColumns = computed(() => {
+  const records = flatSelectedPeriod.value
+    ? scopedRecords.value.filter(r => periodOf(r.date, granularity.value) === flatSelectedPeriod.value)
+    : scopedRecords.value
+  return buildStatusColumns(records, ['高危', '关注', '正常'])
 })
 
 // 一级卡片
@@ -620,6 +688,29 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 </script>
 
 <style scoped>
+.psych-flat__periods {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 14px;
+  padding-bottom: 2px;
+}
+.psych-flat__period {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.psych-flat__period b { margin-left: 4px; color: var(--text-3); font-weight: 600; }
+.psych-flat__period.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
 .psych-view { max-width: 1200px; margin: 0 auto; }
 
 .psych-risk-board {
