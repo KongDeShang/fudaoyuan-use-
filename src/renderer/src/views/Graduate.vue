@@ -26,9 +26,8 @@
     </ListToolbar>
 
     <!-- 统计：与下面的记录列表同一份数据（都读 filteredRecords）——筛到某个班 /
-         某个状态，这几个数就是**这批人**的；生效中的条件由 StatScopeTag 写在脸上 -->
+         某个状态，这几个数就是**这批人**的。 -->
     <div class="grad-stats">
-      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="grad-stat">
         <span class="grad-stat__value">{{ totalCount }}</span>
         <span class="grad-stat__label">总人数</span>
@@ -80,7 +79,6 @@ import { employmentStats } from '../utils/graduateStats'
 import { GRADUATE_STATUS } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
-import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
@@ -121,16 +119,6 @@ const filteredRecords = computed(() => {
 if (filterClass.value) list = list.filter(g => store.classOf(g.studentName) === filterClass.value)
   return list.sort((a, b) => String(a.studentName).localeCompare(String(b.studentName)))
 })
-
-// 生效中的筛选项（给 StatScopeTag）：说明上面那几个数是按什么算的，点 ✕ 一次清空
-const scopeFilters = computed(() => [
-  { label: '班级', value: filterClass.value },
-  { label: '就业状态', value: filterStatus.value }
-])
-function clearFilters() {
-  filterClass.value = ''
-  filterStatus.value = ''
-}
 
 // 顶部这四个数与 AI 的「落实情况」共用一处口径（utils/graduateStats.js）。
 // 以前这四个 computed 各自 filter 一遍，AI 那边又照抄了同一段公式。

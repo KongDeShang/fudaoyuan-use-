@@ -28,9 +28,8 @@
     </ListToolbar>
 
     <!-- 统计：与下面的名单同一份数据（都读 filteredRecords）——筛到某个班 / 某个级别，
-         这三个数就是那批人的；生效中的条件由 StatScopeTag 写在脸上 -->
+         这三个数就是那批人的。 -->
     <div class="focus-stats">
-      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="focus-stat focus-stat--l1">
         <span class="focus-stat__value">{{ l1Count }}</span>
         <span class="focus-stat__label">一级关注</span>
@@ -97,7 +96,6 @@ import { FOCUS_CATEGORIES } from '../utils/constants/dict'
 import { today } from '../utils/dates'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
-import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
@@ -163,20 +161,10 @@ const filteredRecords = computed(() => {
   })
 })
 
-// 生效中的筛选项（给 StatScopeTag）：说明上面那三个数是按什么算的，点 ✕ 一次清空
-const scopeFilters = computed(() => [
-  { label: '班级', value: ui.filterClass },
-  { label: '关注级别', value: ui.filterLevel }
-])
-function clearFilters() {
-  ui.filterClass = ''
-  ui.filterLevel = ''
-}
-
 // 顶部三个数：与下面的名单同一份记录（原先读的是未经筛选的 store.focus，
 // 筛到某个班，名单只剩几个人，上面三级关注的人数和全年级一样 —— 审查 C6）。
 // 注意筛到「一级关注」时二、三级会显示 0，那是**对的**：这份名单里确实没有
-// 二、三级——StatScopeTag 把"已按筛选统计"写在数字旁边，免得被当成全年级的分布
+// 二、三级。
 const l1Count = computed(() => filteredRecords.value.filter(f => f.level === 'L1').length)
 const l2Count = computed(() => filteredRecords.value.filter(f => f.level === 'L2').length)
 const l3Count = computed(() => filteredRecords.value.filter(f => f.level === 'L3').length)

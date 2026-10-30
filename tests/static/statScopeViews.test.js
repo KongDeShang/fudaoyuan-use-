@@ -56,6 +56,9 @@ const PAGES = {
   }
 }
 
+// B-15：重点学生 / 毕业生就业已去掉「已按筛选统计」标签；统计同源的守护仍保留在 PAGES。
+const TAGGED_PAGES = ['Talks.vue', 'Warnhelp.vue']
+
 describe('C6 四个页面的顶部统计取自与列表同一份数据', () => {
   for (const [file, { strip, list }] of Object.entries(PAGES)) {
     it(`${file}：统计与列表同源`, () => {
@@ -116,9 +119,9 @@ describe('C6 四个页面的顶部统计取自与列表同一份数据', () => {
   })
 })
 
-describe('C6 「已按筛选统计」那枚标记（一份实现，四个页面共用）', () => {
-  it('四个页面都引同一个 StatScopeTag，且没人另抄一份文案', () => {
-    for (const file of Object.keys(PAGES)) {
+describe('C6 「已按筛选统计」那枚标记（一份实现，保留页面共用）', () => {
+  it('保留页面都引同一个 StatScopeTag，且没人另抄一份文案', () => {
+    for (const file of TAGGED_PAGES) {
       const src = viewSource(file)
       expect(src, file).toMatch(/import StatScopeTag from '\.\.\/components\/data-display\/StatScopeTag\.vue'/)
       expect(src, `${file} 没把 tag 画上`).toMatch(/<StatScopeTag :filters="scopeFilters" @clear="clearFilters" \/>/)
@@ -150,7 +153,8 @@ describe('C6 「已按筛选统计」那枚标记（一份实现，四个页面�
     return src.match(/function clearFilters\s*\(\)\s*\{([\s\S]*?)\n\}/)?.[1] || ''
   }
 
-  for (const [file, { scope }] of Object.entries(PAGES)) {
+  for (const file of TAGGED_PAGES) {
+    const { scope } = PAGES[file]
     it(`${file}：tag 上列出的每个条件，✕ 都能清掉`, () => {
       const src = viewSource(file)
       const refs = taggedRefs(src)
@@ -167,9 +171,9 @@ describe('C6 「已按筛选统计」那枚标记（一份实现，四个页面�
     })
   }
 
-  it('没有别的页面在照抄这套（只有这四个页面画了 tag）', () => {
+  it('没有别的页面在照抄这套（只有保留的两个页面画了 tag）', () => {
     const files = readdirSync(VIEW_DIR).filter(f => f.endsWith('.vue'))
     const withTag = files.filter(f => viewSource(f).includes('<StatScopeTag'))
-    expect(withTag.sort()).toEqual(Object.keys(PAGES).sort())
+    expect(withTag.sort()).toEqual([...TAGGED_PAGES].sort())
   })
 })
