@@ -1,7 +1,7 @@
 # 活跃计划执行索引
 
 - 更新日期：2026-10-30
-- 当前版本基线：5.1.0 / `master` `6ee590ee`
+- 当前版本基线：5.2.0 候选版 / `master`
 - 当前唯一执行队列：`2026Q4-deep-assessment-and-remediation-plan.md`
 
 ## 1. 当前执行
