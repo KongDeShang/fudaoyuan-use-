@@ -153,6 +153,8 @@
 
 > 登记模板：现状证据（文件:行）→ 改法 → 验收 → 风险。用户每提一个改动新增 `B-n`，开工后更新执行记录。
 
+进度（2026-10-30）：B-1 / B-2 / B-3 已完成；B-4 / B-5 待开工。
+
 ### B-1 AI 助手空态「不装模型也能用」重设计
 
 现状证据：`components/ai/AiChatWelcome.vue:31-36` 的 `.chat-welcome__notice` 是 warn 色药丸，长句 + 行内链接挤在一起。
@@ -288,3 +290,5 @@
 | 2026-10-30 | 批次 1（部分） | A-2/A-5/A-6 完成：移除退出班级与常驻条、创建页/恢复出厂文案改为“换班只能恢复出厂”、称呼示例按端区分；补 `cadrePermanentBinding` 静态守卫。顺带修 `syncAcceptanceCopy` 跟随落地页 FAQ 精简。verify 6382 通过；A-1 待安装包批次 |
 | 2026-10-30 | 批次 2a | A-3a 完成：工作区新增 `nodeRole`（main/secondary/空），`isMonitor` 降为兼容派生；创建页与设置页改为“主节点/副节点/不填”单选；旧工作区一次性迁移；补 `cadreWorkspace` 节点角色/迁移测试。verify 6384 通过 |
 | 2026-10-30 | 批次 3 | A-4 完成：`workspaceDeviceName` 统一“姓名 · 职务”设备名；设置页补只读班级；工作区 profile/nodeRole 变化 500ms 防抖后刷新同步身份。补设备名测试。verify 6385 通过 |
+| 2026-10-30 | 批次 4（B-1） | AI 空态「不装模型也能用」改为紧凑卡片：图标 + 标题 + 两行说明 + 下载本地模型按钮；同步更新 chatAuthority 守卫。verify 6385 通过 |
+| 2026-10-30 | 批次 4（B-2/B-3） | “生成演示数据”并入空态操作行（班委走单班 40 人）；演示管理卡只在有演示数据时显示；首页整条同步横幅删除，顶栏 `CadreSyncChip` 改为三态小图标 + 数字角标。同步更新 homePolish/homeDemoCard/cadreCollabCopy/semanticColorGuard。verify 6385 通过 |
