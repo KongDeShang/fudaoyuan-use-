@@ -197,16 +197,20 @@
     FileClose $0
 
     ; A-1：按角色创建快捷方式；先清理两种旧入口，避免升级后同时残留。
-    Delete "$DESKTOP\班干部工作平台.lnk"
-    Delete "$DESKTOP\辅导员工作平台.lnk"
-    Delete "$SMPROGRAMS\班干部工作平台.lnk"
-    Delete "$SMPROGRAMS\辅导员工作平台.lnk"
-    ${If} $eduEditionRole == "cadre"
-      CreateShortCut "$DESKTOP\班干部工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
-      CreateShortCut "$SMPROGRAMS\班干部工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
-    ${Else}
-      CreateShortCut "$DESKTOP\辅导员工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
-      CreateShortCut "$SMPROGRAMS\辅导员工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
+    ; 静默更新不动快捷方式：统一包更新后 exe 名与角色都不变，原有角色快捷方式仍然有效；
+    ; 交互安装（角色页刚选完）才按角色重建，并清理另一种角色的残留入口。
+    ${IfNot} ${Silent}
+      Delete "$DESKTOP\班干部工作平台.lnk"
+      Delete "$DESKTOP\辅导员工作平台.lnk"
+      Delete "$SMPROGRAMS\班干部工作平台.lnk"
+      Delete "$SMPROGRAMS\辅导员工作平台.lnk"
+      ${If} $eduEditionRole == "cadre"
+        CreateShortCut "$DESKTOP\班干部工作平台.lnk" "$appExe" "" "$appExe" 0 "" "" ""
+        CreateShortCut "$SMPROGRAMS\班干部工作平台.lnk" "$appExe" "" "$appExe" 0 "" "" ""
+      ${Else}
+        CreateShortCut "$DESKTOP\辅导员工作平台.lnk" "$appExe" "" "$appExe" 0 "" "" ""
+        CreateShortCut "$SMPROGRAMS\辅导员工作平台.lnk" "$appExe" "" "$appExe" 0 "" "" ""
+      ${EndIf}
     ${EndIf}
   !endif
 !macroend
