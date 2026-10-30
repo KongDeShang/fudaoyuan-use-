@@ -1,7 +1,7 @@
 # 活跃计划执行索引
 
 - 更新日期：2026-10-30
-- 当前版本基线：5.3.0 发版准备中 / `master`
+- 当前版本基线：5.3.0 已发布 / `master`
 - 当前唯一执行队列：`2026Q4-deep-assessment-and-remediation-plan.md`
 
 ## 1. 当前执行
@@ -39,6 +39,7 @@
 | [AI / 导入 / 设置控制台](2026Q4-ai-import-ui-refinement.md) | 已完成 |
 | [体验完善 v3](2026Q4-experience-polish-v3-plan.md) | 已完成 |
 | [最终清扫](2026Q4-final-sweep-plan.md) | 已完成 |
+| [班委端改造与首页打磨（5.3）](../archive/2026Q4-cadre-renovation-and-home-polish-plan.md) | 已发布并归档 |
 
 保留原因：它们的验收结论、守卫和问题背景仍被本轮测评引用。
 
