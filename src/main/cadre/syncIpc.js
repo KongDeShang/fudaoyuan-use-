@@ -9,7 +9,7 @@ const { createSyncRuntime } = require('./syncRuntime')
 const {
   pairWith, hello, pullFrom, pushTo, listAttachments, getAttachment, statAttachment,
   getAttachmentChunk, getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk,
-  downloadSmallBlobs, uploadSmallBlobs, forgetSessionKey
+  downloadSmallBlobs, uploadSmallBlobs, forgetSessionKey, requestNodeRole, getNodeRoleState
 } = require('./syncClient')
 const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const { createBlobStore } = require('./blobStore')
@@ -347,6 +347,74 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     const count = result.ok && result.body && Array.isArray(result.body.operations) ? result.body.operations.length : 0
     logEvent({ operation: 'pull', level: result.ok ? 'info' : 'error', message: result.ok ? `拉取 ${count} 条增量` : (result.reason || '拉取失败') })
     return result
+  })
+
+  /** A-3b-2：副节点向主节点发起接管申请。 */
+  ipcMain.handle('cadre-sync:request-node-role', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const hub = runtime.store.getHub()
+    const host = String((payload && payload.host) || (hub && hub.deviceId === peerDeviceId ? hub.host : '') || '')
+    const port = Number((payload && payload.port) || (hub && hub.deviceId === peerDeviceId ? hub.port : 0) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(peerDeviceId)
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    const result = await requestNodeRole({
+      host,
+      port,
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        name: String(runtime.getIdentity().name || '')
+      }
+    })
+    logEvent({
+      operation: 'node-role-request',
+      level: result.ok ? 'info' : 'warn',
+      message: result.ok ? '已发起主节点接管申请' : (result.reason || '申请失败')
+    })
+    return result
+  })
+
+  /** A-3b-2：申请方轮询申请状态。 */
+  ipcMain.handle('cadre-sync:node-role-state', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const peerDeviceId = String((payload && payload.peerDeviceId) || '')
+    const hub = runtime.store.getHub()
+    const host = String((payload && payload.host) || (hub && hub.deviceId === peerDeviceId ? hub.host : '') || '')
+    const port = Number((payload && payload.port) || (hub && hub.deviceId === peerDeviceId ? hub.port : 0) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(peerDeviceId)
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await getNodeRoleState({
+      host,
+      port,
+      payload: { deviceId: peer.deviceId, classId: peer.classId, token: session.token }
+    })
+  })
+
+  /** A-3b-2：主节点查看收到的接管申请。 */
+  ipcMain.handle('cadre-sync:node-role-requests', (/** @type {any} */ event) => {
+    assertTrusted(event)
+    return { ok: true, requests: runtime.listNodeRoleRequests() }
+  })
+
+  /** A-3b-2：主节点确认/拒绝接管申请。 */
+  ipcMain.handle('cadre-sync:decide-node-role', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const decision = (payload && payload.decision) === 'granted' ? 'granted' : 'rejected'
+    const result = runtime.decideNodeRoleRequest(
+      String((payload && payload.id) || ''),
+      decision,
+      runtime.getIdentity().deviceId
+    )
+    logEvent({
+      operation: 'node-role-decide',
+      level: result.ok ? 'info' : 'warn',
+      message: result.ok ? `接管申请 ${result.request.status}` : (result.reason || '处理失败')
+    })
+    return { ...result, status: runtime.status() }
   })
 
   ipcMain.handle('cadre-sync:set-outbox', (/** @type {any} */ event, /** @type {any} */ payload) => {

@@ -85,4 +85,23 @@ describe('班内同步运行时（ADR-011）', () => {
       ok: false, reason: expect.stringContaining('一分钟')
     })
   })
+
+  it('A-3b-2：接管申请可确认，确认后申请方会话标为主节点', () => {
+    const runtime = createSyncRuntime({ dir: 'C:/tmp', deviceId: 'hub', now: () => '2026-10-30T00:00:00.000Z' })
+    runtime.init({ classId: 'cls_1', name: '主节点机', isMonitor: true })
+    const { code } = runtime.generatePairCodeNow()
+    expect(runtime.pair({ deviceId: 'dev-a', classId: 'cls_1', name: '副节点A', pairCode: code }).ok).toBe(true)
+
+    const requested = runtime.requestNodeRole({ fromDeviceId: 'dev-a', fromName: '副节点A' })
+    expect(requested.ok).toBe(true)
+    expect(runtime.listNodeRoleRequests()
+      .filter(item => item.fromDeviceId === 'dev-a' && item.status === 'pending')).toHaveLength(1)
+    expect(runtime.nodeRoleState('dev-a').status).toBe('pending')
+
+    const granted = runtime.decideNodeRoleRequest(requested.request.id, 'granted')
+    expect(granted.ok).toBe(true)
+    expect(runtime.nodeRoleState('dev-a').status).toBe('granted')
+    expect(runtime.store.getSession('dev-a').isMonitor).toBe(true)
+    expect(runtime.status().nodeRoleRequests.some(item => item.fromDeviceId === 'dev-a')).toBe(true)
+  })
 })

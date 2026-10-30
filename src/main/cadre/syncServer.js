@@ -51,6 +51,8 @@ function protocolMajor(value) {
  *   pair: (body:any)=> Promise<any>|any,
  *   authorize: (body:any)=> Promise<any>|any,
  *   getSessionToken: (deviceId:string)=> string|null,
+ *   requestNodeRole?: (input:any)=> Promise<any>|any,
+ *   nodeRoleState?: (deviceId:string)=> Promise<any>|any,
  *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
  *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any,
  *   operationsSincePage?: (cursors:Record<string, number>, options?:any)=> Promise<any>|any,
@@ -173,6 +175,32 @@ async function routeRequest(deps, req) {
       status: 200,
       body: { ok: true, operations: page, hasMore: page.length < operations.length, pageBytes: bytes }
     }
+  }
+
+  if (method === 'POST' && pathname === '/node-role/request') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (typeof deps.requestNodeRole !== 'function') {
+      return { status: 501, body: { ok: false, reason: '本端不支持主节点接管' } }
+    }
+    const result = await deps.requestNodeRole({
+      fromDeviceId: text(body.deviceId),
+      fromName: text(body.name)
+    })
+    if (!result || result.ok === false) {
+      return { status: 400, body: { ok: false, reason: (result && result.reason) || '申请失败' } }
+    }
+    return { status: 200, body: { ok: true, request: result.request, existing: result.existing === true } }
+  }
+
+  if (method === 'POST' && pathname === '/node-role/state') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (typeof deps.nodeRoleState !== 'function') {
+      return { status: 501, body: { ok: false, reason: '本端不支持主节点接管' } }
+    }
+    const request = await deps.nodeRoleState(text(body.deviceId))
+    return { status: 200, body: { ok: true, request: request || null } }
   }
 
   if (method === 'POST' && pathname === '/v2/blobs/batch-download') {

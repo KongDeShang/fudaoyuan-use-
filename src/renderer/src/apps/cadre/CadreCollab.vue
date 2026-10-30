@@ -67,6 +67,9 @@
           <el-button v-if="isMonitor" size="large" :loading="joining" @click="openJoinCode">
             <el-icon><Plus /></el-icon>邀请班委
           </el-button>
+          <el-button v-if="!isMonitor && canRequestMain" size="large" :loading="roleRequestBusy" @click="requestMainNode">
+            <el-icon><SetUp /></el-icon>申请主节点
+          </el-button>
         </div>
 
         <div class="collab__console-meta">
@@ -85,6 +88,7 @@
             <el-icon><CopyDocument /></el-icon>
           </button>
           <span>{{ latestSyncText }}</span>
+          <span v-if="!isMonitor && roleRequestState === 'pending'" class="collab__role-pending">接管申请等待主节点确认</span>
         </div>
 
         <div v-if="attachmentProgress" class="collab__att-progress">
@@ -210,6 +214,20 @@
             <strong>还没有连接设备</strong>
             <p>确保另一台电脑已打开班干部工作平台，并连接同一个 WiFi。</p>
             <el-button size="small" :loading="discovering" @click="discover()">查找同班电脑</el-button>
+          </div>
+
+          <div v-if="isMonitor && pendingRoleRequests.length" class="collab__role-requests">
+            <div class="collab__role-requests-head">
+              <strong>主节点接管申请</strong>
+              <small>确认后本机转为副节点，裁定权移交给申请方。</small>
+            </div>
+            <div v-for="r in pendingRoleRequests" :key="r.id" class="collab__role-request">
+              <span class="collab__role-request-name">{{ r.fromName || r.fromDeviceId }}</span>
+              <span class="collab__role-request-actions">
+                <el-button size="small" type="primary" @click="decideRoleRequest(r.id, true)">同意</el-button>
+                <el-button size="small" @click="decideRoleRequest(r.id, false)">拒绝</el-button>
+              </span>
+            </div>
           </div>
         </section>
 
@@ -367,7 +385,8 @@ import {
   cadreSyncDiagnostics, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncHello, cadreSyncInit, cadreSyncPair,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
-  cadreSyncLocalAddress, onCadreBlobProgress
+  cadreSyncLocalAddress, onCadreBlobProgress,
+  cadreSyncRequestNodeRole, cadreSyncNodeRoleState, cadreSyncListNodeRoleRequests, cadreSyncDecideNodeRole
 } from '../../utils/cadreSyncBridge'
 import { transferByteSummary } from './attachmentSync'
 import { DEFAULT_CADRE_SYNC_PORT, runCadreSyncCycle, transferTaskKey } from './cadreSyncCycle'
@@ -377,7 +396,7 @@ const store = useAppStore()
 const router = useRouter()
 const tier = useTierStore()
 const SYNC_PORT = DEFAULT_CADRE_SYNC_PORT
-const { workspace, hasWorkspace } = useCadreWorkspace(store)
+const { workspace, hasWorkspace, setNodeRole } = useCadreWorkspace(store)
 const identity = useCadreIdentity(store)
 
 const syncing = ref(false)
@@ -493,6 +512,18 @@ const deviceId = computed(() => tier.trialInfo?.deviceId || 'local-device')
 const classId = computed(() => String(workspace.value?.classId || ''))
 const isMonitor = computed(() => workspace.value?.isMonitor === true)
 const isDemoWorkspace = computed(() => workspace.value?.source === 'demo')
+// A-3b-2：主节点接管（申请 + 原主节点确认）。
+const roleRequestBusy = ref(false)
+const roleRequests = ref([])
+const roleRequestState = ref('')
+let rolePollTimer = null
+let roleRequestsTimer = null
+
+const pendingRoleRequests = computed(() =>
+  roleRequests.value.filter((/** @type {any} */ item) => item && item.status === 'pending'))
+const hubInfo = computed(() => status.value?.hub || null)
+const canRequestMain = computed(() =>
+  !isMonitor.value && !!hubInfo.value && roleRequestState.value !== 'pending')
 const deviceName = computed(() => String(store.settings?.userName || '本机'))
 const pendingCount = computed(() => (store.mutations?.outbox?.() || []).filter((/** @type {any} */ o) => o.status === 'pending').length)
 const sessions = computed(() => (status.value && Array.isArray(status.value.sessions)) ? status.value.sessions : [])
@@ -670,6 +701,78 @@ async function refreshStatus() {
     localPort.value = Number(result.status.address?.port) || 0
     updateSyncSignal(result.status, pendingCount.value, { isMonitor: isMonitor.value })
   }
+}
+
+/** A-3b-2：主节点加载收到的接管申请。 */
+async function loadRoleRequests() {
+  if (!isMonitor.value) { roleRequests.value = []; return }
+  const result = await cadreSyncListNodeRoleRequests()
+  if (result && result.ok && Array.isArray(result.requests)) roleRequests.value = result.requests
+}
+
+function stopRolePolling() {
+  if (rolePollTimer) { clearInterval(rolePollTimer); rolePollTimer = null }
+}
+
+/** A-3b-2：申请方轮询，主节点确认后本机转为主节点。 */
+async function pollRoleState() {
+  const hub = hubInfo.value
+  if (!hub || !hub.deviceId) return
+  const result = await cadreSyncNodeRoleState({
+    peerDeviceId: hub.deviceId, host: hub.host, port: hub.port
+  })
+  const request = result && result.ok && result.body ? result.body.request : null
+  if (!request) return
+  if (request.status === 'granted') {
+    stopRolePolling()
+    roleRequestState.value = 'granted'
+    setNodeRole('main')
+    ElMessage.success('已接管主节点，本机现在负责冲突裁定')
+    await refreshStatus()
+  } else if (request.status === 'rejected') {
+    stopRolePolling()
+    roleRequestState.value = 'rejected'
+    ElMessage.warning('主节点拒绝了接管申请')
+  }
+}
+
+/** A-3b-2：副节点申请成为主节点。 */
+async function requestMainNode() {
+  const hub = hubInfo.value
+  if (!hub || !hub.deviceId || roleRequestBusy.value) return
+  roleRequestBusy.value = true
+  try {
+    const result = await cadreSyncRequestNodeRole({
+      peerDeviceId: hub.deviceId, host: hub.host, port: hub.port
+    })
+    if (!result || !result.ok) {
+      ElMessage.error((result && result.reason) || '接管申请发送失败')
+      return
+    }
+    roleRequestState.value = 'pending'
+    ElMessage.success('已提交接管申请，等待主节点确认')
+    stopRolePolling()
+    rolePollTimer = setInterval(pollRoleState, 2000)
+  } finally {
+    roleRequestBusy.value = false
+  }
+}
+
+/** A-3b-2：主节点确认/拒绝接管；确认后本机转为副节点。 */
+async function decideRoleRequest(id, approve) {
+  const result = await cadreSyncDecideNodeRole({ id, decision: approve ? 'granted' : 'rejected' })
+  if (!result || !result.ok) {
+    ElMessage.error((result && result.reason) || '接管申请处理失败')
+    return
+  }
+  if (approve) {
+    setNodeRole('secondary')
+    ElMessage.success('已移交主节点，本机转为副节点')
+  } else {
+    ElMessage.info('已拒绝接管申请')
+  }
+  await loadRoleRequests()
+  await refreshStatus()
 }
 
 async function refreshOutbox() {
@@ -940,6 +1043,10 @@ onMounted(async () => {
     if (started && started.ok) localPort.value = Number(started.address?.port) || 0
   }
   await refreshStatus()
+  if (isMonitor.value) {
+    await loadRoleRequests()
+    roleRequestsTimer = setInterval(loadRoleRequests, 5000)
+  }
   const addr = await cadreSyncLocalAddress()
   if (addr.ok) localAddress.value = String(addr.address || '')
   if (!isDemoWorkspace.value) {
@@ -953,6 +1060,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (presenceTimer) clearInterval(presenceTimer)
   presenceTimer = null
+  stopRolePolling()
+  if (roleRequestsTimer) clearInterval(roleRequestsTimer)
+  roleRequestsTimer = null
   if (stopBlobProgress) stopBlobProgress()
   stopBlobProgress = null
 })
@@ -1424,6 +1534,21 @@ onBeforeUnmount(() => {
 }
 .collab__mini-empty strong { color: var(--text-1); font-size: var(--fs-sm); }
 .collab__mini-empty p { max-width: 320px; margin: 6px 0 14px; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.55; }
+
+.collab__role-requests {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-md);
+  background: var(--warn-soft);
+}
+.collab__role-requests-head { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.collab__role-requests-head strong { color: var(--text-1); font-size: var(--fs-sm); }
+.collab__role-requests-head small { color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; }
+.collab__role-request { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--warn-line); }
+.collab__role-request-name { color: var(--text-1); font-size: var(--fs-sm); font-weight: 600; }
+.collab__role-request-actions { display: inline-flex; gap: 6px; }
+.collab__role-pending { color: var(--warn-ink); font-size: var(--fs-2xs); }
 
 .collab__member-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .collab__member {

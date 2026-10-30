@@ -164,7 +164,7 @@ function createSyncRuntime(options) {
   /** @param {any} body */
   function pair(body) {
     // D-5：一个班只有一个班长节点——班长不需要「加入」，第二台自称班长的直接拒。
-    if ((body && body.isMonitor) === true) return { ok: false, reason: '班级已有班长节点，不能加入第二台班长' }
+    if ((body && body.isMonitor) === true) return { ok: false, reason: '班级已有主节点，请先申请接管' }
     const classId = getClassId()
     const incomingClassId = text(body && body.classId)
     if (classId && incomingClassId !== classId) return { ok: false, reason: '班级不一致，拒绝配对' }
@@ -228,6 +228,35 @@ function createSyncRuntime(options) {
     }
   }
 
+  /** A-3b-2：副节点申请成为主节点（由 /node-role/request 调用）。 */
+  /** @param {any} input */
+  function requestNodeRole(input) {
+    return store.requestNodeRole({
+      fromDeviceId: text(input && input.fromDeviceId),
+      fromName: text(input && input.fromName)
+    })
+  }
+
+  function listNodeRoleRequests() {
+    return store.listNodeRoleRequests()
+  }
+
+  /** @param {string} deviceId */
+  function nodeRoleState(deviceId) {
+    return store.nodeRoleState(deviceId)
+  }
+
+  /** 原主节点确认/拒绝；确认时把申请方会话标为主节点。 */
+  /** @param {string} id @param {'granted'|'rejected'} decision @param {string} [decidedBy] */
+  function decideNodeRoleRequest(id, decision, decidedBy) {
+    const result = store.decideNodeRoleRequest(id, decision, decidedBy || identity.deviceId)
+    if (result.ok && decision === 'granted') {
+      const session = store.getSession(result.request.fromDeviceId)
+      if (session) store.putSession({ ...session, isMonitor: true })
+    }
+    return result
+  }
+
   function serverDeps() {
     return {
       getIdentity,
@@ -256,7 +285,9 @@ function createSyncRuntime(options) {
       registerBlobMetadata: typeof attachments.registerBlobMetadata === 'function'
         ? attachments.registerBlobMetadata
         : () => ({ ok: false, reason: '本端不支持附件登记' }),
-      getBlobTransferMode: () => blobTransferMode
+      getBlobTransferMode: () => blobTransferMode,
+      requestNodeRole,
+      nodeRoleState
     }
   }
 
@@ -304,6 +335,7 @@ function createSyncRuntime(options) {
       hasPairCode: !!pairCode && Date.now() <= pairExpiresAt,
       sessions: store.listSessions().map(({ token, ...rest }) => rest),
       conflicts: store.listConflicts(),
+      nodeRoleRequests: store.listNodeRoleRequests(),
       cursors: store.snapshot().cursors,
       hub: store.getHub()
     }
@@ -327,6 +359,10 @@ function createSyncRuntime(options) {
     stop,
     status,
     forgetSessionKey,
+    requestNodeRole,
+    listNodeRoleRequests,
+    nodeRoleState,
+    decideNodeRoleRequest,
     store,
     consumePairCode,
     pruneSyncLog

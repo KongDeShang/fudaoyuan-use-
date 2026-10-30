@@ -194,4 +194,26 @@ describe('班内同步持久化 store（ADR-011）', () => {
       fsReal.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('主节点接管申请：同设备只保留一条 pending，可确认/拒绝并持久化', () => {
+    const fs = makeFs()
+    const store = createSyncStore({ dir: 'C:/tmp', fs, now: () => '2026-10-30T00:00:00.000Z' })
+    const first = store.requestNodeRole({ fromDeviceId: 'dev-b', fromName: '李四' })
+    expect(first.ok).toBe(true)
+    expect(first.request.status).toBe('pending')
+    const second = store.requestNodeRole({ fromDeviceId: 'dev-b', fromName: '李四（学委）' })
+    expect(second.existing).toBe(true)
+    expect(store.listNodeRoleRequests()).toHaveLength(1)
+    expect(store.nodeRoleState('dev-b')).toMatchObject({ status: 'pending', fromName: '李四（学委）' })
+
+    expect(store.decideNodeRoleRequest(first.request.id, 'granted', 'dev-a').request.status).toBe('granted')
+    expect(store.decideNodeRoleRequest(first.request.id, 'rejected').ok).toBe(false)
+
+    const other = store.requestNodeRole({ fromDeviceId: 'dev-c', fromName: '王五' })
+    expect(store.decideNodeRoleRequest(other.request.id, 'rejected', 'dev-a').request.status).toBe('rejected')
+
+    const reloaded = createSyncStore({ dir: 'C:/tmp', fs, now: () => '2026-10-30T00:00:00.000Z' })
+    expect(reloaded.nodeRoleState('dev-b')).toMatchObject({ status: 'granted', decidedBy: 'dev-a' })
+    expect(reloaded.nodeRoleState('dev-c')).toMatchObject({ status: 'rejected' })
+  })
 })

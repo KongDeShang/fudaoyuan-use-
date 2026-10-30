@@ -272,4 +272,41 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
     expect(writeBlobChunk).toHaveBeenCalledTimes(2)
     expect(registerBlobMetadata).toHaveBeenCalledTimes(2)
   })
+
+  it('A-3b-2：/node-role/request 认证后登记申请，/node-role/state 返回最新状态', async () => {
+    const d = deps({
+      requestNodeRole: input => ({
+        ok: true,
+        request: { id: 'r1', status: 'pending', fromDeviceId: input.fromDeviceId, fromName: input.fromName }
+      }),
+      nodeRoleState: deviceId => ({ id: 'r1', status: 'granted', fromDeviceId: deviceId })
+    })
+    const denied = await routeRequest(d, {
+      method: 'POST', url: '/node-role/request',
+      body: { deviceId: 'dev-b', token: 'bad', classId: 'cls_1' }
+    })
+    expect(denied.status).toBe(401)
+
+    const ok = await routeRequest(d, {
+      method: 'POST', url: '/node-role/request',
+      body: { deviceId: 'dev-b', token: 'good', classId: 'cls_1', name: '李四' }
+    })
+    expect(ok.status).toBe(200)
+    expect(ok.body.request).toMatchObject({ id: 'r1', status: 'pending', fromDeviceId: 'dev-b' })
+
+    const state = await routeRequest(d, {
+      method: 'POST', url: '/node-role/state',
+      body: { deviceId: 'dev-b', token: 'good', classId: 'cls_1' }
+    })
+    expect(state.status).toBe(200)
+    expect(state.body.request.status).toBe('granted')
+  })
+
+  it('A-3b-2：本端未实现接管时返回 501', async () => {
+    const res = await routeRequest(deps(), {
+      method: 'POST', url: '/node-role/request',
+      body: { deviceId: 'dev-b', token: 'good', classId: 'cls_1' }
+    })
+    expect(res.status).toBe(501)
+  })
 })

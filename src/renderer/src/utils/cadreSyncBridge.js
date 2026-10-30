@@ -72,6 +72,33 @@ export async function cadreSyncPull(payload) {
   return await api().pull(payload)
 }
 
+/** A-3b-2：副节点向主节点发起接管申请。 */
+/** @param {any} payload */
+export async function cadreSyncRequestNodeRole(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().requestNodeRole(payload)
+}
+
+/** A-3b-2：申请方轮询申请状态。 */
+/** @param {any} payload */
+export async function cadreSyncNodeRoleState(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().nodeRoleState(payload)
+}
+
+/** A-3b-2：主节点查看收到的接管申请。 */
+export async function cadreSyncListNodeRoleRequests() {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().listNodeRoleRequests()
+}
+
+/** A-3b-2：主节点确认/拒绝接管申请。 */
+/** @param {any} payload */
+export async function cadreSyncDecideNodeRole(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().decideNodeRole(payload)
+}
+
 /** @param {{deviceId:string}} payload */
 export async function cadreSyncRevoke(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }

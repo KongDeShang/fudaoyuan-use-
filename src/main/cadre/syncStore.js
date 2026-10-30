@@ -35,7 +35,9 @@ function normalizeState(value) {
     // D-2：append-only 操作日志——/pull 的同步历史来源（不再取自待发队列）。
     operations: Array.isArray(source.operations) ? source.operations : [],
     // D-3：手动/发现配对成功后记住中枢地址，后续 push/pull 不再拿 IP 当设备 ID。
-    hub: source.hub && typeof source.hub === 'object' ? source.hub : null
+    hub: source.hub && typeof source.hub === 'object' ? source.hub : null,
+    // A-3b-2：主节点接管申请（申请 + 原主节点确认）。
+    nodeRoleRequests: Array.isArray(source.nodeRoleRequests) ? source.nodeRoleRequests : []
   }
 }
 
@@ -378,6 +380,68 @@ function createSyncStore(options = {}) {
     return tombstoneKey(collection, recordId) in state.tombstones
   }
 
+  /**
+   * A-3b-2：副节点申请成为主节点。同一设备只保留最新一条 pending，
+   * 重复申请刷新申请人名称/时间而不新增记录。
+   * @param {{fromDeviceId:string, fromName?:string}} input
+   */
+  function requestNodeRole(input) {
+    const fromDeviceId = String(input && input.fromDeviceId || '').trim()
+    if (!fromDeviceId) return { ok: false, reason: '申请缺少设备标识' }
+    const fromName = String(input && input.fromName || '').trim()
+    const existing = state.nodeRoleRequests.find((/** @type {any} */ item) =>
+      item.fromDeviceId === fromDeviceId && item.status === 'pending')
+    if (existing) {
+      existing.fromName = fromName || existing.fromName || ''
+      existing.requestedAt = now()
+      save()
+      return { ok: true, request: { ...existing }, existing: true }
+    }
+    const request = {
+      id: `role-${now().replace(/\D/g, '')}-${Math.random().toString(36).slice(2, 8)}`,
+      fromDeviceId,
+      fromName,
+      status: 'pending',
+      requestedAt: now(),
+      decidedAt: null,
+      decidedBy: ''
+    }
+    state.nodeRoleRequests.push(request)
+    save()
+    return { ok: true, request: { ...request }, existing: false }
+  }
+
+  function listNodeRoleRequests() {
+    return state.nodeRoleRequests.map((/** @type {any} */ item) => ({ ...item }))
+  }
+
+  /**
+   * 原主节点确认/拒绝接管申请。
+   * @param {string} id
+   * @param {'granted'|'rejected'} decision
+   * @param {string} [decidedBy]
+   */
+  function decideNodeRoleRequest(id, decision, decidedBy = '') {
+    const request = state.nodeRoleRequests.find((/** @type {any} */ item) => item.id === String(id || ''))
+    if (!request) return { ok: false, reason: '申请不存在' }
+    if (request.status !== 'pending') return { ok: false, reason: '申请已处理' }
+    if (decision !== 'granted' && decision !== 'rejected') return { ok: false, reason: '不支持的决定' }
+    request.status = decision
+    request.decidedAt = now()
+    request.decidedBy = String(decidedBy || '')
+    save()
+    return { ok: true, request: { ...request } }
+  }
+
+  /** 申请方轮询用：返回该设备最新一条申请（没有则 null）。 */
+  /** @param {string} deviceId */
+  function nodeRoleState(deviceId) {
+    const key = String(deviceId || '').trim()
+    const requests = state.nodeRoleRequests.filter((/** @type {any} */ item) => item.fromDeviceId === key)
+    const latest = requests.length ? requests[requests.length - 1] : null
+    return latest ? { ...latest } : null
+  }
+
   load()
 
   return {
@@ -400,6 +464,10 @@ function createSyncStore(options = {}) {
     resolveConflict,
     addTombstone,
     isTombstoned,
+    requestNodeRole,
+    listNodeRoleRequests,
+    decideNodeRoleRequest,
+    nodeRoleState,
     appendOperations,
     operationsSince,
     operationsSincePage,

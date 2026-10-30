@@ -359,6 +359,18 @@ function pullFrom(options) {
   return requestJson({ ...options, pathname: '/pull' })
 }
 
+/** A-3b-2：副节点向主节点发起接管申请。 */
+/** @param {any} options */
+function requestNodeRole(options) {
+  return requestJson({ ...options, pathname: '/node-role/request' })
+}
+
+/** A-3b-2：申请方轮询申请状态。 */
+/** @param {any} options */
+function getNodeRoleState(options) {
+  return requestJson({ ...options, pathname: '/node-role/state' })
+}
+
 /** 拉对端的附件清单（按 sha256 去重后的元数据）。 */
 /** @param {any} options */
 function listAttachments(options) {
@@ -395,6 +407,7 @@ function uploadSmallBlobs(options) {
 
 module.exports = {
   requestJson, pairWith, hello, pushTo, pullFrom,
+  requestNodeRole, getNodeRoleState,
   listAttachments, getAttachment, statAttachment, getAttachmentChunk,
   getBlobChunkBinary, getBlobRemoteState, uploadBlobChunk,
   downloadSmallBlobs, uploadSmallBlobs, forgetSessionKey
