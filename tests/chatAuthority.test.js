@@ -117,8 +117,8 @@ describe('答不上来时：只有淡字，没有档位/升级出口', () => {
 
   it('noModel 的欢迎提示只留下载入口，不再强迫升级', () => {
     // 欢迎块连同这条提示已抽到 AiChatWelcome（面板里只剩对它的引用）
-    const start = WELCOME_SRC.indexOf('chat-welcome__notice')
-    const block = WELCOME_SRC.slice(start, WELCOME_SRC.indexOf('</div>', start))
+    const start = WELCOME_SRC.indexOf('chat-welcome__model-note')
+    const block = WELCOME_SRC.slice(start)
     // 模型与联网已经迁到独立的「AI 与模型」设置分区。
     expect(block).toContain("query: { tab: 'ai', section: 'sec-models' }")
     expect(block).toContain('下载本地模型')

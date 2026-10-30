@@ -27,11 +27,16 @@
       <router-link :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">模型与设置</router-link>
       <router-link to="/help">使用指南</router-link>
     </div>
-    <div v-if="noModel" class="chat-welcome__notice">
-      <el-icon><InfoFilled /></el-icon>
-      <strong>不装模型也能用</strong>：学生查询、统计、预警问答由规则引擎直接回答。
-      装本地模型后增加：复杂分析、自然语言改数据 —— 随时可在设置里下载；
-      <router-link :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">下载本地模型</router-link>
+    <div v-if="noModel" class="chat-welcome__model-note">
+      <span class="chat-welcome__model-icon" aria-hidden="true"><el-icon><InfoFilled /></el-icon></span>
+      <div class="chat-welcome__model-body">
+        <div class="chat-welcome__model-title">不装模型也能用</div>
+        <div class="chat-welcome__model-line"><b>规则引擎</b>：学生查询、统计、预警问答直接回答</div>
+        <div class="chat-welcome__model-line"><b>装本地模型</b>：增加复杂分析、自然语言改数据</div>
+      </div>
+      <router-link class="chat-welcome__model-cta" :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">
+        下载本地模型 →
+      </router-link>
     </div>
   </div>
 </template>
@@ -84,5 +89,43 @@ defineEmits(['ask', 'dismiss', 'open-session', 'use-memory', 'clear-memory'])
 .chat-welcome__status a { color: var(--accent); text-decoration: none; }
 .chat-welcome__status a:hover { text-decoration: underline; }
 .chat-welcome__status-sep { color: var(--line-2); }
-.chat-welcome__notice { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--warn-soft); border: 1px solid var(--warn-line); font-size: 14px; color: var(--warn-ink); }
+.chat-welcome__model-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(560px, 100%);
+  margin: 0 auto 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+  background: var(--card-2);
+  text-align: left;
+}
+.chat-welcome__model-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.chat-welcome__model-body { flex: 1; min-width: 0; }
+.chat-welcome__model-title { margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--text-1); }
+.chat-welcome__model-line { font-size: 12.5px; line-height: 1.6; color: var(--text-3); }
+.chat-welcome__model-line b { color: var(--text-2); font-weight: 600; }
+.chat-welcome__model-cta {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.chat-welcome__model-cta:hover { background: var(--accent-soft); }
+.chat-welcome__model-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
