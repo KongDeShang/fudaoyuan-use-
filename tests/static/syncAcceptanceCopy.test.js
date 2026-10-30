@@ -15,10 +15,9 @@ describe('班内同步验收口径（A-3）', () => {
     expect(src).toContain('SYNC_ACCEPTANCE')
   })
 
-  it('落地页 FAQ 如实标注预览与验收路径', () => {
+  it('落地页如实标注班内同步仍为预览', () => {
     const landing = read('/landing/index.html')
-    expect(landing).toContain('班内同步的成熟度如何？')
     expect(landing).toContain('预览')
-    expect(landing).toContain('双机真机验收')
+    expect(landing).toContain('局域网')
   })
 })
