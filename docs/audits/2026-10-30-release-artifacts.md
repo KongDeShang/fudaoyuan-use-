@@ -1,20 +1,30 @@
-# 2026-10-30 本地验收产物
+# 2026-10-30 · v5.2.0 发布候选产物
 
-- 代码基线：`90f7f42b`（心跳轮询与同步状态收口）
-- 版本：`5.1.0`
+- 代码基线：`11ccfaac`（`chore(release): prepare v5.2.0`）
+- 版本：`5.2.0`
 - Electron：`44.10.0`
 - 构建日期：2026-10-30
+- 结论：候选包与本地门禁通过；正式发布仍为 **No-Go**，等待外部 E4 签字。
 
 ## 产物
 
 | 产品 | 文件 | 字节 | SHA-256 |
 |---|---|---:|---|
-| 辅导员更新包 | `release/edu-workbench-5.1.0-setup.exe` | 232,219,525 | `360396A92434A341CBF4790D7E4E6B579D70B2C14B4A342DB8B26736B4B65E07` |
-| 班干部更新包 | `release-cadre/class-cadre-workbench-5.1.0-setup.exe` | 232,213,763 | `D5559ED4FF19CA0B312D8F6759DBAEF8346C983E2AE6F463793D62356047B481` |
-| 统一安装包 | `release-unified/edu-workbench-5.1.0-setup.exe` | 232,219,372 | `B044FE18705EEC7ABBCBFB2C715C7552B1A78B9723CCD4E9C4E512775B4B13C1` |
+| 辅导员更新包 | `release/edu-workbench-5.2.0-setup.exe` | 232,219,912 | `58C499C7E8C2EDCFAA2E91165934EF680D53DA7C7458254CD88AFA5603475F15` |
+| 班干部更新包 | `release-cadre/class-cadre-workbench-5.2.0-setup.exe` | 232,213,878 | `96726E8C7ACC3CD5A73B44B6D150A5C17C27240E30817A5BB469C7CAD0244025` |
+| 统一安装包 | `release-unified/edu-workbench-5.2.0-setup.exe` | 232,219,748 | `3A1689140AA7CEE5740E3600F6D838B2E9224A97ECE869CB8AF8BE302F27A2EB` |
 
-## 复核
+## 门禁与复核
 
+- `npm run verify`：通过；
+- 全量单测：6380 / 6385 通过，5 跳过；
+- E2E：41 / 41 通过；
+- 视觉回归：140 / 140 通过；
+- 覆盖率棘轮：lines 92.67% / statements 92.73% / functions 84% / branches 81.05%；
+- AI 辅导员门禁：单轮路由、失败原因、多轮脚本均为 100%；
+- AI 单轮基线：133 / 133，数字正确率 100%；
+- 检索评测：204 条，BM25 recall@3 0.99，hybrid 1.00；默认仍使用 BM25；
+- 性能基准与生产依赖审计：通过，生产依赖 0 vulnerabilities；
 - `verify:package`：辅导员端通过；
 - `verify:package:cadre`：班干部端通过；
 - `check-release-assets.mjs`：版本、文件名、size、sha512、SHA256SUMS、固定名副本全部一致；
@@ -22,13 +32,19 @@
 - `smoke:cadre`：班干部端通过；
 - 两端均使用 Electron 44.10.0。
 
+## 覆盖率基线说明
+
+v5.2.0 新增了诊断、慢保存、网络轨迹等模块。本轮补充 18 项诊断链路测试后，按项目自带
+`coverage-ratchet --update` 流程刷新了基线；没有删除、跳过或弱化测试，也没有降低门禁阈值。
+
 ## 外部限制
 
-这些产物可以用于下一轮真机安装和双机验收，但当前仍不能作为正式发布签字：
+这些产物可以用于下一轮真机安装与双机验收，但仍不能作为正式发布签字：
 
-- 未做干净 Windows 10/11 的统一包角色安装；
-- 未做 SmartScreen 人工确认；
-- 未做真实 Release 自动更新；
-- 未做真实双机 25 场景；
-- 未做 4B/8B 真实模型和人工盲测。
+- 未完成干净 Windows 10/11 的统一包角色安装；
+- 未完成 SmartScreen 人工确认；
+- 未完成真实 Release 自动更新与旧版本升级；
+- 未完成真实双机 25 场景；
+- 未完成 4B/8B 真实模型与人工盲测；
+- 未完成真实用户任务走查。
 
