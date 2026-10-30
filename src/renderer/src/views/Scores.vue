@@ -24,6 +24,13 @@
         <el-select v-if="ui.activeTab === 'zongce' && view === 'major'" v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 200px">
           <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
         </el-select>
+        <el-select v-if="ui.activeTab === 'gpa'" v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 240px">
+          <el-option label="总成绩（全部学期）" value="" />
+          <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+        </el-select>
+        <el-select v-if="ui.activeTab === 'gpa' && view === 'major'" v-model="gpaMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 200px">
+          <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+        </el-select>
           <template #presets>
             <FilterPresets scope="scores" :ui="ui" :keys="['activeTab', 'filterSemester', 'filterExam']" />
           </template>
@@ -180,11 +187,6 @@
         </div>
       </el-tab-pane>
 
-      <!-- 课程视图：按课程聚合，而不是按学生聚合。U-2：非首屏页签懒挂载。 -->
-      <el-tab-pane label="课程视图" name="course" lazy>
-        <CourseView />
-      </el-tab-pane>
-
       <!-- 综测成绩 -->
       <el-tab-pane label="综测成绩" name="zongce" lazy>
         <div class="score-master" :class="{ 'is-single': !canPickClass }">
@@ -256,19 +258,13 @@
         </div>
       </el-tab-pane>
 
+      <!-- 课程视图：按课程聚合，而不是按学生聚合。U-2：非首屏页签懒挂载。 -->
+      <el-tab-pane label="课程视图" name="course" lazy>
+        <CourseView />
+      </el-tab-pane>
+
       <!-- 绩点 GPA（满绩点 4.0） -->
       <el-tab-pane label="绩点 GPA" name="gpa" lazy>
-        <div class="filter-row">
-          <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
-            <el-option label="总成绩（全部学期）" value="" />
-            <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-          </el-select>
-          <el-select v-if="view === 'major'" v-model="gpaMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
-            <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
-          </el-select>
-          <span class="gpa-max-tip">满绩点 4.0</span>
-        </div>
-
         <div class="score-master" :class="{ 'is-single': !canPickClass }">
           <ScoreClassNav
             v-if="canPickClass"
@@ -285,6 +281,10 @@
                   <h3>{{ classDrawerName || '绩点排名' }}</h3>
                   <p>{{ gpaSemester || '全部学期' }} · 满绩点 4.0</p>
                 </div>
+              </div>
+              <div v-if="classGpaStats.count" class="score-stats">
+                <div class="score-stat"><span class="score-stat__value">{{ classGpaStats.avg }}</span><span class="score-stat__label">平均绩点</span></div>
+                <div class="score-stat"><span class="score-stat__value">{{ classGpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
               </div>
               <el-card shadow="never">
                 <el-table v-if="classGpaRanks.length" :data="classGpaRanks" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
@@ -693,6 +693,16 @@ const classGpaRanks = computed(() => buildRanks(
   (n) => metrics.value.gpa(n, gpaSemester.value),
   (n) => ({ gpa: metrics.value.gpa(n, gpaSemester.value) })
 ))
+const classGpaStats = computed(() => {
+  const rows = classGpaRanks.value
+  if (!rows.length) return { count: 0, avg: '—', max: '—' }
+  const values = rows.map(r => Number(r.gpa) || 0)
+  return {
+    count: rows.length,
+    avg: (values.reduce((a, b) => a + b, 0) / values.length).toFixed(2),
+    max: Math.max(...values).toFixed(2)
+  }
+})
 
 const gpaMajorRows = computed(() => {
   // 只认 gpaMajor：绩点页的专业下拉绑的是它。旧写法回退到 academicMajor，
@@ -1031,9 +1041,9 @@ function onExamSubmit(data) {
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .score-tabs { margin-bottom: 12px; }
-.score-stats { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
-.score-stat { display: flex; align-items: baseline; gap: 6px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--card-2); }
-.score-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
+.score-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.score-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.score-stat__value { font-size: 22px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
 .score-stat__value--fail { color: var(--danger-ink, #c0392b); }
 .score-stat__label { font-size: 13px; color: var(--text-3); }
 .filter-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
