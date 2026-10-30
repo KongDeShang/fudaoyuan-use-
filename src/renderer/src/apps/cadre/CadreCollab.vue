@@ -67,8 +67,8 @@
           <el-button v-if="isMonitor" size="large" :loading="joining" @click="openJoinCode">
             <el-icon><Plus /></el-icon>邀请班委
           </el-button>
-          <el-button v-if="!isMonitor && canRequestMain" size="large" :loading="roleRequestBusy" @click="requestMainNode">
-            <el-icon><SetUp /></el-icon>申请主节点
+          <el-button v-if="!isMonitor" size="large" :disabled="!canRequestMain" :loading="roleRequestBusy" @click="requestMainNode">
+            <el-icon><SetUp /></el-icon>{{ roleRequestState === 'pending' ? '等待主节点确认' : '申请主节点' }}
           </el-button>
         </div>
 
@@ -88,6 +88,7 @@
             <el-icon><CopyDocument /></el-icon>
           </button>
           <span>{{ latestSyncText }}</span>
+          <span v-if="!isMonitor && !hubInfo" class="collab__role-pending">先配对主节点，才能申请接管</span>
           <span v-if="!isMonitor && roleRequestState === 'pending'" class="collab__role-pending">接管申请等待主节点确认</span>
         </div>
 
@@ -178,6 +179,10 @@
               <el-icon><Search /></el-icon>刷新
             </el-button>
           </header>
+
+          <p v-if="isMonitor" class="collab__handover-hint">
+            需要换一台电脑做裁定？让副节点点「申请主节点」，本机在下方确认。
+          </p>
 
           <div v-if="deviceRows.length" class="collab__device-list">
             <article v-for="device in deviceRows" :key="device.deviceId" class="collab__device">
@@ -1477,6 +1482,7 @@ onBeforeUnmount(() => {
 .collab__section-head :deep(.el-button) { flex: 0 0 auto; margin-left: 0; }
 
 .collab__device-list { margin-top: 16px; }
+.collab__handover-hint { margin: 10px 0 0; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; }
 
 .collab__device {
   display: grid;
