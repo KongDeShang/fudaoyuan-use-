@@ -308,10 +308,11 @@ describe('C1 继续 · RecordTable 铺到心理摸排记录', () => {
 })
 
 describe('C1 继续 · RecordTable 铺到假期动向记录', () => {
-  it('请假页：班级详情抽屉接入 RecordTable + BatchUpdateBar + applyBatchUpdate', () => {
+  it('请假页：去掉班级卡片层级，平铺 RecordTable + BatchUpdateBar + applyBatchUpdate', () => {
     expect(leave).toMatch(/<BatchUpdateBar/)
     expect(leave).toMatch(/<RecordTable/)
-    expect(leave).toMatch(/:records="currentRecords"/)
+    expect(leave).toMatch(/:records="filteredRecords"/)
+    expect(leave).not.toMatch(/filteredGroups/)
     expect(leave).toMatch(/@select-page="recordTableRef\?\.selectPage\(\)"/)
     expect(leave).toMatch(/@select-all="recordTableRef\?\.selectFiltered\(\)"/)
     expect(leave).toMatch(/import \{ applyBatchUpdate \} from '\.\.\/utils\/batchUpdate'/)

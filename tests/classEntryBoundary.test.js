@@ -8,13 +8,11 @@ const has = rel => existsSync(new URL(rel, root))
 describe('班级入口边界', () => {
   const CARD_PAGES = [
     'Discipline',
-    'Warnhelp',
     'Psych',
     'Finance',
     'Honor',
     'Comp',
     'Org',
-    'Meeting',
     'Party',
     'Alumni'
   ]

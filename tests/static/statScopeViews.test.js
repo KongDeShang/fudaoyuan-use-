@@ -39,7 +39,8 @@ const PAGES = {
   'Warnhelp.vue': {
     scope: 'scopedRecords',
     strip: /const scopedRecords = computed\(/,
-    list: /source: \(\) => scopedRecords\.value/,
+    // B-10：班级卡片换成平铺列表后，列表由 flatRecords 从 scopedRecords 派生。
+    list: /const flatRecords = computed\(\(\) => \{\s*return \[\.\.\.scopedRecords\.value\]/,
     old: [/computed\(\(\) => store\.warnhelp\.filter/]
   },
   'Graduate.vue': {

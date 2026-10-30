@@ -86,6 +86,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { naturalCompare } from '../utils/classList'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -154,7 +155,10 @@ const filteredRecords = computed(() => {
   let list = store.stay.filter(r => r.status !== '已取消')
   if (filterStatus.value) list = list.filter(r => stayStatusLabel(r) === filterStatus.value)
   if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
-  return list.sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))
+  const studentNoOf = (name) => String(store.studentByName?.(name)?.studentNo || '')
+  return [...list].sort((a, b) =>
+    naturalCompare(studentNoOf(a.studentName), studentNoOf(b.studentName)) ||
+    String(b.startDate || '').localeCompare(String(a.startDate || '')))
 })
 
 // 详情时间线：按学生聚合全部住宿段，按开始日期正序（外出 → 返回 → 再外出）

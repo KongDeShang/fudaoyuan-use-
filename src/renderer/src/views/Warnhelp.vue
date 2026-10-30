@@ -51,49 +51,31 @@
       </div>
     </div>
 
-    <!-- 班级卡片：卡片与栅格都是共享组件，本页只声明自己的几个数
-         （预警条数、黄/红分布、最近一次）。大数字是**班上共多少人** ——
-         原来那个位置写的是"有预警记录的人数"，会让人以为这个班只有 5 个人。 -->
-    <ClassGrid v-if="classGroups.length">
-      <ClassCard
-        v-for="g in classCards"
-        :key="g.className"
+    <!-- B-10：去掉班级卡片层级，按学号平铺；点击学生看该生预警时间线。 -->
+    <div v-if="flatRecords.length" class="warn-flat">
+      <article
+        v-for="record in flatRecords"
+        :key="record.id"
+        class="warn-flat__row"
         v-activate
-        :name="g.className"
-        :count="g.total"
-        :status-text="warnStatus(g)"
-        :status-tone="g.red ? 'danger' : (g.yellow ? 'warning' : 'neutral')"
-        :tone-seed="g.className"
-        @click="openClass(g.className)"
-      />
-    </ClassGrid>
+        @click="openStudent(record.studentName)"
+      >
+        <AvatarChip :name="record.studentName" :gender="store.genderOf(record.studentName)" size="small" />
+        <div class="warn-flat__main">
+          <strong>{{ record.studentName }}</strong>
+          <small>{{ record.date || '未填日期' }} · {{ record.warnType || '学业预警' }} · {{ levelLabel(record) }}</small>
+          <small v-if="record.reason" class="warn-flat__reason">{{ record.reason }}</small>
+        </div>
+        <StatusBadge :label="record.status || '预警中'" :variant="statusVariant(record.status)" />
+        <div class="warn-flat__actions" @click.stop>
+          <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+          <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+        </div>
+      </article>
+    </div>
     <EmptyState v-else icon="Warning" title="暂无学业预警" description="点击上方按钮新增预警记录">
       <template #action><el-button type="primary" @click="openAdd">新增预警</el-button></template>
     </EmptyState>
-
-    <!-- 班级抽屉：学生列表 -->
-    <el-drawer v-model="classDrawer" :title="classDrawerName" size="420px">
-      <div class="drawer-toolbar">
-        <el-button type="primary" size="small" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增预警
-        </el-button>
-      </div>
-      <div v-if="classStudents.length" class="warn-student-list">
-        <div
-          v-for="s in classStudents"
-          :key="s.studentName"
-          class="warn-student"
-          v-activate @click="openStudent(s.studentName)"
-        >
-          <AvatarChip :name="s.studentName" :gender="store.genderOf(s.studentName)" size="small" />
-          <div class="warn-student__info">
-            <div class="warn-student__meta">预警 {{ s.count }} 次 · 最近 {{ s.lastLevel }} {{ s.lastDate }}</div>
-          </div>
-          <el-icon class="warn-student__arrow"><ArrowRight /></el-icon>
-        </div>
-      </div>
-      <EmptyState v-else icon="Warning" title="该班暂无预警" description="点击「新增预警」录入" />
-    </el-drawer>
 
     <!-- 学生抽屉：预警时间线 -->
     <el-drawer v-model="studentDrawer" size="520px">
@@ -151,7 +133,6 @@ import { WARNHELP_STATUS, WARNHELP_TYPES, WARN_YELLOW, WARN_RED, WARN_LEVELS } f
 import { warnLevelLabel } from '../utils/warnhelp'
 import { useCrud } from '../utils/useCrud'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
-import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
@@ -159,9 +140,7 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
-import ClassCard from '../components/class/ClassCard.vue'
-import ClassGrid from '../components/class/ClassGrid.vue'
-import { classStats, EMPTY_STATS } from '../utils/classList'
+import { naturalCompare } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -266,43 +245,27 @@ const resolvedCount = computed(() => scopedRecords.value.filter(w => w.status ==
 const yellowCount = computed(() => scopedRecords.value.filter(w => levelLabel(w) === WARN_YELLOW).length)
 const redCount = computed(() => scopedRecords.value.filter(w => levelLabel(w) === WARN_RED).length)
 
-// 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里
-const {
-  classGroups, classDrawer, classDrawerName, classStudents, openClass,
-  studentDrawer, studentDrawerName, studentRecords, openStudent
-} = useGroupDrill(store, {
-  collection: 'warnhelp',
-  // 卡片与统计同源：筛选已经在 scopedRecords 里落到记录上了，
-  // 分组这一层不再需要 filterGroups（原先那两条班级/等级判断就搬到了上面）
-  source: () => scopedRecords.value,
-  // 卡片右上角那个红点、以及两个黄/红计数条，原本是在分组循环里边遍历边加的；
-  // 这里挪到分组已经建好之后按记录算，结果一致
-  groupExtra: (records) => {
-    const red = records.filter(r => levelLabel(r) === WARN_RED).length
-    return { red, yellow: records.length - red }
-  },
-  studentExtra: (desc) => ({ lastLevel: levelLabel(desc[0]) })
-  // classStudentsSource 保持默认：传了 source 之后，抽屉里那份名单取的是
-  // scopedRecords 中属于该班的记录 —— 与 'group' 模式的结果相同
+// B-10：去掉班级卡片层级，按学号升序平铺；点击学生看该生预警时间线。
+function studentNoOf(name) {
+  return String(store.studentByName?.(name)?.studentNo || '')
+}
+const flatRecords = computed(() => {
+  return [...scopedRecords.value].sort((a, b) =>
+    naturalCompare(studentNoOf(a.studentName), studentNoOf(b.studentName)) ||
+    String(b.date || '').localeCompare(String(a.date || '')))
 })
 
-// 卡片上的班级级数字（人数 / 男女 / 重点关注）来自学生表；预警相关的几个数
-// 来自记录（当前筛选后的 scopedRecords）。两者分开取，是因为它们本来就是
-// 两件事 —— 见上面 scopedRecords 的注释。
-const classStatsMap = computed(() => classStats(store))
-const classCards = computed(() => classGroups.value.map(g => ({
-  ...(classStatsMap.value.get(g.className) || EMPTY_STATS),
-  ...g
-})))
-
-/**
- * 卡片上「预警 N 人 / 黄 N」两条。**红色不在这里** —— 它在右上角那个胶囊里
- * （badge），因为红预警是这张卡片上唯一需要立刻行动的数，值得占最显眼的位置。
- * 上一版把红同时写成胶囊和一条 chip，同一个数在一张卡片上出现两遍。
- */
-function warnStatus(g) {
-  const levels = [g.red ? `红 ${g.red}` : '', g.yellow ? `黄 ${g.yellow}` : ''].filter(Boolean)
-  return [`预警 ${g.records?.length || 0} 条`, levels.join(' / ')].filter(Boolean).join(' · ')
+const studentDrawer = ref(false)
+const studentDrawerName = ref('')
+const studentRecords = computed(() => {
+  if (!studentDrawerName.value) return []
+  return scopedRecords.value
+    .filter(r => r.studentName === studentDrawerName.value)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+})
+function openStudent(name) {
+  studentDrawerName.value = name
+  studentDrawer.value = true
 }
 </script>
 
@@ -317,6 +280,29 @@ function warnStatus(g) {
 .warn-stat--resolved .warn-stat__value { color: var(--success-ink, #0b7a51); }
 .warn-stat--yellow .warn-stat__value { color: var(--warn-ink, #8a5d0a); }
 .warn-stat--red .warn-stat__value { color: var(--danger-ink, #b33431); }
+
+.warn-flat { display: flex; flex-direction: column; gap: 8px; }
+.warn-flat__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  cursor: pointer;
+}
+.warn-flat__row:hover { border-color: var(--accent-line); }
+.warn-flat__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.warn-flat__main strong { color: var(--text-1); font-size: var(--fs-sm); }
+.warn-flat__main small { color: var(--text-3); font-size: var(--fs-2xs); }
+.warn-flat__reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn-flat__actions { display: flex; gap: 4px; }
+@media (max-width: 768px) {
+  .warn-flat__row { grid-template-columns: auto minmax(0, 1fr); }
+  .warn-flat__actions { grid-column: 2; }
+}
 
 /* .warn-class-grid / .warn-class-card 于 2026-10-06 删除：换成共享的
    ClassGrid + ClassCard。本栏目独有的「预警条数 + 黄/红分布 + 最近一次」

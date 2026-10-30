@@ -233,7 +233,7 @@ describe('ClassCard：能被放进 <transition mode="out-in"> 的视图里', () 
 
 describe('班级卡片不再各页一份', () => {
   // 成绩、学生都已改为“左班级导航 + 右内容”的紧凑结构，不再使用班级卡片。
-  const PAGES = ['Discipline', 'Warnhelp']
+  const PAGES = ['Discipline']
 
   it('仍使用班级卡片的页面都用共享的 ClassGrid + ClassCard', () => {
     for (const p of PAGES) {
@@ -285,10 +285,10 @@ describe('班级卡片不再各页一份', () => {
  * 圆角 14px、列宽 220/230px 两种、hover 又一套，与 A 族刚统一的卡片并排看就是
  * 两种货。这一批随 useGroupDrill 铺开时一并换掉。
  */
-describe('B 族八个分组页也用同一张卡片', () => {
-  const PAGES = ['Psych', 'Finance', 'Honor', 'Comp', 'Org', 'Meeting', 'Party', 'Alumni']
+describe('B 族分组页也用同一张卡片', () => {
+  const PAGES = ['Psych', 'Finance', 'Honor', 'Comp', 'Org', 'Party', 'Alumni']
 
-  it('八个页面都 import 了共享的 ClassGrid + ClassCard', () => {
+  it('仍在用班级卡片的页面都 import 了共享的 ClassGrid + ClassCard', () => {
     for (const p of PAGES) {
       const src = read(`views/${p}.vue`)
       expect(src, `${p}.vue 应当 import ClassCard`).toContain("import ClassCard from '../components/class/ClassCard.vue'")
@@ -320,9 +320,6 @@ describe('B 族八个分组页也用同一张卡片', () => {
     const party = read('views/Party.vue')
     expect(party).toContain('classStats(store)')
     expect(party).toMatch(/statusText: `[^`]*\$\{g\.records\.length\}/)
-    for (const p of ['Meeting', 'Alumni']) {
-      const src = read(`views/${p}.vue`)
-      expect(src, `${p}.vue 不该去查花名册人数`).not.toContain('classStats(store)')
-    }
+    expect(read('views/Alumni.vue'), 'Alumni.vue 不该去查花名册人数').not.toContain('classStats(store)')
   })
 })

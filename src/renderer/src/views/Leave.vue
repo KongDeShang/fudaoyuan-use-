@@ -96,19 +96,40 @@
       </template>
     </el-dialog>
 
-    <div v-if="filteredGroups.length" class="leave-grid">
-      <div v-for="g in filteredGroups" :key="g.class" class="leave-card" v-activate @click="openDetail(g)">
-        <div class="leave-card__head">
-          <span class="leave-card__class">{{ g.class }}</span>
-          <span class="leave-card__holiday">{{ g.holiday || '未分类' }}</span>
-        </div>
-        <div class="leave-card__stats">
-          <span class="leave-card__stat leave-card__stat--away">离校 {{ g.away.length }} 人</span>
-          <span class="leave-card__stat leave-card__stat--stay">留校 {{ g.stay.length }} 人</span>
-          <span class="leave-card__stat">共 {{ g.records.length }} 人</span>
-        </div>
-      </div>
-    </div>
+    <el-card v-if="filteredRecords.length" shadow="never" class="leave-flat">
+      <BatchUpdateBar
+        :count="selectedIds.length"
+        :fields="batchFields"
+        label="假期动向记录"
+        @submit="onBatchSubmit"
+        @clear="recordTableRef?.clear()"
+        @select-page="recordTableRef?.selectPage()"
+        @select-all="recordTableRef?.selectFiltered()"
+      />
+      <RecordTable
+        ref="recordTableRef"
+        state-key="leave.records"
+        v-model:selected="selectedIds"
+        :records="filteredRecords"
+        :columns="tableColumns"
+        :row-actions="rowActions"
+        :page-size="200"
+        empty-text="暂无假期动向记录"
+      >
+        <template #col:studentName="{ row }">
+          <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
+        </template>
+        <template #col:status="{ row }">
+          <StatusBadge :label="row.status || '离校'" :variant="statusVariant(row.status)" />
+        </template>
+        <template #col:parentKnown="{ row }">{{ row.parentKnown ? '是' : '否' }}</template>
+        <template #col:arriveHome="{ row }">
+          <span :class="{ 'detail-arrived--yes': row.arriveHome === '是', 'detail-arrived--no': row.arriveHome === '否' }">
+            {{ row.arriveHome || '待定' }}
+          </span>
+        </template>
+      </RecordTable>
+    </el-card>
     <EmptyState v-else icon="Position" title="暂无假期动向" description="点击上方按钮新增记录">
       <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
     </EmptyState>
@@ -166,45 +187,6 @@
       </template>
     </el-dialog>
 
-    <!-- 班级详情抽屉 -->
-    <el-drawer v-model="detailDrawer" :title="detailTitle" size="860px">
-      <div v-if="currentRecords.length" class="leave-detail-table">
-        <BatchUpdateBar
-          :count="selectedIds.length"
-          :fields="batchFields"
-          label="假期动向记录"
-          @submit="onBatchSubmit"
-          @clear="recordTableRef?.clear()"
-          @select-page="recordTableRef?.selectPage()"
-          @select-all="recordTableRef?.selectFiltered()"
-        />
-        <RecordTable
-          ref="recordTableRef"
-          state-key="leave.records"
-          v-model:selected="selectedIds"
-          :records="currentRecords"
-          :columns="tableColumns"
-          :row-actions="rowActions"
-          :page-size="200"
-          empty-text="该班暂无假期动向记录"
-        >
-          <template #col:studentName="{ row }">
-            <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
-          </template>
-          <template #col:status="{ row }">
-            <StatusBadge :label="row.status || '离校'" :variant="statusVariant(row.status)" />
-          </template>
-          <template #col:parentKnown="{ row }">{{ row.parentKnown ? '是' : '否' }}</template>
-          <template #col:arriveHome="{ row }">
-            <span :class="{ 'detail-arrived--yes': row.arriveHome === '是', 'detail-arrived--no': row.arriveHome === '否' }">
-              {{ row.arriveHome || '待定' }}
-            </span>
-          </template>
-        </RecordTable>
-      </div>
-      <EmptyState v-else icon="Position" title="该班暂无记录" />
-    </el-drawer>
-
     <EditorModal ref="editorRef" :title="editingId ? '编辑动向' : '新增动向'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
 </template>
@@ -218,6 +200,7 @@ import { confirmDanger } from '../utils/confirmDanger'
 import { useViewState } from '../utils/useViewState'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
+import { naturalCompare } from '../utils/classList'
  import { getMutationService } from '../stores/mutation'
 import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -439,37 +422,24 @@ const rowActions = [
   { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
 ]
 
-// 以班级为单位分组（假期筛选后）
-const filteredGroups = computed(() => {
-  const map = new Map()
-  for (const r of store.leave) {
-    if (ui.filterHoliday && r.holiday !== ui.filterHoliday) continue
-    if (ui.filterStatus && r.status !== ui.filterStatus) continue
-    const cls = store.classOf(r.studentName)
-    if (ui.filterClass && cls !== ui.filterClass) continue
-    const key = cls || '未分班'
-    if (!map.has(key)) map.set(key, { class: key, records: [] })
-    map.get(key).records.push(r)
-  }
-  return [...map.values()].map(g => ({
-    ...g,
-    holiday: g.records[0]?.holiday || '',
-    away: g.records.filter(r => r.status !== '留校'),
-    stay: g.records.filter(r => r.status === '留校')
-  }))
+// B-10：去掉班级卡片层级，按学号升序平铺（同学号按姓名兜底）。
+function studentNoOf(name) {
+  return String(store.studentByName?.(name)?.studentNo || '')
+}
+const filteredRecords = computed(() => {
+  const list = store.leave.filter(r => {
+    if (ui.filterHoliday && r.holiday !== ui.filterHoliday) return false
+    if (ui.filterStatus && r.status !== ui.filterStatus) return false
+    if (ui.filterClass && store.classOf(r.studentName) !== ui.filterClass) return false
+    return true
+  })
+  return [...list].sort((a, b) =>
+    naturalCompare(studentNoOf(a.studentName), studentNoOf(b.studentName)) ||
+    String(a.studentName || '').localeCompare(String(b.studentName || '')))
 })
 
-const detailDrawer = ref(false)
-const currentRecords = ref([])
-const detailTitle = ref('')
 const recordTableRef = ref(null)
 const selectedIds = ref([])
-function openDetail(g) {
-  currentRecords.value = g.records
-  selectedIds.value = []
-  detailTitle.value = `${g.class} · 假期动向`
-  detailDrawer.value = true
-}
 
 const batchFields = formFields.filter(f => f.key !== 'studentName' && f.type !== 'switch')
 const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
@@ -614,21 +584,6 @@ function statusVariant(s) {
 .holiday-custom-item__del { color: var(--danger-ink, #c0392b); cursor: pointer; font-size: 14px; }
 .holiday-dur-preview { font-size: 13px; color: var(--text-1); }
 .holiday-dur-preview--empty { color: var(--text-3); font-size: 12px; }
-.leave-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.leave-card { background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); padding: 14px 16px; cursor: pointer; transition: box-shadow .2s, border-color .15s; }
-.leave-card:hover { box-shadow: var(--sh-sm); border-color: var(--line-2, #e5e3de); }
-.leave-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.leave-card__class { font-size: 16px; font-weight: 700; color: var(--text-1); }
-.leave-card__holiday { font-size: 12px; color: var(--accent-ink); background: rgba(107,138,255,.12); border-radius: 999px; padding: 2px 10px; }
-.leave-card__stats { display: flex; gap: 10px; margin: 10px 0; }
-.leave-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); border-radius: 999px; padding: 2px 8px; }
-.leave-card__stat--away { color: var(--warn-ink); background: var(--warn-soft); }
-.leave-card__stat--stay { color: var(--accent-ink); background: var(--accent-soft); }
-.leave-card__members { display: flex; flex-wrap: wrap; gap: 6px; }
-.leave-card__member { font-size: 12px; border-radius: 999px; padding: 2px 8px; }
-.leave-card__member--away { color: var(--text-2); background: var(--card-2, #f6f5f2); }
-.leave-card__member--stay { color: var(--accent-ink); background: var(--accent-soft); }
-.leave-card__more { font-size: 12px; color: var(--text-3); }
 .detail-list { display: flex; flex-direction: column; gap: 10px; }
 .detail-item { border: 1px solid var(--line, #e5e3de); border-radius: var(--r-md, 10px); padding: 12px; }
 .detail-item__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
