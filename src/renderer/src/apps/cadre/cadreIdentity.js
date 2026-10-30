@@ -31,25 +31,34 @@ export function useCadreIdentity(store) {
     return `${prefix}-${n}`
   }
 
-  /** @param {any} name @param {any} position */
-  function addMember(name, position = '') {
+  /** @param {any} name @param {any} position @param {{lanName?:string, deviceId?:string}} [extra] */
+  function addMember(name, position = '', extra = {}) {
     const memberName = String(name || '').trim()
     if (!memberName) return { ok: false, reason: '请填写成员姓名' }
     if (identity.value.members.some((/** @type {any} */ m) => m.status === 'active' && m.name === memberName)) {
       return { ok: false, reason: '在任成员姓名不能重复' }
+    }
+    const lanName = String(extra && extra.lanName || '').trim()
+    const deviceId = String(extra && extra.deviceId || '').trim()
+    if (deviceId && identity.value.members.some((/** @type {any} */ m) =>
+      m.status === 'active' && m.deviceId === deviceId)) {
+      return { ok: false, reason: '该设备已绑定其他成员' }
     }
     const member = {
       id: nextId('member', identity.value.members),
       name: memberName,
       position: String(position || '').trim(),
       status: 'active',
-      joinedAt: new Date().toISOString()
+      joinedAt: new Date().toISOString(),
+      lanName,
+      deviceId,
+      boundAt: lanName ? new Date().toISOString() : null
     }
     write({ members: [...identity.value.members, member] })
     return { ok: true, member }
   }
 
-  /** Q-9：编辑成员（姓名/职务/在任状态）。 */
+  /** Q-9：编辑成员（姓名/职务/在任状态/局域网名称）。 */
   /** @param {any} memberId @param {any} patch */
   function updateMember(memberId, patch = {}) {
     const target = identity.value.members.find((/** @type {any} */ m) => m.id === memberId)
@@ -59,8 +68,23 @@ export function useCadreIdentity(store) {
     if (identity.value.members.some((/** @type {any} */ m) => m.id !== memberId && m.status === 'active' && m.name === name)) {
       return { ok: false, reason: '在任成员姓名不能重复' }
     }
+    /** @type {any} */
+    const next = { ...patch, name }
+    if ('lanName' in patch) next.lanName = String(patch.lanName || '').trim()
+    if ('deviceId' in patch) next.deviceId = String(patch.deviceId || '').trim()
+    if (next.deviceId && identity.value.members.some((/** @type {any} */ m) =>
+      m.id !== memberId && m.status === 'active' && m.deviceId === next.deviceId)) {
+      return { ok: false, reason: '该设备已绑定其他成员' }
+    }
     const members = identity.value.members.map((/** @type {any} */ m) =>
-      m.id === memberId ? { ...m, ...patch, name, updatedAt: new Date().toISOString() } : m)
+      m.id === memberId
+        ? {
+            ...m,
+            ...next,
+            updatedAt: new Date().toISOString(),
+            boundAt: next.lanName ? (m.boundAt || new Date().toISOString()) : null
+          }
+        : m)
     write({ members })
     return { ok: true }
   }

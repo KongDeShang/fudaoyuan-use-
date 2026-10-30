@@ -41,4 +41,21 @@ describe('E3 · 成员与设备身份', () => {
       reason: expect.stringContaining('仍在任')
     })
   })
+
+  it('成员可记录局域网名称与设备标识，同设备不能绑定多个在任成员', () => {
+    const identity = useCadreIdentity(makeStore())
+    const a = identity.addMember('张三', '学习委员', { lanName: '张三 · 学习委员', deviceId: 'dev-a' })
+    expect(a.member).toMatchObject({ lanName: '张三 · 学习委员', deviceId: 'dev-a' })
+    expect(identity.addMember('李四', '班长', { lanName: '李四 · 班长', deviceId: 'dev-a' })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('已绑定')
+    })
+
+    const b = identity.addMember('李四', '班长')
+    expect(identity.updateMember(b.member.id, { lanName: '李四 · 班长', deviceId: 'dev-b' }).ok).toBe(true)
+    expect(identity.members.value.find(m => m.id === b.member.id)).toMatchObject({
+      lanName: '李四 · 班长',
+      deviceId: 'dev-b'
+    })
+  })
 })

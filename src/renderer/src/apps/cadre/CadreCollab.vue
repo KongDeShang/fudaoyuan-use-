@@ -274,6 +274,9 @@
               <span>
                 <strong>{{ member.name }}</strong>
                 <small>{{ member.position || '班委成员' }}</small>
+              <small class="collab__member-lan">
+                {{ member.lanName || '未绑定局域网' }}<template v-if="member.deviceId"> · {{ memberOnline(member) ? '在线' : '离线' }}</template>
+              </small>
               </span>
               <el-icon><ArrowRight /></el-icon>
             </button>
@@ -354,6 +357,30 @@
         <el-form-item label="职务">
           <el-input v-model="memberForm.position" maxlength="20" placeholder="如：学习委员（可留空）" />
         </el-form-item>
+          <el-form-item label="局域网名称">
+            <el-select
+              v-model="memberForm.deviceId"
+              filterable
+              clearable
+              placeholder="选择已发现/已配对设备（可留空）"
+              style="width: 100%"
+              @change="onMemberDeviceChange"
+            >
+              <el-option
+                v-for="device in deviceRows"
+                :key="device.deviceId"
+                :label="device.name || device.deviceId"
+                :value="device.deviceId"
+              />
+            </el-select>
+            <el-input
+              v-model="memberForm.lanName"
+              maxlength="40"
+              placeholder="设备在局域网中显示的名称"
+              style="margin-top: 6px"
+            />
+            <div class="form-tip">用于把成员和班内同步设备对上；不是 IP，也不是单独名单。</div>
+          </el-form-item>
         <el-form-item v-if="memberEditingId" label="状态">
           <el-switch v-model="memberForm.active" active-text="在任" inactive-text="已离任" />
         </el-form-item>
@@ -1051,14 +1078,33 @@ const activeMembers = computed(() => identity.members.value.filter((/** @type {a
 const leftMembers = computed(() => identity.members.value.filter((/** @type {any} */ m) => m.status !== 'active'))
 const memberDialogOpen = ref(false)
 const memberEditingId = ref('')
-const memberForm = ref({ name: '', position: '', active: true })
+const memberForm = ref({ name: '', position: '', active: true, lanName: '', deviceId: '' })
 
 function openMemberDialog(member = null) {
   memberEditingId.value = member ? member.id : ''
   memberForm.value = member
-    ? { name: member.name || '', position: member.position || '', active: member.status === 'active' }
-    : { name: '', position: '', active: true }
+    ? {
+        name: member.name || '',
+        position: member.position || '',
+        active: member.status === 'active',
+        lanName: member.lanName || '',
+        deviceId: member.deviceId || ''
+      }
+    : { name: '', position: '', active: true, lanName: '', deviceId: '' }
   memberDialogOpen.value = true
+}
+
+/** B-18：成员对应的局域网设备是否在线。 */
+function memberOnline(member) {
+  if (!member || !member.deviceId) return false
+  return deviceRows.value.some((/** @type {any} */ device) =>
+    String(device.deviceId) === String(member.deviceId) && device.online === true)
+}
+
+/** B-18：选中设备时自动带出它在局域网里的名称。 */
+function onMemberDeviceChange(deviceId) {
+  const device = deviceRows.value.find((/** @type {any} */ item) => String(item.deviceId) === String(deviceId))
+  if (device) memberForm.value.lanName = String(device.name || device.deviceId || '')
 }
 
 function saveMember() {
@@ -1068,13 +1114,18 @@ function saveMember() {
     const result = identity.updateMember(memberEditingId.value, {
       name,
       position: String(memberForm.value.position || '').trim(),
+      lanName: String(memberForm.value.lanName || '').trim(),
+      deviceId: String(memberForm.value.deviceId || '').trim(),
       status: memberForm.value.active ? 'active' : 'left',
       ...(memberForm.value.active ? {} : { leftAt: new Date().toISOString() })
     })
     if (!result.ok) return ElMessage.warning(result.reason)
     ElMessage.success('成员已更新')
   } else {
-    const result = identity.addMember(name, memberForm.value.position)
+    const result = identity.addMember(name, memberForm.value.position, {
+      lanName: memberForm.value.lanName,
+      deviceId: memberForm.value.deviceId
+    })
     if (!result.ok) return ElMessage.warning(result.reason)
     ElMessage.success('成员已添加，会一直保留')
   }
@@ -1644,6 +1695,7 @@ onBeforeUnmount(() => {
 .collab__member > span:nth-child(2) { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .collab__member strong { overflow: hidden; font-size: var(--fs-sm); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .collab__member small { color: var(--text-3); font-size: var(--fs-2xs); }
+.collab__member-lan { color: var(--text-mute) !important; }
 .collab__member > :deep(.el-icon) { color: var(--text-mute); }
 
 .collab__member-empty {
