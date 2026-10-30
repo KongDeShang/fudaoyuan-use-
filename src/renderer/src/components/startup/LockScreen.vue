@@ -92,7 +92,7 @@
                 v-model="name"
                 type="text"
                 maxlength="20"
-                placeholder="例如：孔德尚"
+                :placeholder="honorific === '老师' ? '例如：孔老师' : '例如：张三'"
                 aria-label="称呼"
                 @keyup.enter="nextSetupStep"
               >

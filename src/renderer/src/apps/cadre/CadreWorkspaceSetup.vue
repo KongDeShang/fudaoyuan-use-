@@ -55,7 +55,7 @@
 
           <footer class="cadre-setup__actions">
             <p class="cadre-setup__binding-note">
-              绑定后本机只在这个班级内工作。需要更换班级时，请先备份并退出工作区。
+              绑定后不可更换班级；如需换班，只能恢复出厂设置（会清空本机数据），请先备份。
             </p>
             <el-button
               type="primary"
