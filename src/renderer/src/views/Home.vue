@@ -42,7 +42,7 @@
             <el-icon><Upload /></el-icon>
             {{ singleClass ? '导入本班学生名单' : '导入学生名单' }}
           </el-button>
-          <el-button v-if="!singleClass" :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
+          <el-button :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
           <button v-if="!singleClass" class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile', section: 'sec-profile' } })">
             先设置学校与班级
           </button>
@@ -67,21 +67,10 @@
 
     <!-- 演示管理卡：两端同口径——首次空态可见；导入真实数据后隐藏；仍包含演示数据时保持可见。 -->
     <DemoWorkspaceCard
-      v-if="!store.students.length || demoActive"
+      v-if="demoActive"
       :single-class="singleClass"
       :class-name="workspaceName"
     />
-
-    <!-- T-1：班委首页「交接状态」——待同步/冲突一眼可见，点进同步中心。 -->
-    <section v-if="singleClass && hasWorkspaceAny" class="ws-handoff" aria-label="交接状态">
-      <span class="ws-handoff__icon" aria-hidden="true"><el-icon><Refresh /></el-icon></span>
-      <span class="ws-handoff__text">
-        <template v-if="pendingOutboxCount">还有 {{ pendingOutboxCount }} 条改动没有同步给班内设备</template>
-        <template v-else>本班改动已全部同步</template>
-        <template v-if="conflictCount"> · {{ conflictCount }} 处待处理</template>
-      </span>
-      <el-button link type="primary" size="small" @click="navigate('/cadre-collab')">班内协作</el-button>
-    </section>
 
     <AiPromptBar v-if="aiChatOk && store.students.length" />
 
@@ -311,7 +300,6 @@ import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import SetupProgress from '../components/home/SetupProgress.vue'
 import { backupStateOf } from '../utils/backup'
-import { syncSignal } from '../apps/cadre/syncStatusSignal'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 import { buildHomeSetupSteps, shouldShowHomeSetup } from '../utils/homeSetup'
 import { hasDemoData } from '../utils/demoState'
@@ -320,9 +308,6 @@ const store = useAppStore()
 // 单班能力：班委端只展示当前班工作台，隐藏跨班卡片与多班统计（R8）。
 const { singleClass, showClassSummary } = useWorkspaceContext()
 const workspaceName = computed(() => (store.settings?.cadreWorkspace?.name || ''))
-const hasWorkspaceAny = computed(() => Boolean(store.settings?.cadreWorkspace))
-const pendingOutboxCount = computed(() => (store.mutations?.outbox?.() || []).filter((/** @type {any} */ o) => o.status === 'pending').length)
-const conflictCount = computed(() => syncSignal.conflicts)
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
@@ -525,7 +510,9 @@ async function startDemo() {
   if (demoBusy.value) return
   demoBusy.value = true
   try {
-    await generateDemoWorkspace(store)
+    await generateDemoWorkspace(store, singleClass && workspaceName.value
+      ? { studentCount: 40, classNames: [workspaceName.value] }
+      : {})
   } finally {
     demoBusy.value = false
   }
@@ -740,21 +727,6 @@ onMounted(() => {
   text-align: left;
 }
 .ws-backup-note:hover { border-color: var(--accent-line); color: var(--text-1); }
-
-.ws-handoff {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
-  background: var(--card);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.ws-handoff__icon { display: grid; place-items: center; color: var(--accent-ink, var(--text-2)); }
-.ws-handoff__text { flex: 1; }
 
 .ws-cap {
   display: flex;

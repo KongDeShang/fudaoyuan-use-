@@ -26,13 +26,12 @@ describe('C-9 协作文案口语化守卫', () => {
     expect(template).toContain('仅在可信局域网')
   })
 
-  it('顶栏芯片与首页交接卡也用新词', () => {
+  it('顶栏芯片用新词，首页不再有整条交接横幅', () => {
     const chip = read('components/layout/CadreSyncChip.vue')
     expect(chip).toContain('班内协作')
     expect(chip).toContain('待班长确认')
     const home = read('views/Home.vue')
-    expect(home).toContain('班内协作')
-    expect(home).toContain('处待处理')
+    expect(home).not.toContain('ws-handoff')
   })
 
   it('全应用不再有「演示班 / 真实班」字样（C-3 收口）', () => {
