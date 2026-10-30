@@ -18,6 +18,17 @@ export function newClassId() {
 }
 
 /**
+ * 局域网设备显示名：`姓名 · 职务`；都为空返回空串，由调用方回退「本机」。
+ * 唯一性仍靠 deviceId，显示名只用于让对端认人。
+ * @param {{name?:string, position?:string}|null|undefined} profile
+ */
+export function workspaceDeviceName(profile) {
+  const name = String(profile && profile.name || '').trim()
+  const position = String(profile && profile.position || '').trim()
+  return [name, position].filter(Boolean).join(' · ')
+}
+
+/**
  * 单班工作区状态。一个安装实例只绑定一个班级，状态随 settings 持久化。
  *
  * @param {Record<string, any>} store

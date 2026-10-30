@@ -52,7 +52,7 @@
       </el-collapse-item>
     </el-collapse>
   </el-card>
-  <!-- 班干部端：个人资料只有姓名/学号/班级职务/班长主节点，与工作区同一份事实源 -->
+  <!-- 班干部端：个人资料只有班级/姓名/学号/班级职务/协同节点，与工作区同一份事实源 -->
   <el-card v-if="section !== 'lock' && isCadre" id="sec-profile" shadow="never" class="settings-card profile-card">
     <SettingsRow
       label="个人资料"
@@ -66,6 +66,9 @@
     <el-collapse v-model="profileFormOpen" class="profile-collapse">
       <el-collapse-item name="form">
         <el-form label-width="76px" size="default" class="settings-form">
+          <el-form-item label="班级">
+            <span class="form-readonly">{{ cadreClassName || '未绑定班级' }}</span>
+          </el-form-item>
           <el-form-item label="姓名">
             <el-input
               :model-value="cadreProfile.name"

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
-import { useCadreWorkspace } from '../src/renderer/src/apps/cadre/cadreWorkspace.js'
+import { useCadreWorkspace, workspaceDeviceName } from '../src/renderer/src/apps/cadre/cadreWorkspace.js'
 
 function makeStore() {
   return reactive({ settings: {}, markDirty: vi.fn() })
@@ -127,6 +127,14 @@ describe('E1 · 单班工作区', () => {
     const subWs = useCadreWorkspace(subStore)
     expect(subWs.ensureNodeRole().nodeRole).toBe('secondary')
     expect(subStore.settings.cadreWorkspace.isMonitor).toBe(false)
+  })
+
+  it('局域网设备名 = 姓名 · 职务，空值回退空串', () => {
+    expect(workspaceDeviceName({ name: '张三', position: '学习委员' })).toBe('张三 · 学习委员')
+    expect(workspaceDeviceName({ name: '张三' })).toBe('张三')
+    expect(workspaceDeviceName({ position: '班长' })).toBe('班长')
+    expect(workspaceDeviceName({})).toBe('')
+    expect(workspaceDeviceName(null)).toBe('')
   })
 
 })
