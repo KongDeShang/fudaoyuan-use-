@@ -213,7 +213,9 @@ if (!exe.length) {
   }
   if (fs.existsSync(unifiedDst)) {
     const unifiedYml = latestYmlFor([UNIFIED_STABLE], outDir)
-    const unifiedCheck = verifyLatestYml({ text: unifiedYml, version: VERSION, io: dirIo(outDir) })
+    // 统一包 feed 不要求差分产物：统一包 5.3.1 起才参与自动更新，没有历史 blockmap，
+    // 老版本统一包机器走全量下载即可（blockmap 只影响差分，不影响能否更新）。
+    const unifiedCheck = verifyLatestYml({ text: unifiedYml, version: VERSION, io: dirIo(outDir), expectBlockmap: false })
     if (!unifiedCheck.ok) {
       console.error('\n✗ latest-unified.yml 复核没过 —— 统一包机器的自动更新会断：')
       for (const prob of unifiedCheck.problems) console.error('   · ' + prob)
