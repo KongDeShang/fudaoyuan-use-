@@ -20,4 +20,11 @@ describe('考勤周热力图', () => {
     expect(view).toContain('function openHeatCell')
     expect(view).toContain('lessonDialogRecords.value')
   })
+
+  it('B-25：热力图与班级考勤课表合并为同一张网格', () => {
+    expect(view).toContain('attendance-board')
+    expect(view).toContain('schedule-cell__heat')
+    expect(view).toMatch(/is-heat-\$\{heatLevel/)
+    expect(view).not.toContain('class="attend-heat-card"')
+  })
 })

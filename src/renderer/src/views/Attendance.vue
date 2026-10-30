@@ -85,43 +85,12 @@
       <span class="attend-stats__hint">{{ selectedStudent ? `「${selectedStudent.name}」全部异常记录` : '全部学生异常记录' }}</span>
     </div>
 
-    <el-card shadow="hover" class="attend-heat-card">
+    <!-- B-25：异常热力图与班级考勤课表合并为同一张网格。 -->
+    <el-card shadow="hover" class="schedule-card class-schedule-card attendance-board">
       <template #header>
         <div class="schedule-card__head">
-          <span>本周异常热力图</span>
-          <span class="schedule-card__week">{{ filterClass || (singleClass ? workspaceClassName : '全部班级') }} · 点击格子看名单</span>
-        </div>
-      </template>
-      <div class="attend-heat-grid">
-        <div class="attend-heat-corner">节次 \ 星期</div>
-        <div v-for="day in WEEK_DAYS" :key="`heat-${day.value}`" class="attend-heat-head">
-          {{ day.label }}
-        </div>
-        <template v-for="row in heatGrid" :key="row.period.value">
-          <div class="attend-heat-period">第 {{ row.period.value }} 节</div>
-          <button
-            v-for="day in WEEK_DAYS"
-            :key="`heat-${row.period.value}-${day.value}`"
-            type="button"
-            class="attend-heat-cell"
-            :class="`is-level-${heatLevel(row.cells[day.value - 1].count)}`"
-            :disabled="!row.cells[day.value - 1].count"
-            :aria-label="`${day.label}第 ${row.period.value} 节，${row.cells[day.value - 1].count} 条异常`"
-            @click="openHeatCell(row, day)"
-          >
-            <span class="attend-heat-cell__count">{{ row.cells[day.value - 1].count || '·' }}</span>
-          </button>
-        </template>
-      </div>
-      <p class="attend-heat-insight">{{ heatInsight }}</p>
-    </el-card>
-
-    <!-- 班级考勤课表：每节课显示请假人数，点击查看名单 -->
-    <el-card shadow="hover" class="schedule-card class-schedule-card">
-      <template #header>
-        <div class="schedule-card__head">
-          <span>{{ filterClass ? `${filterClass} · 班级考勤课表` : '班级考勤课表' }}</span>
-          <span class="schedule-card__week">{{ weekLabel }}</span>
+          <span>{{ filterClass ? `${filterClass} · 考勤课表与异常` : '考勤课表与异常热力' }}</span>
+          <span class="schedule-card__week">{{ weekLabel }} · 点击格子看名单</span>
         </div>
       </template>
 
@@ -143,10 +112,12 @@
               class="schedule-cell schedule-cell--slot"
               :class="{
                 'schedule-cell--occupied': cellOf(d.value, p.value)?.lesson,
-                'schedule-cell--has-record': cellOf(d.value, p.value)?.total
+                'schedule-cell--has-record': cellOf(d.value, p.value)?.total,
+                [`is-heat-${heatLevel(cellOf(d.value, p.value)?.total || 0)}`]: !!cellOf(d.value, p.value)?.total
               }"
               v-activate @click="openClassLesson(d, p)"
             >
+              <span v-if="cellOf(d.value, p.value)?.total" class="schedule-cell__heat">{{ cellOf(d.value, p.value).total }}</span>
               <template v-if="cellOf(d.value, p.value)?.lesson">
                 <div class="lesson">
                   <span class="lesson__name">{{ cellOf(d.value, p.value).lesson.course }}</span>
@@ -161,14 +132,34 @@
             </div>
           </template>
         </div>
+        <p class="attend-heat-insight">{{ heatInsight }}</p>
         <div class="class-schedule-card__hint">点击有异常的课程，查看具体请假 / 缺勤 / 迟到的同学</div>
       </div>
-      <EmptyState
-        v-else
-        icon="Calendar"
-        :title="canPickClass ? '选择班级查看考勤课表' : '本班还没有考勤记录'"
-        :description="canPickClass ? '先在上方选择班级，即显示该班每节课请假/缺勤/迟到人数' : '先去登记考勤，或从名单导入本班学生'"
-      />
+      <template v-else>
+        <div class="attend-heat-grid">
+          <div class="attend-heat-corner">节次 \ 星期</div>
+          <div v-for="day in WEEK_DAYS" :key="`heat-${day.value}`" class="attend-heat-head">
+            {{ day.label }}
+          </div>
+          <template v-for="row in heatGrid" :key="row.period.value">
+            <div class="attend-heat-period">第 {{ row.period.value }} 节</div>
+            <button
+              v-for="day in WEEK_DAYS"
+              :key="`heat-${row.period.value}-${day.value}`"
+              type="button"
+              class="attend-heat-cell"
+              :class="`is-level-${heatLevel(row.cells[day.value - 1].count)}`"
+              :disabled="!row.cells[day.value - 1].count"
+              :aria-label="`${day.label}第 ${row.period.value} 节，${row.cells[day.value - 1].count} 条异常`"
+              @click="openHeatCell(row, day)"
+            >
+              <span class="attend-heat-cell__count">{{ row.cells[day.value - 1].count || '·' }}</span>
+            </button>
+          </template>
+        </div>
+        <p class="attend-heat-insight">{{ heatInsight }}</p>
+        <div v-if="canPickClass" class="class-schedule-card__hint">选择班级后，这里会叠加显示该班的课程与异常人数。</div>
+      </template>
     </el-card>
 
     <!-- 班级课表某节课的异常名单 -->
@@ -351,9 +342,8 @@ function downloadTemplate() {
 
 const filterClass = ref('')
 const { canPickClass } = useWorkspaceClassSync(filterClass)
-// S-2/D-7：班委端单班口径——不渲染班级对比，热力图标题显示本班名。
+// S-2/D-7：班委端单班口径——不渲染班级对比。
 const { singleClass } = useWorkspaceCapabilities()
-const workspaceClassName = computed(() => (store.settings?.cadreWorkspace?.name || '本班'))
 
 // （类型枚举 ATT_TYPES 已挪到 utils/attendanceFields.js，与预警规则、记录编辑器共用一份）
 
@@ -1022,6 +1012,24 @@ function onStudentChange() {
 }
 .schedule-cell--occupied:hover { background: var(--accent-soft); }
 .schedule-cell--has-record { border-color: var(--danger-line, rgba(179,52,49,0.4)); }
+.schedule-cell.is-heat-1 { background: var(--warn-soft); }
+.schedule-cell.is-heat-2 { background: var(--danger-soft); }
+.schedule-cell.is-heat-3 { background: var(--danger-line); }
+.schedule-cell__heat {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger-ink);
+  color: var(--accent-contrast);
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .schedule-cell--selected {
   border-color: var(--accent);
   background: var(--accent-soft);
