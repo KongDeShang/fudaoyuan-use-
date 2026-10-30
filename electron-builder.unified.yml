@@ -7,3 +7,6 @@ productName: 教育工作台
 
 nsis:
   shortcutName: 教育工作台
+  # 统一包按所选角色创建快捷方式（见 build/installer.nsh），不生成通用「教育工作台」入口。
+  createDesktopShortcut: false
+  createStartMenuShortcut: false

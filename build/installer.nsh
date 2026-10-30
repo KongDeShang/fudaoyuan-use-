@@ -77,6 +77,9 @@
   !define MUI_WELCOMEPAGE_TEXT  "本向导会把「${PRODUCT_NAME}」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
   !insertmacro MUI_PAGE_WELCOME
 
+  ; ADR-010：只有统一包（productName=教育工作台）才显示角色页。
+  ; 独立辅导员/班委包不应出现角色页，也不写 edition.json。
+  !if "${PRODUCT_NAME}" == "教育工作台"
   ; ADR-010：安装时选角色（辅导员 / 班干部）。选定后写入安装目录 edition.json，
   ; 主进程启动时按它取产品身份、userData 目录与更新源；装后不可在应用内切换。
   Var /GLOBAL eduEditionRole   ; "cadre" 或 "counselor"
@@ -116,19 +119,35 @@
       StrCpy $eduEditionRole "counselor"
     ${EndIf}
   FunctionEnd
+  !endif
 !macroend
 
-; 安装目录确定之后（customInstall 在安装 section 里、文件复制之前），把角色写进
-; 安装目录下的 edition.json。主进程启动时读它决定产品身份。
+; 安装目录确定之后（customInstall 在安装 section 里、文件复制之前），统一包把角色
+; 写进安装目录下的 edition.json，并按角色创建快捷方式。独立包不写、不建。
 ; 静默安装（/S）不经过角色页，变量为空 —— 一律落 counselor（与主进程兜底一致）。
 !macro customInstall
-  FileOpen $0 "$INSTDIR\edition.json" w
-  ${If} $eduEditionRole == "cadre"
-    FileWrite $0 '{"edition":"cadre"}'
-  ${Else}
-    FileWrite $0 '{"edition":"counselor"}'
-  ${EndIf}
-  FileClose $0
+  !if "${PRODUCT_NAME}" == "教育工作台"
+    FileOpen $0 "$INSTDIR\edition.json" w
+    ${If} $eduEditionRole == "cadre"
+      FileWrite $0 '{"edition":"cadre"}'
+    ${Else}
+      FileWrite $0 '{"edition":"counselor"}'
+    ${EndIf}
+    FileClose $0
+
+    ; A-1：按角色创建快捷方式；先清理两种旧入口，避免升级后同时残留。
+    Delete "$DESKTOP\班干部工作平台.lnk"
+    Delete "$DESKTOP\辅导员工作平台.lnk"
+    Delete "$SMPROGRAMS\班干部工作平台.lnk"
+    Delete "$SMPROGRAMS\辅导员工作平台.lnk"
+    ${If} $eduEditionRole == "cadre"
+      CreateShortCut "$DESKTOP\班干部工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
+      CreateShortCut "$SMPROGRAMS\班干部工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
+    ${Else}
+      CreateShortCut "$DESKTOP\辅导员工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
+      CreateShortCut "$SMPROGRAMS\辅导员工作平台.lnk" "$INSTDIR\${PRODUCT_NAME}.exe"
+    ${EndIf}
+  !endif
 !macroend
 
 ; ---------------------------------------------------------------------------
@@ -196,6 +215,12 @@
 ; `!ifmacrodef customUnInstall` 插进来（uninstaller.nsh:155）。只有上面那一页
 ; 把变量置成 "1" 才会进这里，其余一切路径（静默卸载、升级时的静默卸载）都不进。
 !macro customUnInstall
+  !if "${PRODUCT_NAME}" == "教育工作台"
+    Delete "$DESKTOP\班干部工作平台.lnk"
+    Delete "$DESKTOP\辅导员工作平台.lnk"
+    Delete "$SMPROGRAMS\班干部工作平台.lnk"
+    Delete "$SMPROGRAMS\辅导员工作平台.lnk"
+  !endif
   ${If} $eduPurgeUserData == "1"
     RMDir /r "$APPDATA\${APP_FILENAME}"
     RMDir "$APPDATA\${APP_FILENAME}"   ; 空壳也收掉（里面还有东西时这条会失败，正好留给下面查）
