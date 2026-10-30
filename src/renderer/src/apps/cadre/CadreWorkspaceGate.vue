@@ -21,12 +21,14 @@ import { cadreSyncInit, cadreSyncStart } from '../../utils/cadreSyncBridge'
 
 const isCadre = PRODUCT_CAPABILITIES.isCadre
 const store = useAppStore()
-const { workspace, hasWorkspace, createWorkspace, ensureClassId } = useCadreWorkspace(store)
+const { workspace, hasWorkspace, createWorkspace, ensureClassId, ensureNodeRole } = useCadreWorkspace(store)
 const tier = useTierStore()
 
 onMounted(async () => {
   // 旧版工作区只有班名；在进入任何页面之前补一次稳定主键。
   ensureClassId()
+  // 旧版只有 isMonitor；补一次 nodeRole，之后以 nodeRole 为准。
+  ensureNodeRole()
   // Q-9：工作区就绪即自动启动协作服务（不必先进协作页），成员电脑随后即可上线同步。
   if (!hasWorkspace.value) return
   if (workspace.value?.source === 'demo') return

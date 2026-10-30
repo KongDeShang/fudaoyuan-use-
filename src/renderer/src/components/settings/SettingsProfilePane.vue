@@ -56,7 +56,7 @@
   <el-card v-if="section !== 'lock' && isCadre" id="sec-profile" shadow="never" class="settings-card profile-card">
     <SettingsRow
       label="个人资料"
-      description="本机身份会随班内同步一起标记到数据来源，班长是冲突裁定的权威节点。"
+      description="本机身份会随班内同步一起标记到数据来源；主节点负责冲突裁定。"
       :value="cadreProfile.name || '未填写姓名'"
       :action-label="profileFormOpen.includes('form') ? '收起' : '编辑'"
       :expanded="profileFormOpen.includes('form')"
@@ -90,13 +90,16 @@
               <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
             </el-select>
           </el-form-item>
-          <el-form-item label="班长主节点">
-            <el-switch
-              :model-value="cadreIsMonitor"
-              active-text="本机是班长"
-              @update:model-value="setCadreMonitor"
-            />
-            <div class="form-tip">班长是班内同步的权威节点，一个班只应有一台班长节点。</div>
+          <el-form-item label="协同节点">
+            <el-radio-group
+              :model-value="cadreNodeRole"
+              @update:model-value="setCadreNodeRole"
+            >
+              <el-radio-button value="main">主节点</el-radio-button>
+              <el-radio-button value="secondary">副节点</el-radio-button>
+              <el-radio-button value="">不填</el-radio-button>
+            </el-radio-group>
+            <div class="form-tip">主节点负责冲突裁定，不要求是班长；一个班最多一台，不填按副节点处理。</div>
           </el-form-item>
         </el-form>
       </el-collapse-item>
@@ -377,8 +380,8 @@ const {
   cadreClassName,
   cadreProfile,
   setCadreProfile,
-  cadreIsMonitor,
-  setCadreMonitor,
+  cadreNodeRole,
+  setCadreNodeRole,
   settingsForm,
   profileFormOpen,
   toggleProfileForm,

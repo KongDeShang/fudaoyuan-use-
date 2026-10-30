@@ -101,4 +101,32 @@ describe('E1 · 单班工作区', () => {
     expect(ws.workspace.value.isMonitor).toBe(true)
   })
 
+  it('nodeRole 是协同节点唯一事实源，isMonitor 仅作兼容派生', () => {
+    const store = makeStore()
+    const ws = useCadreWorkspace(store)
+    const created = ws.createWorkspace({ name: '机械2401班', nodeRole: 'main' })
+    expect(created.workspace.nodeRole).toBe('main')
+    expect(created.workspace.isMonitor).toBe(true)
+    expect(ws.setNodeRole('secondary').ok).toBe(true)
+    expect(ws.workspace.value.nodeRole).toBe('secondary')
+    expect(ws.workspace.value.isMonitor).toBe(false)
+    expect(ws.setNodeRole('').ok).toBe(true)
+    expect(ws.workspace.value.nodeRole).toBe('')
+    expect(ws.workspace.value.isMonitor).toBe(false)
+  })
+
+  it('旧工作区一次性补 nodeRole：isMonitor 真→main，否则→secondary', () => {
+    const mainStore = makeStore()
+    mainStore.settings.cadreWorkspace = { name: '机械2401班', classId: 'cls_a', isMonitor: true }
+    const mainWs = useCadreWorkspace(mainStore)
+    expect(mainWs.ensureNodeRole().nodeRole).toBe('main')
+    expect(mainStore.settings.cadreWorkspace.isMonitor).toBe(true)
+
+    const subStore = makeStore()
+    subStore.settings.cadreWorkspace = { name: '机械2401班', classId: 'cls_b', isMonitor: false }
+    const subWs = useCadreWorkspace(subStore)
+    expect(subWs.ensureNodeRole().nodeRole).toBe('secondary')
+    expect(subStore.settings.cadreWorkspace.isMonitor).toBe(false)
+  })
+
 })

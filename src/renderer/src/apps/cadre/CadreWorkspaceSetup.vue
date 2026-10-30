@@ -51,6 +51,16 @@
                 <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
               </el-select>
             </el-form-item>
+            <el-form-item label="班内协同节点" class="cadre-setup__field--full">
+              <el-radio-group v-model="nodeRole">
+                <el-radio-button value="main">主节点</el-radio-button>
+                <el-radio-button value="secondary">副节点</el-radio-button>
+                <el-radio-button value="">不填</el-radio-button>
+              </el-radio-group>
+              <p class="cadre-setup__field-hint">
+                主节点负责冲突裁定，不要求是班长；一个班最多一台。不填按副节点处理。
+              </p>
+            </el-form-item>
           </div>
 
           <footer class="cadre-setup__actions">
@@ -89,10 +99,12 @@ const name = ref('')
 const selfName = ref('')
 const studentNo = ref('')
 const position = ref('')
+const nodeRole = ref('')
 
 function submit() {
   const result = props.create({
     name: name.value,
+    nodeRole: nodeRole.value,
     profile: { name: selfName.value, studentNo: studentNo.value, position: position.value }
   })
   if (!result.ok) {
@@ -385,6 +397,13 @@ function submit() {
   color: var(--text-3);
   font-size: var(--fs-2xs);
   line-height: 1.65;
+}
+
+.cadre-setup__field-hint {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  line-height: 1.6;
 }
 
 .cadre-setup__submit {
