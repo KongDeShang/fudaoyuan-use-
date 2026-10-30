@@ -23,10 +23,13 @@
  *   resetElectron：调主进程 app:factoryReset（返回 { ok, failed?, error? }）；
  *   destroyStorage：清 IndexedDB / localStorage（store.destroyStorage）；
  *   clearSession：清 sessionStorage。
- * @returns {Promise<{failures: string[]}>} 逐条人话；空数组 = 全部成功
+ * @returns {Promise<{failures: string[], electronResult: object|null}>}
+ *   failures 是逐条人话；空数组 = 全部成功。electronResult 保留补删、剩余项与释放量，
+ *   由设置页决定是刷新界面还是退出后完成最后清理。
  */
 export async function runFactoryResetSteps({ isElectron, resetElectron, destroyStorage, clearSession } = {}) {
   const failures = []
+  let electronResult = null
 
   // 先关连接、作废在途写入、清两级存储，再让主进程删 userData。
   // 反过来（先删目录、再 destroyStorage）会留下两个坑：
@@ -42,9 +45,14 @@ export async function runFactoryResetSteps({ isElectron, resetElectron, destroyS
   if (isElectron && typeof resetElectron === 'function') {
     try {
       const r = await resetElectron()
+      electronResult = r && typeof r === 'object' ? r : null
       if (r && r.ok === false) {
         // 主进程把「删不掉的文件」列在 failed 里（见 main/appIpc.js 的 app:factoryReset）
-        for (const item of (r.failed || [])) failures.push((item && item.name) || String(item))
+        for (const item of (r.failed || [])) {
+          const name = (item && item.name) || String(item)
+          const detail = item && item.error ? `：${item.error}` : ''
+          failures.push(`${name}${detail}`)
+        }
       } else if (r && r.error) {
         failures.push(String(r.error))
       }
@@ -58,5 +66,5 @@ export async function runFactoryResetSteps({ isElectron, resetElectron, destroyS
     if (typeof clearSession === 'function') clearSession()
   } catch (_) { /* 隐私模式下可能不可用 */ }
 
-  return { failures }
+  return { failures, electronResult }
 }

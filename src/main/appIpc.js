@@ -35,30 +35,21 @@ const { gitHead } = require('./gitHead')
 const APP_BOOT_ID = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
 /**
- * 恢复出厂时保留的身份与授权文件。
+ * 恢复出厂不再保留任何 userData 文件。
  *
- * 这三个文件都不属于业务数据：
- *   · license.json：已购授权和设备绑定；
- *   · trial.json：试用台账，防止通过重置反复获得试用；
- *   · update-source.json：部署方配置的更新通道；
- *   · revoked.json：吊销名单覆盖，删掉等于让已失效授权重新生效。
- *
- * 其余 userData 内容全部清除，包括模型、备份、附件、日志、诊断和界面锁。
- * 用户自选的外部备份目录若在 userData 内，主进程会在执行前列为受保护目录；
- * 位于 userData 之外时本来就不在删除范围内。
+ * 这是 5.3.0 的明确产品语义：用户要求“恢复出厂 = 本机应用数据全部删除”，
+ * 包括授权、试用台账、更新源、备份、附件、缓存与下载模型。位于 userData
+ * 之外的用户备份不会因为递归删除应用目录而被触碰。
  */
-const FACTORY_RESET_KEEP = [
-  'license.json',
-  'trial.json',
-  'update-source.json',
-  'revoked.json'
-]
+/** @type {readonly string[]} */
+const FACTORY_RESET_KEEP = Object.freeze([])
 
 /**
  * 恢复出厂**会清掉**什么、**保留**什么 —— 给界面上的确认框用（不额外读磁盘）。
  *
- * 恢复出厂的语义是"回到刚安装的工作台"，但授权与试用台账必须保留，
- * 否则重置会变成丢失已购授权或重复领取试用的入口。
+ * 恢复出厂等价于“把本机应用恢复成从未使用过”：业务数据、模型、缓存、
+ * 授权与试用记录都会删除。只有程序安装文件和用户主动放在数据目录之外的
+ * 文件不受影响。
  */
 const FACTORY_RESET_SUMMARY = {
   clears: [
@@ -69,14 +60,12 @@ const FACTORY_RESET_SUMMARY = {
     '应用管理的自动备份与更新前备份',
     '导入的附件、照片与资料原件',
     '日志、诊断报告、缓存和临时文件',
-    '界面锁、找回码与 onboarding 状态'
+    '界面锁、找回码与 onboarding 状态',
+    '授权、设备绑定、试用台账与更新源配置'
   ],
   keeps: [
-    '已激活授权与设备绑定',
-    '试用台账',
-    '软件更新源配置',
     '程序安装文件',
-    '外部备份目录中的用户文件'
+    '主动保存在应用数据目录之外的文件'
   ]
 }
 
@@ -94,27 +83,17 @@ const STORAGE_CLEANUP_DIRS = Object.freeze({
     'DawnCache',
     'DawnGraphiteCache',
     'DawnWebGPUCache',
-    'ShaderCache'
+    'ShaderCache',
+    'GrShaderCache',
+    'CachedData',
+    'blob_storage',
+    'Crashpad',
+    'cache-runtime',
+    'component_crx_cache',
+    'extensions_crx_cache'
   ],
   diagnostics: ['diagnostics']
 })
-
-/**
- * Chromium 自己会重建的运行时文件。恢复出厂时它们通常正被 Chromium 持有，
- * Windows 删不掉；只要 session.clearStorageData() 已经把逻辑数据清掉，
- * 这些文件留着不会把学生/业务记录带回来，不该让用户看到“重置没完成”。
- *
- * 注意：IndexedDB / Local Storage / Session Storage / WebStorage 只有在
- * `storageCleared === true` 时才算安全项；clearStorageData 失败时仍按失败报，
- * 不能把真正的业务库删除失败吞掉。
- */
-const RESET_RUNTIME_ONLY = new Set([
-  'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache',
-  'DawnWebGPUCache', 'ShaderCache', 'GrShaderCache', 'Dictionaries',
-  'DIPS', 'DIPS-wal', 'Network', 'Session Storage', 'Shared Dictionary',
-  'WebStorage', 'IndexedDB', 'Local Storage', 'lockfile',
-  'declarative_performance_observer.db', 'declarative_performance_observer.db-journal'
-])
 
 /** 诊断报告落点
  * @param {any} userDataDir
@@ -147,28 +126,6 @@ function countFiles(dir, fs, path) {
   }
 }
 
-/**
- * 用户亲手选过的备份目录若位于 userData 内，返回它的一级目录名。
- * 恢复出厂会跳过这一项，避免把用户自己的文件夹当成应用数据递归删除。
- */
-/**
- * @param {any} userData
- * @param {any} fs
- * @param {any} path
- */
-function protectedBackupTopLevel(userData, fs, path) {
-  try {
-    const config = JSON.parse(fs.readFileSync(path.join(userData, 'backup-dir.json'), 'utf8'))
-    const dir = String(config && config.dir || '').trim()
-    if (!dir || !path.isAbsolute(dir)) return ''
-    const rel = path.relative(userData, path.resolve(dir))
-    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return ''
-    return rel.split(path.sep).filter(Boolean)[0] || ''
-  } catch (_) {
-    return ''
-  }
-}
-
 /** 恢复出厂影响预览里可由主进程统计的那部分。
  * @param {any} userData
  * @param {any} fs
@@ -185,6 +142,68 @@ function factoryResetStats(userData, fs, path) {
     attachments: attachmentCounts.some(value => value == null)
       ? null
       : attachmentCounts.reduce((/** @type {any} */ sum, /** @type {any} */ value) => sum + value, 0)
+  }
+}
+
+/**
+ * 删除单个路径时让 Node 在 Windows 上自行处理短时占用。
+ * @param {any} target
+ * @param {any} fs
+ */
+function removePathWithRetry(target, fs) {
+  if (!fs.existsSync(target)) return
+  fs.rmSync(target, {
+    recursive: true,
+    force: true,
+    maxRetries: 8,
+    retryDelay: 125
+  })
+}
+
+/**
+ * 先让 Electron 放弃缓存与会话存储。单项失败也应如实带回界面，
+ * 不能再用一个空 catch 把“缓存没清掉”吞掉。
+ * @param {any} session
+ * @returns {Promise<Array<{name:string,error:string}>>}
+ */
+async function clearChromiumStorage(session) {
+  /** @type {Array<{name:string,error:string}>} */
+  const failed = []
+  const defaultSession = session && session.defaultSession
+  if (!defaultSession) return failed
+  /** @type {Array<[string, () => Promise<any>]>} */
+  const tasks = [
+    ['浏览器存储', () => defaultSession.clearStorageData()],
+    ['网络缓存', () => defaultSession.clearCache()],
+    ['代码缓存', () => (
+      typeof defaultSession.clearCodeCaches === 'function'
+        ? defaultSession.clearCodeCaches({})
+        : Promise.resolve()
+    )]
+  ]
+  for (const [name, run] of tasks) {
+    try {
+      await run()
+    } catch (error) {
+      failed.push({ name, error: String((error && error.message) || error) })
+    }
+  }
+  return failed
+}
+
+/**
+ * @param {any} userData
+ * @param {any} fs
+ * @param {any} path
+ */
+function listTopLevel(userData, fs, path) {
+  try {
+    return fs.readdirSync(userData).map((/** @type {string} */ name) => ({
+      name,
+      bytes: summarizeDir(path.join(userData, name), { fs, path }).totalBytes
+    }))
+  } catch (_) {
+    return []
   }
 }
 
@@ -286,7 +305,10 @@ function registerAppIpc({
   getAbnormalExit = () => false,
   now = () => new Date(),
   spawn = defaultSpawn,
-  execPath = process.execPath
+  execPath = process.execPath,
+  beforePurge = null,
+  scheduleDeferredPurge = null,
+  additionalPurgeDirs = []
 }) {
   ipcMain.handle('app:version', (/** @type {any} */ event) => {
     assertTrusted(event)
@@ -349,7 +371,13 @@ function registerAppIpc({
     })
     // 占地方的大头排前面：用户看这一列就是为了找"谁把盘吃满了"
     list.sort((a, b) => b.bytes - a.bytes)
-    return { ok: true, userDataDir: userData, totalBytes, entries: list }
+    return {
+      ok: true,
+      userDataDir: userData,
+      totalBytes,
+      entries: list,
+      completedAt: now().toISOString()
+    }
   })
 
   /**
@@ -364,21 +392,44 @@ function registerAppIpc({
     if (!names) return { ok: false, error: '这一类数据不支持在这里直接清理' }
 
     const userData = app.getPath('userData')
-    let removedBytes = 0
     const failed = []
+    const beforeTotal = summarizeDir(userData, { fs, path }).totalBytes
+
+    if (category === 'cache') {
+      failed.push(...await clearChromiumStorage(session))
+    }
+
     for (const name of names) {
       const full = path.join(userData, name)
       try {
         if (!fs.existsSync(full)) continue
-        removedBytes += summarizeDir(full, { fs, path }).totalBytes
-        fs.rmSync(full, { recursive: true, force: true })
+        removePathWithRetry(full, fs)
       } catch (error) {
         failed.push({ name, error: String((error && error.message) || error) })
       }
     }
+    const afterTotal = summarizeDir(userData, { fs, path }).totalBytes
+    const removedBytes = Math.max(0, beforeTotal - afterTotal)
+    const remainingBytes = Math.max(0, afterTotal)
+    const remaining = names.filter(name => fs.existsSync(path.join(userData, name)))
     return failed.length
-      ? { ok: false, failed, removedBytes, error: '部分缓存文件正在使用，未能全部清理' }
-      : { ok: true, removedBytes }
+      ? {
+          ok: false,
+          failed,
+          removedBytes,
+          remainingBytes,
+          remaining,
+          completedAt: now().toISOString(),
+          error: '部分缓存或临时文件正在使用，未能全部清理'
+        }
+      : {
+          ok: true,
+          failed: [],
+          removedBytes,
+          remainingBytes,
+          remaining,
+          completedAt: now().toISOString()
+        }
   })
 
   ipcMain.handle('app:openPath', async (/** @type {any} */ event, /** @type {any} */ p) => {
@@ -434,42 +485,101 @@ function registerAppIpc({
     }
   })
 
+  ipcMain.handle('app:quitAfterFactoryReset', async (/** @type {any} */ event) => {
+    assertTrusted(event)
+    setTimeout(() => {
+      try { app.quit() } catch (_) { /* 界面已经收到成功；退出失败时用户仍可手动关闭 */ }
+    }, 100)
+    return { ok: true }
+  })
+
   ipcMain.handle('app:factoryReset', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
-    const failed = []
-    const protectedTopLevel = protectedBackupTopLevel(userData, fs, path)
-    const keep = new Set([...FACTORY_RESET_KEEP, protectedTopLevel].filter(Boolean))
+    const attemptFailed = []
+    const targets = [...new Set([userData, ...additionalPurgeDirs]
+      .filter(target => String(target || '').trim())
+      .map(target => path.resolve(String(target))))]
+    const beforeTotal = targets.reduce(
+      (sum, target) => sum + summarizeDir(target, { fs, path }).totalBytes,
+      0
+    )
 
-    // 先让 Electron 自己清一遍 Cookie / LocalStorage / IndexedDB / SessionStorage
-    // 与 HTTP 缓存。只靠渲染层 destroyStorage 清不掉 Chromium 持有的 Cache/Network
-    // 等目录，主进程随后 rmSync 会大面积 EBUSY（实测 18 项），用户只看到“重置没完成”。
-    let storageCleared = false
-    try {
-      if (session && session.defaultSession) {
-        await session.defaultSession.clearStorageData()
-        await session.defaultSession.clearCache()
-        storageCleared = true
+    // 本地模型 mmap、同步网络服务与 Chromium 会话必须先松手。
+    if (typeof beforePurge === 'function') {
+      try {
+        const released = await beforePurge()
+        if (Array.isArray(released)) attemptFailed.push(...released)
+      } catch (error) {
+        attemptFailed.push({ name: '模型与同步会话', error: String((error && error.message) || error) })
       }
-    } catch (_) {
-      // 清不掉就仍按真实失败报；不能因为这一步异常就把锁着的业务库当成“可忽略”。
     }
+    attemptFailed.push(...await clearChromiumStorage(session))
 
-    for (const name of fs.readdirSync(userData)) {
-      if (keep.has(name)) continue
+    for (const name of fs.existsSync(userData) ? fs.readdirSync(userData) : []) {
       const full = path.join(userData, name)
       try {
-        if (fs.statSync(full).isDirectory()) fs.rmSync(full, { recursive: true, force: true })
-        else fs.unlinkSync(full)
+        removePathWithRetry(full, fs)
       } catch (error) {
-        // 以前这里是一个空 catch：删不掉就静默跳过，用户以为"恢复出厂"清干净了，
-        // 实际上一部分文件还在。把删不掉的报回去，界面才能如实说一句。
-        failed.push({ name, error: String((error && error.message) || error) })
+        attemptFailed.push({ name, error: String((error && error.message) || error) })
+      }
+    }
+    for (const target of targets.filter(target => target !== userData)) {
+      try {
+        removePathWithRetry(target, fs)
+      } catch (error) {
+        attemptFailed.push({
+          name: path.basename(target),
+          error: String((error && error.message) || error)
+        })
       }
     }
 
-    const fatal = storageCleared ? failed.filter(item => !RESET_RUNTIME_ONLY.has(item.name)) : failed
-    return fatal.length ? { ok: false, failed: fatal } : { ok: true, failed: [] }
+    // 空壳也要尝试收掉。当前进程退出后，仍有残留时会再交给补删进程。
+    let rootRemoved = false
+    try {
+      if (fs.existsSync(userData) && fs.readdirSync(userData).length === 0) {
+        fs.rmdirSync(userData)
+        rootRemoved = true
+      }
+    } catch (_) {
+      rootRemoved = false
+    }
+
+    const remainingItems = targets.flatMap((target) => listTopLevel(target, fs, path))
+    const remaining = [...new Set(remainingItems.map((/** @type {{name:string}} */ item) => item.name))]
+    let deferred = false
+    let deferredError = ''
+    if (typeof scheduleDeferredPurge === 'function') {
+      try {
+        const scheduled = await scheduleDeferredPurge({ targets, remaining })
+        deferred = !!(scheduled && scheduled.ok)
+        if (!deferred) deferredError = String((scheduled && scheduled.error) || '无法安排退出后补删')
+      } catch (error) {
+        deferredError = String((error && error.message) || error)
+      }
+    }
+    const failed = deferredError
+      ? [...attemptFailed, { name: '退出后补删', error: deferredError }]
+      : (deferred ? [] : attemptFailed)
+
+    const afterTotal = targets.reduce(
+      (sum, target) => sum + summarizeDir(target, { fs, path }).totalBytes,
+      0
+    )
+    const removedBytes = Math.max(0, beforeTotal - afterTotal)
+    const ok = failed.length === 0 && (rootRemoved || remaining.length === 0 || deferred)
+    return {
+      ok,
+      failed,
+      deferredItems: deferred ? attemptFailed : [],
+      removedBytes,
+      remainingBytes: afterTotal,
+      remaining,
+      deferred,
+      quitRequired: deferred,
+      completedAt: now().toISOString()
+    }
   })
 
   /**

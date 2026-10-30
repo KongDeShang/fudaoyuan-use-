@@ -131,13 +131,13 @@
     </el-collapse>
   </el-card>
 
-  <!-- C-8：班委端恢复「恢复出厂设置」——清除本机数据、模型、备份、附件、班级工作区与界面锁；保留已激活授权与试用记录。 -->
+  <!-- B-26：恢复出厂清除产品 userData 下的全部文件，包括业务数据、缓存、授权、试用与本地模型。 -->
   <el-card id="sec-reset" shadow="never" class="settings-card">
     <SettingsRow
       label="恢复出厂设置"
       :description="isCadre
-        ? '清除本班数据、模型、备份、附件、班级工作区与界面锁；保留已激活授权与试用记录。绑定后不可退出，换班只能通过恢复出厂（会清空本机数据）。'
-        : '清除本机数据、模型、备份、附件与界面锁；保留已激活授权与试用记录。'"
+        ? '删除本机全部班级数据、备份、缓存、授权、试用记录与本地模型。绑定后不可退出，换班只能通过恢复出厂。'
+        : '删除本机全部数据、备份、缓存、授权、试用记录与本地模型。请先做完整备份。'"
       action-label="恢复出厂设置"
       action-aria-label="恢复出厂设置"
       tone="danger"
@@ -147,7 +147,7 @@
     <SettingsRow
       v-if="uninstallAvailable"
       label="卸载程序"
-      description="打开卸载向导；本机数据不会随卸载删除，可在卸载前先备份"
+      description="打开卸载向导；默认同时删除本机全部数据（含本地模型），请先备份"
       action-label="卸载"
       action-aria-label="卸载程序"
       tone="danger"
@@ -257,7 +257,7 @@ onMounted(async () => {
 async function confirmUninstall() {
   try {
     await ElMessageBox.confirm(
-      '将打开卸载向导，卸载后本机数据不会自动删除（可先在「数据」页备份）。确定继续？',
+      '将打开卸载向导。向导默认会删除本机全部应用数据，包括学生/班级数据、备份、授权、缓存与本地模型。需要保留时请先做完整备份。确定继续？',
       '卸载程序',
       { type: 'warning', confirmButtonText: '打开卸载向导', cancelButtonText: '取消' }
     )

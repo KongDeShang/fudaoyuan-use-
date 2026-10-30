@@ -43,7 +43,7 @@
         <li>新电脑上点「从完整备份恢复」，选择那个 ZIP；</li>
         <li>若旧机开过「数据加密」：恢复时会要求输入「数据口令」解锁，务必带上它（与备份 ZIP 口令不是同一个）；</li>
         <li>恢复完成后，在新电脑「设置 → 关于本程序」重新输入授权码，并核对数据加密状态与记录数量；</li>
-        <li>确认新电脑数据齐全后，再考虑卸载旧电脑（卸载不会删数据，随时可回来再取）。</li>
+        <li>确认新电脑数据齐全后，再卸载旧电脑；卸载确认页默认会删除旧机的全部应用数据，包括本地模型。</li>
       </ol>
       <template #footer>
         <el-button @click="migrationOpen = false">关闭</el-button>
@@ -55,6 +55,7 @@
       完整备份是一个 ZIP：业务数据、设置偏好、上传的材料/照片/资料文件都在里面。
       AI 模型和运行时缓存属于可重新下载/生成的内容，不放进包，避免几个 GB 的模型把备份拖垮。
       每次安装更新前，应用会先留一份更新前安全副本；它只含数据，材料请用完整备份。
+      卸载默认删除本机全部应用数据，包括备份文件与本地模型。
     </p>
   </el-card>
 
@@ -109,13 +110,17 @@
 
       <div class="storage-actions">
         <el-button :disabled="!isElectronMode || storageBusy || !storagePathText" @click="openDataDir">打开数据目录</el-button>
-        <el-button :loading="storageBusy" @click="reloadStorage">重新统计</el-button>
+        <el-button :loading="storageBusy" @click="reloadStorage">{{ storageBusy ? '统计中…' : '重新统计' }}</el-button>
       </div>
+
+      <p class="storage-result" :class="{ 'storage-result--error': storageLastResult && !storageLastResult.ok }" aria-live="polite">
+        {{ storageResultText }}
+      </p>
     </div>
 
     <p v-if="!isElectronMode" class="data-note">网页预览版的数据保存在浏览器本地，安装版可查看文件明细。</p>
     <p v-else-if="storageError" class="storage-error">{{ storageError }}</p>
-    <p v-else-if="!storageOpen" class="data-note">卸载或重装软件不会删除这里的文件。</p>
+    <p v-else-if="!storageOpen" class="data-note">卸载程序默认会删除这里的全部文件（含本地模型）；如需保留，请先做完整备份。</p>
   </el-card>
 
   <el-card id="sec-health" shadow="never" class="settings-card">
@@ -146,7 +151,7 @@ const storageOpen = ref(false)
 const migrationOpen = ref(false)
 const cleanupBusy = ref('')
 const {
-  isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError,
+  isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError, storageLastResult,
   exportArchiveData, importArchiveData,
   openDataDir, dataStats, loadStorageInfo, cleanupStorageCategory
 } = toRefs(props.ctx)
@@ -170,6 +175,18 @@ function sizeOf(names, { include = true } = {}) {
 const businessCount = computed(() =>
   Object.values(dataStats.value || {}).reduce((sum, value) => sum + (Number(value) || 0), 0)
 )
+
+const storageResultText = computed(() => {
+  const result = storageLastResult.value
+  if (storageBusy.value) return '正在重新扫描数据目录，模型文件较多时可能需要几秒…'
+  if (!result) return '尚未手动重新统计'
+  const time = result.finishedAt
+    ? new Date(result.finishedAt).toLocaleTimeString('zh-CN', { hour12: false })
+    : ''
+  if (!result.ok) return `最近统计 ${time} · 失败：${result.error || storageError.value || '原因未知'}`
+  const count = Array.isArray(result.entries) ? result.entries.length : 0
+  return `最近统计 ${time} · ${count} 项 · ${formatBytes(Number(result.totalBytes) || 0)}`
+})
 
 const storageCategories = computed(() => {
   const available = !!storageInfo.value?.ok && !!storageEntries.value
@@ -253,7 +270,12 @@ const storageCategories = computed(() => {
       key: 'cache',
       label: '缓存与临时文件',
       hint: 'Chromium / GPU 缓存，删除后会自动重建',
-      value: sizeOf(['Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'ShaderCache']),
+      value: sizeOf([
+        'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache',
+        'DawnWebGPUCache', 'ShaderCache', 'GrShaderCache', 'CachedData',
+        'blob_storage', 'Crashpad', 'cache-runtime', 'component_crx_cache',
+        'extensions_crx_cache'
+      ]),
       action: 'cleanup',
       actionLabel: '清理',
       cleanable: true,
@@ -263,7 +285,12 @@ const storageCategories = computed(() => {
 })
 
 async function reloadStorage() {
-  await loadStorageInfo.value()
+  const result = await loadStorageInfo.value()
+  if (result?.ok) {
+    ElMessage.success(`统计完成：${storageResultText.value}`)
+  } else {
+    ElMessage.error(result?.error || '重新统计失败')
+  }
 }
 
 async function openStorageFolder(dir = '') {
@@ -307,10 +334,17 @@ async function cleanupCategory(item) {
   try {
     const result = await cleanupStorageCategory.value(item.key)
     if (!result?.ok) {
-      ElMessage.error(result?.error || '清理未完成')
+      const failedNames = Array.isArray(result?.failed)
+        ? result.failed.map(entry => entry?.name).filter(Boolean).join('、')
+        : ''
+      const released = formatBytes(Number(result?.removedBytes) || 0)
+      ElMessage.warning(
+        `${result?.error || '清理未完成'}${failedNames ? `：${failedNames}` : ''}。已释放 ${released}；请退出应用后再次点击清理。`
+      )
+      await loadStorageInfo.value()
       return
     }
-    ElMessage.success(`已清理，释放 ${formatBytes(result.removedBytes || 0)}`)
+    ElMessage.success(`清理完成，实际释放 ${formatBytes(result.removedBytes || 0)}；剩余 ${formatBytes(result.remainingBytes || 0)}`)
     await loadStorageInfo.value()
   } catch (error) {
     ElMessage.error(`清理失败：${error?.message || error}`)
@@ -363,6 +397,13 @@ onBeforeUnmount(() => {
 .migration-steps { margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-sm); line-height: 2; }
 .data-note { font-size: 12px; color: var(--text-3); margin: 12px 0 0; line-height: 1.7; }
 .storage-error { margin-top: 10px; font-size: 12px; color: var(--danger-ink); }
+.storage-result {
+  margin: 10px 2px 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.storage-result--error { color: var(--danger-ink); }
 .storage-toggle {
   width: 100%;
   display: flex;

@@ -53,6 +53,22 @@ describe('恢复出厂：每一步的失败都要如实收进 failures', () => {
     expect(failures).toEqual(['a.json', 'b.json'])
   })
 
+  it('主进程返回补删状态时保留给设置页，用于提示退出后完成清理', async () => {
+    const { failures, electronResult } = await runFactoryResetSteps({
+      isElectron: true,
+      resetElectron: async () => ({
+        ok: true,
+        failed: [],
+        deferred: true,
+        quitRequired: true,
+        removedBytes: 1024
+      }),
+      destroyStorage: async () => {}
+    })
+    expect(failures).toEqual([])
+    expect(electronResult).toMatchObject({ deferred: true, quitRequired: true, removedBytes: 1024 })
+  })
+
   it('主进程整段抛错 → 也记一条（原先这个异常被空 catch 吞掉）', async () => {
     const { failures } = await runFactoryResetSteps({
       isElectron: true,

@@ -13,6 +13,7 @@ const { app, BrowserWindow, shell, dialog, session, crashReporter } = electron
 const ipcMain = electron.ipcMain
 /** @type {any} */
 const powerMonitor = electron.powerMonitor
+const fs = require('fs')
 const path = require('path')
 const { getProductEdition, validateProductEditions } = require('../shared/productEdition')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
@@ -20,7 +21,7 @@ const { createSingleInstanceGuard } = require('./singleInstance')
 const { registerCrashGuard, formatCrashReport, writeCrashReport, crashReportsDir } = require('./crashGuard')
 const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
-const { registerEmbeddingIpc } = require('./llm/embeddingEngine')
+const { registerEmbeddingIpc, disposeEmbeddingContext } = require('./llm/embeddingEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
 const { registerBackupArchiveIpc } = require('./backupArchive')
@@ -54,6 +55,7 @@ const { createLockTriggers } = require('./startup/lockTriggers')
 const { createAppTray } = require('./startup/tray')
 const { resolveEdition } = require('./edition')
 const { wasAbnormalExit, markRunning, markCleanShutdown } = require('./startupHealth')
+const { scheduleDeferredUserDataPurge } = require('./userDataPurge')
 
 // ADR-010：单安装包按安装目录的 edition.json 取角色；环境变量优先（开发/构建期身份）。
 const PRODUCT_CONFIG = getProductEdition(resolveEdition())
@@ -262,6 +264,15 @@ function registerIpc() {
   // **同一份实现**，验的是真的路径闸门与真的删除循环，而不是一份抄来的副本。
   const diagnostics = createDiagnostics({ userDataDir: app.getPath('userData') })
   registerDiagnosticsIpc({ ipcMain, kit: diagnostics, assertTrusted })
+  let updaterCacheDirName = `${PRODUCT_CONFIG.userDataName}-updater`
+  try {
+    const updateConfig = fs.readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8')
+    const matched = /^updaterCacheDirName:\s*(\S+)/m.exec(updateConfig)
+    if (matched) updaterCacheDirName = matched[1]
+  } catch (_) {
+    // 开发环境没有打包的 app-update.yml；按当前产品 userData 名兜底。
+  }
+  const localAppData = process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local')
   // G-8：默认拒绝摄像头/麦克风/定位/通知等所有权限，只放行明确的剪贴板读取。
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     const allowed = isPermissionAllowed(permission)
@@ -293,7 +304,39 @@ function registerIpc() {
     dialog,
     session,
     userDataDir: () => app.getPath('userData'),
-    getAbnormalExit: () => abnormalExitAtStartup
+    getAbnormalExit: () => abnormalExitAtStartup,
+    additionalPurgeDirs: [path.join(localAppData, updaterCacheDirName)],
+    beforePurge: async () => {
+      const labels = ['本地生成模型', '语义检索模型', '局域网同步服务', '更新检查']
+      const results = await Promise.allSettled([
+        disposeSession(),
+        disposeEmbeddingContext(),
+        cadreSyncController ? cadreSyncController.stop() : Promise.resolve(),
+        Promise.resolve(updateController && updateController.dispose())
+      ])
+      return results.flatMap((result, index) => {
+        if (result.status === 'rejected') {
+          return [{
+            name: labels[index],
+            error: String((result.reason && result.reason.message) || result.reason || '释放失败')
+          }]
+        }
+        if (result.value && result.value.ok === false) {
+          return [{
+            name: labels[index],
+            error: String((result.value.errors || []).join('；') || '释放失败')
+          }]
+        }
+        return []
+      })
+    },
+    scheduleDeferredPurge: (/** @type {{targets:string[]}} */ { targets }) => {
+      const results = targets.map(target => scheduleDeferredUserDataPurge({
+        dir: target,
+        appDataRoot: path.dirname(target)
+      }))
+      return results.find(result => !result.ok) || { ok: true }
+    }
   })
 
   // 备份（导出 / 导入 / 自动备份 / 选目录）—— 实现见 main/backupIpc.js。
@@ -822,7 +865,10 @@ if (!isPrimaryInstance) {
   })
 
   app.on('will-quit', () => {
-    markCleanShutdown(app.getPath('userData'))
+    // 恢复出厂会删除 userData 根目录；这里再写“正常退出”标记会把目录重新建出来，
+    // 让用户看到清完仍有残留。只有目录还存在时才记正常退出。
+    const userData = app.getPath('userData')
+    if (fs.existsSync(userData)) markCleanShutdown(userData)
     if (updateController) updateController.dispose()
   })
 }

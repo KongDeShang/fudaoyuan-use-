@@ -95,6 +95,12 @@ export async function factoryResetElectron() {
   return await window.electronAPI.app.factoryReset()
 }
 
+/** 恢复出厂后若还有被占用的文件，由主进程在界面确认后退出并执行退出后补删。 */
+export async function quitAfterFactoryReset() {
+  if (!window.electronAPI?.app?.quitAfterFactoryReset) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.app.quitAfterFactoryReset()
+}
+
 /**
  * 恢复出厂"会清什么 / 会留什么"（审计 L2）。拿不到就回空数组 ——
  * 界面据此退回到不含清单的那句老文案，而不是自己编一份出来。

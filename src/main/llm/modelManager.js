@@ -50,7 +50,7 @@ const { dirSize } = require('../dirSize')
 function userModelsDir() {
   // userData/models —— 用户可写，下载落点。
   // ⚠️ 这个位置**与程序安装目录无关**：装机版装在 D:\xxx、下载的模型仍在
-  // %APPDATA%\<app>\models 下。卸载程序不会删除它（用户下载的 1GB 模型不该被静默丢掉），
+  // %APPDATA%\<app>\models 下。主动卸载默认会随 userData 一起清理，自动更新不会；
   // 界面必须把这条路径显示出来，否则用户找不到自己下过的模型。
   return path.join(app.getPath('userData'), 'models')
 }

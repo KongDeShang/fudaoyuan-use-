@@ -231,13 +231,20 @@ for (const dir of dirs) {
       .split(/\r?\n/).filter(l => !/^\s*;/.test(l)).join('\n')
     //    ⚠️ tests/builderConfigs.test.js 里那条判据是它的孪生兄弟。
     const named = [...nsh.matchAll(/\$APPDATA\\(?:\$\{APP_FILENAME\}|[^\s$"\\]+)/g)].map(m => m[0])
+    const knownRoleDirs = new Set([
+      '$APPDATA\\${APP_FILENAME}',
+      '$APPDATA\\class-cadre-workbench',
+      '$APPDATA\\辅导员工作平台',
+      '$APPDATA\\班干部工作平台',
+      '$APPDATA\\教育工作台'
+    ])
     const packed = JSON.parse(readFileSync(join(unpack, 'package.json'), 'utf-8'))
     const appName = packed.name
     if (!named.length) {
       console.log('  ✗ 向导里没找到 $APPDATA 后面的目录名 —— 判据失效，不能当成通过'); failed++
-    } else if (named.some(n => n !== '$APPDATA\\${APP_FILENAME}')) {
+    } else if (named.some(n => !knownRoleDirs.has(n))) {
       console.log(`  ✗ 向导写死了数据目录：${[...new Set(named)].join('、')}`)
-      console.log('      必须使用构建期 APP_FILENAME，否则两个产品会共用一个向导或指错目录。')
+      console.log('      必须使用 APP_FILENAME，或统一包明确列出的两个角色目录。')
       failed++
     } else if (appName !== edition.userDataName) {
       console.log(`  ✗ 包内 app 名与产品配置不一致：包里是 ${appName}，配置要求 ${edition.userDataName}`)

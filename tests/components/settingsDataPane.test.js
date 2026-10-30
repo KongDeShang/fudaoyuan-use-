@@ -24,6 +24,7 @@ function makeCtx() {
     storagePathText: 'C:/Users/test/AppData/Roaming/edu-workbench',
     storageBusy: false,
     storageError: '',
+    storageLastResult: null,
     exportData: vi.fn(),
     importData: vi.fn(),
     exportArchiveData: vi.fn(),
@@ -64,6 +65,29 @@ describe('设置页数据栏', () => {
 
     const business = pills.find(pill => pill.text().includes('学生与业务记录'))
     expect(business.text()).toContain('去数据体检')
+    wrapper.unmount()
+  })
+
+  it('重新统计后显示完成时间、项目数与体积，按钮在统计中显示明确进度', async () => {
+    const ctx = makeCtx()
+    ctx.loadStorageInfo = vi.fn(async () => {
+      ctx.storageLastResult = {
+        ok: true,
+        totalBytes: 8192,
+        entries: ctx.storageInfo.entries,
+        finishedAt: new Date('2026-10-30T08:09:10').getTime()
+      }
+      return ctx.storageLastResult
+    })
+    const wrapper = mount(SettingsDataPane, { props: { ctx }, global: appGlobal(), attachTo: document.body })
+    await wrapper.find('.storage-toggle').trigger('click')
+    await wrapper.find('.storage-actions .el-button:last-child').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('.storage-result').text()).toContain('最近统计')
+    expect(wrapper.find('.storage-result').text()).toContain('3 项')
+    expect(wrapper.find('.storage-result').text()).toContain('8.00 KB')
+    expect(ctx.loadStorageInfo).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 })

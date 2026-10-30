@@ -81,7 +81,7 @@
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { isElectron, getAppVersion, getUserDataPath, cleanupStorageCategory, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin, setLockPolicy } from '../utils/ebridge'
+import { isElectron, getAppVersion, getUserDataPath, cleanupStorageCategory, factoryResetElectron, factoryResetInfo, quitAfterFactoryReset, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin, setLockPolicy } from '../utils/ebridge'
 
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
@@ -917,7 +917,7 @@ function importArchiveData() {
 
 // ===== 数据与存储 / 自动备份 / 迁移留底 / 更新前备份（B-1：整块搬进 utils/settingsDataSection.js，行为不变）=====
 const {
-  storageInfo, storageBusy, storageError, userDataPath, storagePathText, storageLabel, loadStorageInfo, openDataDir,
+  storageInfo, storageBusy, storageError, storageLastResult, userDataPath, storagePathText, storageLabel, loadStorageInfo, openDataDir,
   backupBusy, defaultBackupDir, hasCustomBackupDir, backupDirDisplay, backupState, chooseBackupDir, resetBackupDir, runBackupNow,
   migrationBackupBusy, migrationBackup, showMigrationBackupRow, migrationBackupText, loadMigrationBackup, exportMigrationBackup, clearMigrationBackupAsk,
   preUpdate, preUpdateBusy, preUpdateError, rollingBack, preUpdateOpen, preUpdateLabel, togglePreUpdate, loadPreUpdateBackups, preUpdateDateText, preUpdateVersionText, rollbackTo
@@ -974,7 +974,7 @@ function tapVersion() {
 async function factoryReset() {
   // 读取占用统计失败不该把“重置”整个卡死：先拿到能拿到的，拿不到就按未知走，
   // 后面删除结果仍然逐项回报。原来这里直接 await，IPC 一抖用户点按钮就毫无反应。
-  let info = { stats: {}, keeps: ['已激活授权与设备绑定', '试用台账', '软件更新源配置'] }
+  let info = { stats: {}, keeps: ['程序安装文件', '主动保存在应用数据目录之外的文件'] }
   try {
     const loaded = await factoryResetInfo()
     if (loaded && typeof loaded === 'object') info = { ...info, ...loaded }
@@ -994,16 +994,18 @@ async function factoryReset() {
     `本机模型 ${countLabel(stats.models)} 个`,
     `自动备份 ${countLabel(stats.backups)} 份`,
     `附件与资料 ${countLabel(stats.attachments)} 个`,
-    `日志与诊断 ${countLabel(stats.diagnostics)} 个`
+    `日志与诊断 ${countLabel(stats.diagnostics)} 个`,
+    '授权、设备绑定、试用台账与更新源配置',
+    '缓存、临时文件与本地模型'
   ]
-  const keepLines = info.keeps.length ? info.keeps.join('、') : '已激活授权与设备绑定'
+  const keepLines = info.keeps.length ? info.keeps.join('、') : '程序安装文件'
   const message = [
     '将删除：',
     ...clearLines.map(line => `· ${line}`),
     '',
     `将保留：${keepLines}。`,
     '',
-    '外部备份目录中的用户文件不会被递归删除。',
+    '主动保存在应用数据目录之外的文件不会被删除。',
     '请输入「删除全部」确认执行：'
   ].join('\n')
 
@@ -1028,6 +1030,7 @@ async function factoryReset() {
   // 再删除**正确的**库名（'edu-workbench-store'）。此前直接 deleteDatabase('edu-workbench')
   // —— 删错了库，且真实数据仍在，刷新后被 loadFromStorage 重新读回。
   let failures
+  let electronResult = null
   try {
     const result = await runFactoryResetSteps({
       isElectron: isElectronMode,
@@ -1036,6 +1039,7 @@ async function factoryReset() {
       clearSession: () => sessionStorage.clear()
     })
     failures = Array.isArray(result?.failures) ? result.failures : []
+    electronResult = result?.electronResult || null
   } catch (error) {
     failures = [`恢复出厂执行中断：${error?.message || error}`]
   }
@@ -1049,6 +1053,17 @@ async function factoryReset() {
       '恢复出厂未完全成功',
       { type: 'error', confirmButtonText: '知道了' }
     ).catch(() => {})
+    return
+  }
+
+  if (electronResult?.quitRequired) {
+    await ElMessageBox.alert(
+      '业务数据已经删除。缓存、临时文件或本地模型仍被系统占用，应用将退出并在后台继续补删。'
+        + '\n\n补删完成后重新打开应用，就是完全未使用过的状态。',
+      '最后一步清理',
+      { type: 'warning', confirmButtonText: '退出并完成清理' }
+    ).catch(() => {})
+    await quitAfterFactoryReset()
     return
   }
 
@@ -1085,6 +1100,7 @@ const dataPaneCtx = reactive({
   storagePathText,
   storageBusy,
   storageError,
+  storageLastResult,
   showMigrationBackupRow,
   migrationBackupText,
   migrationBackup,

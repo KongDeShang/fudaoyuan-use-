@@ -29,6 +29,7 @@ export function createSettingsDataSection({ store, isElectronMode, logSettingsCh
 const storageInfo = ref(null)
 const storageBusy = ref(false)
 const storageError = ref('')
+const storageLastResult = ref(null)
 /** userData 绝对路径。即使明细统计失败也要显示得出路径 —— 它是这张卡最要紧的一行。 */
 const userDataPath = ref('')
 
@@ -55,22 +56,28 @@ function storageLabel(name) {
 }
 
 async function loadStorageInfo() {
-  if (!isElectronMode) return
+  if (!isElectronMode) return { ok: false, error: '非 Electron 环境' }
   storageBusy.value = true
   storageError.value = ''
   try {
     const r = await getStorageInfo()
     if (r && r.ok) {
       storageInfo.value = r
+      storageLastResult.value = { ...r, finishedAt: Date.now() }
+      return r
     } else {
       // 失败时**清掉旧明细**：留着上一轮的体积数字，等于把过期数据当现在的显示
       storageInfo.value = null
       if (r && r.userDataDir) userDataPath.value = r.userDataDir
       storageError.value = (r && r.error) || '读取数据目录失败'
+      storageLastResult.value = { ok: false, error: storageError.value, finishedAt: Date.now() }
+      return { ok: false, error: storageError.value }
     }
   } catch (e) {
     storageInfo.value = null
     storageError.value = `读取数据目录失败：${(e && e.message) || e}`
+    storageLastResult.value = { ok: false, error: storageError.value, finishedAt: Date.now() }
+    return { ok: false, error: storageError.value }
   } finally {
     storageBusy.value = false
   }
@@ -324,7 +331,7 @@ async function rollbackTo(item) {
 }
 
   return {
-    storageInfo, storageBusy, storageError, userDataPath, storagePathText, storageLabel, loadStorageInfo, openDataDir,
+    storageInfo, storageBusy, storageError, storageLastResult, userDataPath, storagePathText, storageLabel, loadStorageInfo, openDataDir,
     backupBusy, defaultBackupDir, hasCustomBackupDir, backupDirDisplay, backupState, chooseBackupDir, resetBackupDir, runBackupNow,
     migrationBackupBusy, migrationBackup, showMigrationBackupRow, migrationBackupText, loadMigrationBackup, exportMigrationBackup, clearMigrationBackupAsk,
     preUpdate, preUpdateBusy, preUpdateError, rollingBack, preUpdateOpen, preUpdateLabel, togglePreUpdate, loadPreUpdateBackups, preUpdateDateText, preUpdateVersionText, rollbackTo

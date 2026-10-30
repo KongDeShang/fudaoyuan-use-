@@ -161,6 +161,7 @@ module.exports = {
   registerEmbeddingIpc,
   embedTexts,
   getStatus,
+  disposeEmbeddingContext: disposeContext,
   bundledEmbeddingsDir,
   findModelFileIn,
   l2Normalize,

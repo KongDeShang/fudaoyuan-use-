@@ -59,7 +59,18 @@ function collector() {
   }
 }
 
-function setup({ userData, opened = [], now, session, packaged = false, spawn, execPath } = {}) {
+function setup({
+  userData,
+  opened = [],
+  now,
+  session,
+  packaged = false,
+  spawn,
+  execPath,
+  beforePurge,
+  scheduleDeferredPurge,
+  additionalPurgeDirs
+} = {}) {
   const c = collector()
   registerAppIpc({
     ipcMain: c.ipcMain,
@@ -80,7 +91,10 @@ function setup({ userData, opened = [], now, session, packaged = false, spawn, e
     userDataDir: () => userData,
     now: now || (() => new Date('2026-10-04T08:00:00.000Z')),
     spawn,
-    execPath
+    execPath,
+    beforePurge,
+    scheduleDeferredPurge,
+    additionalPurgeDirs
   })
   return c
 }
@@ -128,8 +142,8 @@ describe('app:openPath：只放行数据目录内的路径', () => {
   })
 })
 
-describe('app:factoryReset：清到初始工作台，只保留授权与试用台账，删不掉的要报出来', () => {
-  it('业务数据、模型、备份、附件、日志与界面锁全部清除，授权、试用与更新源原样保留', async () => {
+describe('app:factoryReset：清空整个本机数据目录，删不掉的要报出来', () => {
+  it('业务数据、模型、备份、附件、日志、授权、试用与更新源全部清除', async () => {
     const userData = tmpDir()
     const keepFiles = {
       'license.json': { activated: true, tier: 'standard' },
@@ -149,10 +163,10 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     fs.writeFileSync(path.join(userData, 'model-pref.json'), '{}')
 
     const c = setup({ userData })
-    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+    expect(await c.call('app:factoryReset')).toMatchObject({ ok: true, failed: [] })
 
-    for (const [name, data] of Object.entries(keepFiles)) {
-      expect(JSON.parse(fs.readFileSync(path.join(userData, name), 'utf8'))).toEqual(data)
+    for (const name of Object.keys(keepFiles)) {
+      expect(fs.existsSync(path.join(userData, name)), `${name} 也应删除`).toBe(false)
     }
     for (const name of removeDirs) {
       expect(fs.existsSync(path.join(userData, name)), `${name} 应该被删除`).toBe(false)
@@ -161,7 +175,7 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     expect(fs.existsSync(path.join(userData, 'model-pref.json'))).toBe(false)
   })
 
-  it('应用管理的 backups 会清除，但用户自选且位于 userData 内的备份目录不递归删除', async () => {
+  it('应用管理的 backups 与 userData 内的自选备份目录都会清除，仍不触碰 userData 外的目录', async () => {
     const userData = tmpDir()
     fs.mkdirSync(path.join(userData, 'backups'), { recursive: true })
     fs.writeFileSync(path.join(userData, 'backups', '最新备份.json'), '{}')
@@ -169,35 +183,32 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     fs.mkdirSync(custom, { recursive: true })
     fs.writeFileSync(path.join(custom, '辅导员工作平台-自动备份-20260101.json'), '{"private":true}')
     fs.writeFileSync(path.join(userData, 'backup-dir.json'), JSON.stringify({ dir: custom }))
+    const external = path.join(tmpDir('external-backup'), '保留.zip')
+    fs.writeFileSync(external, 'keep')
 
     const c = setup({ userData })
-    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+    expect(await c.call('app:factoryReset')).toMatchObject({ ok: true, failed: [] })
 
     expect(fs.existsSync(path.join(userData, 'backups')), '应用管理的备份应清除').toBe(false)
-    expect(fs.readFileSync(path.join(custom, '辅导员工作平台-自动备份-20260101.json'), 'utf8')).toContain('private')
+    expect(fs.existsSync(custom), 'userData 内的自选备份也属于本机应用数据').toBe(false)
     expect(fs.existsSync(path.join(userData, 'backup-dir.json')), '备份目录配置属于设置，应清除').toBe(false)
+    expect(fs.readFileSync(external, 'utf8')).toBe('keep')
   })
 
   /**
-   * license.json 也必须单独钉一次，两个原因：
-   *   ① 与上一条同理 —— 跟着常量走的循环钉不住"某一项被删掉"；
-   *   ② 它是**文件**，而那条循环给每个保留项建的是**目录**
-   *      （`mkdirSync(userData/<name>)`）。也就是说循环里的 license.json 是一个
-   *      同名目录，根本没覆盖真实情况。
-   * 它防的是：用户（或客服让他）点一次「恢复出厂」排查故障，**授权就没了**。
+   * license.json 必须单独钉一次：它是**文件**，与目录删除走不同边界。
+   * B-26 后“恢复出厂=全部文件”包含授权，不能因为历史兼容悄悄留下。
    */
-  it('license.json 必须留下 —— 恢复出厂不该把用户买来的授权删掉', async () => {
+  it('license.json 也属于本机全部数据，恢复出厂必须删除', async () => {
     const userData = tmpDir()
     const license = { schemaVersion: 1, activated: true, tier: 'standard', licenseInfo: {}, code: 'x.y', activatedAt: '2026-01-01T00:00:00.000Z' }
     fs.writeFileSync(path.join(userData, 'license.json'), JSON.stringify(license))
 
     const c = setup({ userData })
-    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+    expect(await c.call('app:factoryReset')).toMatchObject({ ok: true, failed: [] })
 
     const p = path.join(userData, 'license.json')
-    expect(fs.existsSync(p), '授权文件被删了 —— 用户得重新输激活码').toBe(true)
-    // 内容也要原样：删了再补一份空的等于没保留
-    expect(JSON.parse(fs.readFileSync(p, 'utf8')).tier).toBe('standard')
+    expect(fs.existsSync(p), '授权文件也应删除').toBe(false)
   })
 
   it('用户导入的资料与附件属于业务数据，恢复出厂时一并清除', async () => {
@@ -212,7 +223,7 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
       for (const f of files) fs.writeFileSync(path.join(userData, dir, f), 'x')
     }
     const c = setup({ userData })
-    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+    expect(await c.call('app:factoryReset')).toMatchObject({ ok: true, failed: [] })
 
     for (const [dir, files] of Object.entries(layout)) {
       expect(fs.existsSync(path.join(userData, dir)), `${dir} 应被删除`).toBe(false)
@@ -225,11 +236,11 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     const info = await c.call('app:factoryResetInfo')
     expect(info.ok).toBe(true)
     expect(info.clears.join('|')).toContain('学生')
+    expect(info.clears.join('|')).toContain('授权')
     const keeps = info.keeps.join('|')
-    for (const must of ['授权', '试用', '更新源', '外部备份']) expect(keeps, must).toContain(must)
-    for (const name of ['license.json', 'trial.json', 'update-source.json', 'revoked.json']) {
-      expect(FACTORY_RESET_KEEP).toContain(name)
-    }
+    expect(keeps).toContain('安装文件')
+    expect(keeps).not.toContain('授权')
+    expect(FACTORY_RESET_KEEP).toEqual([])
     expect(info.stats).toHaveProperty('models')
     expect(info.stats).toHaveProperty('backups')
   })
@@ -277,19 +288,21 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     expect(fs.existsSync(path.join(userData, 'ok.txt'))).toBe(false)
   })
 
-  it('session 清掉逻辑数据后，Chromium 运行时目录删不掉不算失败', async () => {
+  it('模型与 Chromium 文件被占用时，先释放会话并安排退出后补删', async () => {
     const userData = tmpDir()
     fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
     fs.mkdirSync(path.join(userData, 'Cache'), { recursive: true })
     fs.writeFileSync(path.join(userData, 'students-keep.txt'), 'x')
 
-    const calls = { storage: 0, cache: 0 }
+    const calls = { storage: 0, cache: 0, code: 0, release: 0 }
     const session = {
       defaultSession: {
         clearStorageData: async () => { calls.storage++ },
-        clearCache: async () => { calls.cache++ }
+        clearCache: async () => { calls.cache++ },
+        clearCodeCaches: async () => { calls.code++ }
       }
     }
+    const scheduled = []
     const realRm = fs.rmSync
     fs.rmSync = (p, opts) => {
       if (/[/\\](IndexedDB|Cache)$/.test(String(p))) {
@@ -299,18 +312,25 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     }
     let result
     try {
-      const c = setup({ userData, session })
+      const c = setup({
+        userData,
+        session,
+        beforePurge: async () => { calls.release++ },
+        scheduleDeferredPurge: async (payload) => { scheduled.push(payload); return { ok: true } }
+      })
       result = await c.call('app:factoryReset')
     } finally {
       fs.rmSync = realRm
     }
 
-    expect(calls).toEqual({ storage: 1, cache: 1 })
-    expect(result).toEqual({ ok: true, failed: [] })
+    expect(calls).toEqual({ storage: 1, cache: 1, code: 1, release: 1 })
+    expect(result).toMatchObject({ ok: true, failed: [], deferred: true, quitRequired: true })
+    expect(result.remaining).toEqual(expect.arrayContaining(['IndexedDB', 'Cache']))
+    expect(scheduled).toHaveLength(1)
     expect(fs.existsSync(path.join(userData, 'students-keep.txt'))).toBe(false)
   })
 
-  it('session 没清成功时，运行时目录删除失败仍要如实报', async () => {
+  it('session 没清成功且无法安排补删时，失败仍要如实报', async () => {
     const userData = tmpDir()
     fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
     const session = {
@@ -334,13 +354,26 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
       fs.rmSync = realRm
     }
     expect(result.ok).toBe(false)
-    expect(result.failed[0].name).toBe('IndexedDB')
+    expect(result.failed.map(item => item.name)).toEqual(expect.arrayContaining(['浏览器存储', 'IndexedDB']))
   })
 
   it('空的数据目录不抛（全新安装第一次点这个按钮）', async () => {
     const userData = tmpDir()
     const c = setup({ userData })
-    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+    expect(await c.call('app:factoryReset')).toMatchObject({ ok: true, failed: [] })
+  })
+
+  it('恢复出厂同时删除 updater 缓存目录', async () => {
+    const userData = tmpDir()
+    const updater = path.join(tmpDir('updater'), 'edu-updater')
+    fs.mkdirSync(updater, { recursive: true })
+    fs.writeFileSync(path.join(updater, 'pending.exe'), 'x')
+
+    const c = setup({ userData, additionalPurgeDirs: [updater] })
+    const result = await c.call('app:factoryReset')
+
+    expect(result.ok).toBe(true)
+    expect(fs.existsSync(updater)).toBe(false)
   })
 })
 
@@ -484,6 +517,30 @@ describe('app:cleanupStorageCategory：只清理白名单里的可再生数据',
     expect(fs.existsSync(path.join(userData, 'IndexedDB', 'keep.bin'))).toBe(true)
     expect(STORAGE_CLEANUP_DIRS.cache).toContain('Cache')
     expect(STORAGE_CLEANUP_DIRS.diagnostics).toEqual(['diagnostics'])
+  })
+
+  it('清缓存前先释放 Electron 存储、网络缓存与代码缓存，并返回实际释放量', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'Cache'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'Cache', 'cache.bin'), Buffer.alloc(4096))
+    fs.mkdirSync(path.join(userData, 'models'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'models', 'keep.gguf'), Buffer.alloc(1024))
+    const calls = []
+    const session = {
+      defaultSession: {
+        clearStorageData: async () => calls.push('storage'),
+        clearCache: async () => calls.push('cache'),
+        clearCodeCaches: async () => calls.push('code')
+      }
+    }
+
+    const c = setup({ userData, session })
+    const result = await c.call('app:cleanupStorageCategory', 'cache')
+
+    expect(calls).toEqual(['storage', 'cache', 'code'])
+    expect(result).toMatchObject({ ok: true, removedBytes: 4096, remaining: [] })
+    expect(fs.existsSync(path.join(userData, 'models', 'keep.gguf'))).toBe(true)
+    expect(result.completedAt).toBeTruthy()
   })
 })
 

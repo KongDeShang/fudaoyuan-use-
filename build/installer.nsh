@@ -38,16 +38,16 @@
 ;    早先这里写死过辅导员中文名，指向一个不存在的目录；现在由构建配置和
 ;    verify-package 的真实产物检查共同守住，不能靠复制一份文件来区分产品。
 ;
-; 说的只有一件事：**数据不在安装目录里**。卸载时用户最大的顾虑就是丢数据，
-; 而这句话由 7a 的 deleteAppDataOnUninstall: false 兜着（见两份 yml 里那条 ⚠️ 注释）。
+; 说的只有一件事：**数据不在安装目录里**。覆盖安装、自动更新与静默升级不能动数据；
+; 用户主动走卸载向导时，确认页默认勾选“全部删除”，并由 customUnInstall 执行。
 ; 安装首页说一遍、卸载确认页再说一遍 —— 后者才是他真正按「卸载」的那一刻。
 ;
 ; ⑤ **卸载确认页是手写的，不是 MUI 给的。**
 ;    electron-builder 的卸载向导里**根本没有确认页** —— 模板全文只有
 ;    MUI_UNPAGE_WELCOME → PAGE_INSTALL_MODE → MUI_UNPAGE_INSTFILES → MUI_UNPAGE_FINISH，
 ;    连 MUI2 自己也没有 `MUI_UNPAGE_CONFIRM` 这个宏（Pages.nsh 里 grep 不到）。
-;    所以下面是 `UninstPage custom` 亲手写的一页：把"数据会留着"和"要不要连数据一起删"
-;    放进同一页，让用户按下去的那一刻看的就是这两句。默认**不勾**。
+;    所以下面是 `UninstPage custom` 亲手写的一页：把清理范围和选择放进同一页。
+;    默认为**勾选清理**；二次确认的默认按钮仍是“否”，避免一路回车误删。
 ;
 ;    ⚠️ 四件必须一起做对的事，错一件都不报错、只静默坏掉：
 ;      · 这一页前面要 `!insertmacro MUI_UNPAGE_INIT` —— MUI 靠它设 `un.` 前缀，
@@ -55,10 +55,10 @@
 ;      · 变量**不能**叫 `isDeleteAppData`。那一个是 electron-builder 自己在
 ;        uninstaller.nsh 的卸载 section 里 `Var /GLOBAL` 声明的，和这里在同一个
 ;        uninstaller 编译单元里，重名是**编译错误**（好在是错误，不是静默）。
-;      · 默认不勾这件事是承重的：`$eduPurgeUserData` 只有"用户勾了框、并且在
-;        二次确认里点了「是」"之后才是 "1"。静默卸载（`/S`、升级时旧版被静默卸掉）
-;        压根不经过这一页，变量是空的 —— 于是数据一定留。方向和 7a 的
-;        deleteAppDataOnUninstall: false 一致，两条路都指向"不删"。
+;      · 默认勾选，但 `$eduPurgeUserData` 仍只有"用户保留勾选、并且在二次确认里
+;        点了「是」"之后才是 "1"。静默卸载（`/S`、升级时旧版被静默卸掉）
+;        不经过这一页，变量是空的 —— 自动更新不会丢数据。方向和 7a 的
+;        deleteAppDataOnUninstall: false 一致；只有用户主动卸载才清数据。
 ;      · 删完要**回头看一眼剩没剩**（`IfFileExists`），没删干净就弹框告诉用户。
 ;        「显示删过了、其实还在硬盘上」是这里最坏的结果：用户以为没了，可能把
 ;        机器转手、把备份也删了，而数据还在原地摊着。
@@ -74,7 +74,7 @@
 
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "安装 ${PRODUCT_NAME}"
-  !define MUI_WELCOMEPAGE_TEXT  "本向导会把「${PRODUCT_NAME}」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
+  !define MUI_WELCOMEPAGE_TEXT  "本向导会把「${PRODUCT_NAME}」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置、本地模型）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n它不在安装目录里；覆盖安装、自动更新与重装不会删除它。$\r$\n主动卸载时默认删除全部本机数据；需要保留请先做完整备份。"
   !insertmacro MUI_PAGE_WELCOME
 
   ; ADR-010：只有统一包（productName=教育工作台）才显示角色页。
@@ -164,13 +164,14 @@
 !macro customUnWelcomePage
   Var /GLOBAL eduPurgeUserData   ; "1" = 用户勾了框、并在二次确认里点了「是」
   Var /GLOBAL eduPurgeCheck      ; 勾选框句柄：离开这一页时要读它的状态
+  Var /GLOBAL eduPurgeStuck      ; "1" = 清理后仍有残留
 
   ; 少了这一句，这一页的中文标题与配色会不对，而且不报错
   !insertmacro MUI_UNPAGE_INIT
   UninstPage custom un.eduPurgePageCreate un.eduPurgePageLeave
 
   Function un.eduPurgePageCreate
-    !insertmacro MUI_HEADER_TEXT "卸载 ${PRODUCT_NAME}" "只删程序，你的数据留着"
+    !insertmacro MUI_HEADER_TEXT "卸载 ${PRODUCT_NAME}" "程序与本机应用数据会一起清理"
 
     ; 1018 是这套安装程序里其余自定义页（安装模式页）用的同一块画布，300×160 单位左右
     nsDialogs::Create 1018
@@ -179,13 +180,13 @@
       Abort
     ${EndIf}
 
-    ${NSD_CreateLabel} 0u 0u 300u 80u "卸载只会删掉程序本身。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）留在这个文件夹里，不会被删：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n要清空数据，请重新装回应用，在「设置 → 恢复出厂」里操作。"
+    ${NSD_CreateLabel} 0u 0u 300u 80u "本次卸载会删除程序，并默认清理本机应用数据。$\r$\n$\r$\n清理范围包括学生/班级数据、谈话与心理记录、附件、备份、日志、缓存、授权、试用记录和下载的本地模型。$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n如要保留，请先取消勾选，或返回应用做完整备份。"
     Pop $1
 
-    ${NSD_CreateCheckbox} 0u 88u 300u 14u "同时删除所有用户数据（学生档案、谈话记录、设置），删后无法恢复"
+    ${NSD_CreateCheckbox} 0u 88u 300u 14u "删除本机全部应用数据（含授权、缓存、备份与本地模型），删后无法恢复"
     Pop $eduPurgeCheck
-    ; 默认不勾 —— 这一行是承重的，别为了少一行代码去掉它
-    ${NSD_SetState} $eduPurgeCheck ${BST_UNCHECKED}
+    ; 默认勾选：用户主动卸载时不在本机留下模型、缓存或授权残留
+    ${NSD_SetState} $eduPurgeCheck ${BST_CHECKED}
 
     nsDialogs::Show
   FunctionEnd
@@ -199,7 +200,7 @@
     ${EndIf}
 
     ; 勾了才问第二遍。默认按钮是「否」（MB_DEFBUTTON2），回车误按不会删数据。
-    MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "确定要同时删除所有用户数据吗？$\r$\n$\r$\n学生档案、谈话记录、设置都会被删掉，删完无法恢复。$\r$\n只是想重装的话，请点「否」。$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}" IDNO un_eduPurgeKeep
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "确定要删除本机全部应用数据吗？$\r$\n$\r$\n学生/班级数据、附件、备份、授权、缓存和本地模型都会删除，删完无法恢复。$\r$\n只是想重装且要保留数据的话，请点「否」。$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}" IDNO un_eduPurgeKeep
     StrCpy $eduPurgeUserData "1"
     Return
 
@@ -224,11 +225,45 @@
   ${If} $eduPurgeUserData == "1"
     RMDir /r "$APPDATA\${APP_FILENAME}"
     RMDir "$APPDATA\${APP_FILENAME}"   ; 空壳也收掉（里面还有东西时这条会失败，正好留给下面查）
+    RMDir /r "$LOCALAPPDATA\${APP_FILENAME}-updater"
+
+    ; 统一包安装时只会写 edition.json 选择角色，APP_FILENAME 固定是 edu-workbench；
+    ; 班委端实际 userData 是 class-cadre-workbench，必须显式一起清理。
+    !if "${PRODUCT_NAME}" == "教育工作台"
+      RMDir /r "$APPDATA\class-cadre-workbench"
+      RMDir /r "$APPDATA\辅导员工作平台"
+      RMDir /r "$APPDATA\班干部工作平台"
+      RMDir /r "$APPDATA\教育工作台"
+      RMDir /r "$LOCALAPPDATA\class-cadre-workbench-updater"
+      RMDir /r "$LOCALAPPDATA\edu-workbench-updater"
+    !endif
+    !if "${PRODUCT_NAME}" == "班干部工作平台"
+      RMDir /r "$APPDATA\班干部工作平台"
+      RMDir /r "$LOCALAPPDATA\class-cadre-workbench-updater"
+    !endif
+    !if "${PRODUCT_NAME}" == "辅导员工作平台"
+      RMDir /r "$APPDATA\辅导员工作平台"
+      RMDir /r "$LOCALAPPDATA\edu-workbench-updater"
+    !endif
 
     ; 删干净了没有？没干净就**说出来**，别一声不吭地当删过了
-    IfFileExists "$APPDATA\${APP_FILENAME}\*.*" un_eduPurgeStuck un_eduPurgeDone
-    un_eduPurgeStuck:
-      MessageBox MB_ICONEXCLAMATION "数据没有删干净。$\r$\n$\r$\n可能是「${PRODUCT_NAME}」还在运行，或者里面的文件被别的程序占着。$\r$\n请关掉它，再手动删除这个文件夹：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}"
-    un_eduPurgeDone:
+    StrCpy $eduPurgeStuck "0"
+    ${If} ${FileExists} "$APPDATA\${APP_FILENAME}\*.*"
+      StrCpy $eduPurgeStuck "1"
+    ${EndIf}
+    ${If} ${FileExists} "$LOCALAPPDATA\${APP_FILENAME}-updater\*.*"
+      StrCpy $eduPurgeStuck "1"
+    ${EndIf}
+    !if "${PRODUCT_NAME}" == "教育工作台"
+      ${If} ${FileExists} "$APPDATA\class-cadre-workbench\*.*"
+        StrCpy $eduPurgeStuck "1"
+      ${EndIf}
+      ${If} ${FileExists} "$LOCALAPPDATA\class-cadre-workbench-updater\*.*"
+        StrCpy $eduPurgeStuck "1"
+      ${EndIf}
+    !endif
+    ${If} $eduPurgeStuck == "1"
+      MessageBox MB_ICONEXCLAMATION "数据没有删干净。$\r$\n$\r$\n可能是「${PRODUCT_NAME}」还在运行，或者缓存/模型文件被别的程序占着。$\r$\n请重启电脑后，再手动删除：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n    $LOCALAPPDATA\${APP_FILENAME}-updater"
+    ${EndIf}
   ${EndIf}
 !macroend

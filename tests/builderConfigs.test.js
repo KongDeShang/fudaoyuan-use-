@@ -222,13 +222,10 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     expect(unin).toContain('Var /GLOBAL eduPurgeUserData')
     expect(unin).not.toMatch(/Var\s+\/GLOBAL\s+isDeleteAppData/i)
 
-    // ③ 默认不勾。勾上才可能删数据，所以"默认未勾"是这页最承重的一个属性。
-    //    ⚠️ 这里**不能**对整个宏 toContain —— 离开页面的那个函数里还有一处写法一样的
-    //    ${NSD_SetState}（点「否」改主意时把勾退回去）。消融实测：删掉"默认不勾"那一行、
-    //    留着"退回去"那一行，整宏 toContain 照样通过 —— 而那一行正是必须钉住的那一行。
-    //    所以只扫**创建页面**的那个函数。
+    // ③ 默认勾选。用户主动卸载时不能在磁盘上留下模型、缓存或授权残留；
+    //    二次确认仍默认“否”，避免一路回车误删。
     const createFn = unin.split('Function un.eduPurgePageLeave')[0]
-    expect(createFn, '创建页面时没有把勾选框置成未勾').toContain('${NSD_SetState} $eduPurgeCheck ${BST_UNCHECKED}')
+    expect(createFn, '创建页面时没有把勾选框置成勾选').toContain('${NSD_SetState} $eduPurgeCheck ${BST_CHECKED}')
 
     // ④ 二次确认的默认按钮是「否」（MB_DEFBUTTON2）：勾了之后一路回车，落点是"不删"。
     expect(unin).toContain('MB_DEFBUTTON2')
@@ -238,22 +235,23 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     expect(del).toContain('${If} $eduPurgeUserData == "1"')
     // 删完要回头看一眼。**"显示删过了、其实还在硬盘上"是这里最坏的结果**：用户以为
     // 数据没了，可能把机器转手、把备份也删了，而档案还摊在原地。
-    expect(del).toContain('IfFileExists')
+    expect(del).toContain('${FileExists}')
   })
 
-  it('两页都说清了"数据在哪、卸载重装不会动它"', () => {
+  it('两页都说清了数据位置、模型与卸载删除范围', () => {
     const inst = macroBody('customWelcomePage')
     const unin = macroBody('customUnWelcomePage')
     // 数据位置用 $APPDATA 这个**运行时**变量写，落到哪台机器上都是他那份真实路径
     expect(inst).toContain('$APPDATA')
     expect(unin).toContain('$APPDATA')
-    // 安装首页：说清"不在安装目录里"，并给出真正的清数据入口
+    // 安装首页：说清"不在安装目录里"，覆盖更新不动数据，主动卸载默认清理
     expect(inst).toContain('卸载')
     expect(inst).toContain('不在安装目录')
-    expect(inst).toContain('恢复出厂')
-    // 卸载首页：那是用户真正按"卸载"的那一刻，必须明说数据留着
+    expect(inst).toContain('本地模型')
+    // 卸载首页：那是用户真正按“卸载”的那一刻，必须明说全部清理范围
     expect(unin).toContain('数据')
-    expect(unin).toContain('恢复出厂')
+    expect(unin).toContain('本地模型')
+    expect(unin).toContain('授权')
   })
 
   /**
@@ -283,7 +281,9 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
       .map((n) => macroBody(n) || '').join('')
     const paths = body.match(/\$APPDATA\\(?:\$\{APP_FILENAME\}|[^\s$"\\]+)/g) || []
     expect(paths.length).toBeGreaterThanOrEqual(2)
-    expect(paths.every(p => p === '$APPDATA\\${APP_FILENAME}')).toBe(true)
+    expect(paths).toContain('$APPDATA\\${APP_FILENAME}')
+    // 统一包下还必须显式清理班委端独立 userData；不能只按 APP_FILENAME 删除。
+    expect(paths).toContain('$APPDATA\\class-cadre-workbench')
     expect(macroBody('customUnInstall')).toContain('RMDir /r "$APPDATA\\${APP_FILENAME}"')
     // 基础配置没有 extraMetadata.name，所以 APP_FILENAME 必然是 package.json 的 name。
     expect(load().extraMetadata?.name).toBeUndefined()
