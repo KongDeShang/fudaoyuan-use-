@@ -6,26 +6,31 @@
 // @ts-check
 
 <template>
-  <button
-    v-if="syncSignal.bound"
-    type="button"
-    class="sync-chip"
-    :class="stateClass"
-    :title="title"
-    :aria-label="`班内协作：${label}`"
-    @click="router.push('/cadre-collab')"
-  >
-    <el-icon :size="15" aria-hidden="true"><component :is="iconName" /></el-icon>
-    <span v-if="badgeCount" class="sync-chip__badge">{{ badgeCount > 99 ? '99+' : badgeCount }}</span>
-  </button>
+  <span v-if="syncSignal.bound" class="sync-chip-wrap">
+    <button
+      type="button"
+      class="sync-chip"
+      :class="stateClass"
+      :title="title"
+      :aria-label="`班内协作：${label}`"
+      @click="openCollab"
+    >
+      <el-icon :size="15" aria-hidden="true"><component :is="iconName" /></el-icon>
+      <span v-if="badgeCount" class="sync-chip__badge">{{ badgeCount > 99 ? '99+' : badgeCount }}</span>
+    </button>
+    <span v-if="hintVisible" class="sync-chip__hint">点这里查看班内同步</span>
+  </span>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { shortSyncTime, syncSignal, syncStatusLabel } from '../../apps/cadre/syncStatusSignal'
 
 const router = useRouter()
+const HINT_KEY = 'cadreSyncChipHintSeen'
+const hintVisible = ref(false)
+let hintTimer = null
 
 const label = computed(() => syncStatusLabel(syncSignal))
 const iconName = computed(() => (
@@ -55,9 +60,36 @@ const title = computed(() => {
   if (syncSignal.error) lines.push(syncSignal.error)
   return lines.join(' · ')
 })
+
+function markHintSeen() {
+  try { localStorage.setItem(HINT_KEY, '1') } catch (_) { /* 隐私模式/无 storage 时忽略 */ }
+}
+
+function dismissHint() {
+  hintVisible.value = false
+  if (hintTimer) { clearTimeout(hintTimer); hintTimer = null }
+  markHintSeen()
+}
+
+function maybeShowHint() {
+  if (!syncSignal.bound || hintVisible.value) return
+  try { if (localStorage.getItem(HINT_KEY) === '1') return } catch (_) { /* 继续显示 */ }
+  hintVisible.value = true
+  hintTimer = setTimeout(dismissHint, 6000)
+}
+
+function openCollab() {
+  dismissHint()
+  router.push('/cadre-collab')
+}
+
+onMounted(maybeShowHint)
+watch(() => syncSignal.bound, (bound) => { if (bound) maybeShowHint() })
+onBeforeUnmount(() => { if (hintTimer) clearTimeout(hintTimer) })
 </script>
 
 <style scoped>
+.sync-chip-wrap { position: relative; display: inline-flex; }
 .sync-chip {
   position: relative;
   display: inline-flex;
@@ -94,4 +126,18 @@ const title = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .sync-chip.is-pending .sync-chip__badge { background: var(--warn-ink); }
+.sync-chip__hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  box-shadow: var(--sh-xs);
+}
 </style>
