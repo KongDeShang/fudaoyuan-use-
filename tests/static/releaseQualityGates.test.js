@@ -44,5 +44,8 @@ describe('发布质量门禁矩阵', () => {
     }
     expect(workflow).toContain('KongDeShang/fudaoyuan-releases')
     expect(workflow).toContain('KongDeShang/fudaoyuan-cadre-releases')
+    expect(workflow).toContain('WINDOWS_CERTIFICATE_BASE64')
+    expect(workflow).toContain('WINDOWS_CERTIFICATE_PASSWORD')
+    expect(workflow).toContain('CSC_LINK')
   })
 })

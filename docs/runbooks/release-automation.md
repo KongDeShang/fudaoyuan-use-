@@ -10,13 +10,20 @@
 
 1. 源码仓 secret `RELEASE_TOKEN`：对两个发布仓都有 `repo` 权限的 PAT；
 2. 版本号已写入 `package.json` / `CHANGELOG.md` / `scripts/release-changes.js`；
-3. tag 指向已提交的版本提交（工作区不要带未提交改动）。
+3. tag 指向已提交的版本提交（工作区不要带未提交改动）；
+4. 源码仓 secrets 配置自签名证书：`WINDOWS_CERTIFICATE_BASE64`（PFX 的 Base64）与 `WINDOWS_CERTIFICATE_PASSWORD`；缺失时工作流会中止，避免发布未签名安装包。
 
 没有 `RELEASE_TOKEN` 时：
 
 - build job 仍会产出三套发布物和两份发布说明；
 - publish job 打印 warning 后跳过；
 - 由维护者按 `RELEASE_GUIDE.md` 手动 `gh release create`。
+
+本地生成可用于该 secret 的 Base64：
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("scripts\signing\test-code-sign.pfx"))
+```
 
 ## 本地 dry-run
 

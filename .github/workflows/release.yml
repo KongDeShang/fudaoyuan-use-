@@ -19,6 +19,8 @@ env:
   TEMP: 'D:\edu-workbench\.agents\runner\tmp'
   TMP: 'D:\edu-workbench\.agents\runner\tmp'
   TMPDIR: 'D:\edu-workbench\.agents\runner\tmp'
+  WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+  WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
 
 jobs:
   build:
@@ -31,6 +33,15 @@ jobs:
         with:
           ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
       - run: npm ci
+      - name: Prepare Windows signing certificate
+        run: |
+          if [ -z "$WINDOWS_CERTIFICATE_BASE64" ] || [ -z "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            echo "::error::缺少 WINDOWS_CERTIFICATE_BASE64 或 WINDOWS_CERTIFICATE_PASSWORD，拒绝生成未签名发布包。"
+            exit 1
+          fi
+          printf '%s' "$WINDOWS_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/edu-workbench-signing.pfx"
+          echo "CSC_LINK=$RUNNER_TEMP/edu-workbench-signing.pfx" >> "$GITHUB_ENV"
+          echo "CSC_KEY_PASSWORD=$WINDOWS_CERTIFICATE_PASSWORD" >> "$GITHUB_ENV"
       - name: Build release artifacts
         run: npm run release
         env:
