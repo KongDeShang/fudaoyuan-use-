@@ -449,7 +449,7 @@ function openReviewOf(record) {
 </script>
 
 <style scoped>
-.finance-view { max-width: 1200px; margin: 0 auto; }
+.finance-view { max-width: var(--content-max-wide); margin: 0 auto; }
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */

@@ -8,11 +8,11 @@
  * 窄屏导航状态（Phase 1 · 1.1）。
  *
  * 应用最小窗口宽度是 768px（src/main/index.js），DESIGN.md 也把 768px 定为
- * 侧边栏响应式断点。这个断点上，桌面侧栏的「232px 常驻 / 68px 折叠」不再成立：
+ * 侧边栏响应式断点。这个断点上，桌面侧栏的响应式常驻宽度 / 64px 折叠不再成立：
  * 768px 下没有空间同时放侧栏和内容，侧栏应当变成按需打开的抽屉。
  *
  * 为什么这里要把两件事分开：
- *   · `desktopCollapsed` 是桌面端用户的**手动折叠偏好**（240 ↔ 68）；
+ *   · `desktopCollapsed` 是桌面端用户的**手动折叠偏好**（208–236 ↔ 64）；
  *   · `mobileNavOpen` 是窄屏下「抽屉此刻是否打开」的**瞬时状态**。
  * 如果把两者塞进同一个布尔，从窄屏切回宽屏时会丢失用户原本的折叠偏好，
  * 或者窄屏刚打开就被桌面端的「折叠=收成 68px」语义误关。分开后互不污染。
@@ -28,6 +28,8 @@ const MOBILE_QUERY = '(max-width: 768px)'
 const desktopCollapsed = ref(false)
 const mobileNavOpen = ref(false)
 const isMobile = ref(false)
+const EXPANDED_WIDTH = 'var(--sidebar-expanded-width)'
+const COLLAPSED_WIDTH = 'var(--sidebar-collapsed-width)'
 
 let mediaQuery = null
 let listening = false
@@ -55,10 +57,10 @@ export function useResponsiveNav() {
   const collapsed = computed(() => (isMobile.value ? !mobileNavOpen.value : desktopCollapsed.value))
 
   /**
-   * 交给 el-aside 的宽度。窄屏下布局由 styles/layout.css 的 `!important` 强制，
-   * 这里仍给 232 保持语义一致，避免未来移除 CSS 覆盖时出现宽度跳变。
+   * 交给 el-aside 的宽度。展开态交给 CSS clamp 随窗口变化，折叠态固定 64px；
+   * 窄屏下布局仍由 styles/layout.css 的 `!important` 强制为同一展开宽度。
    */
-  const width = computed(() => (isMobile.value ? '232px' : desktopCollapsed.value ? '68px' : '232px'))
+  const width = computed(() => (desktopCollapsed.value && !isMobile.value ? COLLAPSED_WIDTH : EXPANDED_WIDTH))
 
   function toggleCollapse() {
     if (isMobile.value) mobileNavOpen.value = !mobileNavOpen.value

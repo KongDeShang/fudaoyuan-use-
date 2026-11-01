@@ -174,7 +174,7 @@ function onBatchSubmit({ patch }) {
 </script>
 
 <style scoped>
-.safety-view { max-width: 1200px; margin: 0 auto; }
+.safety-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .safety-list { display: flex; flex-direction: column; gap: 8px; }
 .safety-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
 .safety-item:hover { background: var(--card-2, #fafafa); }

@@ -193,7 +193,7 @@ function openProfile(s) {
 </script>
 
 <style scoped>
-.alumni-view { max-width: 1200px; margin: 0 auto; }
+.alumni-view { max-width: var(--content-max-wide); margin: 0 auto; }
 
 /* .alumni-groups / .alumni-group-card 于 2026-10-07 删除：换成共享的
    ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。届别徽标从本页

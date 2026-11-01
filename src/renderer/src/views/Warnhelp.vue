@@ -270,7 +270,7 @@ function openStudent(name) {
 </script>
 
 <style scoped>
-.warnhelp-view { max-width: 1200px; margin: 0 auto; }
+.warnhelp-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .warn-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }
 .warn-stat { display: flex; align-items: baseline; gap: 6px; }
 .warn-stat__value { font-size: 24px; font-weight: 700; }

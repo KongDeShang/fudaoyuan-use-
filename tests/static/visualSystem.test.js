@@ -8,6 +8,7 @@ const root = join(here, '..', '..')
 const tokens = readFileSync(join(root, 'src/renderer/src/styles/tokens.css'), 'utf8')
 const layout = readFileSync(join(root, 'src/renderer/src/styles/layout.css'), 'utf8')
 const sidebar = readFileSync(join(root, 'src/renderer/src/components/layout/AppSidebar.vue'), 'utf8')
+const responsiveNav = readFileSync(join(root, 'src/renderer/src/components/layout/useResponsiveNav.js'), 'utf8')
 
 describe('视觉系统 V1：画布、品牌与外壳', () => {
   it('浅色画布和主色使用冷蓝灰 / 深海蓝，而不是纯白 + 亮蓝', () => {
@@ -34,5 +35,14 @@ describe('视觉系统 V1：画布、品牌与外壳', () => {
     expect(layout).toContain('.nav-group-title.is-tone-blue')
     expect(layout).toContain('.nav-group-title.is-tone-teal')
     expect(layout).toContain('padding: 24px 28px 48px;')
+  })
+})
+
+describe('侧边栏尺寸：随窗口变化而不是固定宽度', () => {
+  it('展开宽度使用 208–236px 的响应式区间，折叠宽度为 64px', () => {
+    expect(tokens).toContain('--sidebar-expanded-width: clamp(208px, 12.6vw, 236px)')
+    expect(tokens).toContain('--sidebar-collapsed-width: 64px')
+    expect(responsiveNav).toContain("'var(--sidebar-expanded-width)'")
+    expect(responsiveNav).toContain("'var(--sidebar-collapsed-width)'")
   })
 })

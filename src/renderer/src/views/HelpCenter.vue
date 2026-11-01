@@ -155,7 +155,7 @@ watch(filtered, (list) => {
 </script>
 
 <style scoped>
-.help-view { max-width: 1180px; margin: 0 auto; }
+.help-view { max-width: var(--content-max-reading); margin: 0 auto; }
 .help-layout {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);

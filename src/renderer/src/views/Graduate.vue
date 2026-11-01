@@ -144,7 +144,7 @@ function statusVariant(s) {
 </script>
 
 <style scoped>
-.graduate-view { max-width: 1200px; margin: 0 auto; }
+.graduate-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .grad-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; align-items: baseline; }
 .grad-stat { display: flex; align-items: baseline; gap: 6px; }
 .grad-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }

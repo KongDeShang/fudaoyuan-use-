@@ -106,11 +106,11 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('页面使用居中单列，分区之间有明确节奏', () => {
-    expect(settings).toMatch(/max-width:\s*var\(--content-max-reading\)/)
+  it('页面使用宽屏单列，分区之间有明确节奏', () => {
+    expect(settings).toMatch(/max-width:\s*var\(--content-max\)/)
     expect(settings).not.toContain('.settings-section-heading')
     expect(settings).not.toContain('settings-sidebar')
-    expect(tabsComponent).toContain('width: min(760px, 100%)')
+    expect(tabsComponent).toContain('width: 100%')
     expect(tabsComponent).toContain('grid-template-columns: repeat(4, minmax(92px, 1fr))')
     expect(tabsComponent).toContain('.settings-tabs__indicator')
     expect(profilePane).toContain('<SettingsRow')

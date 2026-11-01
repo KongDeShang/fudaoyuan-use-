@@ -718,7 +718,7 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 </script>
 
 <style scoped>
-.psych-view { max-width: 1200px; margin: 0 auto; }
+.psych-view { max-width: var(--content-max-wide); margin: 0 auto; }
 
 .psych-risk-board {
   display: grid;

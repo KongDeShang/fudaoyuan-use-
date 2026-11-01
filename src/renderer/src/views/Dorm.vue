@@ -567,7 +567,7 @@ async function removeSafety(i) {
 </script>
 
 <style scoped>
-.dorm-view { max-width: 1200px; margin: 0 auto; }
+.dorm-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .dorm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
 .dorm-card { display: flex; flex-direction: column; min-height: 190px; padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), border-color var(--dur-fast); }
 .dorm-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); border-color: var(--line-2, #e5e3de); }

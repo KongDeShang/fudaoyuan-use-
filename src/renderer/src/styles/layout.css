@@ -325,8 +325,8 @@
   max-width: var(--content-max-wide);
   margin-inline: auto;
 }
-.app-main > .home-view { max-width: var(--content-max); }
-.app-main > .settings-view { max-width: var(--content-max-reading); }
+.app-main > .home-view { max-width: var(--content-max-wide); }
+.app-main > .settings-view { max-width: var(--content-max); }
 .app-main > .ai-view { max-width: none; }
 
 /* 存储状态提示条：常驻在内容区顶部，不参与路由过渡 */
@@ -366,7 +366,7 @@
     box-shadow: 4px 0 24px rgba(0,0,0,.2);
   }
   .app-aside:not(.collapsed) {
-    width: 232px !important;
+    width: var(--sidebar-expanded-width) !important;
   }
   .app-aside.collapsed {
     width: 0 !important;

@@ -5,8 +5,8 @@ import { useResponsiveNav, __resetResponsiveNav } from '../src/renderer/src/comp
 /**
  * 窄屏导航状态（Phase 1 · 1.1）。
  *
- * 桌面端手动折叠（232px ↔ 68px）与窄屏抽屉开关是两件不同的事：
- * 桌面端用户把侧栏折成 68px，不代表他想要窄屏抽屉关闭；反过来，
+ * 桌面端手动折叠（响应式展开宽度 ↔ 64px）与窄屏抽屉开关是两件不同的事：
+ * 桌面端用户把侧栏折成 64px，不代表他想要窄屏抽屉关闭；反过来，
  * 窄屏抽屉开着时也不该污染桌面端的折叠偏好。这里钉住这份分离。
  */
 
@@ -36,18 +36,18 @@ afterEach(() => {
 })
 
 describe('响应式导航状态', () => {
-  it('没有 matchMedia 时按桌面端处理：默认展开 232px', () => {
+  it('没有 matchMedia 时按桌面端处理：默认使用响应式展开宽度', () => {
     const nav = useResponsiveNav()
     expect(nav.isMobile.value).toBe(false)
     expect(nav.collapsed.value).toBe(false)
-    expect(nav.width.value).toBe('232px')
+    expect(nav.width.value).toBe('var(--sidebar-expanded-width)')
   })
 
   it('桌面端折叠/展开切换，不碰移动抽屉状态', () => {
     const nav = useResponsiveNav()
     nav.toggleCollapse()
     expect(nav.collapsed.value).toBe(true)
-    expect(nav.width.value).toBe('68px')
+    expect(nav.width.value).toBe('var(--sidebar-collapsed-width)')
     nav.toggleCollapse()
     expect(nav.collapsed.value).toBe(false)
     expect(nav.mobileNavOpen.value).toBe(false)
@@ -91,6 +91,6 @@ describe('响应式导航状态', () => {
     expect(nav.mobileNavOpen.value).toBe(false)
     expect(nav.desktopCollapsed.value).toBe(false)
     expect(nav.collapsed.value).toBe(false)
-    expect(nav.width.value).toBe('232px')
+    expect(nav.width.value).toBe('var(--sidebar-expanded-width)')
   })
 })

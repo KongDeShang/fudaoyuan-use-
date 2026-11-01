@@ -262,7 +262,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.reviews-view { max-width: 1200px; margin: 0 auto; }
+.reviews-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .reviews-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .review-board {
   position: relative;

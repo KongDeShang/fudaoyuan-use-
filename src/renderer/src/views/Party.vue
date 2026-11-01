@@ -436,7 +436,7 @@ function stageVariant(s) {
 </script>
 
 <style scoped>
-.party-view { max-width: 1200px; margin: 0 auto; }
+.party-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .party-section-switch { margin-bottom: 12px; }
 .party-tabs { margin-bottom: 4px; }
 .party-pipeline {

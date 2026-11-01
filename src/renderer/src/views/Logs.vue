@@ -497,7 +497,7 @@ async function clearLogs() {
 </script>
 
 <style scoped>
-.logs-view { max-width: 1200px; margin: 0 auto; }
+.logs-view { max-width: var(--content-max-wide); margin: 0 auto; }
 
 .log-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
 .log-stat {

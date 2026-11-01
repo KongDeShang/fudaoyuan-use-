@@ -1211,7 +1211,7 @@ const profilePaneCtx = reactive({
 </script>
 
 <style scoped>
-.settings-view { width: 100%; max-width: var(--content-max-reading); margin: 0 auto; }
+.settings-view { width: 100%; max-width: var(--content-max); margin: 0 auto; }
 .settings-stack {
   display: block;
   align-items: start;
@@ -1220,9 +1220,9 @@ const profilePaneCtx = reactive({
   display: flex;
   align-items: center;
   gap: 8px;
-  width: min(760px, 100%);
+  width: 100%;
   min-height: 34px;
-  margin: -8px auto 14px;
+  margin: -8px 0 14px;
   padding: 6px 12px;
   border: 0;
   border-radius: var(--r-sm);
@@ -1249,8 +1249,8 @@ const profilePaneCtx = reactive({
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  width: min(760px, 100%);
-  margin: -8px auto 14px;
+  width: 100%;
+  margin: -8px 0 14px;
   color: var(--text-mute);
   font-size: var(--fs-2xs);
 }

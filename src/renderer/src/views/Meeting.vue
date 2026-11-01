@@ -155,7 +155,7 @@ function openMeetingMaterials(record) {
 </script>
 
 <style scoped>
-.meeting-view { max-width: 1200px; margin: 0 auto; }
+.meeting-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .meeting-list { display: flex; flex-direction: column; gap: 12px; }
 .meeting-item { display: flex; align-items: flex-start; gap: 16px; padding: 16px; border-radius: var(--r-sm, 8px); background: var(--card-2, #fafafa); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
 .meeting-item:hover { background: var(--card, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.04); }

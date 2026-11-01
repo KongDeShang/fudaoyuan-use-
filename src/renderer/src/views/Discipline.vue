@@ -346,7 +346,7 @@ async function onBatchDelete() {
 </script>
 
 <style scoped>
-.discipline-view { max-width: 1200px; margin: 0 auto; }
+.discipline-view { max-width: var(--content-max-wide); margin: 0 auto; }
 /* .disc-class-grid / .disc-class-card 于 2026-10-06 删除：换成共享的
    ClassGrid + ClassCard（本页此前那份与其他三页逐字相同，只是圆角与列宽
    各写各的）。本栏目真正独有的部分只有"处分条数 + 最近一次"两个数，

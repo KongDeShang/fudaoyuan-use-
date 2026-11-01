@@ -507,7 +507,7 @@ function testSource(record) {
 </script>
 
 <style scoped>
-.feeds-view { max-width: 1200px; margin: 0 auto; }
+.feeds-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .feeds-intro { margin-bottom: 12px; }
 .feeds-intro__text { font-size: 13px; color: var(--text-2); line-height: 1.7; }
 

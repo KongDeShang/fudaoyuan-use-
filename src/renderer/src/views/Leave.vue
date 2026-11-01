@@ -547,7 +547,7 @@ function statusVariant(s) {
 </script>
 
 <style scoped>
-.leave-view { max-width: 1200px; margin: 0 auto; }
+.leave-view { max-width: var(--content-max-wide); margin: 0 auto; }
 /* 假期时间线：一条横线可左右滑动，节点为假期，标注"现在"与未来荧光 */
 .holiday-timeline { display: flex; align-items: stretch; gap: 10px; margin: 10px 0 18px; padding: 10px 14px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); }
 .holiday-timeline__scroll { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-start; justify-content: flex-start; gap: 0; overflow-x: auto; padding: 4px 6px 10px; scrollbar-width: thin; }

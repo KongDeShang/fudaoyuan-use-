@@ -258,7 +258,7 @@ function colorOf(ri) {
 </script>
 
 <style scoped>
-.compare-view { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-4); }
+.compare-view { max-width: var(--content-max-wide); margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-4); }
 .page-header { display: flex; align-items: center; justify-content: space-between; }
 .header-actions { display: flex; gap: var(--sp-2); }
 

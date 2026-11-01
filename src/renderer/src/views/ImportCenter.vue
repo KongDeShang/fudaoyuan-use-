@@ -264,7 +264,7 @@ function downloadTemplate(sheet) {
 </script>
 
 <style scoped>
-.import-center-view { width: 100%; max-width: var(--content-max-reading); margin: 0 auto; }
+.import-center-view { width: 100%; max-width: var(--content-max); margin: 0 auto; }
 .import-start {
   display: flex;
   align-items: center;

@@ -13,8 +13,8 @@ const settings = read('src/renderer/src/views/Settings.vue')
 const aiView = read('src/renderer/src/views/Ai.vue')
 
 describe('宽屏：外框铺满', () => {
-  it('设置页使用单列可读宽度，不再固定 920px', () => {
-    expect(settings).toMatch(/\.settings-view\s*\{[^}]*max-width:\s*var\(--content-max-reading\)/)
+  it('设置页使用单列工作台宽度，不再固定 920px', () => {
+    expect(settings).toMatch(/\.settings-view\s*\{[^}]*max-width:\s*var\(--content-max\)/)
     expect(settings).not.toContain('max-width: 920px')
   })
 

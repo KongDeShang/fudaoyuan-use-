@@ -177,7 +177,7 @@ function openDetail(record) {
 </script>
 
 <style scoped>
-.stay-view { max-width: 1200px; margin: 0 auto; }
+.stay-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .stay-list { display: flex; flex-direction: column; gap: 8px; }
 .stay-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); cursor: pointer; transition: background var(--dur-fast), box-shadow var(--dur-fast); }
 .stay-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }

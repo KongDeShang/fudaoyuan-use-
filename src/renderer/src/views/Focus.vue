@@ -200,7 +200,7 @@ function onBatchSubmit({ patch }) {
 </script>
 
 <style scoped>
-.focus-view { max-width: 1200px; margin: 0 auto; }
+.focus-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .focus-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; align-items: baseline; }
 .focus-stat { display: flex; align-items: baseline; gap: 6px; }
 .focus-stat__value { font-size: 24px; font-weight: 700; }

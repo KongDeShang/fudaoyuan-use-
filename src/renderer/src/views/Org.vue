@@ -240,7 +240,7 @@ function cardProps(g, isClass) {
 </script>
 
 <style scoped>
-.org-view { max-width: 1200px; margin: 0 auto; }
+.org-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .org-list { display: flex; flex-direction: column; gap: 8px; }
 .org-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
 .org-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }

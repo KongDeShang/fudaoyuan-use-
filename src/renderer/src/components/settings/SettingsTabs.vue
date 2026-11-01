@@ -58,8 +58,8 @@ function onKeydown(event, index) {
   display: grid;
   grid-template-columns: repeat(4, minmax(92px, 1fr));
   gap: 0;
-  width: min(760px, 100%);
-  margin: 0 auto 18px;
+  width: 100%;
+  margin: 0 0 18px;
   padding: 4px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-pill);

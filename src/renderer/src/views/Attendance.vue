@@ -901,7 +901,7 @@ function onStudentChange() {
 </script>
 
 <style scoped>
-.attendance-view { max-width: 1200px; margin: 0 auto; }
+.attendance-view { max-width: var(--content-max-wide); margin: 0 auto; }
 
 .attend-heat-card { margin-bottom: 16px; }
 .attend-heat-grid {

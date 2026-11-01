@@ -244,8 +244,8 @@ components:
 
   # --- 侧边栏 ---
   sidebar:
-    width: "232px"
-    width-collapsed: "68px"
+    width: "clamp(208px, 12.6vw, 236px)"
+    width-collapsed: "64px"
     backgroundColor: "var(--sidebar-bg)"
     border-right: "1px solid {colors.line}"
     item-height: "40px"
@@ -335,8 +335,8 @@ components:
 # ============================================================
 layout:
   sidebar:
-    width: 232px
-    width-collapsed: 68px
+    width: "clamp(208px, 12.6vw, 236px)"
+    width-collapsed: 64px
     breakpoint-collapse: 768px
   content:
     max-width: 1600px

@@ -529,7 +529,7 @@ onMounted(() => {
 <style scoped>
 .home-view {
   width: 100%;
-  max-width: var(--content-max);
+  max-width: var(--content-max-wide);
   margin: 0 auto;
   display: flex;
   flex-direction: column;

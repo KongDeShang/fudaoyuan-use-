@@ -488,7 +488,7 @@ async function openAttach(record) {
 </script>
 
 <style scoped>
-.policy-view { max-width: 1200px; margin: 0 auto; }
+.policy-view { max-width: var(--content-max-wide); margin: 0 auto; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
 
 /* 分类卡片 */
