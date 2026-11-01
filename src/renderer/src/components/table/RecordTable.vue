@@ -8,7 +8,7 @@
   <!-- 单根：宿主视图会因为多根而变成多根组件（见 tests/singleRootViews.test.js） -->
   <div class="record-table">
     <div v-if="columns.length" class="record-table__toolbar">
-      <div class="record-table__density" aria-label="表格密度">
+      <div v-if="showTableDensitySwitch" class="record-table__density" aria-label="表格密度">
         <el-button-group>
           <el-button
             size="small"
@@ -173,6 +173,7 @@
 import { ref, watch, computed, nextTick, reactive } from 'vue'
 import { useViewState } from '../../utils/useViewState'
 import { uniqueBatchIds as uniqueIds } from '../../utils/batchSelection'
+import { useWorkspaceCapabilities } from '../../utils/workspaceContext'
 
 const TABLE_STATE_DEFAULTS = {
   density: 'standard',
@@ -212,6 +213,7 @@ function onRowClick(row, column) {
 
 const tableRef = ref(null)
 let syncingSelection = false
+const { defaultTableDensity, showTableDensitySwitch } = useWorkspaceCapabilities()
 const tableState = props.stateKey
   ? useViewState(`table.${props.stateKey}`, TABLE_STATE_DEFAULTS)
   : reactive(JSON.parse(JSON.stringify(TABLE_STATE_DEFAULTS)))
@@ -220,7 +222,10 @@ const tableState = props.stateKey
  *  200 + "200" = "200200"，slice 直接把剩余记录全放出来——这里强制转数字。 */
 const pageSizeNum = computed(() => Number(props.pageSize) || 0)
 const page = ref(1)
-const tableSize = computed(() => tableState.density === 'compact' ? 'small' : 'default')
+const effectiveDensity = computed(() =>
+  showTableDensitySwitch ? tableState.density : defaultTableDensity
+)
+const tableSize = computed(() => effectiveDensity.value === 'compact' ? 'small' : 'default')
 const toggleableColumns = computed(() => (props.columns || []).filter(c => c && c.key !== 'actions' && c.hideable !== false))
 const hasCustomColumnWidths = computed(() => Object.keys(tableState.columnWidths || {}).length > 0)
 const visibleColumns = computed(() => {

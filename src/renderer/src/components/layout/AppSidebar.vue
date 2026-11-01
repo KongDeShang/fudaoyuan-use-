@@ -20,13 +20,13 @@
       >
         <div class="user-brief__avatar">{{ userNameInitial }}</div>
         <div class="user-brief__info">
-          <div class="user-brief__name">{{ userName || '未设置姓名' }}</div>
-          <div class="user-brief__meta">{{ [school, department].filter(Boolean).join(' · ') || '未设置学校/学院' }}</div>
-          <div class="user-brief__classes">管理：{{ manageSummary || '未设置' }}</div>
+          <div class="user-brief__name">{{ displayName }}</div>
+          <div v-if="identityMeta" class="user-brief__meta">{{ identityMeta }}</div>
+          <div v-if="contextSummary" class="user-brief__classes">{{ contextSummary }}</div>
         </div>
       </div>
     </div>
-    <div v-show="collapsed" class="user-brief user-brief--mini" :title="userName || '未设置姓名'">
+    <div v-show="collapsed" class="user-brief user-brief--mini" :title="displayName">
       <div
         class="user-brief__avatar"
         role="link"
@@ -81,11 +81,11 @@
               :key="item.path"
               class="nav-item"
               :class="{
-                active: route.path === item.path
+                active: activeMenuPath === item.path
               }"
               role="link"
               :aria-label="item.label"
-              :aria-current="route.path === item.path ? 'page' : undefined"
+              :aria-current="activeMenuPath === item.path ? 'page' : undefined"
               :title="collapsed ? item.label : ''"
               v-activate
               @click="go(item.path)"
@@ -130,7 +130,7 @@
     <div class="aside-footer">
       <button
         class="aside-tool-btn"
-        :class="{ 'is-active': route.path === '/settings' }"
+        :class="{ 'is-active': activeMenuPath === '/settings' }"
         type="button"
         aria-label="设置"
         title="设置（模型、备份、外观）"
@@ -190,6 +190,7 @@ import { useResponsiveNav } from './useResponsiveNav'
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const activeMenuPath = computed(() => String(route.meta.activeMenu || route.path || ''))
 
 const { collapsed, width, isMobile, mobileNavOpen, toggleCollapse, closeMobileNav } = useResponsiveNav()
 const navQuery = ref('')
@@ -258,12 +259,19 @@ function toArr(v) {
   if (!v) return []
   return String(v).split(/[,，]/).map(x => x.trim()).filter(Boolean)
 }
-const userName = computed(() => store.settings?.userName || store.settings?.counselor || '')
+const singleClassCap = useWorkspaceCapabilities()
+const cadreProfile = computed(() => store.settings?.cadreWorkspace?.profile || {})
+const userName = computed(() => (
+  singleClassCap.singleClass
+    ? cadreProfile.value.name || store.settings?.userName
+    : store.settings?.userName
+) || store.settings?.counselor || '')
 const school = computed(() => store.settings?.school || '')
 const department = computed(() => store.settings?.department || '')
-const userNameInitial = computed(() => (userName.value || '?').slice(0, 1))
+const displayName = computed(() => userName.value || singleClassCap.identityFallback)
+const identityMeta = computed(() => [school.value, department.value].filter(Boolean).join(' · '))
+const userNameInitial = computed(() => (displayName.value || '?').slice(0, 1))
 // 班委端是单班工作区：摘要只写当前班，不出现「N 个班」这类多班内容。
-const singleClassCap = useWorkspaceCapabilities()
 const manageSummary = computed(() => {
   if (singleClassCap.singleClass) {
     const name = cadreWorkspaceClassName(store.settings)
@@ -274,6 +282,12 @@ const manageSummary = computed(() => {
   const g = grades.length ? grades.join('、') : ''
   const c = classes.length ? `${classes.length} 个班` : ''
   return [g, c].filter(Boolean).join(' · ') || ''
+})
+const contextSummary = computed(() => {
+  if (!singleClassCap.singleClass) return manageSummary.value ? `管理：${manageSummary.value}` : ''
+  const className = cadreWorkspaceClassName(store.settings)
+  const position = String(cadreProfile.value.position || '').trim()
+  return [className, position].filter(Boolean).join(' · ')
 })
 
 // 档位不够的入口不出现在导航里（评审 0.8）：守卫会拦路由，但「点了又被弹回来」更困惑。

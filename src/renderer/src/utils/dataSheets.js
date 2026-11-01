@@ -39,9 +39,10 @@ import {
   COMP_LEVELS, COMP_GRADES, COMP_CLASSES, COMP_WORK_TYPES, AUTHOR_ORDERS, COMP_STATUS
 } from './constants/status'
 import {
-  HONOR_TYPES, honorLevelOptions, SINGLE_SCHOLARSHIP_TYPES,
+  honorLevelOptions, SINGLE_SCHOLARSHIP_TYPES,
   FINANCE_TYPES, financeLevelOptions, POVERTY_BASIS, FINANCE_STATUS
 } from './constants/school'
+import { honorTypeOptions } from './honorTypes'
 import {
   currentPeriod, periodKeys, periodKeyOf, periodLabel, periodStartDate,
   pendingStudentsOf, psychGranularity
@@ -824,12 +825,12 @@ function normalizeHonor(raw) {
   return out
 }
 
-/** @param {any} rec */
-function validateHonor(rec) {
+/** @param {any} rec @param {{settings?:Record<string,any>}} [ctx] */
+function validateHonor(rec, ctx = {}) {
   if (!String(rec.title || '').trim()) return '没有荣誉名称'
   if (!String(rec.date || '').trim()) return '没有获奖日期'
   if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
-  if (!HONOR_TYPES.includes(rec.type)) return `荣誉类型「${rec.type || '空'}」不认识`
+  if (!honorTypeOptions(ctx.settings).includes(rec.type)) return `荣誉类型「${rec.type || '空'}」不认识`
   if (rec.level && !honorLevelOptions(rec.type).includes(rec.level)) return `级别「${rec.level}」与荣誉类型不匹配`
   if (rec.type === '单项奖学金' && rec.subtype && !SINGLE_SCHOLARSHIP_TYPES.includes(rec.subtype)) {
     return `单项类别「${rec.subtype}」不认识`
@@ -968,6 +969,8 @@ export const DATA_SHEETS = {
   students: {
     collection: 'students',
     label: '学生名单',
+    /** 班委端把名单锁定到当前工作区；辅导员端返回空串，保持自由导入。 */
+    classLockedTo: (/** @type {any} */ store) => cadreWorkspaceClassName(store.settings),
     /** 导入用的列 → 字段。学生的同义词表就是全站那一份（40+ 字段） */
     aliases: SYNONYMS,
     /**

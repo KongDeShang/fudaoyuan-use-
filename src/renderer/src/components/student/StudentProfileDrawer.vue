@@ -5,25 +5,21 @@
  * ================================================== */
 
 <template>
-  <el-drawer
+  <component
+    :is="isPage ? 'section' : 'el-drawer'"
     ref="drawerRef"
-    :model-value="modelValue"
-    size="72%"
-    direction="rtl"
-    :with-header="false"
-    :modal="false"
-    modal-class="profile-drawer-modal"
-    class="profile-drawer"
+    v-bind="shellAttrs"
+    :class="isPage ? 'profile-page' : 'profile-drawer'"
     @update:model-value="$emit('update:modelValue', $event)"
     @closed="$emit('closed')"
   >
-    <div v-if="!student" class="profile-empty">
+    <div v-if="!student && (isPage || modelValue)" class="profile-empty">
       <EmptyState icon="User" title="未找到该学生" description="可能已被删除，请返回列表刷新" />
     </div>
 
-    <div v-else class="profile">
+    <div v-else-if="isPage || modelValue" class="profile">
       <!-- v2.9 E3：跟手拖拽关闭。抓手在抽屉顶部，往右拖 = 关闭 -->
-      <div class="profile-drawer__grip" @pointerdown="startDrag" aria-hidden="true">
+      <div v-if="!isPage" class="profile-drawer__grip" @pointerdown="startDrag" aria-hidden="true">
         <span class="profile-drawer__grip-bar"></span>
       </div>
       <!-- 头部：照片 + 身份 + 标签 -->
@@ -36,7 +32,7 @@
           :show-info="false"
         />
         <div class="profile__ident">
-          <div class="profile__name">
+          <div class="profile__name" :id="isPage ? 'profile-page-title' : undefined">
             {{ student.name }}
             <span v-if="student.gender" class="profile__gender">{{ student.gender }}</span>
           </div>
@@ -71,6 +67,7 @@
         </div>
 
         <div class="profile__actions">
+          <el-button v-if="isPage" size="small" @click="$emit('back')">返回学生列表</el-button>
           <el-dropdown trigger="click" @command="onExportCommand">
             <el-button size="small">
               <el-icon><Download /></el-icon> 导出档案
@@ -86,7 +83,7 @@
             </template>
           </el-dropdown>
           <el-button size="small" @click="$emit('edit', student)">编辑资料</el-button>
-          <el-button size="small" text @click="$emit('update:modelValue', false)">关闭</el-button>
+          <el-button v-if="!isPage" size="small" text @click="$emit('update:modelValue', false)">关闭</el-button>
         </div>
       </header>
 
@@ -391,7 +388,7 @@
                 <span class="section-title__count">{{ profile.counts[section.key] || 0 }}</span>
               </h3>
               <el-button
-                v-if="getRecordEditor(section.key)"
+                v-if="getRecordEditor(section.key, { settings: store.settings })"
                 size="small"
                 type="primary"
                 plain
@@ -427,7 +424,7 @@
                     class="rec__source"
                     @click.stop="openSourcePage(section.key, record)"
                   >在模块页查看</button>
-                  <span v-if="getRecordEditor(section.key)" class="rec__actions">
+                  <span v-if="getRecordEditor(section.key, { settings: store.settings })" class="rec__actions">
                     <el-button link size="small" @click="openEditRecord(section, record)">编辑</el-button>
                     <el-button link size="small" type="danger" @click="deleteRecord(section, record)">删除</el-button>
                   </span>
@@ -455,7 +452,7 @@
         @submit="submitRecord"
       />
     </div>
-  </el-drawer>
+  </component>
 
   <!-- 课程历次成绩抽屉 -->
   <ScoreSubjectDrawer
@@ -537,13 +534,25 @@ import ScoreSubjectDrawer from './ScoreSubjectDrawer.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  studentId: { type: String, default: '' }
+  studentId: { type: String, default: '' },
+  presentation: { type: String, default: 'drawer' }
 })
 
-const emit = defineEmits(['update:modelValue', 'edit', 'closed'])
+const emit = defineEmits(['update:modelValue', 'edit', 'closed', 'back', 'navigate-student'])
 
 const store = useAppStore()
 const mutation = getMutationService(store)
+const isPage = computed(() => props.presentation === 'page')
+const shellAttrs = computed(() => (isPage.value
+  ? { 'aria-labelledby': 'profile-page-title' }
+  : {
+      modelValue: props.modelValue,
+      size: '72%',
+      direction: 'rtl',
+      withHeader: false,
+      modal: false,
+      modalClass: 'profile-drawer-modal'
+    }))
 
 /**
  * 「画像」页属于标准版起（开关表 student.profile，评审 0.8）。
@@ -573,7 +582,7 @@ watch(activeTab, (t) => {
 // 判定用 pointerdown 而不是 click：按下那一刻就判定，不等整个点击走完。
 const drawerRef = ref(null)
 function onPointerDown(e) {
-  if (!props.modelValue) return
+  if (isPage.value || !props.modelValue) return
   // 用 DOM 查询抽屉根容器（组件 ref 的 $el 在不同环境下指向不稳定），
   // 点在抽屉容器外才视为外部点击。
   const drawerEl = document.querySelector('.el-drawer.profile-drawer')
@@ -609,7 +618,7 @@ const editTitle = computed(() => {
 })
 
 function openAddRecord(section) {
-  const schema = getRecordEditor(section.key)
+  const schema = getRecordEditor(section.key, { settings: store.settings })
   if (!schema) return
   editState.collection = section.key
   editState.schema = schema
@@ -619,7 +628,7 @@ function openAddRecord(section) {
 }
 
 function openEditRecord(section, record) {
-  const schema = getRecordEditor(section.key)
+  const schema = getRecordEditor(section.key, { settings: store.settings })
   if (!schema) return
   editState.collection = section.key
   editState.schema = schema
@@ -725,7 +734,7 @@ function submitRecord(data) {
 
 async function deleteRecord(section, record) {
   const key = section.key
-  const editor = getRecordEditor(key)
+  const editor = getRecordEditor(key, { settings: store.settings })
   if (!editor || !Array.isArray(store[key])) return
   try {
     await ElMessageBox.confirm(
@@ -776,7 +785,10 @@ const navSiblings = computed(() => {
 })
 function goAdjacent(dir) {
   const target = dir < 0 ? navSiblings.value.prev : navSiblings.value.next
-  if (target) activeStudentId.value = target.id
+  if (target) {
+    activeStudentId.value = target.id
+    if (isPage.value) emit('navigate-student', target.id)
+  }
 }
 
 // ===== v2.9 E3：抽屉跟手拖拽关闭（Apple 1:1 tracking 的桌面近似） =====
@@ -785,6 +797,7 @@ function goAdjacent(dir) {
 let dragX = 0
 let dragStartX = 0
 function startDrag(e) {
+  if (isPage.value) return
   if (e.button !== undefined && e.button !== 0) return
   const el = document.querySelector('.el-drawer.profile-drawer')
   if (!el) return
@@ -1292,6 +1305,22 @@ function scoreClass(record) {
 .profile-empty { padding: 40px 0; }
 
 .profile { padding: 0 4px 24px; }
+.profile-page {
+  width: 100%;
+  min-width: 0;
+  padding-bottom: 40px;
+}
+.profile-page .profile {
+  padding-right: 0;
+  padding-left: 0;
+}
+.profile-page .profile__head {
+  top: 0;
+  padding-right: 0;
+  padding-left: 0;
+  margin-right: 0;
+  margin-left: 0;
+}
 
 /* 头部 —— v2.9 毛玻璃悬浮：滚动时头部钉在抽屉顶部，内容从玻璃下透出 */
 .profile__head {

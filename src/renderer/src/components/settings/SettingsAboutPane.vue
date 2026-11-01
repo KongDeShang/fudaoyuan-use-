@@ -5,8 +5,7 @@
  * ================================================== */
 
 <template>
-  <!-- 班委端不提供授权与升级（R8）：整卡隐藏，激活/升级流程仍由辅导员端承担 -->
-  <el-card v-if="!isCadre" id="sec-license" shadow="never" class="settings-card">
+  <el-card id="sec-license" shadow="never" class="settings-card">
     <template #header>
       <div class="card-head">
         <span class="card-title">授权与升级</span>

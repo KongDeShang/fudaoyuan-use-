@@ -50,8 +50,35 @@ export function useWorkspaceCapabilities() {
     /** 是否渲染班级筛选 / 切换 / 跨班统计这类多班控件 */
     canPickClass: !cadre,
     /** 是否展示跨班汇总（首页「我的班级」、班级数等） */
-    showClassSummary: !cadre
+    showClassSummary: !cadre,
+    /** 表格、身份卡等位置是否展示班级列/班级元信息。 */
+    showClassColumns: !cadre,
+    /** 是否允许班级分组视图；班委端固定为单班，不再需要该层。 */
+    showClassGrouping: !cadre,
+    /** 学生档案的展示外壳。班委端使用全页，辅导员端保留抽屉。 */
+    profilePresentation: cadre ? 'page' : 'drawer',
+    /** 记录表默认密度。班委端直接进入紧凑视图。 */
+    defaultTableDensity: cadre ? 'compact' : 'standard',
+    /** 是否显示“标准/紧凑”密度切换。 */
+    showTableDensitySwitch: !cadre,
+    /** 侧栏在缺少姓名时的产品化兜底文案。 */
+    identityFallback: cadre ? '示例同学' : '未设置姓名'
   }
+}
+
+/**
+ * 单班工作区没有“按班级”这一层。旧设置里保存过 class 时，在读取阶段就归一到
+ * 当前页合法视图，避免模板已经隐藏按钮、分组逻辑却仍按旧值渲染。
+ *
+ * @param {string} value
+ * @param {string[]} allowed
+ * @param {string} fallback
+ * @param {boolean} [singleClass]
+ */
+export function normalizeSingleClassViewMode(value, allowed, fallback, singleClass = isCadreEdition()) {
+  const mode = String(value || '')
+  if (!singleClass) return mode
+  return Array.isArray(allowed) && allowed.includes(mode) ? mode : fallback
 }
 
 /**

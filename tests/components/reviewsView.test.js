@@ -48,10 +48,10 @@ describe('Reviews 评议总览页（P-4/Q-7）', () => {
     expect(w.text()).not.toContain('材料有缺项')
   })
 
-  it('按评议视图用长条卡片 + 时间线渲染批次', () => {
+  it('按评议视图用横向时间线渲染批次', () => {
     const w = mountReviews()
-    expect(w.find('.rev-timeline').exists()).toBe(true)
-    const cards = w.findAll('.rev-tl-card')
+    expect(w.find('.timeline-rail').exists()).toBe(true)
+    const cards = w.findAll('.timeline-rail__node')
     expect(cards.length).toBe(2)
     expect(w.text()).toContain('2026 励志奖学金评议')
     expect(w.text()).toContain('贫困认定评议')
@@ -63,7 +63,7 @@ describe('Reviews 评议总览页（P-4/Q-7）', () => {
     const w = mountReviews()
     const router = w.vm.$router
     const push = vi.spyOn(router, 'push')
-    await w.findAll('.rev-tl-card')[0].trigger('click')
+    await w.findAll('.timeline-rail__node')[0].trigger('click')
     expect(push).toHaveBeenCalled()
     const target = push.mock.calls[0][0]
     expect(target.name).toBe('ReviewRound')

@@ -111,6 +111,25 @@ describe('数据质量中心：问题识别', () => {
     expect(store.students[0].class).toBe('计算机1班')
   })
 
+  it('班委单班工作区会提示工作区外学生，但不会自动改写', () => {
+    const store = makeStore({
+      students: [
+        { id: 's1', name: '张伟', class: '机械2401班', studentNo: '1' },
+        { id: 's2', name: '李娜', class: '机械2402班', studentNo: '2' }
+      ],
+      settings: { cadreWorkspace: { name: '机械2401班', classId: 'cls_1' } }
+    })
+    const { issues } = analyzeDataQuality(store)
+    const issue = issues.find(i => i.key === 'cadre-outside-workspace-student')
+    expect(issue).toMatchObject({
+      count: 1,
+      manual: true,
+      category: '单班范围'
+    })
+    expect(issue.examples[0].query.profile).toBe('s2')
+    expect(store.students[1].class).toBe('机械2402班')
+  })
+
   it('民族/年级写法只做无歧义归一', () => {
     const store = makeStore({
       students: [

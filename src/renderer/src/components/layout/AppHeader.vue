@@ -145,7 +145,14 @@ function pageLabelOf(path) {
   return ''
 }
 
-const currentPageLabel = computed(() => pageLabelOf(route.path))
+const currentPageLabel = computed(() => {
+  if (route.name === 'StudentProfile') {
+    const id = String(route.params.id || '')
+    const student = (store.students || []).find(s => s.id === id)
+    return student?.name ? `学生档案 / ${student.name}` : '学生档案'
+  }
+  return pageLabelOf(String(route.meta.activeMenu || route.path))
+})
 const previousPageLabel = computed(() => pageLabelOf(previousPagePath.value))
 
 function goBackPage() {

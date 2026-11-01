@@ -35,7 +35,7 @@ describe('全局重组件按需加载', () => {
     expect(palette).toContain("defineEmits(['update:visible', 'open-student', 'help', 'closed'])")
     expect(palette).toContain('@closed="$emit(\'closed\')"')
     expect(help).toContain("defineEmits(['update:visible', 'closed'])")
-    expect(drawer).toContain("defineEmits(['update:modelValue', 'edit', 'closed'])")
+    expect(drawer).toContain("defineEmits(['update:modelValue', 'edit', 'closed', 'back', 'navigate-student'])")
   })
 
   it('AiDock 保留轻量悬浮球和快捷键，chatSession、聊天面板与会话菜单均在打开抽屉后加载', () => {

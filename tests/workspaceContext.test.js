@@ -7,6 +7,7 @@ import {
   cadreWorkspaceClassName,
   cadreWorkspaceClassId,
   classScopeOptions,
+  normalizeSingleClassViewMode,
   useWorkspaceCapabilities,
   useWorkspaceContext,
   useWorkspaceClassSync
@@ -129,12 +130,30 @@ describe('全局工作范围', () => {
   })
 })
 
+describe('单班视图状态归一化', () => {
+  it('班委端把旧班级视图映射到当前页合法视图', () => {
+    expect(normalizeSingleClassViewMode('class', ['level'], 'level', true)).toBe('level')
+    expect(normalizeSingleClassViewMode('unknown', ['rounds'], 'rounds', true)).toBe('rounds')
+  })
+
+  it('班委端保留合法视图，辅导员端完全不干预', () => {
+    expect(normalizeSingleClassViewMode('period', ['period', 'risk'], 'risk', true)).toBe('period')
+    expect(normalizeSingleClassViewMode('class', ['level'], 'level', false)).toBe('class')
+  })
+})
+
 describe('单班能力开关（R8）', () => {
   it('辅导员端构建：多班控件全部开放（本测试文件按默认 counselor 构建运行）', () => {
     const cap = useWorkspaceCapabilities()
     expect(cap.singleClass).toBe(false)
     expect(cap.canPickClass).toBe(true)
     expect(cap.showClassSummary).toBe(true)
+    expect(cap.showClassColumns).toBe(true)
+    expect(cap.showClassGrouping).toBe(true)
+    expect(cap.profilePresentation).toBe('drawer')
+    expect(cap.defaultTableDensity).toBe('standard')
+    expect(cap.showTableDensitySwitch).toBe(true)
+    expect(cap.identityFallback).toBe('未设置姓名')
   })
 
   it('辅导员端：classScopeOptions 返回 store.classList', () => {
@@ -147,5 +166,11 @@ describe('单班能力开关（R8）', () => {
     expect(typeof ctx.canPickClass).toBe('boolean')
     expect(typeof ctx.singleClass).toBe('boolean')
     expect(typeof ctx.showClassSummary).toBe('boolean')
+    expect(typeof ctx.showClassColumns).toBe('boolean')
+    expect(typeof ctx.showClassGrouping).toBe('boolean')
+    expect(['drawer', 'page']).toContain(ctx.profilePresentation)
+    expect(['standard', 'compact']).toContain(ctx.defaultTableDensity)
+    expect(typeof ctx.showTableDensitySwitch).toBe('boolean')
+    expect(ctx.identityFallback).toBeTruthy()
   })
 })

@@ -117,14 +117,15 @@ function defaultNormalize(raw, sheet) {
  * @param {any} raw
  * @param {any} sheet
  * @param {any} students
+ * @param {Record<string, any>} [settings]
  * @returns {any}
  */
-function prepareRow(raw, sheet, students) {
+function prepareRow(raw, sheet, students, settings) {
   const record = sheet.normalize ? sheet.normalize(raw) : defaultNormalize(raw, sheet)
 
   // 这张表自己的规矩（分数必须是数字…）。放在认人之前：连"这一行本身是什么"
   // 都不成立的时候，报"学生名单里找不到张三"是把用户往错的方向引。
-  const bad = sheet.validate ? sheet.validate(record) : null
+  const bad = sheet.validate ? sheet.validate(record, { settings }) : null
   if (bad) return { error: bad }
 
   if (!sheet.student) return { record }
@@ -165,7 +166,7 @@ function prepareRow(raw, sheet, students) {
  * 选项写成**一条内联形状**（不写 `{Object} options` + `options.x` 那一串属性式）：
  * 属性式在签名是 `options = {}` 时会报「少 sheet」—— 而 sheet 本来就只该在真导入时才有。
  *
- * @param {{sheet?:any, students?:any[], dryRun?:boolean, journal?:boolean, detail?:boolean,
+ * @param {{sheet?:any, students?:any[], settings?:Record<string,any>, dryRun?:boolean, journal?:boolean, detail?:boolean,
  *   lines?:number[], inScope?:(record: Object) => boolean}} [options]
  *   sheet 是 dataSheets.js 里的声明；students 是学生名单（`sheet.student` 时用来认人）；
  *   dryRun 只统计不落库（确认框里数出来的就是接下来会发生的事）；
@@ -180,7 +181,10 @@ function prepareRow(raw, sheet, students) {
  * 而确认框里那个数字用户是会当真的。
  */
 export function mergeRows(target, rows, options = {}) {
-  const { sheet, students = null, dryRun = false, journal = false, detail = false, lines = [], inScope = null } = options
+  const {
+    sheet, students = null, settings = {}, dryRun = false, journal = false,
+    detail = false, lines = [], inScope = null
+  } = options
   /** @type {{added:number, updated:number, skipped:number, warnings?:any[], blank?:number, undo?:any, skippedRows?:any[]}} */
   const stat = { added: 0, updated: 0, skipped: 0 }
   if (typeof sheet?.warn === 'function') stat.warnings = []
@@ -220,7 +224,7 @@ export function mergeRows(target, rows, options = {}) {
       return
     }
 
-    const { record: incoming, error } = prepareRow(raw, sheet, students)
+    const { record: incoming, error } = prepareRow(raw, sheet, students, settings)
     if (error) {
       stat.skipped++
       skippedRows.push({ line, reason: error })

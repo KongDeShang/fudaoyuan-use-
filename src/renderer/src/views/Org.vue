@@ -9,11 +9,11 @@
     <PageHeader title="班团组织" />
     <ListToolbar>
       <template #filters>
-          <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
+          <el-radio-group v-if="!singleClass" v-model="effectiveViewMode" size="small" style="margin-right: 8px">
                     <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
                     <el-radio-button value="position">按职务</el-radio-button>
                   </el-radio-group>
-          <el-select v-if="canPickClass && ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass && effectiveViewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
                     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-select>
       </template>
@@ -38,7 +38,7 @@
         v-for="g in groups"
         :key="g.key"
         v-activate
-        v-bind="cardProps(g, ui.viewMode === 'class')"
+        v-bind="cardProps(g, effectiveViewMode === 'class')"
         @click="ui.drillIn = g.key"
       />
       <EmptyState v-if="!groups.length" icon="UserFilled" title="暂无班团任职" description="点击右上角按钮新增任职记录">
@@ -91,7 +91,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { groupCount, byLabel } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceClassSync, useWorkspaceCapabilities } from '../utils/workspaceContext'
+import { normalizeSingleClassViewMode, useWorkspaceClassSync, useWorkspaceCapabilities } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { uid, today } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
@@ -116,6 +116,13 @@ const store = useAppStore()
 const { singleClass } = useWorkspaceCapabilities()
 const ui = useViewState('org', { viewMode: singleClass ? 'position' : 'class', drillIn: '', filterClass: '' })
 const { canPickClass } = useWorkspaceClassSync(ui)
+const effectiveViewMode = computed({
+  get: () => normalizeSingleClassViewMode(ui.viewMode, ['class', 'position'], 'position', singleClass),
+  set: (value) => { ui.viewMode = value }
+})
+watch(effectiveViewMode, (mode) => {
+  if (ui.viewMode !== mode) ui.viewMode = mode
+}, { immediate: true })
 const router = useRouter()
 
 // 点击学生 → 跳转学生档案并自动打开档案抽屉
@@ -177,24 +184,24 @@ function onBatchSubmit({ names, ids, values }) {
 
 // 双视图：按班级 / 按同一职务
 // 切换视图时清空钻取与班级筛选，保证两视图数据同步
-watch(() => ui.viewMode, () => { ui.drillIn = ''; ui.filterClass = '' })
+watch(effectiveViewMode, () => { ui.drillIn = ''; ui.filterClass = '' })
 const scopedRecords = computed(() => {
   let list = [...store.org]
   // 班级筛选只在「按职务」视图里适用：在「按班级」视图里这就是分组维度本身，
   // 再筛一次只会剩一张卡片。所以这里按视图判定，不只看值有没有 ——
   // 光靠 watch 清空还不够，值一旦以别的路径留下（比如旧状态恢复），
   // 就会变成"卡片少了一半，但页面上没有任何筛选控件"。
-  if (ui.filterClass && ui.viewMode === 'position') {
+  if (ui.filterClass && effectiveViewMode.value === 'position') {
     list = list.filter(r => store.classOf(r.studentName) === ui.filterClass)
   }
   return list
 })
 function groupKey(r) {
-  return ui.viewMode === 'class' ? classNameOf(store, r.studentName) : (r.position || '未分类')
+  return effectiveViewMode.value === 'class' ? classNameOf(store, r.studentName) : (r.position || '未分类')
 }
 const groups = computed(() => groupCount(scopedRecords.value, groupKey, {
   // 按班分组时用班名自然序（「未分班」垫底）；按职务分组沿用按名升序
-  sort: ui.viewMode === 'class' ? classGroupSort : byLabel
+  sort: effectiveViewMode.value === 'class' ? classGroupSort : byLabel
 }))
 const detailRecords = computed(() => {
   // Q-3：班委端不分层——本班全部任职按学号平铺（在任在前）。

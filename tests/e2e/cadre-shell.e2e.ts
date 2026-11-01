@@ -75,10 +75,11 @@ test('R8 班委端不出现多班控件：顶栏/首页/学生页/设置', async
     await expect(page.locator('.students-view')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('.students-class-rail')).toHaveCount(0)
 
-    // 设置：关于栏没有授权与升级，恢复出厂（C-8）与软件更新保留
+    // 设置：关于栏开放授权与激活码，恢复出厂（C-8）与软件更新保留
     await page.locator('button[aria-label="设置"]').click()
     await page.getByRole('tab', { name: '关于' }).click()
-    await expect(page.getByText('授权与升级', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('授权与升级', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '输入激活码' })).toBeVisible()
     await expect(page.getByRole('button', { name: '恢复出厂设置' })).toBeVisible()
     await expect(page.getByText('软件更新', { exact: true })).toBeVisible()
   } finally {

@@ -7,11 +7,65 @@
 <template>
   <div class="students-view">
     <PageHeader title="学生档案" />
-    <ListToolbar :summary="store.students.length ? '共 ' + store.students.length + ' 名学生' : ''">
+    <ListToolbar :summary="scopedStudents.length ? '共 ' + scopedStudents.length + ' 名学生' : ''">
       <template #search>
-        <SearchBox v-model="searchQuery" placeholder="搜索姓名/学号/班级…" style="width: 100%" />
+        <SearchBox
+          v-model="searchQuery"
+          :placeholder="showClassColumns ? '搜索姓名/学号/班级…' : '搜索姓名/学号'"
+          style="width: 100%"
+        />
       </template>
       <template #actions>
+        <el-popover
+          v-model:visible="filterOpen"
+          trigger="click"
+          placement="bottom-end"
+          :width="320"
+        >
+          <template #reference>
+            <el-badge :value="studentFilterCount" :hidden="!studentFilterCount">
+              <el-button
+                :circle="!showClassColumns"
+                :aria-label="showClassColumns
+                  ? `筛选${studentFilterCount ? ` ${studentFilterCount}` : ''}`
+                  : `筛选学生${studentFilterCount ? `，已启用 ${studentFilterCount} 项` : ''}`"
+                title="筛选学生"
+              >
+                <el-icon v-if="!showClassColumns"><Filter /></el-icon>
+                <template v-else>
+                  筛选
+                  <span v-if="studentFilterCount" class="student-filter-count">{{ studentFilterCount }}</span>
+                </template>
+              </el-button>
+            </el-badge>
+          </template>
+          <div class="student-filter-popover">
+            <label class="student-filter-field">
+              <span>学籍状态</span>
+              <el-select v-model="filterStatus" placeholder="全部状态" clearable>
+                <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
+              </el-select>
+            </label>
+            <label class="student-filter-field">
+              <span>关注级别</span>
+              <el-select v-model="filterFocus" placeholder="全部关注" clearable>
+                <el-option label="重点关注" value="any" />
+                <el-option label="心理危机" value="crisis" />
+                <el-option label="无关注" value="none" />
+              </el-select>
+            </label>
+            <label class="student-filter-field">
+              <span>画像标签</span>
+              <el-select v-model="filterTag" placeholder="全部标签" clearable>
+                <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
+              </el-select>
+            </label>
+            <div class="student-filter-popover__footer">
+              <el-button link :disabled="!studentFilterCount" @click="clearStudentFilters">清除全部</el-button>
+              <el-button type="primary" size="small" @click="filterOpen = false">完成</el-button>
+            </div>
+          </div>
+        </el-popover>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 添加学生
         </el-button>
@@ -37,9 +91,9 @@
     </ListToolbar>
 
     <!-- 统计条 -->
-    <div v-if="store.students.length" class="stat-bar">
+    <div v-if="scopedStudents.length" class="stat-bar">
       <div class="stat-item">
-        <span class="stat-value">{{ store.students.length }}</span>
+        <span class="stat-value">{{ scopedStudents.length }}</span>
         <span class="stat-label">全部学生</span>
       </div>
       <div class="stat-item">
@@ -61,7 +115,7 @@
       </div>
     </div>
 
-    <div v-if="store.students.length" class="students-layout" :class="{ 'is-single': !canPickClass }">
+    <div v-if="scopedStudents.length" class="students-layout" :class="{ 'is-single': !canPickClass }">
       <!-- 班委端只有一个班，没有可切换的班级导航 -->
       <aside v-if="canPickClass" class="students-class-rail" aria-label="班级导航">
         <div class="students-class-rail__head">
@@ -93,7 +147,7 @@
       </aside>
 
       <section class="students-main">
-        <div class="class-view-bar">
+        <div v-if="!singleClass" class="class-view-bar">
           <div>
             <span class="class-view-title">{{ activeClass || (singleClass ? (workspaceClass || '本班学生') : '全部学生') }}</span>
             <span class="class-view-sub">{{ filteredStudents.length }} 人 · {{ activeCount }} 人在读</span>
@@ -101,52 +155,12 @@
         </div>
 
         <FilterBar
+          v-if="studentFilterChips.length"
           class="student-filter-bar"
           :chips="studentFilterChips"
-          :summary="`显示 ${filteredStudents.length} / ${store.students.length} 人`"
           @remove="removeStudentFilter"
           @clear="clearStudentFilters"
-        >
-          <el-popover
-            v-model:visible="filterOpen"
-            trigger="click"
-            placement="bottom-start"
-            :width="320"
-          >
-            <template #reference>
-              <el-button>
-                筛选
-                <span v-if="studentFilterCount" class="student-filter-count">{{ studentFilterCount }}</span>
-              </el-button>
-            </template>
-            <div class="student-filter-popover">
-              <label class="student-filter-field">
-                <span>学籍状态</span>
-                <el-select v-model="filterStatus" placeholder="全部状态" clearable>
-                  <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
-                </el-select>
-              </label>
-              <label class="student-filter-field">
-                <span>关注级别</span>
-                <el-select v-model="filterFocus" placeholder="全部关注" clearable>
-                  <el-option label="重点关注" value="any" />
-                  <el-option label="心理危机" value="crisis" />
-                  <el-option label="无关注" value="none" />
-                </el-select>
-              </label>
-              <label class="student-filter-field">
-                <span>画像标签</span>
-                <el-select v-model="filterTag" placeholder="全部标签" clearable>
-                  <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
-                </el-select>
-              </label>
-              <div class="student-filter-popover__footer">
-                <el-button link :disabled="!studentFilterCount" @click="clearStudentFilters">清除全部</el-button>
-                <el-button type="primary" size="small" @click="filterOpen = false">完成</el-button>
-              </div>
-            </div>
-          </el-popover>
-        </FilterBar>
+        />
 
         <template v-if="filteredStudents.length">
           <div class="student-list-view">
@@ -184,7 +198,7 @@
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="班级" min-width="140">
+              <el-table-column v-if="showClassColumns" label="班级" min-width="140">
                 <template #default="{ row }">{{ classKeyOf(row) }}</template>
               </el-table-column>
               <el-table-column label="状态 / 关注" min-width="150">
@@ -237,7 +251,7 @@
         </template>
 
         <div v-else class="student-list-empty">
-          <EmptyState v-if="!store.students.length" icon="User" title="暂无学生数据"
+          <EmptyState v-if="!scopedStudents.length" icon="User" title="暂无学生数据"
             :guide="singleClass
               ? ['从 Excel / CSV 导入本班学生名单', '导入完成后这里会自动出现本班全部学生']
               : ['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
@@ -248,7 +262,9 @@
           </EmptyState>
           <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
             <template #action>
-              <el-button size="small" @click="backToClasses">查看全部学生</el-button>
+              <el-button size="small" @click="singleClass ? clearStudentFilters() : backToClasses()">
+                {{ singleClass ? '清除筛选' : '查看全部学生' }}
+              </el-button>
             </template>
           </EmptyState>
         </div>
@@ -319,6 +335,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
+import { Filter } from '@element-plus/icons-vue'
 import { normalizeStudent, normalizeGrade, normalizeNation, optionsWith } from '../utils/normalize'
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
@@ -375,7 +392,15 @@ const LIST_PAGE_SIZE = 50
 const listPage = ref(1)
 const filterOpen = ref(false)
 // 单班能力：班委端隐藏班级导航与「班级数」，列表天然就是当前班（R8）
-const { className: workspaceClass, setClassName: setWorkspaceClass, singleClass, canPickClass, showClassSummary } = useWorkspaceContext()
+const {
+  className: workspaceClass,
+  setClassName: setWorkspaceClass,
+  singleClass,
+  canPickClass,
+  showClassSummary,
+  showClassColumns,
+  profilePresentation
+} = useWorkspaceContext()
 
 // 导入对话框（通用组件，批次 2）：学生这一份不再单独写解析/预演/撤销那一套 ——
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
@@ -443,6 +468,17 @@ watch(workspaceClass, (className) => {
   }
   activeClass.value = ''
   filterClass.value = ''
+}, { immediate: true })
+
+/**
+ * 当前工作区内学生。班委端先按绑定班硬隔离，再做状态/关注/搜索筛选；
+ * 辅导员端在未选择具体班级时仍使用全量学生。
+ */
+const scopedStudents = computed(() => {
+  const className = singleClass ? workspaceClass.value : filterClass.value
+  return className
+    ? store.students.filter(s => classKeyOf(s) === className)
+    : store.students
 })
 
 /**
@@ -451,10 +487,14 @@ watch(workspaceClass, (className) => {
  * 这时说"暂无学生数据 / 导入学生名单"是**指错方向**：名单就在库里，
  * 用户照着这句话去重新导入一次，只会把同一批数据再导一遍。
  */
-const emptyGroupTitle = computed(() => (filterClass.value
+const emptyGroupTitle = computed(() => (singleClass
+  ? '没有符合条件的学生'
+  : filterClass.value
   ? `「${filterClass.value}」里没有符合条件的学生`
   : '没有符合条件的学生'))
-const emptyGroupGuide = computed(() => (filterClass.value
+const emptyGroupGuide = computed(() => (singleClass
+  ? ['清掉搜索词或筛选条件再试', '学生名单还在，只是这一屏没有匹配的人']
+  : filterClass.value
   ? [
       '这个分组确实还没有人，或者都被上面的搜索 / 筛选条件挡住了',
       '清掉搜索词再试，或回班级总览看看别的班'
@@ -521,6 +561,7 @@ function onHeaderMore(cmd) {
 const archiveClassOptions = computed(() =>
   managedClasses(store)
     .filter(c => c.className && c.className !== CLASS_UNASSIGNED)
+    .filter(c => !singleClass || c.className === workspaceClass.value)
     .map(c => ({
       ...c,
       photoCount: store.students
@@ -586,7 +627,22 @@ function onStudentMore(cmd, student) {
 }
 
 function openProfile(student) {
+  if (profilePresentation === 'page') {
+    router.push(`/students/${encodeURIComponent(student.id)}`)
+    return
+  }
   profileStudentId.value = student.id
+  profileOpen.value = true
+}
+
+function openProfileById(id) {
+  const target = String(id || '').trim()
+  if (!target) return
+  if (profilePresentation === 'page') {
+    router.push(`/students/${encodeURIComponent(target)}`)
+    return
+  }
+  profileStudentId.value = target
   profileOpen.value = true
 }
 
@@ -594,8 +650,7 @@ function openProfile(student) {
 // immediate：从其他页跳转过来时组件才挂载，挂载后立即消费已存在的请求
 watch(() => store.profileRequest, (req) => {
   if (req && req.id) {
-    profileStudentId.value = req.id
-    profileOpen.value = true
+    openProfileById(req.id)
     store.profileRequest = null
   }
 }, { immediate: true })
@@ -606,8 +661,7 @@ watch(
   () => route.query.profile,
   (id) => {
     if (id && id !== profileStudentId.value) {
-      profileStudentId.value = id
-      profileOpen.value = true
+      openProfileById(id)
     }
   },
   { immediate: true }
@@ -852,7 +906,7 @@ const formFields = computed(() => [
 
 // ===== 计算属性 =====
 
-const activeCount = computed(() => store.students.filter(s => s.status === '在读').length)
+const activeCount = computed(() => scopedStudents.value.filter(s => s.status === '在读').length)
 // 重点关注 / 心理危机统计：与首页 useDashboard 同一口径——按**姓名去重**（一个人
 // 多条记录只算 1 人），且该学生仍在校名册中（studentByName 查得到）。
 const markedNames = (list, keep) => {
@@ -864,9 +918,12 @@ const markedNames = (list, keep) => {
   }
   return [...names]
 }
-const focusStudents = computed(() => markedNames(store.focus, f => f.level && f.level !== 'L0'))
+const scopedStudentNames = computed(() => new Set(scopedStudents.value.map(s => s.name)))
+const focusStudents = computed(() => markedNames(store.focus, f => f.level && f.level !== 'L0')
+  .filter(name => scopedStudentNames.value.has(name)))
 // 心理危机走共用口径（utils/psych.js）：表单写的是 riskLevel，判 level 恒为假
-const crisisStudents = computed(() => markedNames(store.psych, isPsychCrisis))
+const crisisStudents = computed(() => markedNames(store.psych, isPsychCrisis)
+  .filter(name => scopedStudentNames.value.has(name)))
 
 // 卡片下方展示的近期动态（与档案抽屉「近期动态」同口径：带日期的各域记录，
 // 倒序取前 2 条）。用 map 按姓名缓存，避免每张卡片重复聚合。
@@ -876,7 +933,7 @@ const crisisStudents = computed(() => markedNames(store.psych, isPsychCrisis))
 const recentDynamicsMap = computed(() => recentDynamicsForAll(pagedStudents.value, store, 2))
 
 const filteredStudents = computed(() => {
-  let list = store.students
+  let list = scopedStudents.value
   // 与 classCards 同一个分组键：点「未分班」进来能真的看到那些人（审计 M18）
   if (filterClass.value) list = list.filter(s => classKeyOf(s) === filterClass.value)
   if (filterStatus.value) list = list.filter(s => s.status === filterStatus.value)
@@ -898,7 +955,7 @@ const filteredStudents = computed(() => {
     list = list.filter(s =>
       (s.name || '').includes(q) ||
       (s.studentNo || '').includes(q) ||
-      (s.class || '').includes(q) ||
+      (showClassColumns && (s.class || '').includes(q)) ||
       (s.major || '').includes(q) ||
       pinyinMatch(q, s.name || '')
     )
@@ -1020,15 +1077,16 @@ function recentDynamics(student) {
 async function onExport (cmd) {
   // 演示模式脱敏：离开这台机器的导出物必须与界面/报告同一套打码（见 demoMask.js）。
   const demo = demoModeOn(store.settings)
+  const exportStudents = scopedStudents.value
   if (cmd === 'json') {
-    exportJSON('学生档案', demo ? maskDeepForDemo(store.students) : store.students)
+    exportJSON('学生档案', demo ? maskDeepForDemo(exportStudents) : exportStudents)
     ElMessage.success('JSON 已导出')
     return
   }
-  const headers = ['学号', '姓名', '性别', '班级', '专业', '状态', '关注级别', '画像标签', '宿舍', '联系电话', '紧急联系人', '家庭住址',
+  const headers = ['学号', '姓名', '性别', ...(showClassColumns ? ['班级'] : []), '专业', '状态', '关注级别', '画像标签', '宿舍', '联系电话', '紧急联系人', '家庭住址',
     ...customFieldDefs.value.map(f => f.label)]
-  const rows = store.students.map(s => [
-    s.studentNo || '', s.name || '', s.gender || '', s.class || '', s.major || '', s.status || '',
+  const rows = exportStudents.map(s => [
+    s.studentNo || '', s.name || '', s.gender || '', ...(showClassColumns ? [s.class || ''] : []), s.major || '', s.status || '',
     getFocusLevel(s) ? focusLevelLabel(getFocusLevel(s)) : '',
     studentTags(store, s).map(t => t.label).join('、'),
     // 宿舍 = 楼 + 房号（normalize 后没有单独的 dorm 字段，2.3.4 修正：此前两列恒为空）
@@ -1040,16 +1098,18 @@ async function onExport (cmd) {
   if (cmd === 'csv') {
     exportCSV('学生档案', headers, exportRows)
   } else if (cmd === 'xls') {
-    exportXLS('学生档案', `学生档案（${store.students.length} 人）`, headers, exportRows,
-      [`共 ${store.students.length} 名学生 · ${store.classList.length} 个班级`])
+    exportXLS('学生档案', `学生档案（${exportStudents.length} 人）`, headers, exportRows,
+     [showClassColumns
+       ? `共 ${exportStudents.length} 名学生 · ${store.classList.length} 个班级`
+       : `共 ${exportStudents.length} 名学生`])
   } else if (cmd === 'html') {
-    exportPrintHTML('学生档案打印模板', `学生档案（${store.students.length} 人）`, [
-      { title: '学生名册', headers, rows: exportRows }
+    exportPrintHTML('学生档案打印模板', `学生档案（${exportStudents.length} 人）`, [
+         { title: '学生名册', headers, rows: exportRows }
     ])
   } else if (cmd === 'pdf') {
     const result = await withBusy(
-      () => exportPrintPDF('学生档案', `学生档案（${store.students.length} 人）`, [
-        { title: '学生名册', headers, rows: exportRows }
+      () => exportPrintPDF('学生档案', `学生档案（${exportStudents.length} 人）`, [
+         { title: '学生名册', headers, rows: exportRows }
       ]),
       { text: '正在生成 PDF…' }
     )

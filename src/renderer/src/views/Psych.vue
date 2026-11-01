@@ -37,22 +37,19 @@
 
     <!-- Q-8：班委端只保留本班平铺（按学号），不提供视图切换与班级层级 -->
     <div v-if="singleClass" class="psych-flat">
-      <div v-if="flatPeriods.length" class="psych-flat__periods" aria-label="摸排时间节点">
-        <button
-          type="button"
-          class="psych-flat__period"
-          :class="{ 'is-active': !flatSelectedPeriod }"
-          @click="flatSelectedPeriod = ''"
-        >全部</button>
-        <button
-          v-for="period in flatPeriods"
-          :key="period.key"
-          type="button"
-          class="psych-flat__period"
-          :class="{ 'is-active': flatSelectedPeriod === period.key }"
-          @click="flatSelectedPeriod = period.key"
-        >{{ period.label }} <b>{{ period.count }}</b></button>
-      </div>
+      <HorizontalTimelineRail
+        v-if="flatPeriods.length"
+        :items="flatTimelineItems"
+        :model-value="flatSelectedPeriod"
+        aria-label="摸排时间节点"
+        all-label="全部"
+        @update:model-value="flatSelectedPeriod = $event"
+      >
+        <template #item="{ item }">
+          <span class="timeline-rail__label">{{ item.label }}</span>
+          <span class="timeline-rail__meta">已摸排 {{ item.count }} 人次</span>
+        </template>
+      </HorizontalTimelineRail>
 
       <div v-if="flatSelectedPeriod" class="psych-risk-board">
         <section v-for="column in flatStatusColumns" :key="column.key" class="psych-risk-col">
@@ -310,6 +307,7 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
+import HorizontalTimelineRail from '../components/common/HorizontalTimelineRail.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 import { classStats, EMPTY_STATS, classNameOf, classGroupSort } from '../utils/classList'
@@ -321,6 +319,10 @@ const store = useAppStore()
 const ui = useViewState('psych', { viewMode: 'risk', filterClass: '', level1: '', level2: '', studentFocus: null })
 const { canPickClass } = useWorkspaceClassSync(ui)
 const { singleClass } = useWorkspaceCapabilities()
+const scopedStudents = computed(() => {
+  if (!ui.filterClass) return [...(store.students || [])]
+  return (store.students || []).filter(s => String(s.class || '') === ui.filterClass)
+})
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -414,7 +416,11 @@ const showPending = ref(false)
 const importOpen = ref(false)
 const currentPeriodKey = computed(() => currentPeriod(store.settings))
 const currentPeriodLabel = computed(() => periodLabel(currentPeriodKey.value, granularity.value))
-const screenedNames = computed(() => screenedNamesOf(store.psych, currentPeriodKey.value, granularity.value))
+const screenedNames = computed(() => {
+  const visible = new Set(scopedStudents.value.map(s => s.name))
+  return new Set([...screenedNamesOf(store.psych, currentPeriodKey.value, granularity.value)]
+    .filter(name => visible.has(name)))
+})
 const screenedCount = computed(() => screenedNames.value.size)
 
 // ---- P9 分析面板 ----
@@ -441,7 +447,7 @@ const l1PsychCount = computed(() => {
     if (f.studentName || f.student_name) names.add(f.studentName || f.student_name)
   }
   if (!ids.size && !names.size) return 0
-  return (store.students || []).filter(s =>
+  return scopedStudents.value.filter(s =>
     (s.id && ids.has(s.id)) || (s.name && names.has(s.name))
   ).length
 })
@@ -453,6 +459,7 @@ const panelKpis = computed(() => [
 ])
 
 const panelBars = computed(() => {
+  if (singleClass) return []
   const map = new Map()
   for (const s of store.students || []) {
     const cls = s.class || '未分班'
@@ -475,13 +482,14 @@ const panelBars = computed(() => {
 })
 
 const panelBrief = computed(() => {
-  const pct = store.students.length ? Math.round(screenedCount.value / store.students.length * 100) : 0
-  return `本期摸排 ${screenedCount.value}/${store.students.length} 人（${pct}%）`
+  const total = scopedStudents.value.length
+  const pct = total ? Math.round(screenedCount.value / total * 100) : 0
+  return `本期摸排 ${screenedCount.value}/${total} 人（${pct}%）`
 })
 // 待摸排名单：与「导出待摸排名单」导出的那份**同一个人群**（都走 psychPeriod.js
 // 的 pendingStudentsOf）—— 页头写 40 人、导出来 41 行这种事不发生。
 const pendingList = computed(() => pendingStudentsOf(
-  store.students, store.psych, currentPeriodKey.value, granularity.value
+  scopedStudents.value, store.psych, currentPeriodKey.value, granularity.value
 ))
 
 // 预填新增统一走 useCrud 的 openAddFor（它按 defaults 重置、再覆盖姓名）。
@@ -522,7 +530,7 @@ const scopedRecords = computed(() => {
 // Q-8：班委端本班平铺——每人一条最新记录，按学号升序（无学号垫底）。
 const flatList = computed(() => {
   const latest = new Map()
-  for (const record of store.psych || []) {
+  for (const record of scopedRecords.value) {
     const key = record.studentId || record.studentName
     const prev = latest.get(key)
     if (!prev || String(record.date || '') > String(prev.date || '')) latest.set(key, record)
@@ -533,6 +541,7 @@ const flatList = computed(() => {
 })
 
 const flatSelectedPeriod = ref('')
+const flatPeriodInitialized = ref(false)
 const flatPeriods = computed(() => {
   const map = new Map()
   for (const record of scopedRecords.value) {
@@ -544,6 +553,27 @@ const flatPeriods = computed(() => {
   }
   return [...map.values()].sort((a, b) => String(b.key).localeCompare(String(a.key)))
 })
+const flatTimelineItems = computed(() => flatPeriods.value.map(period => ({
+  key: period.key,
+  label: period.label,
+  count: period.count
+})))
+watch(flatPeriods, (periods) => {
+  if (!periods.length) {
+    flatSelectedPeriod.value = ''
+    flatPeriodInitialized.value = false
+    return
+  }
+  const keys = new Set(periods.map(period => period.key))
+  if (!flatPeriodInitialized.value) {
+    flatSelectedPeriod.value = periods[0].key
+    flatPeriodInitialized.value = true
+    return
+  }
+  if (flatSelectedPeriod.value && !keys.has(flatSelectedPeriod.value)) {
+    flatSelectedPeriod.value = periods[0].key
+  }
+}, { immediate: true })
 
 function buildStatusColumns(records, labels = ['高危', '观察', '一般']) {
   const latest = new Map()
@@ -688,29 +718,6 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 </script>
 
 <style scoped>
-.psych-flat__periods {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  margin-bottom: 14px;
-  padding-bottom: 2px;
-}
-.psych-flat__period {
-  flex: 0 0 auto;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--text-2);
-  font-size: var(--fs-2xs);
-  cursor: pointer;
-}
-.psych-flat__period b { margin-left: 4px; color: var(--text-3); font-weight: 600; }
-.psych-flat__period.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
 .psych-view { max-width: 1200px; margin: 0 auto; }
 
 .psych-risk-board {

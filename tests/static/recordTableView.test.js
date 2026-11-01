@@ -33,7 +33,7 @@ describe('批次 3 · 记录页两态：按班级（卡片）/ 全部记录（�
     expect(discipline).toMatch(/<el-radio-button value="class">按班级<\/el-radio-button>/)
     expect(discipline).toMatch(/<el-radio-button value="all">全部记录<\/el-radio-button>/)
     // 卡片态与表格态各一个分支，且是互斥的 v-if / v-else
-    expect(discipline).toMatch(/<template v-if="ui\.viewMode !== 'all'">/)
+    expect(discipline).toMatch(/<template v-if="effectiveViewMode !== 'all'">/)
     expect(discipline).toMatch(/<template v-else>/)
   })
 

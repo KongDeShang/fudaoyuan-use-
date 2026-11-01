@@ -66,6 +66,9 @@
           选一份 CSV / Excel（.xlsx、.xls）文件，也可以把文件直接拖进来。表头写「学号」「姓名」「科目」这类常见叫法就认得出来，
           认不准的下一步可以自己改。数据只在本机处理。
         </p>
+        <p v-if="classLockedTo" class="imp-hint">
+          单班工作区锁定为「{{ classLockedTo }}」：空班级会归入本班，明确写了其他班级的行会在预演中跳过。
+        </p>
         <div class="imp-file-row">
           <el-button type="primary" @click="chooseFile">选择文件</el-button>
           <el-button link type="primary" @click="downloadTemplate">下载导入模板</el-button>
@@ -82,6 +85,9 @@
         <p class="imp-lead">
           从 {{ fileName }} 读了 {{ rawCount }} 行数据、{{ columns.length }} 列。下面是我们按表头猜的对应关系，
           不对的可以改；选「不导入」就把这一列丢掉。
+        </p>
+        <p v-if="classLockedTo" class="imp-hint">
+          本次只会写入「{{ classLockedTo }}」；其他班级的行不会静默改班。
         </p>
         <div class="imp-map">
           <div v-for="col in columns" :key="col.idx" class="imp-map__row">
@@ -311,6 +317,7 @@ import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
 import {
   applyScope, countInScope, scopeLabel, scopeMatcher, scopeMissing, scopeOptions, scopeSummary
 } from '../../utils/importScope'
+import { lockRowsToClass } from '../../utils/importClassScope'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -350,6 +357,10 @@ const gridNote = computed(() => sheet.value?.gridNote || '')
 
 /** 这次导入覆盖哪一块（只有声明了 scope 的表才有，见 utils/importScope.js） */
 const scopeFields = computed(() => sheet.value?.scope || [])
+const classLockedTo = computed(() => {
+  const fn = sheet.value?.classLockedTo
+  return typeof fn === 'function' ? String(fn(store) || '').trim() : ''
+})
 const scopeValues = reactive({})
 const optionsByKey = computed(() => scopeOptions(scopeFields.value, store))
 const scopeMissingText = computed(() => scopeMissing(scopeFields.value, scopeValues))
@@ -557,7 +568,14 @@ const missingRequired = computed(() => {
 const mapped = computed(() => {
   const { rows, lines, errors } = parsed.value
   const scoped = applyScope(rows, lines, scopeFields.value, scopeValues, store)
-  return { rows: scoped.rows, lines: scoped.lines, errors: [...(errors || []), ...scoped.errors] }
+  const locked = classLockedTo.value
+    ? lockRowsToClass(scoped.rows, scoped.lines, classLockedTo.value)
+    : { rows: scoped.rows, lines: scoped.lines, errors: [] }
+  return {
+    rows: locked.rows,
+    lines: locked.lines,
+    errors: [...(errors || []), ...scoped.errors, ...locked.errors]
+  }
 })
 
 /**
@@ -591,6 +609,7 @@ const preview = computed(() => {
   const stat = mergeRows(target(), resolvedRows.rows, {
     sheet: sheet.value,
     students: store.students,
+    settings: store.settings,
     dryRun: true,
     detail: true,
     lines: resolvedRows.lines,
@@ -640,10 +659,11 @@ const emptyHintText = computed(() => sheet.value?.emptyHint
 const coverageText = computed(() => {
   const willWrite = preview.value.added + preview.value.updated
   const tail = '确认后会先自动备份当前数据，再记一条「导入」日志；导错了可以在操作日志里整体撤销。'
-  if (!scopeFields.value.length) return `共 ${totalRows.value} 行。${tail}`
+  const lockText = classLockedTo.value ? `本次锁定到「${classLockedTo.value}」。` : ''
+  if (!scopeFields.value.length) return `${lockText}共 ${totalRows.value} 行。${tail}`
   // 末句不再写死「空着的格子不会导入，也不会删掉已有的课」—— 那是课表的说法。
   // 范围管的是"能覆盖谁"：范围外的记录根本不参与认人，对每张有范围的表都成立。
-  return `将导入${sheet.value.label}的 ${willWrite} 条：${scopeSummaryText.value} 现在有 `
+  return `${lockText}将导入${sheet.value.label}的 ${willWrite} 条：${scopeSummaryText.value} 现在有 `
     + `${scopeCount.value} 条，其中 ${preview.value.updated} 条会被替换、${preview.value.added} 条是新增，`
     + `其余的记录不受影响。${tail}`
 })
@@ -965,6 +985,7 @@ async function runImport() {
     collection: props.collection,
     sheet: sheet.value,
     students: store.students,
+    settings: store.settings,
     journal: true,
     detail: true,
     lines: resolvedRows.lines,

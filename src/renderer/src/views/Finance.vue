@@ -12,7 +12,7 @@
         <el-select v-model="ui.filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-radio-group v-model="ui.viewMode" size="small" @change="switchView">
+        <el-radio-group v-if="!singleClass" v-model="effectiveViewMode" size="small" @change="switchView">
           <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
@@ -40,7 +40,7 @@
         v-for="g in groups"
         :key="g.key"
         v-activate
-        v-bind="cardProps(g, ui.viewMode === 'class')"
+        v-bind="cardProps(g, effectiveViewMode === 'class')"
         @click="ui.drillIn = g.key"
       />
       <EmptyState v-if="!groups.length" icon="Money" title="暂无家庭困难记录" description="点击右上角按钮新增记录">
@@ -51,9 +51,9 @@
     <!-- 组内记录 -->
     <template v-else>
       <div v-if="!singleClass" class="sub-back">
-        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
+        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ effectiveViewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
-        <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
+        <el-button v-if="effectiveViewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
           评议批次 {{ reviewRoundCount ? `(${reviewRoundCount})` : '' }}
         </el-button>
       </div>
@@ -151,7 +151,7 @@
     <ReviewRoundsDrawer
       v-model="reviewRoundsOpen"
       module="finance"
-      :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
+      :class-name="reviewRoundClass"
       :term="ui.filterTerm"
     />
 
@@ -161,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
@@ -169,7 +169,7 @@ import { groupCount } from '../utils/group'
 import { today } from '../utils/dates'
 import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceCapabilities } from '../utils/workspaceContext'
+import { normalizeSingleClassViewMode, useWorkspaceContext } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -198,7 +198,7 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 const store = useAppStore()
 const router = useRouter()
 // S-4：班委端单班口径——不渲染「按班级」，默认按评定等级。
-const { singleClass } = useWorkspaceCapabilities()
+const { singleClass, className: workspaceClass } = useWorkspaceContext()
 const importOpen = ref(false)
 function downloadImportTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.finance)) ElMessage.success('模板已下载')
@@ -210,6 +210,17 @@ function downloadImportTemplate() {
 // 注意：模板与脚本一律用 ui.xxx（reactive 属性），不要解构成普通变量 ——
 // 解构拿到的是一次性快照，computed 闭包就再也收不到状态变化了。
 const ui = useViewState('finance', { viewMode: singleClass ? 'level' : 'class', drillIn: '', filterTerm: '' })
+const effectiveViewMode = computed({
+  get: () => normalizeSingleClassViewMode(ui.viewMode, ['class', 'level'], 'level', singleClass),
+  set: (value) => { ui.viewMode = value }
+})
+watch(effectiveViewMode, (mode) => {
+  if (ui.viewMode !== mode) ui.viewMode = mode
+}, { immediate: true })
+const reviewRoundClass = computed(() => {
+  if (singleClass) return String(workspaceClass.value || '')
+  return effectiveViewMode.value === 'class' ? ui.drillIn : ''
+})
 
 // 切换视图时清空钻取状态，避免班级视图的 drillIn 残留到等级视图
 function switchView() {
@@ -243,7 +254,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 
 const financeRounds = computed(() => roundsFor(store, {
   module: 'finance',
-  className: ui.viewMode === 'class' ? ui.drillIn : '',
+  className: reviewRoundClass.value,
   term: ui.filterTerm
 }))
 const selectedRoundId = ref('')
@@ -254,7 +265,7 @@ const financeTimeline = computed(() => financeRounds.value.map(round => ({
 const reviewRoundsOpen = ref(false)
 const reviewRoundCount = computed(() => roundsFor(store, {
   module: 'finance',
-  className: ui.viewMode === 'class' ? ui.drillIn : '',
+  className: reviewRoundClass.value,
   term: ui.filterTerm
 }).length)
 
@@ -308,7 +319,7 @@ const classGroups = computed(() => groupCount(scopedFinance.value, classKey, { s
 // ===== 按评定等级分组 =====
 const levelGroups = computed(() => groupCount(scopedFinance.value, levelKey))
 
-const groups = computed(() => ui.viewMode === 'class' ? classGroups.value : levelGroups.value)
+const groups = computed(() => effectiveViewMode.value === 'class' ? classGroups.value : levelGroups.value)
 
 /** 这一页的「按班分组」有两条分支：分组、钻取，都指着同一个键 */
 function classKey(r) { return classNameOf(store, r.studentName) }
@@ -321,7 +332,7 @@ const activeRecords = computed(() => {
     return [...scopedFinance.value].sort((a, b) => noOf(a).localeCompare(noOf(b), 'zh-Hans-CN', { numeric: true }))
   }
   if (!ui.drillIn) return []
-  const keyOf = ui.viewMode === 'class' ? classKey : levelKey
+  const keyOf = effectiveViewMode.value === 'class' ? classKey : levelKey
   return scopedFinance.value.filter(r => keyOf(r) === ui.drillIn)
 })
 
@@ -347,7 +358,7 @@ function cardProps(g, isClass) {
 
 const drillTitle = computed(() => {
   if (!ui.drillIn) return ''
-  return ui.viewMode === 'class' ? `${ui.drillIn} · 家庭困难记录` : `${ui.drillIn} · 记录`
+  return effectiveViewMode.value === 'class' ? `${ui.drillIn} · 家庭困难记录` : `${ui.drillIn} · 记录`
 })
 
 const recordTableRef = ref(null)

@@ -12,7 +12,7 @@
         <el-select v-if="!ui.drillIn" v-model="ui.filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-radio-group v-model="ui.viewMode" size="small" @change="switchView">
+        <el-radio-group v-if="!singleClass" v-model="effectiveViewMode" size="small" @change="switchView">
           <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
@@ -23,6 +23,7 @@
         </el-button>
         <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
         <el-button size="small" @click="classHonorOpen = true">班级荣誉 {{ classHonorCount ? `(${classHonorCount})` : '' }}</el-button>
+        <el-button size="small" @click="typeManageOpen = true">管理类型</el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增荣誉
         </el-button>
@@ -49,7 +50,7 @@
         v-for="g in groups"
         :key="g.key"
         v-activate
-        v-bind="cardProps(g, ui.viewMode === 'class')"
+        v-bind="cardProps(g, effectiveViewMode === 'class')"
         @click="openGroup(g.key)"
       />
       <EmptyState v-if="!groups.length" icon="Trophy" title="暂无荣誉记录" description="点击右上角按钮新增荣誉">
@@ -60,13 +61,13 @@
     <!-- 组内记录 -->
     <template v-else>
       <div class="sub-back">
-        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '奖项列表' }}</el-button>
+        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ effectiveViewMode === 'class' ? '班级列表' : '奖项列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
         <!-- 分组页那个学期筛选钻进来了还在生效（scopedHonor 先被它收窄，
              组内列表再被 detailTerm 收窄），而它的下拉只在分组页画。
              不标出来的话，用户只看到"组里有 3 条"，而实际有 8 条。 -->
         <ActiveFilterTag label="学期" :value="ui.drillIn ? ui.filterTerm : ''" @clear="ui.filterTerm = ''" />
-        <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
+        <el-button v-if="effectiveViewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
           评议批次 {{ reviewRoundCount ? `(${reviewRoundCount})` : '' }}
         </el-button>
         <el-select v-model="ui.detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
@@ -165,20 +166,48 @@
     <ReviewRoundsDrawer
       v-model="reviewRoundsOpen"
       module="honor"
-      :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
+      :class-name="reviewRoundClass"
       :term="ui.detailTerm || ui.filterTerm"
     />
     <ClassHonorsDrawer v-model="classHonorOpen" />
+
+    <el-dialog v-model="typeManageOpen" title="管理荣誉类型" width="520px">
+      <p class="type-manage__lead">这些类型用于分组和筛选；具体奖项名仍可自由填写。已关联历史记录的类型不能删除。</p>
+      <div class="type-manage__builtins">
+        <span class="type-manage__label">内置类型</span>
+        <el-tag v-for="type in HONOR_TYPES" :key="type" size="small" effect="plain">{{ type }}</el-tag>
+      </div>
+      <div class="type-manage__list">
+        <div v-for="type in customTypes" :key="type" class="type-manage__row">
+          <span>{{ type }}</span>
+          <el-button link size="small" type="danger" @click="deleteCustomType(type)">删除</el-button>
+        </div>
+        <p v-if="!customTypes.length" class="type-manage__empty">还没有自定义类型。</p>
+      </div>
+      <div class="type-manage__add">
+        <el-input
+          v-model="newTypeLabel"
+          maxlength="24"
+          placeholder="例如：活动获奖"
+          @keyup.enter="createCustomType"
+        />
+        <el-button type="primary" @click="createCustomType">添加类型</el-button>
+      </div>
+      <p v-if="typeError" class="type-manage__error" role="alert">{{ typeError }}</p>
+      <template #footer>
+        <el-button type="primary" @click="typeManageOpen = false">完成</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceCapabilities } from '../utils/workspaceContext'
+import { normalizeSingleClassViewMode, useWorkspaceContext } from '../utils/workspaceContext'
 import { uid, today } from '../utils/dates'
 import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
@@ -203,6 +232,12 @@ import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import ReviewTimelineStrip from '../components/review/ReviewTimelineStrip.vue'
 import ClassHonorsDrawer from '../components/honor/ClassHonorsDrawer.vue'
 import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
+import {
+  addHonorType,
+  customHonorTypes,
+  honorTypeOptions,
+  removeHonorType
+} from '../utils/honorTypes'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -211,7 +246,7 @@ import { useRouter } from 'vue-router'
 const store = useAppStore()
 const router = useRouter()
 // S-4：班委端单班口径——不渲染「按班级」，默认按荣誉奖项。
-const { singleClass } = useWorkspaceCapabilities()
+const { singleClass, className: workspaceClass } = useWorkspaceContext()
 const importOpen = ref(false)
 const detailOpen = ref(false)
 const detailRecord = ref(null)
@@ -240,6 +275,17 @@ function downloadImportTemplate() {
 // 视图状态走共享存储（模块 B）：跨「按班级/按荣誉奖项」双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性）。timelineOpen / timelineStudent 是抽屉临时态，保持本地。
 const ui = useViewState('honor', { viewMode: singleClass ? 'type' : 'class', drillIn: '', filterTerm: '', detailTerm: '' })
+const effectiveViewMode = computed({
+  get: () => normalizeSingleClassViewMode(ui.viewMode, ['class', 'type'], 'type', singleClass),
+  set: (value) => { ui.viewMode = value }
+})
+watch(effectiveViewMode, (mode) => {
+  if (ui.viewMode !== mode) ui.viewMode = mode
+}, { immediate: true })
+const reviewRoundClass = computed(() => {
+  if (singleClass) return String(workspaceClass.value || '')
+  return effectiveViewMode.value === 'class' ? ui.drillIn : ''
+})
 
 // 分组页学期筛选
 // 组内详情学期筛选
@@ -270,11 +316,15 @@ const scopedHonor = computed(() => {
   return list
 })
 const classHonorOpen = ref(false)
+const typeManageOpen = ref(false)
+const newTypeLabel = ref('')
+const typeError = ref('')
+const customTypes = computed(() => customHonorTypes(store.settings))
 const classHonorCount = computed(() => store.honor.filter(r => r && r.subjectType === 'class').length)
 const reviewRoundsOpen = ref(false)
 const reviewRoundCount = computed(() => roundsFor(store, {
   module: 'honor',
-  className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
+  className: reviewRoundClass.value,
   term: ui.detailTerm || ui.filterTerm
 }).length)
 
@@ -306,7 +356,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 
 const honorRounds = computed(() => roundsFor(store, {
   module: 'honor',
-  className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
+  className: reviewRoundClass.value,
   term: ui.detailTerm || ui.filterTerm
 }))
 const selectedRoundId = ref('')
@@ -317,16 +367,44 @@ const honorTimeline = computed(() => honorRounds.value.map(round => ({
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'type', label: '荣誉类型', type: 'select', options: HONOR_TYPES },
+  { key: 'type', label: '荣誉类型', type: 'select', options: () => honorTypeOptions(store.settings) },
   { key: 'subtype', label: '单项类别', type: 'select', options: (form) => form.type === '单项奖学金' ? SINGLE_SCHOLARSHIP_TYPES : [] },
   { key: 'level', label: '级别', type: 'select', options: (form) => honorLevelOptions(form.type) },
   { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金 / 精神文明奖学金' },
   { key: 'date', label: '获奖日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
-  { key: 'roundId', label: '所属评议', type: 'select', options: () => honorRounds.value.map(r => ({ label: r.title, value: r.id })), placeholder: '选填：关联班级评议批次' },
+  { key: 'roundId', label: '所属评议（选填）', type: 'select', options: () => honorRounds.value.map(r => ({ label: r.title, value: r.id })), placeholder: '不关联评议也可保存' },
   { key: 'issuer', label: '颁发单位', type: 'input', placeholder: '颁发单位' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+function applySettings(nextSettings) {
+  store.settings = nextSettings
+  store.markDirty?.('settings')
+}
+
+function createCustomType() {
+  const result = addHonorType(store.settings, newTypeLabel.value)
+  if (!result.ok) {
+    typeError.value = result.reason
+    return
+  }
+  applySettings(result.settings)
+  newTypeLabel.value = ''
+  typeError.value = ''
+  ElMessage.success(`已添加荣誉类型：${result.type}`)
+}
+
+function deleteCustomType(type) {
+  const result = removeHonorType(store.settings, type, store.honor)
+  if (!result.ok) {
+    typeError.value = result.reason
+    return
+  }
+  applySettings(result.settings)
+  typeError.value = ''
+  ElMessage.success(`已删除荣誉类型：${type}`)
+}
 
 // ---- C5 批量登记荣誉 ----
 // 字段就取编辑弹窗那一份（去掉「学生」）—— 同一份声明，以后加字段不会只加到一边。
@@ -360,11 +438,15 @@ const classGroups = computed(() => groupCount(scopedHonor.value, classKey, { sor
 // ===== 按荣誉奖项分组（单项奖学金按子类展开） =====
 const typeGroups = computed(() => groupCount(scopedHonor.value, typeKey))
 
-const groups = computed(() => ui.viewMode === 'class' ? classGroups.value : typeGroups.value)
+const groups = computed(() => effectiveViewMode.value === 'class' ? classGroups.value : typeGroups.value)
+watch(groups, (list) => {
+  if (!ui.drillIn) return
+  if (!list.some(group => group.key === ui.drillIn)) ui.drillIn = ''
+}, { immediate: true })
 
 const activeRecords = computed(() => {
   if (!ui.drillIn) return []
-  const keyOf = ui.viewMode === 'class' ? classKey : typeKey
+  const keyOf = effectiveViewMode.value === 'class' ? classKey : typeKey
   let list = scopedHonor.value.filter(r => keyOf(r) === ui.drillIn)
   if (ui.detailTerm) list = list.filter(r => termOf(r) === ui.detailTerm)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
@@ -389,7 +471,7 @@ function cardProps(g, isClass) {
 
 const drillTitle = computed(() => {
   if (!ui.drillIn) return ''
-  return ui.viewMode === 'class' ? `${ui.drillIn} · 荣誉记录` : `${ui.drillIn} · 获奖记录`
+  return effectiveViewMode.value === 'class' ? `${ui.drillIn} · 荣誉记录` : `${ui.drillIn} · 获奖记录`
 })
 
 // ===== 学生荣誉时间线 =====
@@ -465,4 +547,55 @@ function openHonorMaterials(record) {
 .honor-tl-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
 .honor-tl-line { font-size: 13px; color: var(--text-2); margin-top: 6px; }
 .honor-tl-notes { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+
+.type-manage__lead {
+  margin: 0 0 14px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+.type-manage__builtins {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+}
+.type-manage__label {
+  margin-right: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--weight-sb);
+}
+.type-manage__list {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.type-manage__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line-2);
+}
+.type-manage__empty {
+  margin: 4px 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.type-manage__add {
+  display: flex;
+  gap: 8px;
+}
+.type-manage__error {
+  margin: 8px 0 0;
+  color: var(--danger-ink);
+  font-size: var(--fs-xs);
+}
 </style>

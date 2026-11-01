@@ -93,11 +93,11 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(read('views/Students.vue')).toContain('导入本班学生名单')
   })
 
-  it('设置页通过 ctx 能力隐藏授权；恢复出厂按 C-8 对班委开放', () => {
+  it('设置页对班委端开放授权与激活码；恢复出厂保持开放', () => {
     expect(read('views/Settings.vue')).toContain('isCadre: isCadreEdition')
-    expect(read('views/Settings.vue')).toContain("'sec-license'")
+    expect(read('views/Settings.vue')).not.toContain("['sec-license', 'action-add-class']")
     const about = read('components/settings/SettingsAboutPane.vue')
-    expect(about).toContain('v-if="!isCadre"')
+    expect(about).not.toContain('v-if="!isCadre"')
     expect(about).toContain('id="sec-license"')
     // C-8：恢复出厂卡片不再被 isCadre 隐藏。
     expect(about).toContain('id="sec-reset"')
@@ -125,5 +125,27 @@ describe('R8 静态守卫：业务页面产品中立', () => {
     expect(setup).not.toContain('班长主节点')
     expect(setup).not.toContain('本机局域网地址')
     expect(setup).not.toContain('加入已有班级')
+  })
+
+  it('班委端隐藏班级分类、班级列与档案抽屉入口', () => {
+    expect(read('views/Discipline.vue')).toContain('v-if="!singleClass" v-model="ui.viewMode"')
+    expect(read('views/Finance.vue')).toContain('v-if="!singleClass" v-model="effectiveViewMode"')
+    expect(read('views/Honor.vue')).toContain('v-if="!singleClass" v-model="effectiveViewMode"')
+    expect(read('views/Org.vue')).toContain('v-if="!singleClass" v-model="effectiveViewMode"')
+    expect(read('views/Reviews.vue')).toContain('v-if="!singleClass" v-model="viewMode"')
+    expect(read('views/Students.vue')).toContain('v-if="showClassColumns" label="班级"')
+    expect(read('views/Students.vue')).toContain('const exportStudents = scopedStudents.value')
+    expect(read('views/Students.vue')).toContain('.filter(c => !singleClass || c.className === workspaceClass.value)')
+    expect(read('views/Focus.vue')).toContain('showClassColumns ? [{ key: \'className\'')
+    expect(read('views/Students.vue')).toContain("profilePresentation === 'page'")
+    expect(read('domains/students/domain.js')).toContain("path: '/students/:id'")
+    expect(read('components/layout/AppSidebar.vue')).toContain('route.meta.activeMenu')
+    expect(read('components/layout/AppHeader.vue')).toContain("route.name === 'StudentProfile'")
+  })
+
+  it('评议与心理时间线共享同一轨道组件，心理班委端不生成跨班柱图', () => {
+    expect(read('components/review/ReviewTimelineStrip.vue')).toContain('HorizontalTimelineRail')
+    expect(read('views/Psych.vue')).toContain('HorizontalTimelineRail')
+    expect(read('views/Psych.vue')).toContain('if (singleClass) return []')
   })
 })

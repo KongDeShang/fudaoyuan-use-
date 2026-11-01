@@ -5,7 +5,7 @@
       <template #subtitle>评优与资助的评议批次、关联记录与材料缺项，都在这里汇总</template>
       <template #actions>
         <div class="reviews-actions">
-          <el-radio-group v-model="viewMode" size="small">
+          <el-radio-group v-if="!singleClass" v-model="viewMode" size="small">
             <el-radio-button value="rounds">按评议</el-radio-button>
             <el-radio-button v-if="!singleClass" value="classes">按班级</el-radio-button>
           </el-radio-group>
@@ -41,32 +41,26 @@
 
     <!-- 按评议：P-4 长条卡片 + 左侧时间线（日期最新在最上），点击进全页 -->
     <template v-if="viewMode === 'rounds'">
-      <el-card v-if="filteredRounds.length" shadow="hover">
-        <div class="rev-timeline">
-          <button
-            v-for="r in filteredRounds"
-            :key="r.id"
-            type="button"
-            class="rev-tl-card"
-            @click="openRound(r)"
-          >
-            <span class="rev-tl-dot" aria-hidden="true"></span>
-            <div class="rev-tl-body">
-              <div class="rev-tl__top">
-                <span class="rev-tl__date">{{ r.reviewDate || '未填日期' }}</span>
-                <span class="rev-tl__title">{{ r.title || '未命名批次' }}</span>
-                <StatusBadge :label="moduleLabel(r.module)" :variant="r.module === 'honor' ? 'success' : 'warning'" />
-              </div>
-              <div class="rev-tl__meta">
-                {{ r.className || '全部班级' }}<span v-if="r.term"> · {{ r.term }}</span>
-                · {{ (r.committeeMembers || []).length }} 名成员 · 关联 {{ linkedCount(r.id) }} 条 · 材料 {{ materialCount(r.id) }}
-                <span v-if="materialMissing(r.id).length" class="rev-tl__missing">缺 {{ materialMissing(r.id).map(m => m.label).join('、') }}</span>
-              </div>
-            </div>
-            <span class="rev-tl-arrow" aria-hidden="true">›</span>
-          </button>
-        </div>
-      </el-card>
+      <HorizontalTimelineRail
+        v-if="filteredRounds.length"
+        :items="roundTimelineItems"
+        v-model="selectedRailRoundId"
+        aria-label="评议批次时间线"
+        @activate="openRoundById"
+      >
+        <template #item="{ item }">
+          <span class="rev-rail__date">{{ item.round.reviewDate || '未填日期' }}</span>
+          <span class="rev-rail__title">{{ item.round.title || '未命名批次' }}</span>
+          <span class="rev-rail__meta">
+            <StatusBadge :label="moduleLabel(item.round.module)" :variant="item.round.module === 'honor' ? 'success' : 'warning'" size="small" />
+            <span>{{ linkedCount(item.round.id) }} 条记录</span>
+            <span>材料 {{ materialCount(item.round.id) }}</span>
+          </span>
+          <span v-if="materialMissing(item.round.id).length" class="rev-rail__missing">
+            缺 {{ materialMissing(item.round.id).map(m => m.label).join('、') }}
+          </span>
+        </template>
+      </HorizontalTimelineRail>
       <EmptyState v-else icon="Stamp" title="暂无评议批次" description="点击右上角「新建评议」，选择评优或资助评议" />
     </template>
 
@@ -117,6 +111,7 @@ import ListToolbar from '../components/common/ListToolbar.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
+import HorizontalTimelineRail from '../components/common/HorizontalTimelineRail.vue'
 
 const store = useAppStore()
 const router = useRouter()
@@ -125,6 +120,7 @@ const { singleClass } = useWorkspaceCapabilities()
 const ui = useViewState('reviews', { viewMode: 'rounds', moduleFilter: '', classFilter: '', termFilter: '' })
 const roundDrawerOpen = ref(false)
 const roundModule = ref('honor')
+const selectedRailRoundId = ref('')
 
 /** B-4：本页直接新建评优/资助评议，复用 ReviewRoundsDrawer，不新造创建逻辑。 */
 function openCreateRound(module) {
@@ -175,6 +171,15 @@ const filteredRounds = computed(() => {
   if (ui.termFilter) list = list.filter(r => (r.term || '') === ui.termFilter)
   return list
 })
+const roundTimelineItems = computed(() => filteredRounds.value.map(round => ({
+  key: String(round.id || ''),
+  label: round.title || '未命名批次',
+  round
+})))
+function openRoundById(id) {
+  const round = filteredRounds.value.find(r => r && r.id === id)
+  if (round) openRound(round)
+}
 
 const allClasses = computed(() => {
   const set = new Set()

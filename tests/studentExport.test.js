@@ -101,7 +101,7 @@ describe('Students.vue 花名册导出：字段存在性（源码守卫）', () 
     'utf8'
   )
   // 取 onExport 里的行映射段
-  const seg = src.match(/const rows = store\.students\.map\([\s\S]*?\]\)/)
+  const seg = src.match(/const rows = exportStudents\.map\([\s\S]*?\n\s{2}\]\)/)
   it('能定位到导出行映射（守卫前提）', () => {
     expect(seg).toBeTruthy()
   })
@@ -125,7 +125,7 @@ describe('Students.vue 花名册导出：演示模式脱敏（源码守卫）', 
 
   it('onExport 引入演示模式判据与脱敏函数', () => {
     expect(src).toContain("demoModeOn(store.settings)")
-    expect(src).toContain('maskDeepForDemo(store.students)')
+    expect(src).toContain('maskDeepForDemo(exportStudents)')
     expect(src).toContain('maskTableForDemo(headers, rows)')
   })
 })

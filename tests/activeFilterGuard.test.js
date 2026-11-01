@@ -86,7 +86,7 @@ describe('B8 · 钻取后仍在生效的筛选必须看得见、点得掉', () =
     const scoped = src.match(/const scopedRecords = computed\(\(\) => \{[\s\S]*?\n\}\)/)
     expect(scoped).not.toBe(null)
     // 判据里必须带上视图判断，不能只看"值非空"
-    expect(scoped[0]).toMatch(/ui\.filterClass\s*&&\s*ui\.viewMode === 'position'/)
+    expect(scoped[0]).toMatch(/ui\.filterClass\s*&&\s*effectiveViewMode\.value === 'position'/)
   })
 
   it('标记组件本身：值为空就不画（免得每个页面都挂一个空壳）', () => {

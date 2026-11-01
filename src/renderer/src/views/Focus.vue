@@ -105,7 +105,7 @@ import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
 const ui = useViewState('focus', { filterClass: '', filterLevel: '' })
-const { canPickClass } = useWorkspaceClassSync(ui)
+const { canPickClass, showClassColumns } = useWorkspaceClassSync(ui)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'focus',
@@ -134,15 +134,15 @@ function focusLevelVariant(level) {
   return 'info'
 }
 
-const tableColumns = [
+const tableColumns = computed(() => [
   { key: 'studentName', label: '学生', minWidth: 150 },
-  { key: 'className', label: '班级', width: 130 },
+  ...(showClassColumns ? [{ key: 'className', label: '班级', width: 130 }] : []),
   { key: 'date', label: '关注日期', width: 120, sortable: true },
   { key: 'category', label: '关注类别', width: 120 },
   { key: 'level', label: '关注级别', width: 120, sortable: true },
   { key: 'reason', label: '原因', minWidth: 180 },
   { key: 'measures', label: '干预措施', minWidth: 180 }
-]
+])
 const rowActions = [
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },
   { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }

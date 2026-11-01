@@ -11,10 +11,13 @@
     :class="embedded ? 'rr-embedded' : ''"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <div class="rr">
+    <div v-if="modelValue || embedded" class="rr">
       <div class="rr-top">
         <div>
-          <div class="rr-context">{{ className || '全部班级' }}<span v-if="term"> · {{ term }}</span></div>
+          <div v-if="showClassColumns && (className || term)" class="rr-context">
+            <template v-if="className">{{ className }}</template>
+            <span v-if="term">{{ className ? ' · ' : '' }}{{ term }}</span>
+          </div>
           <div class="rr-sub">一个批次保存这一次评议的照片、签到、记录和小组名单。</div>
         </div>
         <el-button type="primary" size="small" @click="startCreate">新建评议批次</el-button>
@@ -192,6 +195,7 @@ import { classNameOf } from '../../utils/classList'
 import { termOf as termOfAny } from '../../utils/term'
 import { REVIEW_DECISIONS, REVIEW_PARTICIPANT_STATUS } from '../../utils/constants/status'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
+import { useWorkspaceCapabilities } from '../../utils/workspaceContext'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -207,6 +211,7 @@ defineEmits(['update:modelValue'])
 
 const store = useAppStore()
 const mutation = getMutationService(store)
+const { showClassColumns } = useWorkspaceCapabilities()
 const editingId = ref('')
 const isNew = ref(false)
 const selectedIds = ref([])

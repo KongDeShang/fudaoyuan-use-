@@ -21,6 +21,20 @@ vi.mock('../../src/renderer/src/stores/appStore.js', () => ({
 import ReviewRoundsDrawer from '../../src/renderer/src/components/review/ReviewRoundsDrawer.vue'
 
 describe('班级评议批次抽屉', () => {
+  it('关闭状态不把批次管理内容漏到页面正文', () => {
+    const wrapper = mount(ReviewRoundsDrawer, {
+      props: { modelValue: false, module: 'honor' },
+      global: {
+        ...appGlobal(),
+        stubs: {
+          'el-drawer': { inheritAttrs: false, template: '<section class="drawer-stub"><slot /></section>' }
+        }
+      }
+    })
+    expect(wrapper.find('.rr').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('能新建批次并把标题/成员写入 reviewRounds', async () => {
     const wrapper = mount(ReviewRoundsDrawer, {
       props: { modelValue: true, module: 'honor', className: '计算机1班', term: '2026秋' },

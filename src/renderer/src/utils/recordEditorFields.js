@@ -39,6 +39,7 @@ import { FOCUS_CATEGORIES } from './constants/dict'
 import {
   HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
 } from './constants/school'
+import { honorTypeOptions } from './honorTypes'
 import { FOCUS_LEVEL_OPTIONS } from './focusLevel'
 import { TERM_OPTIONS } from './dates'
 // 学期选项按「今年」现算，不读上面那张会过期的表（见 utils/term.js 顶部）
@@ -322,6 +323,20 @@ export const RECORD_EDITOR_FIELDS = {
 }
 
 /** 取值：某域存在编辑配置才返回，否则 null（档案里不给编辑的域不渲染操作）。 */
-export function getRecordEditor(/** @type {any} */ key) {
-  return (/** @type {any} */ (RECORD_EDITOR_FIELDS))[key] || null
+/**
+ * @param {any} key
+ * @param {{settings?:Record<string, any>}} [options]
+ */
+export function getRecordEditor(key, options = {}) {
+  const editor = (/** @type {any} */ (RECORD_EDITOR_FIELDS))[key]
+  if (!editor) return null
+  if (key !== 'honor' || !options.settings) return editor
+  return {
+    ...editor,
+    fields: editor.fields.map((/** @type {any} */ field) => (
+      field.key === 'type'
+        ? { ...field, options: () => honorTypeOptions(options.settings) }
+        : field
+    ))
+  }
 }

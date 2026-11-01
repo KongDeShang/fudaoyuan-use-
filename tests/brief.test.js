@@ -96,6 +96,7 @@ describe('brief 时段过滤', () => {
     // fixture 的处分/荣誉无日期字段（页面录入确实可能不填）——这里补上本月日期，
     // 验证"有日期就按时段计、没日期不硬凑"的行为
     const store = makeStore({
+      pcontact: [{ id: 'pc-month', studentName: '丁一', way: '电话', date: `${MONTH}-02` }],
       discipline: [{ id: 'di1', studentName: '李四', type: '警告', reason: '旷课', date: `${MONTH}-03` }],
       honor: [{ id: 'ho1', studentName: '王芳', title: '三好学生', date: `${MONTH}-05` }]
     })

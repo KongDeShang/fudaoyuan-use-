@@ -22,6 +22,7 @@ import { auditStudentRelations, backfillStudentIds } from './studentDataHealth'
 import { customFieldsOf } from './studentCustomFields'
 import { normalizeNation, normalizeGrade, isStandardNation, isStandardGrade } from './normalize/dict'
 import { courseWeightErrors } from './courseModel'
+import { cadreWorkspaceClassName } from './workspaceContext'
 
 /** @typedef {'high'|'medium'|'low'} QualitySeverity */
 /** @typedef {{ label:string, detail?:string, route?:string, query?:Record<string,string> }} QualityExample */
@@ -289,6 +290,30 @@ export function analyzeDataQuality(store) {
   }
 
   // 4) 班级名写法不一致（只处理空格、全角数字、中文班号）
+  const workspaceClass = cadreWorkspaceClassName(src.settings)
+  if (workspaceClass) {
+    const outside = students.filter(s => String(s?.class || '').trim() !== workspaceClass)
+    if (outside.length) {
+      issues.push({
+        key: 'cadre-outside-workspace-student',
+        label: '工作区外学生',
+        category: '单班范围',
+        severity: 'high',
+        count: outside.length,
+        unit: '人',
+        impact: '不会被当前班列表与统计读取',
+        detail: `本机绑定的是「${workspaceClass}」。以下学生的班级与之不同；系统只隔离展示，不会自动改写历史数据。`,
+        examples: outside.slice(0, 5).map(s => ({
+          label: String(s?.name || '未命名学生'),
+          detail: String(s?.class || '未分班'),
+          route: '/students',
+          query: s?.id ? { profile: String(s.id) } : {}
+        })),
+        manual: true
+      })
+    }
+  }
+
   const classGroups = groupBy(students, (/** @type {any} */ s) => normalizeClassName(s?.class))
   const classVariants = []
   for (const [canonicalKey, list] of classGroups) {

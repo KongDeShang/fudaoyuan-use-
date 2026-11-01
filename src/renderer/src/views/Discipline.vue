@@ -12,7 +12,7 @@
         <el-select v-if="canPickClass" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-radio-group v-model="ui.viewMode" size="small" class="view-switch">
+        <el-radio-group v-if="!singleClass" v-model="ui.viewMode" size="small" class="view-switch">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="all">全部记录</el-radio-button>
         </el-radio-group>
@@ -32,7 +32,7 @@
          本页只声明"这个栏目多给哪几个数"（处分条数 + 最近一次）。
          判据写成 `!== 'all'`：viewMode 万一还没落到这个域上，落在卡片态
          （默认态）比落在一张空表格上安全。 -->
-    <template v-if="ui.viewMode !== 'all'">
+    <template v-if="effectiveViewMode !== 'all'">
       <ClassGrid v-if="classGroups.length">
         <ClassCard
           v-for="g in classCards"
@@ -157,12 +157,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { normalizeSingleClassViewMode, useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { DISCIPLINE_TYPES, DISCIPLINE_REFLECTION, DISCIPLINE_STATUS } from '../utils/constants/status'
 import { applyBatchUpdate } from '../utils/batchUpdate'
@@ -192,7 +192,14 @@ function downloadTemplate() {
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('discipline', { filterClass: '', viewMode: 'class' })
-const { canPickClass } = useWorkspaceClassSync(ui)
+const { canPickClass, singleClass, showClassColumns } = useWorkspaceClassSync(ui)
+const effectiveViewMode = computed(() =>
+  normalizeSingleClassViewMode(ui.viewMode, ['all'], 'all', singleClass)
+)
+watch(() => ui.viewMode, (mode) => {
+  const next = normalizeSingleClassViewMode(mode, ['all'], 'all', singleClass)
+  if (next !== mode) ui.viewMode = next
+}, { immediate: true })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
@@ -253,14 +260,14 @@ const classCards = computed(() => classGroups.value.map(g => ({
 // ===== 态二：全部记录（表格 + 批量改）=====
 // 只声明"表格里显示哪几列"，多选 / 排序 / 清空都在 RecordTable 里。
 // 单元格要画标签、徽章、按钮的走 `#col:<key>` 插槽，其余按原值显示。
-const tableColumns = [
+const tableColumns = computed(() => [
   { key: 'studentName', label: '学生', minWidth: 140 },
-  { key: 'className', label: '班级', width: 130 },
+  ...(showClassColumns ? [{ key: 'className', label: '班级', width: 130 }] : []),
   { key: 'type', label: '处分类型', width: 120, sortable: true },
   { key: 'date', label: '处分日期', width: 120, sortable: true },
   { key: 'status', label: '状态', width: 110 },
   { key: 'reason', label: '原因', minWidth: 180 }
-]
+])
 const rowActions = [
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },
   { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }

@@ -56,6 +56,7 @@
 <script setup>
 import { computed } from 'vue'
 import AvatarChip from '../input/AvatarChip.vue'
+import { useWorkspaceCapabilities } from '../../utils/workspaceContext'
 
 const props = defineProps({
   identity: {
@@ -69,9 +70,10 @@ const props = defineProps({
 
 defineEmits(['open'])
 
+const { showClassColumns } = useWorkspaceCapabilities()
 const metaText = computed(() => {
   const s = props.identity || {}
-  return [s.className, s.studentNo, s.gender].filter(Boolean).join(' · ')
+  return [showClassColumns ? s.className : '', s.studentNo, s.gender].filter(Boolean).join(' · ')
 })
 
 const ariaLabel = computed(() => {

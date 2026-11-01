@@ -432,6 +432,11 @@ const globalProfileVisible = ref(false)
 const globalProfileMounted = ref(false)
 const globalProfileStudentId = ref('')
 function openStudentProfile(id) {
+  if (isCadreEdition) {
+    const target = String(id || '').trim()
+    if (target) router.push(`/students/${encodeURIComponent(target)}`)
+    return
+  }
   globalProfileStudentId.value = id
   globalProfileVisible.value = true
   // 先保留挂载态，关闭时由抽屉的 closed 事件再卸载，避免退出动画被 v-if 剪断。
@@ -445,9 +450,7 @@ watch(
   () => store.globalProfileId,
   (id) => {
     if (id) {
-      globalProfileStudentId.value = id
-      globalProfileVisible.value = true
-      globalProfileMounted.value = true
+      openStudentProfile(id)
       store.globalProfileId = ''
     }
   },

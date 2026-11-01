@@ -19,6 +19,12 @@ registerDomain({
       path: '/students',
       name: 'Students',
       component: () => import('../../views/Students.vue')
+    },
+    {
+      path: '/students/:id',
+      name: 'StudentProfile',
+      component: () => import('../../views/StudentProfilePage.vue'),
+      meta: { activeMenu: '/students' }
     }
   ]
 })

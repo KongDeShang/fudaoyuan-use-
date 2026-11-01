@@ -91,6 +91,7 @@ export const HONOR_LEVELS = ['院级', '校级', '国家级']
 export function honorLevelOptions(type) {
   if (type === '国家奖学金') return ['国家级']
   if (type === '一等奖学金' || type === '二等奖学金' || type === '单项奖学金') return ['校级']
+  if (!HONOR_TYPES.includes(type)) return [...HONOR_LEVELS]
   return ['院级', '校级']
 }
 

@@ -15,7 +15,7 @@ const props = defineProps({
   metrics: { type: Array, default: () => [] },
   moduleSummaries: { type: Array, default: () => [] },
   radar: { type: Object, default: null },
-  radarShape: { type: Array, default: () => [] },
+  radarShape: { type: Object, default: () => ({}) },
   alertRankEntry: { type: Object, default: null },
   comboAlerts: { type: Array, default: () => [] },
   ruleHitAlerts: { type: Array, default: () => [] },

@@ -17,7 +17,7 @@ export const PRODUCT_CAPABILITIES = Object.freeze({
   edition: CURRENT_EDITION,
   isCadre: CURRENT_EDITION === 'cadre',
   singleClass: CURRENT_EDITION === 'cadre',
-  showLicense: CURRENT_EDITION !== 'cadre',
+  showLicense: true,
   canAddClass: CURRENT_EDITION !== 'cadre',
   useCounselorOnboarding: CURRENT_EDITION !== 'cadre',
   productName: CURRENT_EDITION === 'cadre' ? '班干部工作平台' : '辅导员工作平台',

@@ -160,8 +160,8 @@ const filteredSections = computed(() => {
   const q = String(settingsQuery.value || '').trim().toLowerCase()
   if (!q) return []
   return SETTINGS_SECTIONS.filter(s => {
-    // 班委端不提供授权/添加班级（R8）；恢复出厂已按 C-8 对班委开放。
-    if (isCadreEdition && ['sec-license', 'action-add-class'].includes(s.key)) return false
+    // 班委端不提供添加班级；授权与激活码和辅导员端一样可见。
+    if (isCadreEdition && s.key === 'action-add-class') return false
     if (isCadreEdition && s.actionName === 'add-class') return false
     const hay = `${s.title} ${s.kw}`.toLowerCase()
     return q.split(/\s+/).every(part => hay.includes(part))

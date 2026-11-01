@@ -73,6 +73,7 @@ const ALL_PAGES = [
   // T2-A4：其余常用栏目一并纳入浅色/深色、常规/宽屏基线
   ['finance', '/#/finance', '.finance-view'],
   ['honor', '/#/honor', '.honor-view'],
+  ['reviews', '/#/reviews', '.reviews-view'],
   ['discipline', '/#/discipline', '.discipline-view'],
   ['safety', '/#/safety', '.safety-view'],
   ['party', '/#/party', '.party-view'],
