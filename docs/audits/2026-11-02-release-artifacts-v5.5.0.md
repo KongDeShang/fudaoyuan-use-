@@ -1,10 +1,18 @@
-# 2026-11-02 · v5.5.0 发布候选产物
+# 2026-11-02 · v5.5.0 正式发布产物
 
 - 源码候选提交：`d7201fab`
+- 源码标签提交：`f2527e39`
 - 版本：`5.5.0`
 - Electron：`44.10.0`
-- 状态：**候选已构建并通过本机门禁，尚未上传 Release**
+- 状态：**两个 GitHub Release 均已公开，并被各自发布仓识别为 Latest**
 - 产品范围：辅导员工作平台、班干部工作平台、统一安装包
+
+## 发布地址
+
+- 辅导员 / 统一包：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v5.5.0
+- 班干部端：https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/tag/v5.5.0-cadre
+- 落地页统一包固定名资产：`edu-workbench-unified-setup.exe`
+- 班干部固定名资产：`class-cadre-workbench-setup.exe`
 
 ## 三套产物
 
@@ -34,9 +42,15 @@
 - 证书未进入系统受信任根，因此 PowerShell 状态为 `UnknownError` 属预期；
 - 干净 Windows 机器仍可能显示 SmartScreen“未知发布者”。
 
-## 尚未完成
+## 发布过程说明
 
-- GitHub 两个 Release 尚未创建或上传；
+- `v5.5.0` 标签已推送；自托管 Windows Runner 当前离线，标签工作流停留在排队状态后取消；
+- 使用本机已完成全量门禁、签名、内容校验和双角色冒烟的同批产物手动发布；
+- 两个 Release 均保留公开、非草稿、非预发布状态，且成为对应仓库 Latest；
+- 当前网络无法直连 GitHub 下载域名完成 HEAD 探测，但 Release API 已确认两个固定名资产均存在于 Latest Release。
+
+## 发布后仍需补证
+
 - 干净 Windows 机器安装统一包并分别选择两个角色的实机记录；
 - 从 5.4.0 旧版本触发辅导员、统一包和班干部三条更新路径；
 - 班内同步 25 场景真机签字，当前发布说明仍标注“预览”。
