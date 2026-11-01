@@ -48,10 +48,11 @@ describe('Reviews 评议总览页（P-4/Q-7）', () => {
     expect(w.text()).not.toContain('材料有缺项')
   })
 
-  it('按评议视图用横向时间线渲染批次', () => {
+  it('按评议视图用由上而下的长条时间线渲染批次', () => {
     const w = mountReviews()
-    expect(w.find('.timeline-rail').exists()).toBe(true)
-    const cards = w.findAll('.timeline-rail__node')
+    expect(w.find('.review-timeline--vertical').exists()).toBe(true)
+    expect(w.find('.review-board__head').exists()).toBe(true)
+    const cards = w.findAll('.review-timeline-card')
     expect(cards.length).toBe(2)
     expect(w.text()).toContain('2026 励志奖学金评议')
     expect(w.text()).toContain('贫困认定评议')
@@ -59,11 +60,28 @@ describe('Reviews 评议总览页（P-4/Q-7）', () => {
     expect(w.text()).toContain('资助')
   })
 
+  it('最新评议始终排在最上面，与数据插入顺序无关', () => {
+    const store = seedStore()
+    store.reviewRounds.reverse()
+    const w = mountReviews()
+    const cards = w.findAll('.review-timeline-card')
+    expect(cards[0].text()).toContain('2026-10-10')
+    expect(cards[0].text()).toContain('2026 励志奖学金评议')
+    expect(cards[1].text()).toContain('2026-09-20')
+  })
+
+  it('把未归入评议的记录作为下一项工作，而不是留成整页空白', () => {
+    const w = mountReviews()
+    expect(w.find('.review-followup').exists()).toBe(true)
+    expect(w.find('.review-followup').text()).toContain('2 条记录尚未关联评议')
+    expect(w.find('.review-followup').text()).toContain('评优记录')
+  })
+
   it('点击长条卡片跳转全页路由（不再打开抽屉）', async () => {
     const w = mountReviews()
     const router = w.vm.$router
     const push = vi.spyOn(router, 'push')
-    await w.findAll('.timeline-rail__node')[0].trigger('click')
+    await w.findAll('.review-timeline-card')[0].trigger('click')
     expect(push).toHaveBeenCalled()
     const target = push.mock.calls[0][0]
     expect(target.name).toBe('ReviewRound')

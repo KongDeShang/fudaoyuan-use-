@@ -121,6 +121,10 @@
   --accent: #1F4F7A;
   --accent-hover: #173E5F;
   --accent-active: #12334F;
+  --feature-panel: #12263E;
+  --feature-panel-2: #1F4F7A;
+  --feature-ink: #FFFFFF;
+  --feature-accent: #8CE3CF;
   --accent-soft: rgba(31,79,122,0.09);
   --accent-line: rgba(31,79,122,0.22);
   --accent-contrast: #ffffff;
@@ -249,6 +253,10 @@
   --accent: #7EA8D8;
   --accent-hover: #96B9E2;
   --accent-active: #6592C2;
+  --feature-panel: #172333;
+  --feature-panel-2: #203B52;
+  --feature-ink: #F1F5F9;
+  --feature-accent: #7EDCC6;
   --accent-soft: rgba(126,168,216,0.14);
   --accent-line: rgba(126,168,216,0.28);
   /* 深色档的主色是浅蓝，填充按钮必须改用深色墨字；继续用白色只有约 2.4:1。 */
