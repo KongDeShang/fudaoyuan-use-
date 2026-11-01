@@ -50,9 +50,9 @@ describe('stageAfterGate（要不要过锁屏）', () => {
 })
 
 describe('nextStageAfterUnlock（解锁后去哪）', () => {
-  it('辅导员端首次引导 → onboarding；班干部端跳过 → done', () => {
+  it('两端首次都进入各自的产品介绍', () => {
     expect(nextStageAfterUnlock({ onboarded: false, isCadre: false })).toBe('onboarding')
-    expect(nextStageAfterUnlock({ onboarded: false, isCadre: true })).toBe('done')
+    expect(nextStageAfterUnlock({ onboarded: false, isCadre: true })).toBe('cadre-onboarding')
   })
   it('已引导一律 done', () => {
     expect(nextStageAfterUnlock({ onboarded: true, isCadre: false })).toBe('done')

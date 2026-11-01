@@ -87,12 +87,12 @@ export function stageAfterGate({ onboarded, pinSet, policy }) {
 }
 
 /**
- * 解锁后的下一幕：首次引导 → onboarding；班干部端跳过辅导员式首启引导，
- * 直接进（本机身份在「绑定班级」工作区引导里填，不再走学校/管理年级/装模型）。
- * 返回 'done' 或 'onboarding'。
+ * 解锁后的下一幕：两端都先看首次引导，但内容按产品分开。
+ * 辅导员进入任务式引导；班干部进入单班协作介绍，看完后再绑定固定班级。
+ * 返回 'done'、'onboarding' 或 'cadre-onboarding'。
  * @param {{onboarded:boolean, isCadre:boolean}} input
  */
 export function nextStageAfterUnlock({ onboarded, isCadre }) {
   if (onboarded) return 'done'
-  return isCadre ? 'done' : 'onboarding'
+  return isCadre ? 'cadre-onboarding' : 'onboarding'
 }

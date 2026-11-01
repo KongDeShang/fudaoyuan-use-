@@ -103,6 +103,7 @@ coverage/
 # Playwright / E2E artifacts
 tests/e2e/report/
 tests/e2e/artifacts/
+tests/e2e/o1-visual-artifacts/
 playwright-report/
 test-results/
 

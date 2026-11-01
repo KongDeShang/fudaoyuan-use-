@@ -15,6 +15,7 @@
     :has-recovery="lockState.hasRecovery"
     @unlocked="onUnlocked"
   />
+  <CadreOnboarding v-else-if="stage === 'cadre-onboarding'" @done="onOnboardingDone" />
   <Onboarding v-else-if="stage === 'onboarding'" @done="onOnboardingDone" />
 </template>
 
@@ -23,6 +24,7 @@ import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import BootSplash from './BootSplash.vue'
 import LockScreen from './LockScreen.vue'
 import Onboarding from './Onboarding.vue'
+import CadreOnboarding from '../../apps/cadre/CadreOnboarding.vue'
 import { getBootInfo, getLockState, markOnboarded, onLockRequested, notifyLockPrepared } from '../../utils/ebridge'
 import { readStartupAnimPref, readLastBootId, markLastBootId, shouldPlayBoot, stageAfterGate, nextStageAfterUnlock } from '../../utils/startupFlow'
 import { PRODUCT_CAPABILITIES } from '../../features/productContext'
@@ -41,7 +43,7 @@ import { PRODUCT_CAPABILITIES } from '../../features/productContext'
  */
 export default {
   name: 'StartupGate',
-  components: { BootSplash, LockScreen, Onboarding },
+  components: { BootSplash, LockScreen, Onboarding, CadreOnboarding },
   setup() {
     // 先盖遮罩，等 bootId + lock:get 回来后再决定是播动画还是直接判门控。
     const stage = ref('cover')
@@ -100,11 +102,6 @@ export default {
         onboarded: lockState.value.onboarded,
         isCadre: PRODUCT_CAPABILITIES.isCadre
       })
-      // 班干部端：跳过辅导员式首启引导，直接进；本机身份在「绑定班级」工作区引导里填。
-      if (next === 'done' && !lockState.value.onboarded) {
-        markOnboarded().catch(() => {})
-        lockState.value = { ...lockState.value, onboarded: true }
-      }
       stage.value = next
     }
     async function onOnboardingDone() {

@@ -121,7 +121,7 @@
 
 | ID | 优先级 | 任务 | 具体落点 | 验收 |
 |---|---|---|---|---|
-| O-1 | P0 | 班干部专属首启流程 | `components/startup/Onboarding.vue` 按 edition 分支；cadre 首启改为「绑定班级 → 本机身份（姓名/学号/职务/班长）→ 直接进工作台」，复用 `CadreWorkspaceGate` + `CadreWorkspaceSetup`；跳过学校/管理年级/装模型引导 | cadre 首启不出现「学校」字段、建班后直接进工作台；辅导员端首启不变 |
+| O-1 | P0 | 班干部专属首启流程 | `utils/startupFlow.js` + `components/startup/StartupGate.vue` 进入 cadre 专属介绍；新增 `apps/cadre/CadreOnboarding.vue`，先介绍单班工作区、局域网协作和交接边界，再进入 `CadreWorkspaceSetup` 绑定班级与本机身份；不出现学校、管理年级和装模型引导 | cadre 首启出现可跳过的三步介绍，随后完成固定班级绑定；辅导员端首启不变 |
 | O-2 | P0 | 「出勤率」口径去误导 | `riskRadar.buildProfileMetrics`、`answerBuilders.js` 考勤问答、`alertRules.js` 注释与考勤相关文案：把「出勤率 %」改为「缺勤占比」或明示口径 | 界面与 AI 问答不再出现名不副实的「出勤率 %」；口径说明成文 |
 | O-3 | P1 | 合码与发布纪律 | 加 husky + lint-staged 的 pre-commit hook（lint）；发布清单（RELEASE_GUIDE.md）补 `visual:update` + `check:docs` 步骤 | 带 lint 错误的提交被拦；发布清单文档化 |
 | O-4 | P0 | 附件传输 + 交接批次合并做 | 合并 S-1 + S-2：附件清单交换（SHA256 去重 + 断点续传）+ `cadreHandoffBatch`（模块 + 记录勾选，pending/accepted/declined） | 与 S-1/S-2 验收同；记录与附件一次交接 |
@@ -154,7 +154,7 @@
 | # | 任务 | 说明 / 依赖 |
 |---|---|---|
 | 1 | O-3 合码纪律 | pre-commit lint hook + 发布清单补 visual:update / check:docs |
-| 2 | O-1 班干部首启 | cadre 首启改为绑定班级 + 本机身份，跳过学校/年级/装模型 |
+| 2 | O-1 班干部首启 | cadre 首启先看专属三步介绍，再绑定班级 + 本机身份，跳过学校/年级/装模型 |
 | 3 | O-2 出勤率口径 | 「出勤率 %」改「缺勤占比」（或按确认改用真出勤率） |
 | 4 | S-1 附件 + 交接批次 | 附件 SHA256 去重传输 + 模块/记录勾选交接（吸收 S-2、P4-3） |
 | 5 | S-3 辅导员下发 | 辅导员把名单/审核结果/评议要求推回某班，班委只读可见 |

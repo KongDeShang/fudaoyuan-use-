@@ -82,6 +82,7 @@ src/main/atomicWrite.js                 原子写
 src/renderer/src/apps/cadre/
   CadreWorkspaceGate.vue
   CadreWorkspaceSetup.vue
+  CadreOnboarding.vue
   CadreMembersDevices.vue
   CadreExportCenter.vue
   CadreSyncCenter.vue
@@ -502,3 +503,4 @@ cadreExportBatches
 |---|---|
 | 2026-10-24 | 建立双产品架构边界、目录所有权、改动决策树和评审拒绝条件 |
 | 2026-10-26 | 补三层同步拓扑：班内全量互传 + 班长权威；交接批次上交/接收双向筛选（随总纲 v2 重定位） |
+| 2026-11-02 | 补班委端专属首次引导组件边界：`CadreOnboarding.vue` 只承担产品介绍，不进入共享业务页判断 |
