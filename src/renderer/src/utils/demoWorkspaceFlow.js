@@ -18,7 +18,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { isElectron, addAttachmentFile } from './ebridge'
 import { autoBackupFlow } from './backupFlow'
 
-const DEMO_STUDENT_COUNT = 240
+const DEMO_STUDENT_COUNT = 320
 
 /** DM-7：1×1 透明 PNG 的 base64（证书/照片两份演示附件的最小真实字节）。 */
 const DEMO_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -75,13 +75,14 @@ async function seedDemoAttachmentFiles(store) {
  * @returns {Promise<boolean>}
  */
 /**
- * 生成规模文案：辅导员端「240 人 / 8 班」，班委端「本班 40 人」。
+ * 生成规模文案：辅导员端「320 人 / 8 班」，班委端「本班 40 人」。
  * @param {{studentCount?:number, classNames?:string[], classCount?:number}} [profile]
  */
 function describeScale({ studentCount = DEMO_STUDENT_COUNT, classNames = [], classCount = 8 } = {}) {
   const name = Array.isArray(classNames) && classNames[0] ? String(classNames[0]) : ''
   if (name) return `为本班「${name}」生成 ${studentCount} 名学生的演示数据。`
-  return `生成 ${studentCount} 名学生、${classCount} 个班级的演示数据。`
+  const perClass = Math.round(studentCount / classCount)
+  return `生成 ${studentCount} 名学生、${classCount} 个班级的演示数据（每班约 ${perClass} 人）。`
 }
 
 async function confirmReplace(profile = {}) {
@@ -133,7 +134,7 @@ async function confirmContinueAfterBackupFailure(backup) {
  *
  * @param {any} store Pinia store
  * @param {{studentCount?:number, classCount?:number, classNames?:string[]}} [options]
- *   默认（不传）= 辅导员端 240 人 / 8 班；班委端传 40 人 / 1 班 + 工作区班级名。
+ *   默认（不传）= 辅导员端 320 人 / 8 班；班委端传 40 人 / 1 班 + 工作区班级名。
  * @returns {Promise<{ok:boolean, canceled?:boolean, stage?:string, result?:any, backup?:BackupResult|null, error?:string}>}
  */
 export async function generateDemoWorkspace(store, options = {}) {

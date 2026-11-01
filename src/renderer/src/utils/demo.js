@@ -20,14 +20,20 @@
 import { toDateStr, today, termOfDate, TERM_RULES, TERM_OPTIONS } from './dates'
 // 学院 → 专业、班级简称统一来自 constants/school.js（12 学院，用户提供的招生专业表）
 import {
-  SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, SCHOLARSHIP_LEVELS, SINGLE_SCHOLARSHIP_TYPES
+  SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, SCHOLARSHIP_LEVELS, SINGLE_SCHOLARSHIP_TYPES,
+  HONOR_TYPES, FINANCE_TYPES, FINANCE_STATUS
 } from './constants/school'
 // 演示数据写的每个枚举值，都必须是页面上选得出来的值 —— 否则"演示数据能显示、
 // 打开编辑框选不出当前值"。党团阶段这两份原先在本文件里另抄了一遍。
 import {
   PARTY_STAGES, LEAGUE_STAGES, SAFETY_TYPES, SAFETY_LEVELS, SAFETY_STATUS, DORM_CHECK_LEVELS,
-  DISCIPLINE_TYPES, DISCIPLINE_STATUS, DISCIPLINE_REFLECTION, WARNHELP_TYPES
+  DISCIPLINE_TYPES, DISCIPLINE_STATUS, DISCIPLINE_REFLECTION, WARNHELP_TYPES, WARNHELP_STATUS,
+  ATTENDANCE_TYPES, TALK_WAYS, PCONTACT_WAYS, PCONTACT_RESULTS, LEAVE_STATUS, LEAVE_HOLIDAYS,
+  LEAVE_TRANSPORTS, LEAVE_ARRIVE, PSYCH_RISK_LEVELS, PSYCH_MOODS, GRADUATE_STATUS,
+  COMP_LEVELS, COMP_GRADES, COMP_WORK_TYPES, COMP_STATUS, ZONGCE_GRADES, MEETING_TYPES,
+  PARTY_KINDS, STATUS_TXT
 } from './constants/status'
+import { FOCUS_CATEGORIES } from './constants/dict'
 import {
   DEMO_GENERATED_COLLECTIONS,
   DEMO_CLEARED_COLLECTIONS,
@@ -421,19 +427,19 @@ function generateTalk(students) {
  * 生成逼真的数据，让仪表盘和预警引擎产生有趣的结果
  * @param {any} store - appStore 实例
  * @param {{studentCount?:number, seed?:number, classCount?:number, classNames?:string[]}} [options]
- *   studentCount：学生数量（默认 240）；
+ *   studentCount：学生数量（默认 320，即 8 个班每班约 40 人）；
  *   seed：随机种子，不传就用 DEMO_SEED（每次都生成同一份数据）；
  *   classCount：班级数量（默认 8，上限 8）。班委端单班演示传 1；
  *   classNames：覆盖班级名（按顺序取前 N 个），班委端传工作区班级名。
  *   默认参数下的输出与旧版逐字节一致 —— 随机序列的消费顺序没有改动。
  */
 export function generateDemoData(store, options = {}) {
-  const { studentCount = 240, seed = DEMO_SEED, classCount = 8, classNames: customClassNames = [] } = options
+  const { studentCount = 320, seed = DEMO_SEED, classCount = 8, classNames: customClassNames = [] } = options
   rand = mulberry32(seed)
   counter = 0
   usedNames.clear()
 
-  // 默认演示规模：240 人 · 8 个班级（前 4 学院 × 2 班，每班 30 人）
+  // 默认演示规模：320 人 · 8 个班级（前 4 学院 × 2 班，每班 40 人）
   // 先按旧口径构建全表再截取：默认 classCount=8 时随机序列与旧版完全一致。
   const comboTable = DEPT_MAJORS
     .flatMap(([dept, majors]) => (
@@ -449,6 +455,8 @@ export function generateDemoData(store, options = {}) {
   const students = Array.from({ length: studentCount }, (_, i) => generateStudent(classCombos[i % classCombos.length]))
   store.students = students
   const classNames = [...new Set(students.map(s => s.class))]
+  /** @param {number} i @returns {Record<string, any>} */
+  const demoStudentAt = (i) => students[((i % students.length) + students.length) % students.length] || {}
   const curTerm = currentTermRule()
 
   // 任务：包含一些逾期的
@@ -457,6 +465,13 @@ export function generateDemoData(store, options = {}) {
   tasks[0].dueDate = relativeDate(-15); tasks[0].status = 'todo'
   tasks[1].dueDate = relativeDate(-5); tasks[1].status = 'doing'
   tasks[2].dueDate = relativeDate(-2); tasks[2].status = 'todo'
+  for (const status of Object.keys(STATUS_TXT)) {
+    if (tasks.some(t => t.status === status)) continue
+    const t = generateTask()
+    t.status = status
+    t.dueDate = status === 'done' ? relativeDate(-randInt(3, 20)) : relativeDate(randInt(1, 20))
+    tasks.push(t)
+  }
   store.tasks = tasks
 
   // 日程：学校活动 / 节假日（含跨时间段）
@@ -603,6 +618,50 @@ export function generateDemoData(store, options = {}) {
       notes: ''
     }
   })
+  // 演示数据不只追求“有记录”，还要让筛选和统计看到完整类型：
+  // 假期、离校/留校、交通方式和到家状态各至少出现一次。
+  LEAVE_HOLIDAYS.forEach((holiday, i) => {
+    const s = demoStudentAt(i + 2)
+    store.leave.push({
+      id: `leave_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      holiday,
+      status: LEAVE_STATUS[0],
+      leaveDate: relativeDate(-randInt(0, 2)),
+      returnDate: relativeDate(randInt(3, 7)),
+      destination: pick(['云南昆明', '河北石家庄', '四川成都', '北京', '天津', '山东济南']),
+      transport: LEAVE_TRANSPORTS[i % LEAVE_TRANSPORTS.length],
+      homeAddress: pick(['云南省昆明市五华区', '河北省石家庄市长安区', '四川省成都市武侯区']),
+      arriveHome: LEAVE_ARRIVE[i % LEAVE_ARRIVE.length],
+      arriveTime: pick(['当天 18:30', '当天 20:00', '次日 09:00']),
+      stayReason: '',
+      stayPeriod: '',
+      parentKnown: true,
+      notes: ''
+    })
+  })
+  {
+    const s = demoStudentAt(1)
+    store.leave.push({
+      id: `leave_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      holiday: LEAVE_HOLIDAYS[1],
+      status: LEAVE_STATUS[1],
+      leaveDate: '',
+      returnDate: '',
+      destination: '',
+      transport: '',
+      homeAddress: '',
+      arriveHome: '',
+      arriveTime: '',
+      stayReason: '备考研修',
+      stayPeriod: '假期全程',
+      parentKnown: true,
+      notes: ''
+    })
+  }
 
   // 家长联系
   store.pcontact = students.filter(() => rand() < 0.3).map(s => ({
@@ -617,6 +676,38 @@ export function generateDemoData(store, options = {}) {
     result: pick(['已联系', '已解决', '待跟进', '已联系']),
     notes: ''
   }))
+  PCONTACT_WAYS.forEach((way, i) => {
+    if (store.pcontact.some((/** @type {any} */ r) => r.way === way)) return
+    const s = demoStudentAt(i + 4)
+    store.pcontact.push({
+      id: `pct_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      date: relativeDate(-randInt(1, 20)),
+      way,
+      topic: '在校表现反馈',
+      content: '与家长沟通近期学习、生活与假期安排。',
+      feedback: '家长已了解情况，愿意配合学校。',
+      result: PCONTACT_RESULTS[i % PCONTACT_RESULTS.length],
+      notes: ''
+    })
+  })
+  PCONTACT_RESULTS.forEach((result, i) => {
+    if (store.pcontact.some((/** @type {any} */ r) => r.result === result)) return
+    const s = demoStudentAt(i + 9)
+    store.pcontact.push({
+      id: `pct_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      date: relativeDate(-randInt(1, 20)),
+      way: PCONTACT_WAYS[i % PCONTACT_WAYS.length],
+      topic: '假期安排',
+      content: '确认学生假期去向和返校时间。',
+      feedback: '已记录家长反馈。',
+      result,
+      notes: ''
+    })
+  })
 
   // 校外住宿（记录制）：一名学生可有多段「外出 → 返回 → 再外出」，
   // 每段一条记录；当前住宿中的段 endDate 留空（界面推导为「住宿中」）。
@@ -680,8 +771,61 @@ export function generateDemoData(store, options = {}) {
       })
     }
   })
+  DISCIPLINE_TYPES.forEach((type, i) => {
+    if (store.discipline.some((/** @type {any} */ r) => r.type === type)) return
+    const s = demoStudentAt(i + 3)
+    const reason = discReasons[i % discReasons.length]
+    store.discipline.push({
+      id: `disc_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type,
+      date: relativeDate(-randInt(20, 180)),
+      reason,
+      description: `${s.name || '学生'} ${reason}，依据校规校纪给予${type}处理。`,
+      measures: '已谈话教育并责令改正',
+      status: DISCIPLINE_STATUS[i % DISCIPLINE_STATUS.length],
+      reportStatus: DISCIPLINE_REFLECTION[i % DISCIPLINE_REFLECTION.length],
+      notes: ''
+    })
+  })
+  DISCIPLINE_STATUS.forEach((status, i) => {
+    if (store.discipline.some((/** @type {any} */ r) => r.status === status)) return
+    const s = demoStudentAt(i + 10)
+    store.discipline.push({
+      id: `disc_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type: DISCIPLINE_TYPES[i % DISCIPLINE_TYPES.length],
+      date: relativeDate(-randInt(20, 180)),
+      reason: '演示处分状态记录',
+      description: '用于演示不同处分状态的记录。',
+      measures: '按处分决定执行并跟踪教育',
+      status,
+      reportStatus: DISCIPLINE_REFLECTION[i % DISCIPLINE_REFLECTION.length],
+      notes: ''
+    })
+  })
+  DISCIPLINE_REFLECTION.forEach((reportStatus, i) => {
+    if (store.discipline.some((/** @type {any} */ r) => r.reportStatus === reportStatus)) return
+    const s = demoStudentAt(i + 16)
+    store.discipline.push({
+      id: `disc_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type: DISCIPLINE_TYPES[i % DISCIPLINE_TYPES.length],
+      date: relativeDate(-randInt(20, 180)),
+      reason: '演示改过报告状态记录',
+      description: '用于演示不同改过报告状态的记录。',
+      measures: '按改过报告要求跟进',
+      status: DISCIPLINE_STATUS[i % DISCIPLINE_STATUS.length],
+      reportStatus,
+      notes: ''
+    })
+  })
 
   // 谈话：数量随学生数增长（约一半学生被谈过），包含回访和心理/家庭关键词
+  /** @type {any[]} */
   const talks = []
   const talkCount = Math.max(20, Math.round(studentCount * 0.5))
   for (let i = 0; i < talkCount; i++) {
@@ -706,6 +850,15 @@ export function generateDemoData(store, options = {}) {
     }
     talks.push(t)
   }
+  TALK_WAYS.forEach((way, i) => {
+    if (talks.some((/** @type {any} */ t) => t.way === way)) return
+    const t = /** @type {any} */ (generateTalk(students))
+    t.way = way
+    t.topic = '日常沟通'
+    t.content = '了解近期学习生活情况，记录当前状态与后续安排。'
+    t.notes = `覆盖谈话方式 ${i + 1}`
+    talks.push(t)
+  })
   store.talks = talks
 
   // 考勤：精确到每一节课，需依赖下方课表数据，故生成逻辑后移到课表生成之后
@@ -739,6 +892,23 @@ export function generateDemoData(store, options = {}) {
       notes: ''
     }
   })
+  FOCUS_CATEGORIES.forEach((category, i) => {
+    if (store.focus.some((/** @type {any} */ r) => r.category === category)) return
+    const s = demoStudentAt(i + focusCount)
+    store.focus.push({
+      id: `focus_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      studentNumber: s.studentNo || '',
+      category,
+      level: 'L3',
+      reason: `演示数据：${category}类关注学生，需持续跟进。`,
+      measures: '每月跟进一次并记录反馈',
+      date: relativeDate(-randInt(3, 45)),
+      tags: [category],
+      notes: ''
+    })
+  })
 
   // 心理摸排：心情晴雨表，全员按周摸排（最近 8 周，每人每周一条）
   store.psych = []
@@ -750,11 +920,11 @@ export function generateDemoData(store, options = {}) {
     weekStart.setDate(weekCursor.getDate() - 7 * w)
     students.forEach((s) => {
       const r = rand()
-      const mood = r < 0.5 ? '晴' : (r < 0.75 ? '多云' : (r < 0.92 ? '阴' : '雨'))
-      let riskLevel = '正常'
-      if (mood === '雨') riskLevel = rand() < 0.3 ? '高危' : '中危'
-      else if (mood === '阴') riskLevel = rand() < 0.3 ? '中危' : '低危'
-      else if (mood === '多云') riskLevel = rand() < 0.2 ? '低危' : '正常'
+      const mood = PSYCH_MOODS[r < 0.5 ? 0 : (r < 0.75 ? 1 : (r < 0.92 ? 2 : 3))]
+      let riskLevel = PSYCH_RISK_LEVELS[3]
+      if (mood === '雨') riskLevel = rand() < 0.3 ? PSYCH_RISK_LEVELS[0] : PSYCH_RISK_LEVELS[1]
+      else if (mood === '阴') riskLevel = rand() < 0.3 ? PSYCH_RISK_LEVELS[1] : PSYCH_RISK_LEVELS[2]
+      else if (mood === '多云') riskLevel = rand() < 0.2 ? PSYCH_RISK_LEVELS[2] : PSYCH_RISK_LEVELS[3]
       const dayOffset = randInt(0, 6)
       const date = toDateStr(new Date(weekStart.getTime() + dayOffset * 86400000))
       store.psych.push({
@@ -806,6 +976,43 @@ export function generateDemoData(store, options = {}) {
         notes: ''
       })
     }
+  })
+  WARNHELP_TYPES.forEach((warnType, i) => {
+    if (store.warnhelp.some((/** @type {any} */ r) => r.warnType === warnType)) return
+    const s = demoStudentAt(i + 8)
+    const failCredits = i % 2 ? 10 : 5
+    store.warnhelp.push({
+      id: `warn_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      studentNumber: s.studentNo || '',
+      semester: SEMESTERS[SEMESTERS.length - 1],
+      failCredits,
+      date: relativeDate(-randInt(5, 30)),
+      reason: `一学期必修课不及格 ${failCredits} 学分`,
+      warnType,
+      measures: '约谈并制定学习计划',
+      status: WARNHELP_STATUS[i % WARNHELP_STATUS.length],
+      notes: ''
+    })
+  })
+  WARNHELP_STATUS.forEach((status, i) => {
+    if (store.warnhelp.some((/** @type {any} */ r) => r.status === status)) return
+    const s = demoStudentAt(i + 12)
+    store.warnhelp.push({
+      id: `warn_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      studentNumber: s.studentNo || '',
+      semester: SEMESTERS[SEMESTERS.length - 1],
+      failCredits: 5,
+      date: relativeDate(-randInt(5, 30)),
+      reason: '一学期必修课不及格 5 学分',
+      warnType: WARNHELP_TYPES[i % WARNHELP_TYPES.length],
+      measures: '持续跟进学习情况',
+      status,
+      notes: ''
+    })
   })
 
   // 成绩：全部学生 × 4 个学期，每学期开设 5 门不同课程（每门课只在一个学期开、只考一次）
@@ -988,6 +1195,25 @@ export function generateDemoData(store, options = {}) {
       })
     }
   }
+  const zongceSamples = [
+    { moral: 18, academic: 34, physical: 14, aesthetic: 9, labor: 8, innovation: 5, grade: ZONGCE_GRADES[0] },
+    { moral: 16, academic: 30, physical: 12, aesthetic: 8, labor: 7, innovation: 5, grade: ZONGCE_GRADES[1] },
+    { moral: 14, academic: 24, physical: 9, aesthetic: 6, labor: 6, innovation: 6, grade: ZONGCE_GRADES[2] },
+    { moral: 10, academic: 19, physical: 8, aesthetic: 5, labor: 6, innovation: 7, grade: ZONGCE_GRADES[3] }
+  ]
+  zongceSamples.forEach((sample, i) => {
+    const target = store.zongce.find((/** @type {any} */ r) => r.studentId === students[i]?.id) || store.zongce[i]
+    if (!target) return
+    target.moral = sample.moral
+    target.academic = sample.academic
+    target.physical = sample.physical
+    target.aesthetic = sample.aesthetic
+    target.labor = sample.labor
+    target.innovation = sample.innovation
+    target.total = sample.moral + sample.academic + sample.physical + sample.aesthetic + sample.labor + sample.innovation
+    target.grade = sample.grade
+    target.notes = ''
+  })
 
   // 课表：为每个班级生成一张示例课表（档案基础信息与课表管理页共用）
   const TTEACHERS = ['张建国', '李慧敏', '王卫东', '刘春生', '陈志强', '杨文军', '赵淑芬', '孙国华']
@@ -1136,6 +1362,29 @@ export function generateDemoData(store, options = {}) {
       })
     })
   }
+  ATTENDANCE_TYPES.forEach((type, i) => {
+    if (attendance.some((/** @type {any} */ r) => r.type === type)) return
+    const s = demoStudentAt(i + 1)
+    const lesson = store.timetable.find((/** @type {any} */ t) => t.className === s.class) || {
+      period: 1, course: '高等数学', dayOfWeek: 1
+    }
+    const d = relativeDate(-randInt(1, 7))
+    attendance.push({
+      id: `att_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type,
+      reason: ATT_REASONS[type][0],
+      startDate: d,
+      endDate: d,
+      startPeriod: lesson.period,
+      endPeriod: lesson.period,
+      course: lesson.course,
+      dayOfWeek: lesson.dayOfWeek,
+      className: s.class || '',
+      createdAt: d
+    })
+  })
   store.attendance = attendance
 
   // ===== 党团发展：党员发展 + 团员发展（每人一条完整阶段链，日期递进） =====
@@ -1185,6 +1434,30 @@ export function generateDemoData(store, options = {}) {
   students.filter(() => rand() < 0.35).forEach((s) => {
     genPartyChain(s, '团员发展', LEAGUE_STAGES, [30, 200]).forEach(r => store.party.push(r))
   })
+  /**
+   * @param {string} kind
+   * @param {string[]} stages
+   * @param {number} studentIndex
+   * @param {number} startAgo
+   */
+  const ensurePartyChain = (kind, stages, studentIndex, startAgo) => {
+    const s = demoStudentAt(studentIndex)
+    stages.forEach((stage, i) => {
+      if (store.party.some((/** @type {any} */ r) => r.kind === kind && r.stage === stage)) return
+      store.party.push({
+        id: `party_${++cnt.n}`,
+        studentId: s.id || '',
+        studentName: s.name || '未指定',
+        kind,
+        stage,
+        date: relativeDate(-(startAgo - i * 45)),
+        note: kind === '党员发展' ? `进入${stage}阶段` : `处于${stage}阶段`,
+        notes: ''
+      })
+    })
+  }
+  ensurePartyChain(PARTY_KINDS[0], PARTY_STAGES, 6, 520)
+  ensurePartyChain(PARTY_KINDS[1], LEAGUE_STAGES, 7, 420)
   counter = cnt.n
 
   // ===== 班干部：每个班级一套班委（团支书/班长/学习委员/生活委员/副团支书/副班长/心理委员/组织委员/宣传委员） =====
@@ -1272,6 +1545,23 @@ export function generateDemoData(store, options = {}) {
       notes: ''
     })
   }
+  MEETING_TYPES.forEach((type, i) => {
+    if (store.meeting.some((/** @type {any} */ r) => r.type === type)) return
+    const cls = classNames[i % classNames.length]
+    const title = MEET_TITLES[type][0]
+    const host = /** @type {Record<string, any>} */ (students.find(s => s.class === cls) || students[0] || {})
+    store.meeting.push({
+      id: `meet_${++counter}`,
+      title,
+      type,
+      class: cls,
+      date: relativeDate(-randInt(5, 120)),
+      host: host.name || '',
+      content: MEET_CONTENT[title] || '',
+      attend: '应到40人，实到38人',
+      notes: ''
+    })
+  })
 
   // ===== 荣誉：优秀团员/优秀班干部/三好学生/最美大学生（院级/校级）+ 奖学金（国家=国家级，一二等=校级）+ 单项奖学金（五种子类） =====
   store.honor = []
@@ -1296,6 +1586,28 @@ export function generateDemoData(store, options = {}) {
       notes: ''
     })
   }
+  /** @type {(type: string, subtype?: string) => void} */
+  const addHonorCoverage = (type, subtype = '') => {
+    if (store.honor.some((/** @type {any} */ r) => r.type === type && (r.subtype || '') === subtype)) return
+    const s = demoStudentAt(store.honor.length + 1)
+    const level = type === '国家奖学金'
+      ? '国家级'
+      : type.includes('奖学金') || type === '单项奖学金' ? '校级' : (store.honor.length % 2 ? '校级' : '院级')
+    store.honor.push({
+      id: `honor_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      title: subtype || type,
+      type,
+      subtype,
+      level,
+      date: relativeDate(-randInt(10, 200)),
+      issuer: level === '国家级' ? '教育部' : (level === '校级' ? '学生工作处' : (s.department || '信息科学与技术学院')),
+      notes: ''
+    })
+  }
+  HONOR_TYPES.forEach(type => addHonorCoverage(type))
+  SINGLE_SCHOLARSHIP_TYPES.forEach(subtype => addHonorCoverage('单项奖学金', subtype))
 
   // ===== 贫困帮扶：贫困认定（A等/B等/C等，按学校 2026 年认定政策）+ 助学金（国家励志 / A/B/C 类） =====
   store.finance = []
@@ -1359,6 +1671,57 @@ export function generateDemoData(store, options = {}) {
       notes: ''
     })
   }
+  FINANCE_TYPES.forEach((type, i) => {
+    if (store.finance.some((/** @type {any} */ r) => r.type === type)) return
+    const s = demoStudentAt(i + 15)
+    store.finance.push({
+      id: `fin_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type,
+      level: '',
+      basis: '',
+      amount: type === '贷款' ? 8000 : type === '学费减免' ? 4500 : 1000,
+      date: relativeDate(-randInt(10, 90)),
+      reason: `${type}演示记录`,
+      status: i % 2 ? '待认定' : '已认定',
+      notes: ''
+    })
+  })
+  SCHOLARSHIP_LEVELS.forEach((level, i) => {
+    if (store.finance.some((/** @type {any} */ r) => r.type === '助学金' && r.level === level)) return
+    const s = demoStudentAt(i + 20)
+    store.finance.push({
+      id: `fin_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type: '助学金',
+      level,
+      basis: '',
+      amount: SCHOLAR_AMOUNT[level] || 2000,
+      date: relativeDate(-randInt(5, 60)),
+      reason: `发放${level}`,
+      status: FINANCE_STATUS[i % FINANCE_STATUS.length],
+      notes: ''
+    })
+  })
+  FINANCE_STATUS.forEach((status, i) => {
+    if (store.finance.some((/** @type {any} */ r) => r.status === status)) return
+    const s = demoStudentAt(i + 24)
+    store.finance.push({
+      id: `fin_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type: '困难补助',
+      level: '',
+      basis: '',
+      amount: 800,
+      date: relativeDate(-randInt(5, 60)),
+      reason: '困难补助申请',
+      status,
+      notes: ''
+    })
+  })
 
   // ===== 科创竞赛：赛事 + 获奖（仅获奖学生记录，奖项=级别×等级） =====
   store.comp = []
@@ -1381,7 +1744,7 @@ export function generateDemoData(store, options = {}) {
       compClass: c.compClass,
       organizer: c.organizer,
       date: COMP_DATES[ci % COMP_DATES.length],
-      status: '已结束',
+      status: COMP_STATUS[ci % COMP_STATUS.length],
       notes: ''
     })
   })
@@ -1405,6 +1768,25 @@ export function generateDemoData(store, options = {}) {
       term: '',
       notes: ''
     })
+  }
+  for (const awardLevel of COMP_LEVELS) {
+    for (const awardGrade of COMP_GRADES) {
+      if (store.comp_awards.some((/** @type {any} */ r) => r.awardLevel === awardLevel && r.awardGrade === awardGrade)) continue
+      const s = demoStudentAt(store.comp_awards.length + 2)
+      const comp = COMP_LIST[store.comp_awards.length % COMP_LIST.length]
+      store.comp_awards.push({
+        id: `caw_${++counter}`,
+        studentId: s.id || '',
+        studentName: s.name || '未指定',
+        compName: comp.name,
+        authorOrder: '第一作者',
+        awardLevel,
+        awardGrade,
+        date: relativeDate(-randInt(10, 220)),
+        term: '',
+        notes: ''
+      })
+    }
   }
 
   // ===== 科创成果：论文（不分等级）/ 发明专利 / 实用新型专利 / 软著 =====
@@ -1436,6 +1818,22 @@ export function generateDemoData(store, options = {}) {
       notes: isPaper ? pick(PAPER_ZONES) : ''
     })
   }
+  COMP_WORK_TYPES.forEach((type, i) => {
+    if (store.comp_works.some((/** @type {any} */ r) => r.type === type)) return
+    const s = demoStudentAt(i + 28)
+    store.comp_works.push({
+      id: `cwk_${++counter}`,
+      studentId: s.id || '',
+      studentName: s.name || '未指定',
+      type,
+      title: WORK_TITLES[type][0],
+      level: type === '论文' ? '' : '校级',
+      date: relativeDate(-randInt(20, 200)),
+      term: '',
+      notes: type === '论文' ? '普刊' : '',
+      source: 'demo'
+    })
+  })
 
   // 安全事件：2 条，字段齐全
   //
@@ -1450,36 +1848,34 @@ export function generateDemoData(store, options = {}) {
   // （报错信息里看不出是数量太小）。
   /** @param {number} i @returns {Record<string, any>} */
   const saStudent = (i) => students[i % students.length] || {}
-  store.safety = [
-    {
+  /** @type {Record<string, [string, string, string]>} */
+  const SAFETY_CASES = {
+    人身安全: ['宿舍作息差异引发口角', '宿舍同学因作息差异发生口角冲突，已调解。', '现场调解并约定作息时间'],
+    财产安全: ['冒充客服电信诈骗（未转账）', '学生接到冒充客服的诈骗电话，未转账。', '开展反诈教育并安装国家反诈中心 App'],
+    消防安全: ['宿舍违规使用大功率电器', '检查发现宿舍使用电煮锅，现场已断电整改。', '没收违规电器，开展宿舍安全教育'],
+    网络安全: ['社交账号异常登录提醒', '学生账号出现异地登录提醒，暂未发现财产损失。', '修改密码并开启二次验证'],
+    心理危机: ['情绪波动触发危机关注', '学生近期情绪波动明显，已由心理老师介入评估。', '安排持续咨询并建立陪伴名单'],
+    自然灾害: ['强降雨期间留校安全排查', '遇强降雨天气，对留校学生宿舍和出行安全进行排查。', '发布安全提醒并完成宿舍巡查'],
+    其他: ['公共区域遗失物品归还', '学生在教学楼遗失物品，经登记核实后已归还。', '完成物品登记与领取确认']
+  }
+  store.safety = SAFETY_TYPES.map((type, i) => {
+    const s = saStudent(10 + i)
+    const [title, description, handling] = SAFETY_CASES[type] || ['安全事件演示', '安全事件演示记录。', '已完成处理']
+    return {
       id: `safety_${++counter}`,
-      title: '宿舍作息差异引发口角',
-      type: SAFETY_TYPES[0],     // 人身安全
-      level: SAFETY_LEVELS[2],   // 一般
-      date: relativeDate(-15),
-      studentId: saStudent(10).id,
-      studentName: saStudent(10).name,
-      description: '宿舍同学之间因作息差异发生口角冲突，已调解。',
-      handling: '现场调解，双方达成一致并约定作息时间',
-      status: SAFETY_STATUS[0],  // 处理中
-      reported: false,
-      notes: '一周后回访确认'
-    },
-    {
-      id: `safety_${++counter}`,
-      title: '冒充客服电信诈骗（未转账）',
-      type: SAFETY_TYPES[1],     // 财产安全
-      level: SAFETY_LEVELS[2],   // 一般
-      date: relativeDate(-8),
-      studentId: saStudent(14).id,
-      studentName: saStudent(14).name,
-      description: '学生接到冒充客服的诈骗电话，未转账，已进行反诈教育。',
-      handling: '已进行反诈教育，安装国家反诈中心 App',
-      status: SAFETY_STATUS[1],  // 已处理
-      reported: false,
+      title,
+      type,
+      level: SAFETY_LEVELS[i % SAFETY_LEVELS.length],
+      date: relativeDate(-randInt(5, 45)),
+      studentId: s.id,
+      studentName: s.name,
+      description,
+      handling,
+      status: SAFETY_STATUS[i % SAFETY_STATUS.length],
+      reported: i % 2 === 0,
       notes: ''
     }
-  ]
+  })
 
   // 设置
   // 学期口径取"今天所在的学期"（见 currentTermRule）：名称与开学日同源于
@@ -1512,18 +1908,29 @@ export function generateDemoData(store, options = {}) {
   }
   const GRAD_COMPANIES = ['石家庄铁道大学（升学）', '中国铁建集团', '中车唐山机车', '石家庄地铁', '本地建筑设计院', '灵活就业']
   const GRAD_CITIES = ['石家庄', '北京', '天津', '唐山', '保定', '上海']
-  store.graduate = Array.from({ length: 20 }, (_, i) => ({
-    id: `demo-grad-${i + 1}`,
-    name: freshName(),
-    studentNo: `2020${String(randInt(10000, 99999))}`,
-    class: `2020级${pick(CLASSES)}`,
-    major: pick(DEPT_MAJORS)[1],
-    graduateYear: '2024',
-    employmentType: pick(GRAD_COMPANIES),
-    company: pick(GRAD_CITIES),
-    city: pick(GRAD_CITIES),
-    updatedAt: relativeDate(-randInt(10, 120))
-  }))
+  store.graduate = Array.from({ length: 20 }, (_, i) => {
+    const name = freshName()
+    const status = GRADUATE_STATUS[i % GRADUATE_STATUS.length]
+    const employed = !['待就业', '未就业'].includes(status)
+    return {
+      id: `demo-grad-${i + 1}`,
+      studentName: name,
+      name,
+      studentNo: `2020${String(randInt(10000, 99999))}`,
+      class: `2020级${pick(CLASSES)}`,
+      major: pick(DEPT_MAJORS)[1],
+      graduateYear: '2024',
+      status,
+      employmentType: status,
+      company: employed ? pick(GRAD_COMPANIES) : '',
+      position: employed ? pick(['技术员', '助理工程师', '管理培训生', '项目助理', '升学研究生', '创业负责人']) : '',
+      salary: employed ? randInt(4500, 12000) : 0,
+      city: pick(GRAD_CITIES),
+      signDate: employed ? relativeDate(-randInt(20, 240)) : '',
+      notes: employed ? '演示就业去向记录' : '演示待落实记录',
+      updatedAt: relativeDate(-randInt(10, 120))
+    }
+  })
   store.alumni = Array.from({ length: 12 }, (_, i) => ({
     id: `demo-alumni-${i + 1}`,
     name: freshName(),

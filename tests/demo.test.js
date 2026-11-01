@@ -8,6 +8,19 @@ import { buildContext } from '../src/renderer/src/utils/alertRules.js'
 import { attStartDate, isAbsent } from '../src/renderer/src/utils/attendanceFields.js'
 import { today, termOfDate, weekOfDate, TERM_RULES, TERM_OPTIONS } from '../src/renderer/src/utils/dates.js'
 import { ROUTINE_SEED } from '../src/renderer/src/utils/taskRoutines.js'
+import {
+  ATTENDANCE_TYPES, DISCIPLINE_TYPES, DISCIPLINE_STATUS, DISCIPLINE_REFLECTION,
+  WARNHELP_TYPES, WARNHELP_STATUS, LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS,
+  LEAVE_ARRIVE, PSYCH_RISK_LEVELS, PSYCH_MOODS, SAFETY_TYPES, SAFETY_LEVELS,
+  SAFETY_STATUS, GRADUATE_STATUS, COMP_LEVELS, COMP_GRADES, COMP_WORK_TYPES,
+  COMP_STATUS, ZONGCE_GRADES, DORM_CHECK_LEVELS, MEETING_TYPES, PARTY_KINDS,
+  PARTY_STAGES, LEAGUE_STAGES, PCONTACT_WAYS, PCONTACT_RESULTS, TALK_WAYS
+} from '../src/renderer/src/utils/constants/status.js'
+import {
+  HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, FINANCE_TYPES, FINANCE_STATUS,
+  SCHOLARSHIP_LEVELS
+} from '../src/renderer/src/utils/constants/school.js'
+import { FOCUS_CATEGORIES } from '../src/renderer/src/utils/constants/dict.js'
 
 /**
  * 「生成示例数据」的替换语义。
@@ -133,10 +146,13 @@ describe('演示数据 profile（DM-1）：多班默认 / 单班班委', () => {
     return store
   }
 
-  it('默认 profile 仍是 8 个班、240 人（老路径不变）', () => {
+  it('默认 profile 是 8 个班、每班约 40 人', () => {
     const store = generate({})
-    expect(store.students).toHaveLength(240)
-    expect(new Set(store.students.map(s => s.class)).size).toBe(8)
+    const sizes = new Map()
+    for (const s of store.students) sizes.set(s.class, (sizes.get(s.class) || 0) + 1)
+    expect(sizes.size).toBe(8)
+    expect([...sizes.values()]).toEqual(Array(8).fill(40))
+    expect(store.students).toHaveLength(320)
   })
 
   it('单班 profile：40 人、班级名用工作区名，课表/考勤/班委/会议都只落这一个班', () => {
@@ -163,6 +179,87 @@ describe('演示数据 profile（DM-1）：多班默认 / 单班班委', () => {
     const b = generate(opts)
     expect(JSON.stringify(b.students)).toBe(JSON.stringify(a.students))
     expect(JSON.stringify(b.timetable)).toBe(JSON.stringify(a.timetable))
+  })
+})
+
+describe('演示数据覆盖：40 人单班也能完整展示所有业务类型', () => {
+  const generate = () => {
+    const store = { markDirty: vi.fn(), settings: {} }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try { generateDemoData(store, { studentCount: 40, classCount: 1, classNames: ['机械2401班'] }) }
+    finally { vi.restoreAllMocks() }
+    return store
+  }
+  const valuesOf = (list, key) => new Set((list || []).map(r => r && r[key]).filter(v => v !== '' && v != null))
+  const expectAll = (actual, expected, label) => {
+    for (const value of expected) expect(actual.has(value), `${label} 缺类型：${value}`).toBe(true)
+  }
+
+  it('所有生成型模块都有记录', () => {
+    const store = generate()
+    for (const key of DEMO_COLLECTION_PARTITION.generatedCollections) {
+      expect(store[key], `${key} 没有演示记录`).not.toHaveLength(0)
+    }
+  })
+
+  it('任务、考勤、谈话、家长联系和请假覆盖全部主要状态', () => {
+    const store = generate()
+    expectAll(valuesOf(store.tasks, 'status'), ['todo', 'doing', 'done'], '任务状态')
+    expectAll(valuesOf(store.attendance, 'type'), ATTENDANCE_TYPES, '考勤类型')
+    expectAll(valuesOf(store.talks, 'way'), TALK_WAYS, '谈话方式')
+    expectAll(valuesOf(store.pcontact, 'way'), PCONTACT_WAYS, '家长联系方式')
+    expectAll(valuesOf(store.pcontact, 'result'), PCONTACT_RESULTS, '家长联系结果')
+    expectAll(valuesOf(store.leave, 'status'), LEAVE_STATUS, '假期状态')
+    expectAll(valuesOf(store.leave, 'holiday'), LEAVE_HOLIDAYS, '假期类型')
+    expectAll(valuesOf(store.leave, 'transport'), LEAVE_TRANSPORTS, '交通方式')
+    expectAll(valuesOf(store.leave, 'arriveHome'), LEAVE_ARRIVE, '到家状态')
+  })
+
+  it('处分、重点学生、心理与学业预警覆盖全部主要类型', () => {
+    const store = generate()
+    expectAll(valuesOf(store.discipline, 'type'), DISCIPLINE_TYPES, '处分类型')
+    expectAll(valuesOf(store.discipline, 'status'), DISCIPLINE_STATUS, '处分状态')
+    expectAll(valuesOf(store.discipline, 'reportStatus'), DISCIPLINE_REFLECTION, '改过报告状态')
+    expectAll(valuesOf(store.focus, 'category'), FOCUS_CATEGORIES, '重点学生类别')
+    expectAll(valuesOf(store.psych, 'riskLevel'), PSYCH_RISK_LEVELS, '心理风险等级')
+    expectAll(valuesOf(store.psych, 'mood'), PSYCH_MOODS, '心情状态')
+    expectAll(valuesOf(store.warnhelp, 'warnType'), WARNHELP_TYPES, '学业预警类型')
+    expectAll(valuesOf(store.warnhelp, 'status'), WARNHELP_STATUS, '学业预警状态')
+  })
+
+  it('安全、党团、班会、荣誉、资助、竞赛和科创成果覆盖全部主要类型', () => {
+    const store = generate()
+    expectAll(valuesOf(store.safety, 'type'), SAFETY_TYPES, '安全事件类型')
+    expectAll(valuesOf(store.safety, 'level'), SAFETY_LEVELS, '安全事件等级')
+    expectAll(valuesOf(store.safety, 'status'), SAFETY_STATUS, '安全事件状态')
+    expectAll(valuesOf(store.party, 'kind'), PARTY_KINDS, '党团发展类型')
+    expectAll(valuesOf(store.party.filter(r => r.kind === '党员发展'), 'stage'), PARTY_STAGES, '党员发展阶段')
+    expectAll(valuesOf(store.party.filter(r => r.kind === '团员发展'), 'stage'), LEAGUE_STAGES, '团员发展阶段')
+    expectAll(valuesOf(store.meeting, 'type'), MEETING_TYPES, '班会类型')
+    expectAll(valuesOf(store.honor, 'type'), HONOR_TYPES, '荣誉类型')
+    expectAll(valuesOf(store.honor.filter(r => r.type === '单项奖学金'), 'subtype'), SINGLE_SCHOLARSHIP_TYPES, '单项奖学金类型')
+    expectAll(valuesOf(store.finance, 'type'), FINANCE_TYPES, '资助类型')
+    expectAll(valuesOf(store.finance, 'status'), FINANCE_STATUS, '资助状态')
+    expectAll(valuesOf(store.finance.filter(r => r.type === '助学金'), 'level'), SCHOLARSHIP_LEVELS, '助学金等级')
+    expectAll(valuesOf(store.comp, 'status'), COMP_STATUS, '竞赛状态')
+    expectAll(valuesOf(store.comp_awards, 'awardLevel'), COMP_LEVELS, '竞赛获奖等级')
+    expectAll(valuesOf(store.comp_awards, 'awardGrade'), COMP_GRADES, '竞赛获奖名次')
+    expectAll(valuesOf(store.comp_works, 'type'), COMP_WORK_TYPES, '科创成果类型')
+  })
+
+  it('宿舍、综测和毕业生就业覆盖全部可展示状态', () => {
+    const store = generate()
+    expectAll(new Set(store.dorm.flatMap(r => (r.cleans || []).map(c => c.level))), DORM_CHECK_LEVELS, '宿舍检查等级')
+    expectAll(valuesOf(store.zongce, 'grade'), ZONGCE_GRADES, '综测等级')
+    expectAll(valuesOf(store.graduate, 'status'), GRADUATE_STATUS, '毕业生就业状态')
+    for (const r of store.graduate) {
+      expect(r.studentName, '毕业记录缺学生姓名').toBeTruthy()
+      if (!['待就业', '未就业'].includes(r.status)) {
+        expect(r.company, '已落实毕业记录缺单位').toBeTruthy()
+        expect(r.position, '已落实毕业记录缺岗位').toBeTruthy()
+        expect(r.signDate, '已落实毕业记录缺签约日期').toBeTruthy()
+      }
+    }
   })
 })
 
