@@ -1,18 +1,14 @@
-# 班干部工作平台 v5.4.0 发布说明
+# 班干部工作平台 v5.5.0 发布说明
 
-- 版本：5.4.0
-- 构建时间：2026/11/1 22:31:30
-- 安装包：class-cadre-workbench-5.4.0-setup.exe（约 222MB）
+- 版本：5.5.0
+- 构建时间：待本轮构建刷新
+- 安装包：class-cadre-workbench-5.5.0-setup.exe（构建后更新实际体积）
 
 ## 本次变更
-- 班干部端学生列表、搜索、统计和导出统一锁定当前绑定班，导入时明确跳过其他班级的行，避免单班工作区混入跨班数据
-- 班干部端点击学生进入独立档案页，支持刷新、深链和前进后退；辅导员端继续使用原有档案抽屉
-- 学生、处分、重点学生等列表在班干部端改为紧凑视图，隐藏重复班级列、班级层级和旧视图残留
-- 班级评议、资助与心理摸排统一为横向时间线，点击节点直接查看对应批次或周期结果
-- 评优榜样支持自定义荣誉类型和活动获奖，评议关联改为选填；历史记录与旧备份保持兼容
-- 心理摸排只统计当前班，移除跨班覆盖率图，并默认定位最近摸排周期
-- 恢复班干部端授权状态、档位与激活码入口，激活码继续按产品身份隔离
-- 侧栏班干部身份改为「班级 · 职务」，示例空态使用「示例同学」，不再显示重复的当前班管理提示
+- 班干部工作平台新增首次引导：先说明单班工作区、局域网协作和辅导员交接边界，再进入固定班级绑定；支持跳过、进度切换和键盘方向键
+- 班级评议总览改为由上而下的长条时间线，最新评议优先展示，并把尚未关联评议的记录集中到可直接处理的后续工作区
+- 首页和全部管理型页面统一铺开到 1600px，设置与批量导入页放宽到 1480px，左侧导航随窗口在 208–236px 间调整并保留 64px 折叠态
+- 演示数据扩展为辅导员端 8 个班、每班 40 人共 320 名学生，并覆盖全部主要业务类型；班干部端保持当前班 40 人
 
 ## 更新方式
 - 统一安装包选「班干部工作平台」安装的机器，继续通过 latest-unified.yml 更新，并保留已选角色。
@@ -21,8 +17,8 @@
 
 ## 上传命令
 ```
-gh release create v5.4.0-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v5.4.0" \
-  release-cadre/class-cadre-workbench-5.4.0-setup.exe release-cadre/latest.yml \
-  release-cadre/class-cadre-workbench-5.4.0-setup.exe.blockmap \
+gh release create v5.5.0-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v5.5.0" \
+  release-cadre/class-cadre-workbench-5.5.0-setup.exe release-cadre/latest.yml \
+  release-cadre/class-cadre-workbench-5.5.0-setup.exe.blockmap \
   release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt
 ```
