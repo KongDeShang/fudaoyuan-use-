@@ -2,19 +2,19 @@
 
 ## 触发
 
-- push tag `v*`：构建 Windows 安装包并发布到 `KongDeShang/fudaoyuan-releases`；
+- push tag `v*`：构建统一包、辅导员更新包和班干部更新包，分别发布到 `KongDeShang/fudaoyuan-releases` 与 `KongDeShang/fudaoyuan-cadre-releases`；
 - workflow_dispatch：默认 `dry_run=true`，只构建并上传 workflow artifact，不创建 Release；
 - 发布失败不会删除旧 Release。
 
 ## 前置
 
-1. 源码仓 secret `RELEASE_TOKEN`：对发布仓有 `repo` 权限的 PAT；
+1. 源码仓 secret `RELEASE_TOKEN`：对两个发布仓都有 `repo` 权限的 PAT；
 2. 版本号已写入 `package.json` / `CHANGELOG.md` / `scripts/release-changes.js`；
 3. tag 指向已提交的版本提交（工作区不要带未提交改动）。
 
 没有 `RELEASE_TOKEN` 时：
 
-- build job 仍会产出 5 个资产；
+- build job 仍会产出三套发布物和两份发布说明；
 - publish job 打印 warning 后跳过；
 - 由维护者按 `RELEASE_GUIDE.md` 手动 `gh release create`。
 

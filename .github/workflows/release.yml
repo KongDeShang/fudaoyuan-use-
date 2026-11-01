@@ -45,9 +45,18 @@ jobs:
             release/edu-workbench-*-setup.exe
             release/edu-workbench-*-setup.exe.blockmap
             release/edu-workbench-setup.exe
+            release/edu-workbench-unified-setup.exe
+            release/latest-unified.yml
             release/latest.yml
             release/SHA256SUMS.txt
+            release-unified/edu-workbench-*-setup.exe
+            release-cadre/class-cadre-workbench-*-setup.exe
+            release-cadre/class-cadre-workbench-*-setup.exe.blockmap
+            release-cadre/class-cadre-workbench-setup.exe
+            release-cadre/latest.yml
+            release-cadre/SHA256SUMS.txt
             RELEASE_NOTES.md
+            RELEASE_NOTES_CADRE.md
           if-no-files-found: warn
       - name: 存档隐藏 sourcemap（崩溃栈回源定位用，不随安装包发布）
         uses: actions/upload-artifact@v7
@@ -72,7 +81,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: windows-release
-          path: release
+          path: .
       - name: Publish
         run: |
           if [ -z "$GH_TOKEN" ]; then
@@ -85,4 +94,14 @@ jobs:
             "release/edu-workbench-$VERSION-setup.exe" \
             release/latest.yml \
             "release/edu-workbench-$VERSION-setup.exe.blockmap" \
-            release/edu-workbench-setup.exe release/SHA256SUMS.txt
+            release/edu-workbench-setup.exe \
+            release/edu-workbench-unified-setup.exe \
+            release/latest-unified.yml \
+            release/SHA256SUMS.txt
+          gh release create "v$VERSION-cadre" --repo KongDeShang/fudaoyuan-cadre-releases \
+            --title "班干部工作平台 v$VERSION" --notes-file RELEASE_NOTES_CADRE.md \
+            "release-cadre/class-cadre-workbench-$VERSION-setup.exe" \
+            release-cadre/latest.yml \
+            "release-cadre/class-cadre-workbench-$VERSION-setup.exe.blockmap" \
+            release-cadre/class-cadre-workbench-setup.exe \
+            release-cadre/SHA256SUMS.txt

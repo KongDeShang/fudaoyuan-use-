@@ -126,6 +126,9 @@ if (notesOnly) {
   //   release/          辅导员更新包（辅导员端自动更新链）
   //   release-cadre/    班干部更新包（班干部端自动更新链）
   run('npm', ['run', 'electron:build:unified'])
+  // 统一包没有单独的 npm 构建包装脚本，必须在这里显式验包：
+  // 包内主进程仍是辅导员入口，但 asar 必须同时包含当前 dist 与主进程文件。
+  run('node', ['scripts/verify-package.mjs', 'release-unified', '--edition=counselor', '--config=electron-builder.yml'])
   if (releaseCounselor) run('npm', ['run', 'electron:build:win'])
   if (releaseCadre) run('npm', ['run', 'electron:build:cadre'])
 }
@@ -229,6 +232,7 @@ if (!exe.length) {
 
 // ── 班委端独立更新包（release-cadre → fudaoyuan-cadre-releases）──────────
 // 存量班委端安装靠这条更新源；统一包只解决"首次下载安装"，不合并两条更新链。
+let cadreExeLine = '（未找到）'
 {
   const cadreOut = 'release-cadre'
   const cadreDir = path.join(root, cadreOut)
@@ -241,6 +245,8 @@ if (!exe.length) {
   if (!cadreExe.length) {
     console.warn(`⚠️ ${cadreOut}/ 里没有 v${VERSION} 的班委端安装包 —— 班委端更新链缺发布物`)
   } else {
+    const cadreBytes = cadreExe.reduce((n, f) => n + fs.statSync(path.join(cadreDir, f)).size, 0)
+    cadreExeLine = `${cadreExe.join(', ')}（约 ${Math.round(cadreBytes / 1024 / 1024)}MB）`
     const cadreYml = latestYmlFor(cadreExe, cadreDir)
     const cadreCheck = verifyLatestYml({ text: cadreYml, version: VERSION, io: dirIo(cadreDir) })
     if (!cadreCheck.ok) {
@@ -367,6 +373,32 @@ const notes = [
 fs.writeFileSync(path.join(root, 'RELEASE_NOTES.md'), notes + '\n')
 console.log('RELEASE_NOTES.md 已生成')
 
+const cadreNotes = [
+  `# 班干部工作平台 v${VERSION} 发布说明`,
+  '',
+  `- 版本：${VERSION}`,
+  `- 构建时间：${buildTimeLabel()}`,
+  `- 安装包：${cadreExeLine}`,
+  '',
+  '## 本次变更',
+  ...changesFor(VERSION).map((line) => `- ${line}`),
+  '',
+  '## 更新方式',
+  `- 统一安装包选「班干部工作平台」安装的机器，继续通过 latest-unified.yml 更新，并保留已选角色。`,
+  `- 独立班干部安装包通过 ${cadreRepo || '（electron-builder.cadre.yml 里没读到 publish.repo）'} 的 latest.yml 更新。`,
+  '- 更新与覆盖安装保留本机班级、成员、业务数据、授权和本地模型。',
+  '',
+  '## 上传命令',
+  '```',
+  `gh release create v${VERSION}-cadre --repo ${cadreRepo || '<owner>/<repo>'} --title "班干部工作平台 v${VERSION}" \\`,
+  `  release-cadre/class-cadre-workbench-${VERSION}-setup.exe release-cadre/latest.yml \\`,
+  `  release-cadre/class-cadre-workbench-${VERSION}-setup.exe.blockmap \\`,
+  '  release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt',
+  '```'
+].join('\n')
+fs.writeFileSync(path.join(root, 'RELEASE_NOTES_CADRE.md'), cadreNotes + '\n')
+console.log('RELEASE_NOTES_CADRE.md 已生成')
+
 // 5.3.1：发布资产一致性门禁（固定名副本哈希比对 + 三份 feed 检查）。不过就中止。
 run('node', ['scripts/check-release-assets.mjs'])
 
@@ -423,4 +455,4 @@ console.log('发布物：')
 console.log(`  - release-unified/（统一安装包，首次安装选角色）`)
 if (releaseCounselor) console.log(`  - ${OUT}/（辅导员更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
 if (releaseCadre) console.log(`  - release-cadre/（班干部更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
-console.log('  - RELEASE_NOTES.md')
+console.log('  - RELEASE_NOTES.md / RELEASE_NOTES_CADRE.md')
