@@ -1,13 +1,13 @@
 # 辅导员工作平台 v5.5.0 发布说明
 
 - 版本：5.5.0
-- 构建时间：待本轮构建刷新
+- 构建时间：2026/11/2 01:14:45
 
 ## 班内同步验收状态
 - 预览（尚未真机签字；验收清单见 docs/operations/cadre-collab-two-machine-checklist.md）
 
 ## 安装包
-- 不含模型：edu-workbench-5.5.0-setup.exe（构建后更新实际体积）
+- 不含模型：edu-workbench-5.5.0-setup.exe（约 222MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
