@@ -20,6 +20,14 @@
  * 数字就脱离了它的口径与时间范围，而模型会把它当成一条独立的事实接着推理 ——
  * 那正是第 1 期那套核对器要防的事，没理由在摘要这一层自己制造。
  * 问句不带数字口径问题，却恰好承载了指代所需的信息（「计算机1班的考勤怎么样」）。
+ * **这条纪律不随上下文变大而放开**：32K 也一样只摘要问句。
+ *
+ * ## 额度按档位（2026-11-03 批 5）
+ *
+ * 默认额度（5 条 × 24 字 × 200 字上限）是 4096 上下文时代定的。批 1 把上下文
+ * 放开到 8K/16K/32K 后，前情额度随档位放宽（digestBudgetFor）——「那个班」
+ * 「上次那个学生」的指代需要更早的问句才接得住。**认不出的档位维持旧额度**，
+ * 与 agentRunner.observationBudgetFor 同一纪律：认不出，不放大。
  *
  * ## 启发式，不用模型
  *
@@ -27,6 +35,25 @@
  */
 
 const DIGEST_PREFIX = '更早聊过：'
+
+/**
+ * 前情摘要的额度，按当前模型档位取（2026-11-03 批 5）。
+ *
+ * 档位 → 上下文：plus 8K / strong 16K / smart 32K（ModelRegistry）。
+ * 额度按「上下文的一小部分」定，不是拍脑袋加倍：640 字 ≈ 430 token，
+ * 在 32K 里占比与 200 字在 4096 里相当。认不出/未加载（'' / null）→ 旧额度，
+ * 宁可少给，不给放大（见文件头「额度按档位」的说明）。
+ * @param {any} tierId 当前模型档位 id
+ * @returns {{maxItems:number, maxChars:number, itemChars:number}}
+ */
+export function digestBudgetFor(tierId) {
+  switch (String(tierId || '')) {
+    case 'smart': return { maxItems: 16, maxChars: 640, itemChars: 48 }
+    case 'strong': return { maxItems: 10, maxChars: 400, itemChars: 40 }
+    case 'plus': return { maxItems: 6, maxChars: 240, itemChars: 28 }
+    default: return { maxItems: 5, maxChars: 200, itemChars: 24 }
+  }
+}
 
 /** @param {any} v */
 function normQ(v) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { earlierQuestions, buildEarlierDigest } from '../src/renderer/src/utils/ai/sessionSummary.js'
+import { earlierQuestions, buildEarlierDigest, digestBudgetFor } from '../src/renderer/src/utils/ai/sessionSummary.js'
 
 /**
  * 长会话前情摘要（第 4 期 4c）。
@@ -72,5 +72,41 @@ describe('buildEarlierDigest', () => {
   it('永远不超 maxChars（哪怕只剩一条）', () => {
     const d = buildEarlierDigest(convo(['很长很长很长的问题', '问2', '问3', '问4']), { maxChars: 12 })
     expect(d.length).toBeLessThanOrEqual(12)
+  })
+})
+
+describe('digestBudgetFor（批 5：前情额度按档位）', () => {
+  it('四档额度单调放大：默认 < plus < strong < smart', () => {
+    const d = digestBudgetFor('')
+    const p = digestBudgetFor('plus')
+    const s = digestBudgetFor('strong')
+    const m = digestBudgetFor('smart')
+    expect(d.maxItems).toBeLessThan(p.maxItems)
+    expect(p.maxItems).toBeLessThan(s.maxItems)
+    expect(s.maxItems).toBeLessThan(m.maxItems)
+    expect(d.maxChars).toBeLessThan(m.maxChars)
+  })
+
+  it('认不出的档位维持 4096 时代的旧额度（认不出，不放大）', () => {
+    expect(digestBudgetFor('')).toEqual({ maxItems: 5, maxChars: 200, itemChars: 24 })
+    expect(digestBudgetFor(null)).toEqual(digestBudgetFor(''))
+    expect(digestBudgetFor('light')).toEqual(digestBudgetFor(''))
+    expect(digestBudgetFor('nope')).toEqual(digestBudgetFor(''))
+  })
+
+  it('smart 的额度真的能装下更多轮问句（32K 上下文时代的指代需求）', () => {
+    const qs = Array.from({ length: 12 }, (_, i) => `第${i + 1}个问题关于班级${i + 1}的情况`)
+    const d = buildEarlierDigest(convo(qs), digestBudgetFor('smart'))
+    const legacy = buildEarlierDigest(convo(qs))
+    // smart 装下了旧额度装不下的更早问句
+    expect(d).toContain('第1个问题')
+    expect(legacy).not.toContain('第1个问题')
+    expect(d.length).toBeLessThanOrEqual(640)
+  })
+
+  it('答句永远不进前情（纪律不随额度放开）', () => {
+    const qs = ['问甲', '问乙', '问丙', '问丁', '问戊']
+    const d = buildEarlierDigest(convo(qs), digestBudgetFor('smart'))
+    expect(d).not.toContain('答：')
   })
 })

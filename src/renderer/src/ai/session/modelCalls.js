@@ -11,7 +11,7 @@ import { agentAutoTier } from '../../utils/ai/agentRunner'
 import { candidatesFor } from '../../ai-core/readTools'
 import { readMemory, writeMemory, memoryLines } from '../../ai-core/memory'
 import { absorbTurn } from '../../ai-core/memoryExtract'
-import { buildEarlierDigest } from '../../ai-core/sessionSummary'
+import { buildEarlierDigest, digestBudgetFor } from '../../ai-core/sessionSummary'
 import { contextLines } from '../../ai-core/contextResolution'
 import { buildTurnHistory } from './helpers'
 import {
@@ -20,7 +20,7 @@ import {
   stripCasualRedirect, stripModelMetaReasoning, trimDegenerateRepetition,
   trimIncompleteTail, trimUnclosedTail
 } from './casual'
-import { messages, aiContext, busy, noModel, llmState, waitPhase, refreshStatus } from './runtime'
+import { messages, aiContext, busy, noModel, llmState, llmTierId, waitPhase, refreshStatus } from './runtime'
 import { persistConversation } from './persistence'
 
 /**
@@ -324,7 +324,9 @@ export function buildModelHistory() {
   // 前情摘要（第 4 期 4c）：更早的轮次已经掉出上下文窗口，把它们的**问句**压成一行。
   // 只摘要问句、不摘要答句 —— 答句里的数字一旦被压缩就脱离口径
   // （模型会把孤立数字当成独立事实接着推理），见 sessionSummary 的文件头。
-  const digest = buildEarlierDigest(messages.value)
+  // 批 5（2026-11-03）：额度按当前档位放宽（上下文已到 8K/16K/32K）；
+  // llmTierId 是 runtime 的响应式快照（refreshStatus 维护），同步可读。
+  const digest = buildEarlierDigest(messages.value, digestBudgetFor(llmTierId.value))
   return [digest, ...contextLines(aiContext), ...memoryBlock, ...buildTurnHistory(messages.value)].filter(Boolean)
 }
 
