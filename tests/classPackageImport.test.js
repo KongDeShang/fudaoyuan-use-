@@ -52,8 +52,7 @@ describe('D4 · 班级包导入计划', () => {
     expect(store.talks).toHaveLength(1)
   })
 
-  it('P0-1：≥2 名学生不再共用 operationId，整批导入成功', () => {
-    const store = { students: [], talks: [] }
+  it('P0-1：≥2 名学生不再共用 operationId，整批导入成功', () => {    const store = { students: [], talks: [] }
     const mutations = createMutationService({
       getCollection: name => store[name],
       markDirty: () => {}
@@ -74,6 +73,32 @@ describe('D4 · 班级包导入计划', () => {
     const applied = applyClassPackageImport(store, plan)
     expect(applied.ok).toBe(true)
     expect(store.students).toHaveLength(3)
+  })
+
+  it('G-8：包内学生与名册去重同口径——同学号/唯一同名认人，不产生重复学生', () => {
+    const store = {
+      students: [{ id: 's-local', name: '张三', studentNo: '2024001', class: '计算机1班' }],
+      talks: []
+    }
+    const mutations = createMutationService({
+      getCollection: name => store[name],
+      markDirty: () => {}
+    })
+    store.mutations = mutations
+    const manifest = { packageId: 'pkg-3', moduleList: ['students'], className: '计算机1班' }
+    const modules = {
+      students: [
+        // 换了 id、学号一致 → 认作同一人，更新而不是新增
+        { id: 's-remote', name: '张三', studentNo: '2024001', class: '计算机1班', phone: '13800000000' }
+      ]
+    }
+    const plan = buildClassPackageImport(store, manifest, modules)
+    expect(plan.operations.map(o => o.type)).toEqual(['update'])
+    expect(plan.operations[0].id).toBe('s-local')
+    const applied = applyClassPackageImport(store, plan)
+    expect(applied.ok).toBe(true)
+    expect(store.students).toHaveLength(1)
+    expect(store.students[0].phone).toBe('13800000000')
   })
 
   it('能识别包内学生缺失的关联记录为建议删除，但不自动删', () => {

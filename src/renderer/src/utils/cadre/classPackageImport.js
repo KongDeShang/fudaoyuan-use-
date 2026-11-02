@@ -58,6 +58,21 @@ export function buildClassPackageImport(store, manifest, modules = {}, options =
     const target = Array.isArray(store[collection]) ? store[collection] : []
     const rows = Array.isArray(modules[collection]) ? modules[collection] : []
     const byId = new Map(target.filter(r => r && r.id).map(r => [String(r.id), r]))
+    // G-8：学生去重与 Excel 导入同口径（学号优先、姓名唯一时认人）——
+    // 包里的学生换了 id 也不会变成重复学生，而是更新名册里那个人。
+    /** @type {Map<string, any>} */
+    const byNo = new Map()
+    /** @type {Map<string, any[]>} */
+    const byName = new Map()
+    if (collection === 'students') {
+      for (const s of target) {
+        if (!s) continue
+        const no = String(s.studentNo || '').trim()
+        const nm = String(s.name || '').trim()
+        if (no && !byNo.has(no)) byNo.set(no, s)
+        if (nm) byName.set(nm, [...(byName.get(nm) || []), s])
+      }
+    }
     const addedIds = []
     const updated = []
     let added = 0
@@ -75,8 +90,18 @@ export function buildClassPackageImport(store, manifest, modules = {}, options =
         skipped += 1
         continue
       }
-      const id = String(row.id)
-      const existing = byId.get(id)
+      let id = String(row.id)
+      let existing = byId.get(id)
+      if (!existing && collection === 'students') {
+        const no = String(row.studentNo || '').trim()
+        const nm = String(row.name || '').trim()
+        if (no) existing = byNo.get(no)
+        if (!existing && nm) {
+          const hits = byName.get(nm) || []
+          if (hits.length === 1) existing = hits[0]
+        }
+        if (existing) id = String(existing.id)
+      }
       // P0-1：operationId 用记录 id 而不是行号——行号一旦是 -1（row 是新对象，
       // indexOf 恒 -1），同批多行共用同一 operationId，applyBatch 会整批拒绝。
       const operationId = `pkg:${packageId}:${collection}:${id}:${existing ? 'u' : 'c'}`
