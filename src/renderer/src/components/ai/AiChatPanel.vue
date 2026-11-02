@@ -107,7 +107,6 @@
           placeholder="问点什么…"
           aria-label="给 AI 助手提问"
           @keydown="handleKeydown"
-          :disabled="busy"
         />
         <div class="chat-composer__actions">
           <button
@@ -118,12 +117,14 @@
             aria-label="停止生成"
             @click="onStop"
           ><el-icon><VideoPause /></el-icon></button>
+          <!-- 批 3：busy 时不禁用（提交即排队，见 send 的 onQueued）。
+               生成中想打断点左侧「停止」；排队的问题在当前轮结束后自动发出。 -->
           <button
             type="button"
             class="chat-composer__send"
-            title="发送"
-            aria-label="发送"
-            :disabled="!inputText.trim() || busy"
+            :title="busy ? '上一条还在分析，点击排队此问题' : '发送'"
+            :aria-label="busy ? '排队此问题' : '发送'"
+            :disabled="!inputText.trim()"
             @click="send()"
           ><el-icon><Promotion /></el-icon></button>
         </div>
@@ -586,7 +587,14 @@ function ctx() {
 }
 
 function send() {
-  return keepFocusWhile(sendMessage(inputText.value, ctx()))
+  return keepFocusWhile(sendMessage(inputText.value, {
+    ...ctx(),
+    // 批 3（2026-11-03）：busy 期间提交 = 排队（上一条还在分析，完成后自动回答）。
+    // 提示放界面层：send.js 不认识 ElMessage（那是它的层次边界），测试也不必 mock。
+    onQueued: (/** @type {boolean} */ replaced) => {
+      ElMessage.info(replaced ? '已更新排队的问题，当前分析完成后回答它' : '上一条还在分析，这个问题完成后自动回答')
+    }
+  }))
 }
 
 /** 意外失败的那条回答，重试 = 用当时那句原问题再问一次，用户不必重新输入。 */

@@ -22,7 +22,7 @@ import {
 } from './modelCalls'
 import {
   aiContext, busy, busySince, inputText, llmState, llmTierId, liveAnswer, liveProgress,
-  liveThinking, messages, noModel, refreshStatus, setAiContext, waitPhase
+  liveThinking, messages, noModel, pendingAsk, refreshStatus, setAiContext, waitPhase
 } from './runtime'
 import { getTimeStr } from './helpers'
 import { turnState } from './turnState'
@@ -33,7 +33,23 @@ import { turnState } from './turnState'
  */
 export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
-  if (!q || busy.value) return
+  if (!q) return
+  /**
+   * 批 3（2026-11-03）：busy 期间的新提问**排队**而不是静默丢弃。
+   *
+   * Agent 一次跑 30–90s（CPU），期间用户想到下一个问题是最自然的节奏——
+   * 原先 `if (busy) return` 把打好的字直接丢掉，界面还不解释。
+   * 排队规则：上限 1 条、后到覆盖先到（最新意图优先）；用户消息此刻不上屏
+   * （真正发送时才上屏，被覆盖的那条不能留成没有回答的孤儿）。
+   * `opts.onQueued(replaced)` 由界面接：提示「已排队 / 已更新排队的问题」。
+   */
+  if (busy.value) {
+    const replaced = !!pendingAsk.value
+    pendingAsk.value = q
+    inputText.value = ''
+    if (typeof opts.onQueued === 'function') opts.onQueued(replaced)
+    return
+  }
   const turn = ++turnState.seq
   const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'routeQuestion' })
   const store = /** @type {any} */ (useAppStore)()
@@ -303,6 +319,19 @@ export async function sendMessage(text, opts = {}) {
       .map((/** @type {any} */ s) => (s && s.name) || '')
       .filter(Boolean)
     narrateMessage(msg, answer, { names: roster }).catch(() => { /* 叙述层绝不许把这一轮带崩，见函数内 */ })
+  }
+
+  /**
+   * 批 3：当前轮完整结束，排队中的下一问自动发出（见开头的排队分支）。
+   * 不 await——那是新的一轮，有自己的 turn / busy 生命周期；await 会把两轮的
+   * 栈与异常耦在一起。放在叙述层之后：叙述层不阻塞（catch 兜底），但先让它
+   * 启动完再开下一轮，两轮的叙述不会在毫秒级竞争（narrateMessage 的 narrating
+   * 守卫本就会让后者如实跳过并留言，这里只是让顺序可预期）。
+   */
+  if (pendingAsk.value) {
+    const next = pendingAsk.value
+    pendingAsk.value = ''
+    void sendMessage(next)
   }
 }
 

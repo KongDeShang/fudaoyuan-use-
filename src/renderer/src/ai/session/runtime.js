@@ -38,6 +38,19 @@ export const busy = ref(false)
 export const waitPhase = ref('idle')
 /** 本轮开始时刻（毫秒）。界面用它判断模型是不是已经加载太久了。 */
 export const busySince = ref(0)
+/**
+ * 排队中的下一问（2026-11-03 批 3）。
+ *
+ * Agent 跑长问题时（CPU 上一次 30–90s），用户新提问此前被 sendMessage 直接
+ * return **静默丢弃**——打好的字消失、没有任何解释。现在改为排队：
+ * 当前轮结束的 finally 里自动发送。上限 1 条，后提交的覆盖先提交的
+ * （用户最新的意图优先）。
+ *
+ * 不落盘：排队只是这一瞬间的编排状态，重启即弃，不属于会话历史。
+ * 用户消息也**不在排队时上屏**——真正发送时才上屏；被覆盖的那条如果上过屏，
+ * 会变成一条永远没有回答的孤儿问题。
+ */
+export const pendingAsk = ref('')
 /** 思考过程流式缓冲；只展示，不参与校验，不落盘。 */
 export const liveThinking = ref('')
 /** 回答正文流式缓冲；只展示，不参与校验，不落盘。 */
