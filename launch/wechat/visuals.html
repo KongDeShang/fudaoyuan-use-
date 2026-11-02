@@ -406,6 +406,30 @@
     .local-card h3 { margin: 28px 0 7px; font-family: var(--serif); font-size: 19px; }
     .local-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
 
+    .overview { min-height: 520px; background: linear-gradient(180deg, #f5fbff, #eaf6ff); }
+    .overview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 32px; }
+    .overview-card {
+      min-height: 165px;
+      padding: 23px;
+      border: 1px solid rgba(255,255,255,.98);
+      border-radius: 15px;
+      background: rgba(255,255,255,.84);
+      box-shadow: 0 20px 46px -38px rgba(13,43,78,.36);
+    }
+    .overview-card.primary {
+      color: #fff;
+      border-color: rgba(89,194,227,.32);
+      background:
+        radial-gradient(circle at 90% 0%, rgba(255,255,255,.18), transparent 36%),
+        linear-gradient(145deg, var(--blue-deep), var(--blue), #138bb5);
+      box-shadow: 0 25px 58px -34px rgba(22,119,255,.62);
+    }
+    .overview-card span { color: var(--blue); font-family: var(--mono); font-size: 8px; letter-spacing: .1em; }
+    .overview-card.primary span { color: rgba(255,255,255,.65); }
+    .overview-card h3 { margin: 43px 0 8px; font-family: var(--serif); font-size: 23px; }
+    .overview-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
+    .overview-card.primary p { color: rgba(255,255,255,.7); }
+
     .start { min-height: 520px; background: linear-gradient(180deg, #f8fcff, #eef7ff); }
     .start-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-top: 32px; }
     .start-card {
@@ -450,7 +474,7 @@
   <section class="visual cover" id="cover">
     <div class="cover-head"><div class="brand"><span class="brand-mark">教</span><span>教育工作台</span></div><span class="joint">机械工程学院秘书处 × 教育工作台项目团队</span></div>
     <div class="cover-body">
-      <div><div class="release">V5.6.0 · FIRST RELEASE · 2026</div><h1>学生工作，<br>收进<em>一台电脑</em>。</h1><p class="cover-sub">一个安装包，两个角色。辅导员管多班，班干部管单班；数据、协作与本机 AI 进入同一套工作流。</p></div>
+      <div><div class="release">V5.6.0 · 2026年11月</div><h1>教育工作台<br><em>正式发布</em></h1><p class="cover-sub">面向学院辅导员和班委开放使用。一个安装包，两个角色，数据、协作与本机 AI 进入同一套工作流。</p></div>
       <div class="cover-visual"><div class="cover-screen"><img src="../product-launch/assets/screenshots/home-light-wide.png" alt="教育工作台首页"></div></div>
     </div>
     <div class="cover-foot"><span>本机运行 · 核心流程离线可用</span><span>安装时选择角色 · 两端独立更新</span></div>
@@ -465,9 +489,9 @@
   </section>
 
   <section class="visual panel pain" id="pain">
-    <div class="section-head"><div><p class="section-label">THE REAL PROBLEM</p><h2>同一件事，<br><em>为什么要做三遍？</em></h2></div><p class="section-side">真正耗时间的，不是某一项工作，而是同一件事被反复处理。</p></div>
+    <div class="section-head"><div><p class="section-label">BACKGROUND</p><h2>建设背景，<br><em>信息分散与重复处理。</em></h2></div><p class="section-side">学生名单、工作材料和日常记录分布在表格、群聊和多台电脑中。</p></div>
     <div class="pain-layout">
-      <div class="pain-quote"><b>找一遍，抄一遍，核一遍，再催一遍。</b><p>名单、材料和记录散在不同地方，学生工作的重复劳动就发生在每一次汇总和催交之间。</p></div>
+      <div class="pain-quote"><b>信息分散、重复录入、状态不清、人工汇总。</b><p>这些问题影响日常工作效率，也增加数据核对的成本。</p></div>
       <div class="pain-list">
         <article class="pain-item"><span class="pain-no">01</span><h3>名单在表格里</h3><p>学号、宿舍和联系方式各有一份版本，改了一处，另一处还在等下一次同步。</p></article>
         <article class="pain-item"><span class="pain-no">02</span><h3>材料在群聊里</h3><p>谁交了、缺哪份、什么时候补，需要往上翻记录，再逐个人问一遍。</p></article>
@@ -477,7 +501,7 @@
   </section>
 
   <section class="visual panel flow" id="flow">
-    <div class="section-head"><div><p class="section-label">ONE DATA CHAIN</p><h2>记录、交接、归档，<br><em>一条线完成。</em></h2></div><p class="section-side">班级侧只录入一次，辅导员侧只审核一次，正式数据始终有清晰来源。</p></div>
+    <div class="section-head"><div><p class="section-label">BUSINESS FLOW</p><h2>业务链路，<br><em>记录、交接、归档形成闭环。</em></h2></div><p class="section-side">班级侧只录入一次，辅导员侧只审核一次，正式数据始终有清晰来源。</p></div>
     <div class="flow-grid">
       <article class="flow-step"><span class="flow-no">01 / RECORD</span><h3>班级记录</h3><p>卫生、请假、心理摸排与班务，在单班工作区完成。</p></article>
       <article class="flow-step"><span class="flow-no">02 / HANDOFF</span><h3>增量交接</h3><p>.ewclass 只带本期新增，清单、附件与哈希一并交付。</p></article>
@@ -497,7 +521,7 @@
   </section>
 
   <section class="visual panel ai" id="ai">
-    <div class="section-head"><div><p class="section-label">LOCAL AI</p><h2>先查数，<br><em>再回答。</em></h2></div><p class="section-side">本机模型按需下载。统计数字由结构化查询计算，写入先生成待确认提案。</p></div>
+    <div class="section-head"><div><p class="section-label">LOCAL AI</p><h2>本机 AI，<br><em>数据查询与辅助写作。</em></h2></div><p class="section-side">本机模型按需下载。数字由结构化查询计算，写入先生成待确认提案。</p></div>
     <div class="ai-layout">
       <div class="ai-copy"><p>学生数据留在本机，4B / 8B 模型按需下载。断网时仍可查询本机记录、起草材料。</p><blockquote>回答必须带来源与数据截止时间。</blockquote><ul class="ai-list"><li><span>01</span>无数据时明确说明没有记录</li><li><span>02</span>新增或修改先生成待确认提案</li><li><span>03</span>用户确认后才写入正式数据</li></ul></div>
       <div class="screen-frame"><img src="../product-launch/assets/screenshots/ai-answer-data.png" alt="本机 AI 回答示例"></div>
@@ -505,7 +529,7 @@
   </section>
 
   <section class="visual panel local" id="local">
-    <div class="section-head"><div><p class="section-label">LOCAL DEPLOYMENT</p><h2>本地部署，<br><em>核心流程不依赖云端。</em></h2></div><p class="section-side">应用、数据、模型、备份和审计围绕本机工作。断网时仍能完成核心业务。</p></div>
+    <div class="section-head"><div><p class="section-label">LOCAL DEPLOYMENT</p><h2>本地部署，<br><em>核心流程与数据安全。</em></h2></div><p class="section-side">应用、数据、模型、备份和审计围绕本机工作。断网时仍能完成核心业务。</p></div>
     <div class="local-layout">
       <div class="local-hero"><span>LOCAL BY DESIGN</span><b>学生数据<br>留在本机。</b><small>核心记录、查询、评议和备份不经过云端数据库。</small></div>
       <div class="local-grid">
@@ -517,8 +541,18 @@
     </div>
   </section>
 
+  <section class="visual panel overview" id="overview">
+    <div class="section-head"><div><p class="section-label">PLATFORM OVERVIEW</p><h2>平台概览，<br><em>四个核心能力。</em></h2></div><p class="section-side">一个安装包，两个角色。记录、协作、AI 与数据安全在同一套平台内完成。</p></div>
+    <div class="overview-grid">
+      <article class="overview-card primary"><span>01 / ROLES</span><h3>一个安装包，两个角色</h3><p>辅导员端管理多班，班干部端绑定单班。</p></article>
+      <article class="overview-card"><span>02 / LOCAL</span><h3>本地部署</h3><p>核心记录、查询、评议和备份可在断网时完成。</p></article>
+      <article class="overview-card"><span>03 / AI</span><h3>本机 AI</h3><p>先查询数据，再生成回答与材料草稿。</p></article>
+      <article class="overview-card"><span>04 / COLLAB</span><h3>班委局域网协同</h3><p>增量同步、状态提示与人工冲突裁定。</p></article>
+    </div>
+  </section>
+
   <section class="visual panel start" id="start">
-    <div class="section-head"><div><p class="section-label">GET STARTED</p><h2>三步开始使用，<br><em>先从熟悉的班级开始。</em></h2></div><p class="section-side">首次使用由班长建立班级工作区，再邀请本班班委成员加入。</p></div>
+    <div class="section-head"><div><p class="section-label">GET STARTED</p><h2>使用方式，<br><em>三步完成首次配置。</em></h2></div><p class="section-side">首次使用由班长建立班级工作区，再邀请本班班委成员加入。</p></div>
     <div class="start-grid">
       <article class="start-card"><span class="start-no">01</span><h3>获取安装包</h3><p>由学院秘书处统一发布。安装时选择辅导员端或班干部端。</p></article>
       <article class="start-card"><span class="start-no">02</span><h3>导入本班数据</h3><p>导入本班名单，或先生成演示数据查看完整界面。</p></article>

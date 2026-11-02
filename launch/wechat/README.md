@@ -7,22 +7,25 @@
 - `article.md`：可直接复制编辑的公众号正文
 - `preview.html`：公众号排版预览
 - `assets/cover.png`：公众号封面图，900×383
+- `assets/overview.png`：平台四项核心能力概览
+- `assets/start.png`：首次使用步骤配图
 - `assets/roles.png`：产品角色配图
 - `assets/pain.png`：痛点故事配图
 - `assets/workflow.png`：记录、交接、归档配图
 - `assets/collab.png`：班委局域网协同配图
 - `assets/ai.png`：本机 AI 配图
 - `assets/local.png`：本地部署配图
-- `assets/start.png`：首次使用步骤配图
 - `visuals.html`：配图源文件，用于重新生成图片
 
 ## 使用
 
 1. 浏览器打开 `preview.html` 检查整体排版。
 2. 在公众号编辑器中粘贴 `article.md` 的正文。
-3. 按文中位置上传 `assets/` 下的八张图片。
+3. 当前正式推文使用 `cover.png`、`overview.png`、`start.png` 三张图片。
 4. 封面使用 `assets/cover.png`。
 5. 发布前由学院秘书处确认供稿署名、安装包获取方式和反馈联系人。
+
+其余图片为备用素材，可根据篇幅决定是否单独发布。
 
 ## 发布口径
 

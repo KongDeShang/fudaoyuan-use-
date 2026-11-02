@@ -56,6 +56,14 @@
       line-height: 1.35;
       letter-spacing: -.02em;
     }
+    .subtitle {
+      margin: 10px 0 0;
+      color: var(--accent-ink);
+      font-family: var(--serif);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.5;
+    }
     .meta {
       margin: 16px 0 28px;
       padding-bottom: 18px;
@@ -158,70 +166,37 @@
 </head>
 <body>
   <article>
-    <p class="kicker">教育工作台 · 首次发布</p>
-    <h1>学生工作，收进一台电脑｜教育工作台面向学院辅导员与班委开放使用</h1>
+    <p class="kicker">学院发布</p>
+    <h1>教育工作台正式发布</h1>
+    <p class="subtitle">面向学院辅导员和班委开放使用</p>
     <p class="meta">供稿：机械工程学院秘书处、教育工作台项目团队</p>
 
     <img src="assets/cover.png" alt="教育工作台首次发布封面">
 
-    <p class="lead">学院秘书处与教育工作台项目团队联合开发的“教育工作台”已完成首次发布，现面向学院辅导员和班委开放体验。</p>
+    <p class="lead">学院秘书处与教育工作台项目团队联合开发的“教育工作台”已完成 v5.6.0 首次发布，现面向学院辅导员和班委开放使用。</p>
 
-    <p>一个安装包，两个角色。学生档案、日常记录、班级协作和本机 AI，收进同一套工作流。</p>
+    <h2>平台简介</h2>
+    <img src="assets/overview.png" alt="教育工作台平台概览">
+    <p>平台采用统一安装包，安装时选择辅导员端或班干部端。辅导员端负责多班管理和正式归档，班干部端绑定一个班级，负责本班记录、协作和交接。</p>
+    <p>平台支持本地部署、本机 AI 和班委局域网协同。学生业务数据默认保存在本机，班委局域网协同为正式能力。</p>
 
-    <h2>真正耗时间的，是重复处理</h2>
-    <img src="assets/pain.png" alt="学生工作中的重复劳动">
-    <p>名单在表格里，材料在群聊里，记录又在不同电脑里。每次汇总，都要重新查找、录入、核对和催交。</p>
-    <p>教育工作台从这条重复劳动最重的地方开始。</p>
-
-    <blockquote class="pullquote">同一件事，只录入一次、只核对一次、只追问一次。</blockquote>
-
-    <h2>首次发布的六个重点</h2>
-    <div class="highlights">
-      <div class="highlight-item"><span>01 / ROLES</span><b>一个安装包<br>两个角色</b></div>
-      <div class="highlight-item"><span>02 / RECORD</span><b>一条数据链<br>记录到归档</b></div>
-      <div class="highlight-item"><span>03 / COLLAB</span><b>班委局域网协同<br>正式能力</b></div>
-      <div class="highlight-item"><span>04 / LOCAL</span><b>本地部署<br>核心流程离线可用</b></div>
-      <div class="highlight-item"><span>05 / AI</span><b>本机 AI<br>先查数再回答</b></div>
-      <div class="highlight-item"><span>06 / SAFETY</span><b>加密备份<br>操作留痕</b></div>
-    </div>
-
-    <h2>两个角色，各自清楚</h2>
-    <img src="assets/roles.png" alt="辅导员端与班干部端">
-    <p><strong>辅导员端</strong>管理多班、正式数据和材料归档。</p>
-    <p><strong>班干部端</strong>绑定一个班级，负责本班记录、成员协作和交接。</p>
-
-    <h2>从班级记录，到正式归档</h2>
-    <img src="assets/workflow.png" alt="记录、交接、归档工作流">
-    <p>班干部完成本班记录，生成 <strong>.ewclass</strong> 增量交接包；辅导员预览、去重、处理冲突后归档，整批可撤销。</p>
-
-    <h2>班委局域网协同，是正式能力</h2>
-    <img src="assets/collab.png" alt="班委局域网协同">
-    <p>班长、团支书、学委、心理委员在同一 Wi-Fi 下共同维护班级数据。</p>
+    <h2>核心能力</h2>
     <ul>
-      <li>增量同步，不覆盖整库。</li>
-      <li>上次同步、班长水位、待确认状态清楚可见。</li>
-      <li>同字段冲突必须人工裁定。</li>
+      <li>学生档案、成绩、考勤、谈话、评议与材料统一管理。</li>
+      <li><strong>.ewclass</strong> 增量交接，辅导员审核后归档。</li>
+      <li>本机 AI 提供数据查询与辅助写作。</li>
+      <li>加密备份、换机恢复与操作审计。</li>
     </ul>
 
-    <h2>本机 AI，先查数，再回答</h2>
-    <img src="assets/ai.png" alt="本机 AI 回答示例">
-    <p>数字由本机结构化查询计算，回答带来源和截止时间；没有记录会明确说明。新增或修改数据先生成提案，用户确认后才写入。</p>
-
-    <h2>本地部署</h2>
-    <img src="assets/local.png" alt="教育工作台本地部署能力">
-    <p>学生数据、4B / 8B 模型、备份和审计都围绕本机工作。断网时，核心记录、查询、评议和备份仍可完成。</p>
-
-    <h2>三步开始使用</h2>
+    <h2>使用方式</h2>
     <img src="assets/start.png" alt="三步开始使用教育工作台">
     <ol>
-      <li><strong>获取安装包：</strong>由学院秘书处统一发布。</li>
-      <li><strong>选择角色：</strong>安装时选择辅导员端或班干部端。</li>
-      <li><strong>开始试用：</strong>导入本班名单或演示数据，完成一次查数、记录和交接。</li>
+      <li>由学院秘书处统一发布安装包。</li>
+      <li>安装时选择辅导员端或班干部端。</li>
+      <li>导入本班名单或演示数据，完成首次使用。</li>
     </ol>
-    <blockquote>班委局域网协同为正式能力。首次使用建议由班长建立班级工作区，再邀请本班班委成员加入。</blockquote>
 
-    <h2>把时间还给学生工作</h2>
-    <p>教育工作台会持续根据学院真实使用反馈优化。软件获取和安装协助，请联系学院秘书处或教育工作台项目团队。</p>
+    <p>软件获取、安装协助和使用建议，请联系学院秘书处或教育工作台项目团队。</p>
 
     <p class="end">供稿｜机械工程学院秘书处、教育工作台项目团队<br>版本｜教育工作台 v5.6.0</p>
   </article>
