@@ -6,13 +6,14 @@
   <title>公众号推文预览｜教育工作台</title>
   <style>
     :root {
-      --paper: #f1efea;
+      --paper: #e8f2fb;
       --surface: #fff;
-      --ink: #202529;
-      --ink-2: #4a5155;
-      --muted: #6b7276;
-      --line: #e3e0d9;
-      --accent: #285d70;
+      --ink: #0b1b3a;
+      --ink-2: #345274;
+      --muted: #526b89;
+      --line: #dce9f6;
+      --accent: #1677ff;
+      --accent-ink: #0f5fbf;
       --serif: "Songti SC", "STSong", "Noto Serif SC", serif;
       --sans: "PingFang SC", "Microsoft YaHei", sans-serif;
     }
@@ -33,9 +34,20 @@
     }
     .kicker {
       margin: 0 0 14px;
-      color: var(--accent);
+      color: var(--accent-ink);
       font-size: 13px;
       letter-spacing: .08em;
+    }
+    .kicker::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px rgba(22,119,255,.45);
+      vertical-align: 1px;
     }
     h1 {
       margin: 0;
@@ -63,7 +75,7 @@
       font-size: 16px;
     }
     .lead {
-      color: #333a3e;
+      color: #294867;
       font-size: 17px;
     }
     h2 {
@@ -83,18 +95,18 @@
       margin: 24px 0;
       padding: 14px 18px;
       color: var(--ink-2);
-      background: #f6f4ef;
+      background: #edf6ff;
       border-left: 3px solid var(--accent);
       font-size: 14px;
     }
     .pullquote {
       margin: 30px 0;
       padding: 24px 0;
-      color: var(--accent);
-      background: transparent;
+      color: #0f5fbf;
+      background: linear-gradient(90deg, #edf6ff, rgba(237,246,255,.16));
       border: 0;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
+      border-left: 3px solid var(--accent);
+      padding-left: 20px;
       font-family: var(--serif);
       font-size: 25px;
       line-height: 1.5;
@@ -104,7 +116,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       margin: 24px 0 30px;
-      border-top: 2px solid var(--ink);
+      border-top: 2px solid var(--accent);
       border-left: 1px solid var(--line);
     }
     .highlight-item {
@@ -112,6 +124,7 @@
       padding: 18px;
       border-right: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #fff, #f8fcff);
     }
     .highlight-item span {
       color: var(--accent);
