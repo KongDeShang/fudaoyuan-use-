@@ -254,6 +254,10 @@ async function makeZipToFile(entries, filePath, opts = {}) {
 function readZip(buf) {
   /** @type {any[]} */
   const out = []
+  // P0-9：解压总输出设上限（压缩炸弹护栏）。单个备份 ZIP 上限 500MB（见
+  // backupArchive），这里用 2GB 作为解压器的最后一道闸——超过直接抛错。
+  const MAX_TOTAL_OUTPUT = 2 * 1024 * 1024 * 1024
+  let totalOutput = 0
   // 从尾部找 EOCD（注释最长 65535，但我们从来不加注释，所以最后 22 字节就是它）
   let eocdAt = -1
   for (let i = buf.length - 22; i >= 0; i -= 1) {
@@ -275,11 +279,17 @@ function readZip(buf) {
     const localExtraLen = buf.readUInt16LE(localAt + 28)
     const dataAt = localAt + 30 + localNameLen + localExtraLen
     const body = buf.slice(dataAt, dataAt + compSize)
+    const data = method === 8 ? zlib.inflateRawSync(body) : Buffer.from(body)
+    totalOutput += data.length
+    if (totalOutput > MAX_TOTAL_OUTPUT) {
+      const err = new Error('解压总量超过 2GB 上限（疑似压缩炸弹）')
+      throw err
+    }
     out.push({
       name,
       method,
       compSize,
-      data: method === 8 ? zlib.inflateRawSync(body) : Buffer.from(body)
+      data
     })
     p += 46 + nameLen + extraLen + commentLen
   }

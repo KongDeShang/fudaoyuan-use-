@@ -54,4 +54,19 @@ describe('主进程试用状态', () => {
     expect(st.trialActive).toBe(true)
     expect(st.trialEndAt).toBeTruthy()
   })
+
+  it('P0-7：endAt 被主进程封顶在锚点 + 30 天——渲染层改未来时间无效', () => {
+    // 首次落盘：锚点 = startAt（1 天前），声称 endAt = 90 天后
+    expect(writeTrial(dir, trial(90 * 86400000)).ok).toBe(true)
+    const capped = readTrial(dir)
+    const capMs = Date.parse(capped.endAt) - Date.parse(capped.startAt)
+    expect(capMs).toBeLessThanOrEqual(31 * 86400000)
+    // 第二次上报：startAt 换成"今天"、endAt 再往后推 → 锚点不变，仍封顶
+    expect(writeTrial(dir, trial(120 * 86400000)).ok).toBe(true)
+    const again = readTrial(dir)
+    const againCap = Date.parse(again.endAt) - Date.parse(again.startAt)
+    expect(againCap).toBeLessThanOrEqual(31 * 86400000)
+    // maxSeenTime 同样不会超过封顶后的 endAt
+    expect(Number(again.maxSeenTime)).toBeLessThanOrEqual(Date.parse(again.endAt))
+  })
 })

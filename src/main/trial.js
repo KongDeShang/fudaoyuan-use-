@@ -53,10 +53,18 @@ function writeTrial(userDataDir, info, fsImpl = fs) {
   if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) {
     return { ok: false, error: '试用时间无效' }
   }
+  // P0-7：endAt 由主进程封顶——从**首次落盘**的 startAt（锚点，不可回拨）起算
+  // 30 天。渲染层把 endAt 改成未来时间也没用，锚点一旦写下就不随上报漂移。
+  const TRIAL_DAYS = 30
+  const existing = readTrial(userDataDir, fsImpl)
+  const anchor = existing ? Date.parse(existing.startAt) : startAt
+  const cappedEnd = Math.min(endAt, anchor + TRIAL_DAYS * 86400000)
+  if (cappedEnd <= anchor) return { ok: false, error: '试用时间无效' }
   const data = {
-    startAt: new Date(startAt).toISOString(),
-    endAt: new Date(endAt).toISOString(),
-    maxSeenTime: Math.max(0, Number(t.maxSeenTime) || 0),
+    startAt: new Date(anchor).toISOString(),
+    endAt: new Date(cappedEnd).toISOString(),
+    // maxSeenTime 同样封顶：防"回拨时间续命"的同时防渲染层把它推到未来。
+    maxSeenTime: Math.min(Math.max(0, Number(t.maxSeenTime) || 0), cappedEnd - 1),
     deviceId: typeof t.deviceId === 'string' ? t.deviceId : ''
   }
   try {

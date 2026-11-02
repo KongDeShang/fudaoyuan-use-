@@ -345,7 +345,7 @@ export async function exportArchiveFlow(store) {
   // F1：完整备份默认加密（含学生隐私数据）。用户可选「不加密」。
   let password
   try {
-    await ElMessageBox.confirm('完整备份包含学生隐私数据，建议加密并设置口令。', '加密完整备份', {
+    await ElMessageBox.confirm('完整备份包含学生隐私数据，建议加密并设置口令。口令加密作用于数据文件；材料与照片仍以原文件打包。', '加密完整备份', {
       confirmButtonText: '加密备份',
       cancelButtonText: '不加密',
       type: 'warning'
@@ -395,6 +395,9 @@ export async function importArchiveFlow(store) {
     ElMessage.error('读取完整备份失败：' + (picked?.error || '文件不完整'))
     return
   }
+  const stagingId = picked.stagingId
+  // P0-6：stagingId 在解密/预检之前就拿到——任何早退路径都要把已解到临时目录的
+  // 明文附件清掉，不留 userData/.backup-import 残留。
   // F1：加密备份先问口令解密（信封与渲染层 decryptBackup 同格式）。
   if (picked.encrypted) {
     try {
@@ -402,10 +405,10 @@ export async function importArchiveFlow(store) {
       picked = { ...picked, data: await decryptBackup(picked.data, password) }
     } catch (e) {
       ElMessage.error('解密失败：' + ((e && e.message) || '口令错误或文件损坏'))
+      await discardBackupArchiveNative(stagingId).catch(() => {})
       return
     }
   }
-  const stagingId = picked.stagingId
   let applied = false
   // B-4（ADR-014 §4）：恢复预检——带 vault 的备份先试解数据口令，口令不对就在
   // 导入前拦住，绝不进入半导入状态。
@@ -417,6 +420,7 @@ export async function importArchiveFlow(store) {
       await unlockStaticVault(picked.data.cryptoVault, vaultPassphrase)
     } catch (err) {
       ElMessage.error('数据口令不对：请换回正确口令重试；若确实忘记，可在「设置 → 数据加密」里重置加密（会清空受保护数据），或改用更早的明文备份恢复。')
+      await discardBackupArchiveNative(stagingId).catch(() => {})
       return
     }
   }

@@ -255,6 +255,21 @@ describe('license · 设备绑定（加固）', () => {
     expect(licenseStatus(dir, { ...deps, device: devB }).activated).toBe(true)
   })
 
+  it('P0-7：2026-11-02 起签发的新码删掉 deviceId 即失效（不再"删字段绕过"）', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-bind-new-'))
+    const newPayload = { ...goodPayload, iat: '2026-11-05', lic: 'EW-NEW001' }
+    activateLicense(dir, makeCode(newPayload), { ...deps, device: devA })
+    const p = path.join(dir, 'license.json')
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8'))
+    delete raw.deviceId
+    delete raw.deviceParts
+    fs.writeFileSync(p, JSON.stringify(raw), 'utf8')
+    const st = licenseStatus(dir, { ...deps, device: devB })
+    expect(st.activated).toBe(false)
+    expect(st.needsReactivation).toBe(true)
+    expect(st.reason).toMatch(/设备绑定/)
+  })
+
   it('回归：设备分量轻微变化（改主机名）不误杀', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-bind-renamed-'))
     activateLicense(dir, makeCode(goodPayload), { ...deps, device: devA })

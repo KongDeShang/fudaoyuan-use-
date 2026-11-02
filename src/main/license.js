@@ -234,6 +234,21 @@ function loadLicense(userDataDir, deps = {}) {
   // 设备绑定：新授权激活时记录了本机设备指纹。若这份授权已绑定"其他机器"，
   // 则视为未激活 —— 防"把已激活的 userData 目录拷到别的电脑直接生效"。
   // 老授权（文件里没有 deviceId）不受影响，仍按已激活处理（向后兼容）。
+  // P0-7：2026-11-02 起签发的激活码**必须**带设备绑定——删字段绕过不再放行。
+  const issuedAt = String(
+    (v && v.licenseInfo && v.licenseInfo.iat)
+    || (data && data.licenseInfo && data.licenseInfo.iat)
+    || ''
+  )
+  const requiresDevice = /^\d{4}-\d{2}-\d{2}/.test(issuedAt) && issuedAt >= '2026-11-02'
+  if (requiresDevice && !data.deviceId) {
+    return {
+      activated: false,
+      reason: '此激活码缺少设备绑定记录（新签发激活码必须绑定本机），请重新激活',
+      needsReactivation: true,
+      filePath: p
+    }
+  }
   if (data.deviceId) {
     const dev = deps.device || deviceIdentity()
     const bound = (data.deviceParts && dev.parts)

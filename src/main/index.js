@@ -24,7 +24,7 @@ const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } =
 const { registerEmbeddingIpc, disposeEmbeddingContext } = require('./llm/embeddingEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
-const { registerBackupArchiveIpc } = require('./backupArchive')
+const { registerBackupArchiveIpc, sweepStagingRoot } = require('./backupArchive')
 const { registerClassArchiveIpc } = require('./classArchiveIpc')
 const { registerClassPackageIpc } = require('./cadre/classPackageIpc')
 const { registerPrintPdfIpc } = require('./printPdf')
@@ -375,6 +375,8 @@ function registerIpc() {
     getWindow: () => mainWindow,
     userDataDir: () => app.getPath('userData')
   })
+  // P0-6：启动清扫超过 24h 的导入暂存残留（导入中途被杀留下的明文材料）。
+  sweepStagingRoot(app.getPath('userData'))
 
   // 班级花名册档案包（2026-10）：只负责把渲染层组装好的条目打成 ZIP 并保存。
   // ZIP 实现复用 main/zip.js，不在渲染层再引一套。

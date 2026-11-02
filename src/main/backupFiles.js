@@ -155,6 +155,51 @@ async function readBackupFileAsync(file, { fs = nodeFs } = {}) {
   return readBackupFile(file, { fs })
 }
 
+/** 记用户亲手选过的备份目录的文件名（与 backupIpc 共用同一份） */
+const TRUSTED_DIR_FILE = 'backup-dir.json'
+
+/** 读「用户亲手选过的备份目录」；没有就是空串。 */
+function readTrustedDirFile(userDataDir, { fs = nodeFs } = {}) {
+  try {
+    const raw = fs.readFileSync(nodePath.join(userDataDir, TRUSTED_DIR_FILE), 'utf-8')
+    const dir = String(JSON.parse(raw).dir || '')
+    return nodePath.isAbsolute(dir) ? dir : ''
+  } catch (_) {
+    return ''
+  }
+}
+
+/** 目录里有没有应用自己写过的备份（升级迁移判定用） */
+function hasOurBackupFiles(dir, { fs = nodeFs } = {}) {
+  try {
+    return fs.readdirSync(dir).some(
+      (/** @type {string} */ f) => f === LATEST_BACKUP_NAME || (f.startsWith(BACKUP_PREFIX) && f.endsWith('.json'))
+    )
+  } catch (_) {
+    return false
+  }
+}
+
+/**
+ * P0-5：完整备份 ZIP 的自动落点闸门——渲染层给的目录必须是「用户亲手选过
+ * 或本应用写过备份」的目录；空 = 默认 userData/backups（应用自算，放行）。
+ * @param {{userDataDir:string, requested?:string, fs?:any}} input
+ * @returns {{ok:boolean, dir:string, error?:string}}
+ */
+function resolveArchiveAutoDir({ userDataDir, requested = '', fs = nodeFs }) {
+  const root = String(userDataDir || '')
+  const asked = String(requested || '').trim()
+  const dir = asked ? nodePath.resolve(asked) : nodePath.join(root, 'backups')
+  if (asked && !samePath(dir, readTrustedDirFile(root, { fs })) && !hasOurBackupFiles(dir, { fs })) {
+    return {
+      ok: false,
+      dir,
+      error: `「${dir}」不是本应用记录过的备份目录，已拒绝写入。请到「设置 → 数据与备份」重新选择一次备份目录`
+    }
+  }
+  return { ok: true, dir }
+}
+
 module.exports = {
   BACKUP_PREFIX,
   LATEST_BACKUP_NAME,
@@ -163,5 +208,9 @@ module.exports = {
   readBackupFile,
   readBackupFileAsync,
   normalizePath,
-  samePath
+  samePath,
+  TRUSTED_DIR_FILE,
+  readTrustedDirFile,
+  hasOurBackupFiles,
+  resolveArchiveAutoDir
 }

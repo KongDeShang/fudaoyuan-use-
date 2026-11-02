@@ -43,9 +43,23 @@ function registerPrintPdfIpc({ ipcMain, assertTrusted, getWindow }) {
 
       const win = new BrowserWindow({
         show: false,
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          // P0-8：独立离线会话——打印窗口不发任何外部请求（与「联网开关」无关地恒离线）。
+          session: require('electron').session.fromPartition('print-pdf-offline', { cache: false })
+        }
       })
       try {
+        // P0-8：拦截一切非 data: 请求（打印模板只允许内联图片/样式，不允许外联）。
+        win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+          if (!String(details.url || '').startsWith('data:')) {
+            callback({ cancel: true })
+            return
+          }
+          callback({})
+        })
         await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
         const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' })
         await writeFileAtomicAsync(save.filePath, pdf)

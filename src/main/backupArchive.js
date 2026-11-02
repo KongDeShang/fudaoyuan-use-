@@ -22,6 +22,7 @@ const crypto = require('crypto')
 const { makeZip, makeZipToFile, readZip } = require('./zip')
 const { encryptBackupNode } = require('./backupCrypto')
 const { isInsideDir } = require('./trust')
+const { resolveArchiveAutoDir } = require('./backupFiles')
 
 const ARCHIVE_DIRS = [
   'attachments',
@@ -172,6 +173,9 @@ async function buildArchiveToFile({ userDataDir, payload, now = new Date(), pass
     files: manifestFiles,
     totalBytes: total,
     encrypted: password ? true : false,
+    // P0-4：口令加密当前只作用于 backup.json 数据文件；附件/照片/资料库仍以原文件
+    // 打包。字段如实声明，UI 据此把范围说清，不再让用户误以为"整包加密"。
+    encryptionScope: password ? 'data-only' : 'none',
     containsCryptoVault: !!(payload && payload.cryptoVault && typeof payload.cryptoVault === 'object'
       && Object.keys(payload.cryptoVault).length > 0),
     excluded: ['models', 'backups', 'attachments-trash', 'diagnostics', 'cache-runtime']
@@ -392,8 +396,10 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
   ipcMain.handle(ch('autoExportArchive'), async (/** @type {any} */ event, /** @type {any} */ payload, /** @type {any} */ options) => {
     assertTrusted(event, 'backup:autoExportArchive')
     try {
-      const dir = String(options && options.dir || '') || path.join(userDataDir(), 'backups')
-      const targetDir = path.resolve(dir)
+      // P0-5：落点闸门——只写默认备份目录或「用户亲手选过/本应用写过」的目录。
+      const picked = resolveArchiveAutoDir({ userDataDir: userDataDir(), requested: options && options.dir })
+      if (!picked.ok) return { ok: false, dir: picked.dir, error: picked.error }
+      const targetDir = picked.dir
       fs.mkdirSync(targetDir, { recursive: true })
       // 只保留一份自动完整备份：同名原子替换，不再生成时间戳副本。
       const file = path.join(targetDir, AUTO_BACKUP_NAME)
@@ -464,6 +470,32 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
   })
 }
 
+/**
+ * P0-6：启动清扫——把超过 24 小时仍留在暂存根目录的旧导入目录整树删掉。
+ * 正常导入在 discard/commit 里即时清理；这里兜底"应用在导入中途被杀"留下的明文残留。
+ * @param {any} userDataDir
+ * @param {{now?:number, fsImpl?:any}} [o]
+ */
+function sweepStagingRoot(userDataDir, { now = Date.now(), fsImpl = fs } = {}) {
+  const root = path.resolve(String(userDataDir || ''), STAGING_ROOT)
+  let removed = 0
+  try {
+    if (!fsImpl.existsSync(root)) return { ok: true, removed }
+    for (const name of fsImpl.readdirSync(root)) {
+      const target = path.resolve(root, String(name))
+      if (!isInsideDir(target, root)) continue
+      let mtime = 0
+      try { mtime = fsImpl.statSync(target).mtimeMs } catch (_) { continue }
+      if (now - mtime < 24 * 3600 * 1000) continue
+      try {
+        fsImpl.rmSync(target, { recursive: true, force: true })
+        removed += 1
+      } catch (_) { /* 占用中的目录跳过，下次启动再清 */ }
+    }
+  } catch (_) { /* 扫不了不阻塞启动 */ }
+  return { ok: true, removed }
+}
+
 module.exports = {
   registerBackupArchiveIpc,
   buildArchive,
@@ -471,6 +503,7 @@ module.exports = {
   stageArchive,
   commitArchive,
   discardArchive,
+  sweepStagingRoot,
   ARCHIVE_DIRS,
   MAX_ARCHIVE_BYTES,
   MAX_ARCHIVE_FILES
