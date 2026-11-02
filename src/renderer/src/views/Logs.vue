@@ -485,7 +485,7 @@ async function undoLastAiWrite() {
 
 async function clearLogs() {
   const ok = await confirmDanger(
-    '将清空本机全部操作日志，且无法撤销。学生、谈话等业务数据不受影响。',
+    '将清空本机全部操作日志，且无法撤销。日志是「删除记录撤销」的唯一凭据，清空后已删除的记录将无法再恢复；学生、谈话等业务数据不受影响。建议先做一次完整备份。',
     '清空操作日志',
     { confirmButtonText: '清空' }
   )

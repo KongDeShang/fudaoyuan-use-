@@ -1,8 +1,7 @@
 <!-- 班级评议总览页（C3）：按评议 / 按班级双视图 + 未归入评议 -->
 <template>
   <div class="reviews-view">
-    <PageHeader title="班级评议">
-      <template #subtitle>评优与资助的评议批次、关联记录与材料缺项，都在这里汇总</template>
+    <PageHeader title="班级评议" subtitle="评优与资助的评议批次、关联记录与材料缺项，都在这里汇总">
       <template #actions>
         <div class="reviews-actions">
           <el-radio-group v-if="!singleClass" v-model="viewMode" size="small">

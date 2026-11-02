@@ -124,6 +124,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
+import { confirmDanger } from '../utils/confirmDanger'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import ImportDialog from '../components/import/ImportDialog.vue'
@@ -153,13 +154,27 @@ function shortTime(value) {
     : ''
 }
 
-function undoImport(log) {
+async function undoImport(log) {
+  // U-2：撤销会删掉这次导入新增的记录——先确认再动，删除条数来自日志台账。
+  const count = Array.isArray(log.operationIds) ? log.operationIds.length : 0
+  const ok = await confirmDanger(
+    `将撤销这次导入：删除本批新增记录、还原被修改的记录${count ? `（共 ${count} 条操作）` : ''}。可在操作日志中再次核对。`,
+    '确认撤销导入',
+    { confirmButtonText: '撤销导入' }
+  )
+  if (!ok) return
   const r = store.restoreImport(log.id)
   if (!r || !r.ok) ElMessage.warning((r && r.reason) || '撤销失败')
   else ElMessage.success('已撤销这次导入')
 }
 
-function undoImportBatch(batch) {
+async function undoImportBatch(batch) {
+  const ok = await confirmDanger(
+    '将撤销整批导入：删除该批新增记录、还原被修改的记录。可在操作日志中再次核对。',
+    '确认撤销整批导入',
+    { confirmButtonText: '撤销整批' }
+  )
+  if (!ok) return
   const r = store.restoreImportBatch(batch.batchId)
   if (!r || !r.ok) ElMessage.warning((r && r.reason) || '撤销失败')
   else ElMessage.success('已按本机批次台账撤销这次导入')

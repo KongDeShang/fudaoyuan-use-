@@ -930,14 +930,19 @@ async function openJoinCode() {
     ElMessage.info('本班包含演示数据，暂不生成加入码')
     return
   }
-  const result = await cadreSyncGeneratePairCode({ ttlMs: 5 * 60 * 1000 })
-  if (!result.ok) {
-    ElMessage.warning(result.reason || '生成加入码失败')
-    return
+  // U-11：生成失败/异常都要有反馈，不再静默（"点了没反应"）。
+  try {
+    const result = await cadreSyncGeneratePairCode({ ttlMs: 5 * 60 * 1000 })
+    if (!result.ok) {
+      ElMessage.warning(result.reason || '生成加入码失败')
+      return
+    }
+    joinCode.value = result.code
+    joinCodeOpen.value = true
+    recordSyncTrace('pair-code', '生成 6 位加入码')
+  } catch (e) {
+    ElMessage.error(`生成加入码失败：${(e && e.message) || e}`)
   }
-  joinCode.value = result.code
-  joinCodeOpen.value = true
-  recordSyncTrace('pair-code', '生成 6 位加入码')
 }
 
 async function discover(quiet = false) {
@@ -951,6 +956,10 @@ async function discover(quiet = false) {
       if (peers.value.length) ElMessage.success(`找到 ${peers.value.length} 台同班电脑`)
       else ElMessage.info('暂时没有发现同班电脑，可展开「连接与诊断」手动连接')
     }
+  } catch (e) {
+    // U-11：发现失败如实说清，不再静默。
+    peers.value = []
+    if (!quiet) ElMessage.error(`查找同班电脑失败：${(e && e.message) || e}`)
   } finally {
     discovering.value = false
   }

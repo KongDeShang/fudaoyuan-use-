@@ -303,6 +303,7 @@ import { useAppStore } from '../../stores/appStore'
 import { getSheet, sheetFieldOptions } from '../../utils/dataSheets'
 import { readTable, mapRows } from '../../utils/importer'
 import { withBusy } from '../../utils/busyFeedback'
+import { confirmDanger } from '../../utils/confirmDanger'
 import ImportPreviewPane from './ImportPreviewPane.vue'
 import { clearAliases, matchImportHeaderDetailed, rememberAlias, userAliasesOf } from '../../utils/importAliases'
 import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFields'
@@ -1106,7 +1107,14 @@ function rememberMappedColumns() {
   }
 }
 
-function undo() {
+async function undo() {
+  // U-2：撤销会删除本次导入新增的记录，先确认再动。
+  const ok = await confirmDanger(
+    '将撤销这次导入：删除本批新增记录、还原被修改的记录。此操作可撤销。',
+    '确认撤销导入',
+    { confirmButtonText: '撤销导入' }
+  )
+  if (!ok) return
   const r = store.restoreImport(logId.value)
   if (!r.ok) {
     ElMessage.warning(r.reason || '撤销失败')

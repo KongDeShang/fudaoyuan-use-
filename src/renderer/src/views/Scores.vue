@@ -89,7 +89,12 @@
               <div class="score-panel-head">
                 <div>
                   <h3>{{ classDrawerName || '班级排名' }}</h3>
-                  <p>{{ ui.filterSemester || '全部学期' }} · 按加权平均分排序</p>
+                      <p>
+        {{ ui.filterSemester || '全部学期' }} · 按加权平均分排序
+        <el-tooltip content="加权平均分 = 每门课最新成绩 × 学分之和 ÷ 学分之和" placement="top">
+          <el-icon :size="12" class="score-tip-icon"><QuestionFilled /></el-icon>
+        </el-tooltip>
+      </p>
                 </div>
               </div>
               <div v-if="classAcademicStats.count" class="score-stats">
@@ -105,7 +110,13 @@
                   <el-table-column label="学生" min-width="180">
                     <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
                   </el-table-column>
-                  <el-table-column label="加权平均分" width="110" sortable prop="avg">
+                  <el-table-column width="110" sortable prop="avg">
+                    <!-- U-13：加权平均分的口径写在脸上，避免"这个分怎么算的"反复被问 -->
+                    <template #header>
+                      <el-tooltip content="按学分加权：每门课取最新一次成绩，权重为该课学分" placement="top">
+                        <span class="th-with-tip">加权平均分 <el-icon :size="12"><QuestionFilled /></el-icon></span>
+                      </el-tooltip>
+                    </template>
                     <template #default="{ row }"><b>{{ row.avg }}</b></template>
                   </el-table-column>
                   <el-table-column label="不及格科目" width="110">
@@ -1004,7 +1015,8 @@ const zongceFormFields = [
 
 const examFormData = ref({ name: '', date: today(), subjects: '', notes: '' })
 const examFormFields = [
-  { key: 'name', label: '考试名称', type: 'input', placeholder: '如：期中考试' },
+  // U-12：考试名称必填——空名提交以前静默 return，像"点了没反应"。
+  { key: 'name', label: '考试名称', type: 'input', placeholder: '如：期中考试', required: true },
   { key: 'date', label: '考试日期', type: 'date' },
   { key: 'subjects', label: '科目', type: 'input', placeholder: '用逗号分隔，如：数学,英语,物理' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
@@ -1028,11 +1040,14 @@ function openAddExam() {
  */
 function onExamSubmit(data) {
   const name = (data?.name || '').trim()
-  if (!name) return
+  // U-12：required 由表单兜住；这里兜住"绕过表单直接调用"的路径，如实提示。
+  if (!name) {
+    ElMessage.warning('请先填写考试名称')
+    return
+  }
   ui.filterExam = name
   openAddScore()
   ElMessage.success(`已切换到「${name}」，下面录入的成绩都会记在这场考试下`)
-
 }
 </script>
 
@@ -1077,7 +1092,7 @@ function onExamSubmit(data) {
   .score-master { grid-template-columns: 1fr; }
 }
 .rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--card-2, #f0efec); }
-.rank-badge--top { color: var(--accent-contrast); background: var(--danger-ink, #c0392b); }
+.rank-badge--top { color: var(--accent-contrast); background: var(--accent, #6B8AFF); }
 .fail-tag { color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 2px 8px; border-radius: 999px; font-size: 12px; }
 .ok-text { color: var(--success-ink, #0b7a51); font-size: 12px; }
 .fail-text { color: var(--danger-ink, #c0392b); }
@@ -1117,5 +1132,8 @@ function onExamSubmit(data) {
 .detail-summary__item { font-size: 13px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 4px 12px; border-radius: 999px; }
 .zongce-dims { font-size: 12px; color: var(--text-2); }
 :deep(.clickable-row) { cursor: pointer; }
+
+.th-with-tip { display: inline-flex; align-items: center; gap: 4px; }
+.score-tip-icon { color: var(--text-3); cursor: help; vertical-align: -2px; }
 </style>
 
