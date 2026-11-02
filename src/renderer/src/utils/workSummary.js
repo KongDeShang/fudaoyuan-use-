@@ -16,9 +16,20 @@
  *   · 纯函数、不引 store 路由，node 可直接测；数字口径与各页面共用同一批工具
  *     （scoreStats / taskStats / alertPanel），不许出现第二套口径。
  *
- * 模型润色（aiPolish）不在这里：那是 llmEngine + narrateValidators 的活
- * （见 chatSession.narrateMessage 的接线），本模块只出**权威数字与结论句**。
+ * 模型润色（aiPolish）不在**聚合与模板**这一层：collectWorkData / buildSummary
+ * 只出**权威数字与结论句**（纯函数、node 可直接测）。批 4（2026-11-03）起，
+ * 「模型撰写版」由本文件的 composeNarrativeVersion 提供——它是对叙述层
+ * （narrate.js）的**薄封装**：把模板正文当事实文本交给 narrateConclusion，
+ * 数字/姓名守卫、缓存、失败回退全部复用叙述层既有链路；成功得到的是
+ * **并列展示的流畅版**，不替换、不进入导出与历史（导出/历史仍以可编辑的
+ * 结构化 blocks 为唯一权威）。
  */
+
+import { isPsychCrisis, isPsychWatch } from './psych.js'
+import { warnLevelLabel } from './warnhelp.js'
+import { WARN_RED, WARN_YELLOW } from './constants/status.js'
+import { isRecordFailed, toNum, creditOf } from './scoreStats.js'
+import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './ai/narrate'
 
 // 口径一律引用各领域的唯一判定，不在这里另写一份：
 //   · 心理危机/关注 → utils/psych.js（认 riskLevel/高危 与旧备份的 level）；
@@ -26,10 +37,6 @@
 //   · 成绩是否及格 → utils/scoreStats.js（status 优先，否则得分率）。
 // 以前这三处各写了一份条件，且都读错字段，导致「学业预警/心理危机/不及格」
 // 三类内容在导出的 Word 里结构性恒空或被反转。
-import { isPsychCrisis, isPsychWatch } from './psych.js'
-import { warnLevelLabel } from './warnhelp.js'
-import { WARN_RED, WARN_YELLOW } from './constants/status.js'
-import { isRecordFailed, toNum, creditOf } from './scoreStats.js'
 
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
 /** @param {any} r */
@@ -328,4 +335,35 @@ export function summaryToMarkdown(summary) {
     out.push('')
   }
   return out.join('\n').trim()
+}
+
+/**
+ * 「本地模型撰写版」（批 4 · 2026-11-03）：把模板正文交给叙述层撰写一段流畅版本。
+ *
+ * 定位与消息气泡的「权威结论在上、润色在下」同构：
+ *   · 模板 blocks（可编辑、可导出、可存历史）是**唯一权威**；
+ *   · 撰写版只是并列展示的流畅文本，**不进导出、不进历史**——复制按钮单独给。
+ * 守卫全部复用叙述层既有链路（数字/单位/方向/实体核对、截断检测、姓名占位符），
+ * 任一不过 → fallback，界面如实给出 narrateFallbackLabel 的原因。
+ *
+ * names 传名册：模板正文通常不含姓名（聚合统计），传它是为了启用实体核对——
+ * 模型若幻觉出名单里的学生会在这里被拦下。
+ *
+ * @param {string} summaryText summaryToText() 的模板正文
+ * @param {string[]} [names] 学生名册（实体核对用）
+ * @returns {Promise<{state:'off'|'done'|'fallback', text:string, label:string}>}
+ */
+export async function composeNarrativeVersion(summaryText, names = []) {
+  if (!isNarrationEnabled()) return { state: 'off', text: '', label: '' }
+  try {
+    // maxChars 放到 2600：九节模板正文约 600–1200 字，默认 1200 会把后半截
+    // 静默截掉（截断守卫管的是**输出**被掐断，输入侧得由调用方给足额度）。
+    const r = await narrateConclusion(String(summaryText || '').trim(), { names, maxChars: 2600 })
+    if (r && r.mode === 'local' && r.text) return { state: 'done', text: r.text, label: '' }
+    return { state: 'fallback', text: '', label: narrateFallbackLabel(r && r.reason) }
+  } catch (_) {
+    // 叙述层已把所有失败收成 fallback；能抛到这里的只有意外的错（IPC 形状变化等）。
+    // 照样按"没有撰写版"处理，模板正文不受任何影响。
+    return { state: 'fallback', text: '', label: narrateFallbackLabel('failed') }
+  }
 }

@@ -71,6 +71,18 @@
           <el-button size="small" @click="exportAs('md')">导出 Markdown</el-button>
           <el-button size="small" type="primary" @click="exportAs('docx')">导出 Word(.docx)</el-button>
         </div>
+
+        <!-- 批 4：本地模型撰写版。与上方结构化区并列：权威（可编辑/导出/存历史）仍是
+             结构化 blocks，这里只是流畅文本 + 单独复制；被守卫拦下时如实说明原因。 -->
+        <div v-if="narrative.state === 'running' || narrative.state === 'done' || narrative.state === 'fallback'" class="ws-narrative">
+          <div class="ws-narrative__head">
+            <span class="ws-narrative__title">本地模型撰写版</span>
+            <span v-if="narrative.state === 'running'" class="ws-narrative__state">正在基于上方数据撰写…</span>
+            <el-button v-else-if="narrative.state === 'done'" link size="small" type="primary" @click="copyNarrative">复制</el-button>
+          </div>
+          <div v-if="narrative.state === 'done'" class="ws-narrative__text">{{ narrative.text }}</div>
+          <div v-else-if="narrative.state === 'fallback' && narrative.label" class="ws-narrative__hint">{{ narrative.label }}；导出与历史始终以上方可编辑内容为准。</div>
+        </div>
         <div class="ws-hint">
           数字全部来自本平台真实数据；导出 Word 需在桌面版中使用，网页预览环境可导出 Markdown。
         </div>
@@ -110,7 +122,7 @@ import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { getMutationService } from '../../stores/mutation'
-import { collectWorkData, buildSummary, monthRange, semesterRange, summaryToMarkdown } from '../../utils/workSummary'
+import { collectWorkData, buildSummary, monthRange, semesterRange, summaryToMarkdown, summaryToText, composeNarrativeVersion } from '../../utils/workSummary'
 import { exportSummaryNative } from '../../utils/ebridge'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { logChangeTo } from '../../utils/operationLog'
@@ -137,10 +149,37 @@ async function generate() {
     const data = collectWorkData(store, range)
     summary.value = buildSummary(data, mode.value)
     // 行内编辑前把 items 展开成可变数组（buildSummary 返回的已是新数组，直接可改）
+    composeNarrativeAsync()
   } catch (e) {
     ElMessage.error(`生成失败：${e && e.message}，请稍后重试`)
   } finally {
     generating.value = false
+  }
+}
+
+/**
+ * 「本地模型撰写版」（批 4）：模板正文秒出（上方结构化区），撰写版异步补在下方。
+ * 权威与导出始终是结构化 blocks；撰写版只做并列展示与单独复制。
+ * 失败/被拦下时如实给出叙述层的回退文案，模板正文不受任何影响。
+ */
+const narrative = ref({ state: 'idle', text: '', label: '' })
+
+function composeNarrativeAsync() {
+  narrative.value = { state: 'running', text: '', label: '' }
+  const roster = ((store && store.students) || [])
+    .map((/** @type {any} */ s) => (s && s.name) || '')
+    .filter(Boolean)
+  composeNarrativeVersion(summaryToText(summary.value), roster)
+    .then((/** @type {any} */ r) => { narrative.value = r })
+    .catch(() => { narrative.value = { state: 'fallback', text: '', label: '本地改写未完成，已展示原始结论' } })
+}
+
+async function copyNarrative() {
+  try {
+    await navigator.clipboard.writeText(narrative.value.text || '')
+    ElMessage.success('已复制撰写版文本')
+  } catch (_) {
+    ElMessage.error('复制失败，请手动选择文本复制')
   }
 }
 
@@ -274,6 +313,12 @@ async function exportAs(kind) {
 .ws-block__head { margin-bottom: 6px; }
 .ws-block__item { margin-bottom: 6px; }
 .ws-actions { display: flex; gap: 8px; margin-top: 10px; }
+.ws-narrative { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--card-2, #f8fafc); }
+.ws-narrative__head { display: flex; align-items: center; gap: 10px; }
+.ws-narrative__title { font-size: 13px; font-weight: 600; color: var(--text-2, #606266); }
+.ws-narrative__state { font-size: 12px; color: var(--text-3, #909399); }
+.ws-narrative__text { margin-top: 8px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; color: var(--text-1, #303133); }
+.ws-narrative__hint { margin-top: 6px; font-size: 12px; color: var(--text-3, #909399); }
 .ws-hint { font-size: 12px; color: var(--text-3, #909399); margin-top: 6px; }
 .ws-history { border-top: 1px dashed var(--line); padding-top: 10px; }
 .ws-history__title { font-size: 13px; color: var(--text-2, #606266); margin-bottom: 8px; }
