@@ -316,7 +316,7 @@ async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking, n
     if (mode === 'qa') {
       maxTokens = ModelSession.qaMaxTokens((tier && tier.contextSize) || 2048, built.length)
     }
-    const res = await session.generate(built, onChunk, signal, { maxTokens, onThinking, noThink })
+    const res = await session.generate(built, onChunk, signal, { maxTokens, onThinking, noThink, mode })
     const result = {
       ok: res.ok,
       text: res.text || '',

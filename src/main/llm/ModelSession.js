@@ -166,7 +166,7 @@ class ModelSession {
   /**
    * 加载指定档位（幂等：同档位已加载则直接返回；换档先释放旧会话）。
    * @param {{id?:string, file?:string, contextSize?:number, maxTokens?:number,
-   *   temperature?:number}} tier 档位元数据（id/file/contextSize/maxTokens/temperature）
+   *   temperature?:number}} tier 档位元数据（id/file/contextSize/maxTokens/temperature[/temperatureByMode]）
    *   形状写在类型里而不是说明里：只写 `{object}` 时 `tier.id` / `tier.file` 全都取不到。
    * @param {string} filePath GGUF 绝对路径
    * @returns {Promise<{ok: true, tierId: string}>}
@@ -211,10 +211,11 @@ class ModelSession {
    * @param {string} prompt 已组装的模型输入（含 chat 模板与 thinking_start 标记）
    * @param {(text: string) => void} onChunk 回答段增量（逐字/逐块）
    * @param {AbortSignal} signal
-   * @param {{ maxTokens?: number, onThinking?: (text: string) => void, noThink?: boolean }} [opts]
+   * @param {{ maxTokens?: number, onThinking?: (text: string) => void, noThink?: boolean, mode?: string }} [opts]
    *   maxTokens 覆盖档位默认值；onThinking 接收**思考段**增量（Qwen3 双段输出，
    *   思考段在 `<|thinking_end|>` 之前，回答段之后 —— 见文件头 splitThinking 说明）
    *   noThink 为真时模型输入不带 thinking 标记，输出整段都按回答正文处理
+   *   mode 为生成模式（structured / narrate / qa），仅用于按模式取采样温度
    * 返回写成带可选字段的**单一形状**：实现里有"模型未加载"那条失败返回，
    * 而原先只声明了成功那一支，于是那条 return 报「false 不能赋给 true」。
    *
@@ -250,7 +251,7 @@ class ModelSession {
     if (noThink) {
       const res = await this.completion.generateCompletionWithMeta(promptText, {
         maxTokens: maxOutput,
-        temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
+        temperature: ModelSession.temperatureFor(tier, opts.mode),
         topP: 0.9,
         customStopTriggers: [STOP_TRIGGER],
         onTextChunk: typeof onChunk === 'function' ? onChunk : undefined,
@@ -275,7 +276,7 @@ class ModelSession {
     // 渲染层按“结尾没句号 + 长度贴上限”猜可靠得多）。拿到它，上层才能给「继续写」。
     const res = await this.completion.generateCompletionWithMeta(promptText, {
       maxTokens: maxOutput,
-      temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
+      temperature: ModelSession.temperatureFor(tier, opts.mode),
       topP: 0.9,
       customStopTriggers: [STOP_TRIGGER],
       onTextChunk: (/** @type {any} */ text) => {
@@ -360,4 +361,23 @@ class ModelSession {
 ModelSession.trimStopResidue = trimStopResidue
 ModelSession.qaMaxTokens = qaMaxTokens
 ModelSession.STOP_TRIGGER = STOP_TRIGGER
+
+/**
+ * 按生成模式取采样温度（2026-11-03 批 1：温度从档位单值拆为按模式）。
+ *
+ * structured（查询 JSON / Agent 步骤）要确定性 → temperatureByMode.structured（低）；
+ * qa / narrate（自由对话、叙述撰写）要表达 → 对应高档；未注明模式或档位没写
+ * temperatureByMode 时回退 tier.temperature（老档位与既有单测的行为不变）。
+ * 纯函数挂类上与 qaMaxTokens 同列，可单测。
+ * @param {any} tier 档位元数据
+ * @param {string} [mode] 生成模式（structured / narrate / qa）
+ * @returns {number}
+ */
+function temperatureFor(tier, mode) {
+  const byMode = tier && tier.temperatureByMode
+  const picked = mode && byMode ? byMode[mode] : undefined
+  if (typeof picked === 'number') return picked
+  return tier && tier.temperature !== undefined ? tier.temperature : 0.2
+}
+ModelSession.temperatureFor = temperatureFor
 module.exports = ModelSession

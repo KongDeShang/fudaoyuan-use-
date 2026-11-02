@@ -14,11 +14,12 @@ const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8')
  * 档位卡片和对比页。内部兼容旧目录的 `light` 标识仍允许存在。
  */
 describe('用户可见的模型口径', () => {
-  it('注册表只有 4B / 8B，旧档位不再出现', () => {
-    expect(TIERS.map(t => t.id)).toEqual(['plus', 'strong'])
+  it('注册表是 4B / 8B / 30B 三档（smart 2026-11-03 加入），旧档位不再出现', () => {
+    expect(TIERS.map(t => t.id)).toEqual(['plus', 'strong', 'smart'])
     expect(TIERS.map(t => t.displayName)).toEqual([
       'Qwen3-4B-Instruct',
-      'Qwen3-8B-Instruct'
+      'Qwen3-8B-Instruct',
+      'Qwen3-30B-A3B-Instruct-2507'
     ])
   })
 

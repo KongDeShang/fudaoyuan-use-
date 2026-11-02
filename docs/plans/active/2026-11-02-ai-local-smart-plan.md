@@ -35,7 +35,7 @@
 
 `src/main/llm/ModelRegistry.js` 自己写着「Qwen3 原生 32K 上下文」，却把 `contextSize` 压到 4096（8B 档也只有 8192）；`maxTokens: 1024` 掐断所有长回答（narrate 层有专门的截断检测 `outputCharBudget`，说明截断经常发生）；temperature 0.4 一刀切，qa/叙述输出像复读。
 
-**更正（2026-11-02 用户指出后实测确认）**：node-llama-cpp v3 把 GPU 后端拆成独立包（`@node-llama-cpp/win-x64-cuda` / `win-x64-vulkan`），本项目**未安装**——即使开发机有 RTX 5070 Laptop（8GB 显存），模型也一直跑在**纯 CPU 后端**上。引擎只上报 `gpuLayers`（`ModelSession.runtimeInfo`），从未配置 offload。独显机器的算力被整体浪费，这也是「回答又慢又笨」体感的重要来源。
+**更正（2026-11-02 用户指出后实测确认 → 2026-11-03 批 1 再次更正）**：node-llama-cpp v3 把 GPU 后端拆成独立包（`@node-llama-cpp/win-x64-cuda` / `win-x64-vulkan`）。**批 1 动工时发现两个包其实早已安装**（node-llama-cpp 的 optionalDependencies 全套装下），`electron-builder.yml` 也有「win-x64-vulkan 不能剪：实测它就是本机走的那条推理后端（退回 CPU 慢约 32 倍）」的既有实测注释——**GPU 后端在产品环境已自动启用，此前「从未启用」的判断错误**（当时只搜了主包目录、漏了 `@node-llama-cpp/` 命名空间；受限沙盒里 binding 测试子进程失败回退 CPU 是环境假象）。真正的缺口收窄为：**界面上看不到 GPU 是否生效**（批 1 已补状态行）与**选档不感知显存**。
 
 ## 1.5 洞察类输出全是模板
 
@@ -298,6 +298,24 @@
 5. 版本切分是否照 §5.1 建议（v5.7.0 = 批 1+2，v6.0.0 = 批 3+4，v6.0.x = 批 5 迭代）——也可五批合为一个版本一次发布。
 
 # 8. 完成与遗留（待执行后填写）
+
+## 批次 1（2026-11-03 执行）
+
+**已完成**：
+
+- `ModelRegistry`：新增 `smart` 档（Qwen3-30B-A3B-Instruct-2507，Q4_K_M，18,632,183,808 B，≥32GB，32K 上下文）；上下文放开 plus 4096→8192、strong 8192→16384；maxTokens plus 1024→2048；`temperatureByMode` 按模式拆分（structured 0.3 / qa·narrate 0.7，`ModelSession.temperatureFor` 纯函数 + `llmEngine` 传 `mode`）；
+- `modelManager` 清单 v1.2.0：smart 三源直链（hf-mirror / 魔搭 / HF）+ 魔搭 API 登记 sha256；两条直链实测 200；断点续传 / 302 跟随 / SHA 校验为既有能力，核查无缺口；
+- `agentRunner`：TIER_STEPS smart:8、观察预算 8000 字（账：≈5300 token + 工具清单 + 输出预留 ≈ 8100 < 32768）；`agentAutoTier` 放行 smart；
+- `tierService` / `featureFlags` / README：三档口径对齐（`unlimited` → smart，标准版可下、由内存门槛自然劝退）；升级话术 / README 体积行更新；
+- `hardware`：评分推荐上限**保持 strong**（smart 永不自动推荐，注释写明理由）；修正三处"推理走 CPU"的过时陈述；
+- `ModelPanel`：新增「GPU 加速」状态行（`runtime.gpuLayers` 消费，兼作用户自助诊断）；"不用显卡"的误导文案更正。
+
+**执行中的两个更正（写回事实）**：
+
+1. **GPU 后端早已就绪**：`@node-llama-cpp/win-x64-vulkan` 等全套二进制包随 node-llama-cpp optionalDependencies 安装、打包与 asarUnpack 配置齐全、产品环境自动启用（electron-builder.yml 既有"慢 32 倍"实测注释为证）；受限沙盒实测 binding 失败回退 CPU 是环境假象。批 1 原定的"预置 GPU 包"缩水为**状态可见性**（已补 UI 行）；真机兼容矩阵与 tok/s 实测留待验收清单（见下）。
+2. **smart 档预热沿用既有 warmup**（首次打开 AI 时预热，J4 设计），未按原计划文字"启动即预热"——J4 的理由（不用 AI 的用户不掏内存、启动快）依然成立，计划原文修正。
+
+**待验收（真机，随版本发布前）**：GPU 兼容矩阵（核显 / 独显 / 无卡各一 + 至少一台非本团队机器，记录 gpuLayers 与 tok/s）；30B-A3B 实机加载与三档 tok/s 对比；19GB 下载全流程（进度 / 断网续传 / sha256 失败提示）。
 
 # 9. 2026-11-02 复审记录（计划自审后修订）
 

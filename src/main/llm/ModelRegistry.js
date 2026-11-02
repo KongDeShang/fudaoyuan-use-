@@ -22,6 +22,19 @@
  *             原生 32K 上下文 + thinking 双模式，推理能力全面超越 2.5-3B，内存门槛不变）
  *   strong  — Qwen3-8B      约 4.68GB ≥16GB     下载，强力档（v2.4 自 Qwen2.5-7B 升级：
  *             思考模式最强的本机档位，长查询链与复杂写操作都能自主规划）
+ *   smart   — Qwen3-30B-A3B-Instruct-2507 约 17.36GB ≥32GB 下载，智能档（2026-11-03 批 1：
+ *             MoE 架构 3B 活跃参数——CPU 可跑、质量对标 30B；2507 刷新版。**永不自动推荐**，
+ *             只允许手动选择：评分式推荐（hardware.computeRecommendation）的 byScore 上限
+ *             仍是 strong，见那边的注释——多数办公机 16GB 塞不下 17GB 权重，自动推荐它
+ *             等于把"下载 19GB 后加载失败"送上门）
+ *
+ * 上下文与输出上限（2026-11-03 批 1 放开）：Qwen3 原生 32K，此前 4096/8192 是
+ * 自我限制——多轮对话几轮就截断。现按档位给 8K / 16K / 32K；KV cache 账：
+ * 8B（32层×8KV头×128维 f16）16K ≈ 2GB，16GB 机器放得下；smart（48层×4KV头）32K ≈ 3GB。
+ *
+ * temperature 按生成模式拆分（temperatureByMode）：structured（查询 JSON / Agent 步骤）
+ * 要确定性 → 0.3；qa / narrate（自由对话与叙述撰写）要表达 → 0.7。tier.temperature
+ * 保留为未注明模式的回退值，不删——老安装的 model-pref 与测试仍读它。
  *
  * 两档**都不随包**（安装包约 250MB）。断网机器改走"手动放模型"（见 README）。
  *
@@ -58,9 +71,10 @@ const TIERS = [
     minMemoryGB: 8,
     capabilities: ['narrate', 'plan'],
     description: '叙述润色加强 + 规划能力：Qwen3 原生 32K 上下文、带思考模式，能自行把问题拆成查询计划或写操作，数字仍由本机算出',
-    contextSize: 4096,
+    contextSize: 8192,
     temperature: 0.4,
-    maxTokens: 1024
+    temperatureByMode: { structured: 0.3, narrate: 0.7, qa: 0.7 },
+    maxTokens: 2048
   },
   {
     id: 'strong',
@@ -70,9 +84,24 @@ const TIERS = [
     sizeBytes: 5027783488,
     minMemoryGB: 16,
     capabilities: ['narrate', 'plan'],
-    description: '叙述润色最高档 + 规划能力最强：思考模式最扎实，长查询链、复杂写操作也能规划，数字仍由本机算出',
-    contextSize: 8192,
+    description: '叙述润色最高档 + 规划能力最强：思考模式最扎实，长查询链与复杂写操作也能规划，数字仍由本机算出',
+    contextSize: 16384,
     temperature: 0.4,
+    temperatureByMode: { structured: 0.3, narrate: 0.7, qa: 0.7 },
+    maxTokens: 2048
+  },
+  {
+    id: 'smart',
+    name: '智能档',
+    displayName: 'Qwen3-30B-A3B-Instruct-2507',
+    file: 'Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf',
+    sizeBytes: 18632183808,
+    minMemoryGB: 32,
+    capabilities: ['narrate', 'plan'],
+    description: 'MoE 架构、3B 活跃参数：体感速度接近 8B，知识与推理对标 30B——长上下文分析、复杂多步问题的高配之选；数字仍由本机算出',
+    contextSize: 32768,
+    temperature: 0.4,
+    temperatureByMode: { structured: 0.3, narrate: 0.7, qa: 0.7 },
     maxTokens: 2048
   }
 ]

@@ -32,9 +32,9 @@ const BASIC_GPU_RE = /Microsoft Basic Render|Virtual|Remote Display|RDP|Citrix/i
  * 原先只有 `BASIC_GPU_RE` 一条排除规则，于是 Intel HD/UHD/Iris/Xe、AMD 的
  * Radeon Graphics / Vega 这些**集显**全都落到"有 GPU"那一支：加 3 分，而且
  * 界面上照着这段逻辑写的是"**检测到独立 GPU**" —— 两句话都不对。
- * 本机的推理是走 CPU 的（模型会话没有配 GPU 后端），集显在这条链路上
- * 一分钱都不值；把集显当独显报，用户会以为"我的机器有独显，应该挺快"，
- * 而真实原因（没独显、纯 CPU）在下一次实际推理时才会显形。
+ * 推理后端由 node-llama-cpp 自动选择（Vulkan 二进制随包，见 electron-builder.yml
+ * "win-x64-vulkan 不能剪"注释），集显即使被用作后端、共享内存带宽也决定了它
+ * 对推理帮助有限，所以评分不加分类似独显的分。
  *
  * 认名字是无奈之举（CIM 的 Name 里没有"是不是独显"这个字段），所以这里按
  * **宁可少报**写：认不出的一律算集显之外（保守给予独显待遇）—— 反过来
@@ -265,6 +265,11 @@ function computeRecommendation(hw = {}) {
   // 只有独显加分（集显不加：见 classifyGpus 的说明）。老调用方只传 gpuAccel 时按原样用。
   const gpu = !!hw.gpuAccel
   const score = mem + Math.min(disk, 100) * 0.3 + Math.min(cores, 16) * 0.5 + (gpu ? 3 : 0)
+  // 评分上限**刻意**只到 strong（2026-11-03 批 1 加 smart 档时确认）：
+  // smart（30B-A3B，17.36GB 权重 + 32GB 内存门槛）是高配机的手动选择，
+  // 不进自动推荐——评分式推荐若把它推给"磁盘大、核多但内存 16GB"的机器，
+  // 用户下载 19GB 后加载失败，这是把失望送上门。内存 32GB 的机器也仍推 strong：
+  // 推荐讲"大多数人最稳的选择"，smart 讲"知道自己机器好的人的选项"。
   const byScore = score < 40 ? 'plus' : 'strong'
   // 内存允许的上限（见 memoryCeiling）：加分项**不能越级**。
   // 不设这一条时，加分自己就能越线 —— 4GB 内存 + 200GB 磁盘 + 32 线程 + 独显
@@ -275,8 +280,8 @@ function computeRecommendation(hw = {}) {
   if (disk > 0) reasons.push(`磁盘可用 ${Math.round(disk)}GB`)
   if (cores > 0) reasons.push(`CPU ${cores} 线程`)
   if (gpu) reasons.push('检测到独立 GPU')
-  else if (hw.gpuKind === 'integrated') reasons.push('检测到集成显卡（推理仍走 CPU，不计加分）')
-  else if (hw.gpus && hw.gpus.length) reasons.push('未检测到独立 GPU（默认 CPU 推理）')
+  else if (hw.gpuKind === 'integrated') reasons.push('检测到集成显卡（对推理帮助有限，不加分）')
+  else if (hw.gpus && hw.gpus.length) reasons.push('未检测到独立 GPU')
   if (!ceiling) {
     const need = Math.min(...TIERS.map(t => t.minMemoryGB || 0))
     reasons.push(`本机内存低于本地模型最低要求（${need}GB），暂不推荐下载`)

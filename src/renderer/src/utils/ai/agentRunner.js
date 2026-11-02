@@ -75,22 +75,23 @@ export const AGENT_MODE = 'structured'
  *
  * | 档位 | 轮数 | 观察预算 | 依据 |
  * |---|---|---|---|
- * | plus（4B）  | 5 | 2000 字 | 4B 有 4096 上下文；原先的 3 轮是按"2K 上下文的老 3B"定的 |
- * | strong（8B）| 8 | **6000 字** | 8192 上下文，2000 字只够查一两次就被预算掐停 |
+ * | plus（4B）  | 5 | 2000 字 | 4B 上下文 2026-11-03 起为 8192；观察预算保持保守（档位推理弱，多读不如读准） |
+ * | strong（8B）| 8 | **6000 字** | 上下文 16384；2000 字只够查一两次就被预算掐停 |
+ * | smart（30B-A3B）| 8 | **8000 字** | 上下文 32768 装得下更多观察；MoE 3B 活跃参数让多轮也不至于太慢 |
  *
  * ⚠️ **观察预算比轮数更影响"看起来聪不聪明"**：预算太小的话，模型查到第二把工具时
  * 循环就被 `budget` 掐停、整条回答被丢弃（回退成规则答案）—— 用户看到的是
  * "8B 也就那样"，而真实原因是它**没被允许把数据读完**。上下文越大的档，
  * 这个预算就该越宽，否则强档的唯一优势（装得下更多观察）根本用不上。
  *
- * 6000 这个数**算过账**（不是拍的）：整个 transcript 每一步都会重拼进 prompt，
- * 所以按"最坏情况"估 —— 中文约 1.5 字/token，6000 字观察 ≈ 4000 token；
- * 加上工具清单与格式说明（数百 token）与 strong 的输出预留（tier.maxTokens 2048）
- * ≈ 6900 token，仍在 8192 的上下文里，留约一千 token 余量。
+ * 6000/8000 这两个数**算过账**（不是拍的）：整个 transcript 每一步都会重拼进 prompt，
+ * 所以按"最坏情况"估 —— 中文约 1.5 字/token：strong 的 6000 字 ≈ 4000 token +
+ * 工具清单（数百 token）+ 输出预留 2048 ≈ 6900，仍在 16384 里余量充足；
+ * smart 的 8000 字 ≈ 5300 token + 同上 ≈ 8100，在 32768 里只占四分之一。
  * 真的顶出去也不会给出错答案：循环会以具名原因收口、回退到规则层答案。
  */
-const TIER_STEPS = { plus: 5, strong: 8 }
-const TIER_OBSERVATION_CHARS = { plus: DEFAULT_OBSERVATION_BUDGET, strong: 6000 }
+const TIER_STEPS = { plus: 5, strong: 8, smart: 8 }
+const TIER_OBSERVATION_CHARS = { plus: DEFAULT_OBSERVATION_BUDGET, strong: 6000, smart: 8000 }
 
 /** 这一档跑几轮。0 = 这一档不做 Agent。 */
 export function maxStepsFor(/** @type {any} */ tier) {
@@ -116,7 +117,7 @@ export function agentTierSupported(/** @type {any} */ tier) {
  */
 export function agentAutoTier(/** @type {any} */ tier) {
   const id = String(tier || '')
-  return id === 'plus' || id === 'strong'
+  return id === 'plus' || id === 'strong' || id === 'smart'
 }
 
 /**

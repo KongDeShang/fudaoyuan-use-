@@ -165,7 +165,9 @@ describe('模型档位映射：与主进程 ModelRegistry 同源', () => {
 
   it('这一档最多能下到哪一档模型', () => {
     expect(maxModelTierFor('basic')).toBe(null)
-    for (const t of ['standard', 'pro', 'flagship']) expect(maxModelTierFor(t), t).toBe('strong')
+    // unlimited 的语义就是不设限：标准版可下到 smart（2026-11-03 批 1 起），
+    // 低配机器由注册表内存门槛与下载体积自然劝退，授权层不叠第二道闸。
+    for (const t of ['standard', 'pro', 'flagship']) expect(maxModelTierFor(t), t).toBe('smart')
     // 认不出就不猜
     expect(maxModelTierFor('nope')).toBe(null)
     expect(maxModelTierFor('')).toBe(null)

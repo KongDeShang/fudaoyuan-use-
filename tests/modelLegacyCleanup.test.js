@@ -60,10 +60,10 @@ describe('旧模型目录：只提示、不静默删', () => {
     expect(info[0].sizeBytes).toBeGreaterThan(0)
   })
 
-  it('models:list 把旧目录单独返回，正常档位仍然只有 4B / 8B', async () => {
+  it('models:list 把旧目录单独返回，正常档位是 4B / 8B / 30B 三档', async () => {
     putLegacyFile(4096)
     const r = await listModels()
-    expect(r.models.map(m => m.id)).toEqual(['plus', 'strong'])
+    expect(r.models.map(m => m.id)).toEqual(['plus', 'strong', 'smart'])
     expect(r.legacyModels.map(m => m.id)).toEqual(['light'])
   })
 

@@ -123,8 +123,8 @@ function installDetailFor(tier) {
  * 清单是用户获取 4B/8B 的唯一途径。
  */
 const FALLBACK_MANIFEST = {
-  version: '1.1.0',
-  updatedAt: '2026-10-03',
+  version: '1.2.0',
+  updatedAt: '2026-11-03',
   models: [
     {
       tier: 'plus',
@@ -146,6 +146,20 @@ const FALLBACK_MANIFEST = {
         'https://hf-mirror.com/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf', // 实测 206 · 5,027,783,488 B
         'https://modelscope.cn/models/Qwen/Qwen3-8B-GGUF/resolve/master/Qwen3-8B-Q4_K_M.gguf', // 实测 206
         'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
+      ]
+    },
+    {
+      tier: 'smart',
+      version: '1.0.0',
+      license: 'Apache-2.0',
+      // 魔搭 API 登记值（bartowski 镜像仓库；Qwen 官方未在魔搭发 2507 GGUF），
+      // 字节数 18,632,183,808 与 ModelRegistry.sizeBytes 一致。量化选 Q4_K_M：
+      // llama.cpp 对该系列 Q8_K_XL/Q8_0 有重复输出已知问题（计划 §9-2）。
+      sha256: '382b4f5a164d200f93790ee0e339fae12852896d23485cfb203ce868fea33a95',
+      urls: [
+        'https://hf-mirror.com/bartowski/Qwen_Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf', // 实测 200（2026-11-03）
+        'https://modelscope.cn/models/bartowski/Qwen_Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/master/Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf', // 实测 200 · 18,632,183,808 B（API 登记值同源）
+        'https://huggingface.co/bartowski/Qwen_Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
       ]
     }
   ]

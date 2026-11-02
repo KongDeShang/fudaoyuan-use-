@@ -186,13 +186,15 @@ describe('答不了时：数据层仍能区分"去下载"与"升级"，但话术
     expect(tierGapRemedy(at('standard', 'plus'))).toBe('download')
     expect(tierGapRemedy(at('pro', 'plus'))).toBe('download')
     expect(tierGapRemedy(at('flagship', 'plus'))).toBe('download')
+    // 2026-11-03 起 smart 才是最大档：装到 strong 仍给"去下载"出口
+    expect(tierGapRemedy(at('standard', 'strong'))).toBe('download')
   })
 
   it('remedy：已经装到最大模型 → 不再给模型下载/升级出口', () => {
-    expect(tierGapRemedy(at('standard', 'strong'))).toBe('')
-    expect(tierGapRemedy(at('pro', 'strong'))).toBe('')
-    expect(tierGapRemedy(at('flagship', 'strong'))).toBe('')
-    expect(tierGapRemedy(at('basic', 'strong'))).toBe('upgrade')
+    expect(tierGapRemedy(at('standard', 'smart'))).toBe('')
+    expect(tierGapRemedy(at('pro', 'smart'))).toBe('')
+    expect(tierGapRemedy(at('flagship', 'smart'))).toBe('')
+    expect(tierGapRemedy(at('basic', 'smart'))).toBe('upgrade')
   })
 
   it('remedy：模型档位认不出但授权允许模型 → download', () => {

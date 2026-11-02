@@ -51,9 +51,9 @@ describe('① 三处 level 名单一致，且与档位表对得上（审计 D5�
     }
   })
 
-  it('档位表只剩 4B / 8B，模型上限统一是不限', () => {
+  it('档位表是 4B / 8B / 30B 三档（30B 智能档 2026-11-03 加入），模型上限统一是不限', () => {
     const sizes = TIERS.map(sizeLabelOf).map(s => s.toLowerCase())
-    expect(sizes).toEqual(['4b', '8b'])
+    expect(sizes).toEqual(['4b', '8b', '30b'])
     expect(new Set(levels)).toEqual(new Set(['unlimited']))
   })
 
@@ -61,7 +61,7 @@ describe('① 三处 level 名单一致，且与档位表对得上（审计 D5�
     for (const id of Object.values(MODEL_TIER_BY_LEVEL)) {
       expect(MODEL_TIER_ORDER).toContain(id)
     }
-    expect(new Set(Object.values(MODEL_TIER_BY_LEVEL)).has('strong')).toBe(true)
+    expect(new Set(Object.values(MODEL_TIER_BY_LEVEL)).has('smart')).toBe(true)
     for (const id of MODEL_TIER_ORDER) {
       const tier = TIERS.find(t => t.id === id)
       expect(tier, `档位表里没有 ${id}`).toBeTruthy()
@@ -71,6 +71,7 @@ describe('① 三处 level 名单一致，且与档位表对得上（审计 D5�
 
   it('升级话术里的参数量与档位表一致（用户按这句话决定买哪一档）', () => {
     expect(flag.upgradeHint).toContain('4B/8B')
+    expect(flag.upgradeHint).toContain('30B')
     expect(flag.upgradeHint).not.toMatch(/3B|7B/)
   })
 })
@@ -80,18 +81,19 @@ describe('② README 的体积与 TIERS 对得上（审计 D2）', () => {
   const bytesOf = (id) => TIERS.find(t => t.id === id).sizeBytes
   const toMB = (b) => b / 1024 / 1024
 
-  it('README 那一行点名的就是当前两档', () => {
-    const m = /(\d+(?:\.\d+)?B) \/ (\d+(?:\.\d+)?B) 两档/.exec(readme)
-    expect(m, 'README 里找不到"两档"那一行，锚点失效了').toBeTruthy()
-    expect([m[1], m[2]]).toEqual(TIERS.map(sizeLabelOf))
+  it('README 那一行点名的就是当前三档', () => {
+    const m = /(\d+(?:\.\d+)?B) \/ (\d+(?:\.\d+)?B) \/ (\d+(?:\.\d+)?B) 三档/.exec(readme)
+    expect(m, 'README 里找不到"三档"那一行，锚点失效了').toBeTruthy()
+    expect([m[1], m[2], m[3]]).toEqual(TIERS.map(sizeLabelOf))
   })
 
-  it('两个体积数字与 sizeBytes 的误差都在 2% 以内', () => {
-    const m = /分别约 ([\d.]+)GB \/ ([\d.]+)GB/.exec(readme)
-    expect(m, 'README 里读不出两个体积').toBeTruthy()
+  it('三个体积数字与 sizeBytes 的误差都在 2% 以内', () => {
+    const m = /分别约 ([\d.]+)GB \/ ([\d.]+)GB \/ ([\d.]+)GB/.exec(readme)
+    expect(m, 'README 里读不出三个体积').toBeTruthy()
     const pairs = [
       [Number(m[1]) * 1024, toMB(bytesOf('plus'))],
-      [Number(m[2]) * 1024, toMB(bytesOf('strong'))]
+      [Number(m[2]) * 1024, toMB(bytesOf('strong'))],
+      [Number(m[3]) * 1024, toMB(bytesOf('smart'))]
     ]
     for (const [said, real] of pairs) {
       expect(Math.abs(said - real), `README 写 ${said}MB，实际 ${real.toFixed(1)}MB`).toBeLessThan(real * 0.02)
@@ -139,15 +141,17 @@ describe('③ 那几句已经被证伪的说法不许复活（审计 D1/D2）', 
 })
 
 describe('④ 「只有强档跑 Agent」这个说法与代码相反（审计 D2）', () => {
-  it('agentAutoTier 对 plus 与 strong 都放行', () => {
+  it('agentAutoTier 对 plus / strong / smart 都放行', () => {
     expect(agentAutoTier('plus')).toBe(true)
     expect(agentAutoTier('strong')).toBe(true)
+    expect(agentAutoTier('smart')).toBe(true)
     expect(agentAutoTier('nope')).toBe(false)
   })
 
-  it('两档的步数也与文档里那张表一致（4B 5 步 / 8B 8 步）', () => {
+  it('三档的步数也与文档里那张表一致（4B 5 步 / 8B 8 步 / 30B 8 步）', () => {
     expect(maxStepsFor('plus')).toBe(5)
     expect(maxStepsFor('strong')).toBe(8)
+    expect(maxStepsFor('smart')).toBe(8)
     expect(maxStepsFor('nope')).toBe(0)
   })
 

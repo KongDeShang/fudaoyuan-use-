@@ -68,9 +68,9 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
     expect(r.reasons.some(x => x.includes('磁盘可用 100GB'))).toBe(true)
   })
 
-  it('无 GPU 且有集显列表时给出 CPU 推理提示', () => {
+  it('无 GPU 且有集显列表时给出 GPU 情况说明（2026-11-03 起不再断言"纯 CPU"——后端由引擎自动选择）', () => {
     const r = computeRecommendation({ totalMemGB: 16, freeDiskGB: 60, cores: 8, gpuAccel: false, gpus: ['Intel UHD Graphics'] })
-    expect(r.reasons.some(x => x.includes('CPU 推理'))).toBe(true)
+    expect(r.reasons.some(x => x.includes('独立 GPU') || x.includes('集成显卡'))).toBe(true)
   })
 
   it('缺失字段按 0 处理，不崩溃（采集失败降级）', () => {

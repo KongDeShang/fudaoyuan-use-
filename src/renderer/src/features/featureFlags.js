@@ -164,10 +164,10 @@ export const FEATURE_FLAGS = [
     // ⚠️ 级别的字面量（'unlimited'）是**数据键**，不是随手写的文案：
     //    `tierService.MODEL_TIER_BY_LEVEL` 与 `tierDoc.LEVEL_LABELS` 都按它取值，
     //    改一处就得改那两处（tests/tierNamingDrift.test.js 钉着）。
-    //    标准版起 4B 默认、8B 可选，所以上限统一写 unlimited；基础版没有 AI。
+    //    标准版起 4B 默认、8B 可选、30B 智能档高配可选（2026-11-03），上限统一 unlimited；基础版没有 AI。
     tiers: from('standard', 'unlimited'),
     fallback: 'limit',
-    upgradeHint: '升级到标准版，可以下载 4B/8B 本地模型'
+    upgradeHint: '升级到标准版，可以下载 4B/8B/30B 本地模型'
   },
   {
     key: 'student.profile',

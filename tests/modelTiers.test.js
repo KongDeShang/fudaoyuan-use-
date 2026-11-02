@@ -28,8 +28,8 @@ const { _FALLBACK_MANIFEST: MANIFEST } = await import('../src/main/llm/modelMana
 const entries = () => MANIFEST.models || []
 
 describe('档位表（ModelRegistry.TIERS）', () => {
-  it('只保留 4B / 8B 两档，不含已删除的 standard / light', () => {
-    expect(TIERS.map(t => t.id)).toEqual(['plus', 'strong'])
+  it('三档：4B / 8B / 30B（smart 智能档 2026-11-03 加入），不含已删除的 standard / light', () => {
+    expect(TIERS.map(t => t.id)).toEqual(['plus', 'strong', 'smart'])
     expect(getTierMeta('standard')).toBeNull()
     expect(getTierMeta('light')).toBeNull()
   })
@@ -43,23 +43,39 @@ describe('档位表（ModelRegistry.TIERS）', () => {
     expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
   })
 
-  it('v2.4：plus/strong 已换 Qwen3（4B/8B），实测体积与内存门槛（改这里要先改计划）', () => {
+  it('各档实测体积/内存门槛/上下文（plus/strong v2.4 换 Qwen3；2026-11-03 批 1 放开上下文并加 smart，改这里要先改计划）', () => {
     expect(getTierMeta('plus')).toMatchObject({
       file: 'Qwen3-4B-Q4_K_M.gguf',
       sizeBytes: 2497280256,
       minMemoryGB: 8,
-      contextSize: 4096,
+      contextSize: 8192,
       temperature: 0.4,
-      maxTokens: 1024
+      maxTokens: 2048
     })
     expect(getTierMeta('strong')).toMatchObject({
       file: 'Qwen3-8B-Q4_K_M.gguf',
       sizeBytes: 5027783488,
       minMemoryGB: 16,
-      contextSize: 8192,
+      contextSize: 16384,
       temperature: 0.4,
       maxTokens: 2048
     })
+    // smart：Qwen3-30B-A3B-Instruct-2507（bartowski 镜像仓库的官方文件名），
+    // 18,632,183,808 B 来自魔搭 API 登记值；32GB 门槛 + 32K 上下文见计划批次 1。
+    expect(getTierMeta('smart')).toMatchObject({
+      file: 'Qwen_Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf',
+      sizeBytes: 18632183808,
+      minMemoryGB: 32,
+      contextSize: 32768,
+      temperature: 0.4,
+      maxTokens: 2048
+    })
+    // 温度按模式拆分：structured 低（确定性）、qa/narrate 高（表达）
+    for (const id of ['plus', 'strong', 'smart']) {
+      const t = getTierMeta(id)
+      expect(t.temperatureByMode.structured).toBeLessThan(t.temperatureByMode.qa)
+      expect(t.temperatureByMode.narrate).toBe(t.temperatureByMode.qa)
+    }
   })
 
   it('capabilities 的档位归属：4B/8B 都带 narrate 与 plan', () => {
@@ -120,8 +136,8 @@ describe('内置清单（FALLBACK_MANIFEST）', () => {
     }
   })
 
-  it('清单与档位表一致：只登记 4B / 8B', () => {
-    expect(entries().map(m => m.tier)).toEqual(['plus', 'strong'])
+  it('清单与档位表一致：登记 plus / strong / smart', () => {
+    expect(entries().map(m => m.tier)).toEqual(['plus', 'strong', 'smart'])
   })
 })
 

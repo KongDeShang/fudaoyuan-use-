@@ -373,7 +373,11 @@
               </div>
               <div class="spec-item">
                 <div class="spec-label">运行环境</div>
-                <div class="spec-value">只用自己的电脑算，不用显卡、也不用联网</div>
+                <div class="spec-value">只在自己的电脑上算，数据不出本机</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">GPU 加速</div>
+                <div class="spec-value">{{ gpuStateText }}</div>
               </div>
             </div>
             <div v-if="status.info && status.info.path" class="spec-path">
@@ -806,6 +810,22 @@ const statusDesc = computed(() => {
   if (s === 'failed') return `模型加载失败：${status.value.error || '未知原因'}。可以点右侧「加载模型」重试。`
   if (s === 'unavailable') return '当前为网页预览版，暂不加载本地模型；安装桌面版后自动启用。'
   return '模型待加载：提问时自动加载，也可点右侧「加载模型」立即加载。'
+})
+
+/**
+ * GPU 加速状态（2026-11-03 批 1）：推理后端由 node-llama-cpp 自动选择（Vulkan
+ * 二进制随包），界面上此前**没有任何地方**能看到这次推理到底走没走 GPU——
+ * "独显机器也觉得慢"时无从分辨。数据来自主进程 llm:status 的 runtime.gpuLayers
+ * （ModelSession.runtimeInfo 上报，G-4 已有），这里只做展示。
+ * 这一行兼作用户自助诊断入口：支持请求让用户截这一行即可定位性能问题。
+ */
+const gpuStateText = computed(() => {
+  const s = status.value.state
+  if (s !== 'ready' && s !== 'generating') return '模型加载后显示'
+  const rt = status.value.runtime
+  const layers = rt ? Number(rt.gpuLayers) : NaN
+  if (Number.isFinite(layers) && layers > 0) return `已启用（${layers} 层移入显存）`
+  return '未启用（纯 CPU 推理）'
 })
 
 // ---------- 试玩区 ----------

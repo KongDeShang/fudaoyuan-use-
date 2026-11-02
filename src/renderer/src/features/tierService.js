@@ -123,13 +123,15 @@ export function bestLevelOf(key) {
  * ------------------------------------------------------------------------- */
 
 /** 由低到高。顺序即档次，比较大小靠它，**不要重排**（ModelRegistry 的 TIERS 同序）。 */
-export const MODEL_TIER_ORDER = ['plus', 'strong']
+export const MODEL_TIER_ORDER = ['plus', 'strong', 'smart']
 
-/** `ai.modelTier` 的 level 字符串 → 那一档**能下到的最大模型档位 id** */
-export const MODEL_TIER_BY_LEVEL = { unlimited: 'strong' }
+/** `ai.modelTier` 的 level 字符串 → 那一档**能下到的最大模型档位 id**
+ *  unlimited 的语义就是"不设限"：smart（智能档）对标准版开放——低配机器由
+ *  注册表的内存门槛（32GB）与下载体积自然劝退，授权层不再叠一道闸。 */
+export const MODEL_TIER_BY_LEVEL = { unlimited: 'smart' }
 
 /** 模型档位的中文名（与 ModelRegistry.TIERS[].name 一致，见上面那条说明） */
-export const MODEL_TIER_NAMES = { plus: '增强档', strong: '强力档' }
+export const MODEL_TIER_NAMES = { plus: '增强档', strong: '强力档', smart: '智能档' }
 
 /** 模型档位在"由小到大"里的下标；认不出返回 -1（调用方据此"不猜"）
  * @param {any} id
@@ -148,7 +150,7 @@ export function modelTierName(id) {
 /**
  * 这个授权档位**最多**能下到哪一档模型。
  * @param {string} tier 授权档位 id（basic/standard；team/pro/flagship 归一化到 standard）
- * @returns {string|null} 'plus'|'strong'；档位认不出返回 null（调用方不猜）
+ * @returns {string|null} 'plus'|'strong'|'smart'；档位认不出返回 null（调用方不猜）
  */
 export function maxModelTierFor(tier) {
   const lv = levelOf(tier, 'ai.modelTier')
