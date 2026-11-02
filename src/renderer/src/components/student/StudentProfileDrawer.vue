@@ -160,58 +160,76 @@
 
         <!-- 基础信息 -->
         <el-tab-pane label="基础信息" name="basics">
-          <h3 class="section-title">学籍信息</h3>
-          <el-descriptions v-if="profile.basics.length" :column="2" border size="small">
-            <el-descriptions-item v-for="p in profile.basics" :key="p.label" :label="p.label">
-              {{ p.value }}
-            </el-descriptions-item>
-          </el-descriptions>
-          <EmptyState v-else icon="Document" title="暂无基础信息" />
-
-          <h3 class="section-title">户籍与住址</h3>
-          <el-descriptions v-if="profile.household.length" :column="2" border size="small">
-            <el-descriptions-item v-for="p in profile.household" :key="p.label" :label="p.label">
-              {{ p.value }}
-            </el-descriptions-item>
-          </el-descriptions>
-          <EmptyState v-else icon="Location" title="暂无户籍信息" description="可在「编辑资料」里补充户口所在地与户口性质" />
-
-          <h3 class="section-title">联系方式</h3>
-          <el-descriptions v-if="profile.contact.length" :column="2" border size="small">
-            <el-descriptions-item v-for="p in profile.contact" :key="p.label" :label="p.label">
-              {{ p.value }}
-            </el-descriptions-item>
-          </el-descriptions>
-          <EmptyState v-else icon="Phone" title="暂无联系方式" />
-
-          <template v-if="profile.family.members.length">
-            <h3 class="section-title">家庭情况</h3>
-            <div class="profile__family">
-              <p v-if="profile.family.count" class="profile__family-count">
-                家庭共 {{ profile.family.count }} 人（含本人）
-              </p>
-              <div v-for="(m, i) in profile.family.members" :key="i" class="profile__family-member">
-                <span class="profile__family-role">{{ m.role }}</span>
-                <span class="profile__family-name">{{ m.name || '未登记' }}</span>
-                <span v-if="m.phone" class="profile__family-cell">{{ m.phone }}</span>
-                <span v-if="m.health" class="profile__family-cell">
-                  <em class="profile__family-tag">身体</em>{{ m.health }}
-                </span>
-                <span v-if="m.job" class="profile__family-cell">
-                  <em class="profile__family-tag">工作</em>{{ m.job }}
-                </span>
-                <span v-if="m.note && m.note !== '无'" class="profile__family-cell profile__family-note">
-                  <em class="profile__family-tag">备注</em>{{ m.note }}
-                </span>
+          <div class="pf-basics">
+            <section class="pf-group">
+              <h3 class="pf-group__title">
+                <el-icon><School /></el-icon> 学籍信息
+                <span class="pf-group__count">{{ profile.basics.length }} 项</span>
+              </h3>
+              <div v-if="profile.basics.length" class="pf-grid">
+                <div v-for="p in profile.basics" :key="p.label" class="pf-row">
+                  <span class="pf-label">{{ p.label }}</span>
+                  <span class="pf-value" :class="pfValueClass(p)">{{ p.value || '未填写' }}</span>
+                  <span v-if="isIdField(p) && p.value" class="pf-sub">{{ ageFromId(p.value) }}</span>
+                </div>
               </div>
-            </div>
-          </template>
-          <EmptyState
-            v-else-if="student.id"
-            icon="HomeFilled"
-            title="暂无家庭信息"
-            description="可在「编辑资料 → 家庭情况」补充家庭成员"
-          />
+              <EmptyState v-else icon="Document" title="暂无基础信息" />
+            </section>
+
+            <section class="pf-group">
+              <h3 class="pf-group__title">
+                <el-icon><Location /></el-icon> 户籍与住址
+                <span class="pf-group__count">{{ profile.household.length }} 项</span>
+              </h3>
+              <div v-if="profile.household.length" class="pf-grid">
+                <div v-for="p in profile.household" :key="p.label" class="pf-row">
+                  <span class="pf-label">{{ p.label }}</span>
+                  <span class="pf-value" :class="pfValueClass(p)">{{ p.value || '未填写' }}</span>
+                </div>
+              </div>
+              <EmptyState v-else icon="Location" title="暂无户籍信息" description="可在「编辑资料」里补充户口所在地与户口性质" />
+            </section>
+
+            <section class="pf-group">
+              <h3 class="pf-group__title">
+                <el-icon><Phone /></el-icon> 联系方式
+                <span class="pf-group__count">{{ profile.contact.length }} 项</span>
+              </h3>
+              <div v-if="profile.contact.length" class="pf-grid">
+                <div v-for="p in profile.contact" :key="p.label" class="pf-row">
+                  <span class="pf-label">{{ p.label }}</span>
+                  <span class="pf-value pf-value--tnum">{{ p.value || '未填写' }}</span>
+                </div>
+              </div>
+              <EmptyState v-else icon="Phone" title="暂无联系方式" />
+            </section>
+
+            <section class="pf-group" v-if="profile.family.members.length">
+              <h3 class="pf-group__title">
+                <el-icon><HomeFilled /></el-icon> 家庭情况
+                <span class="pf-group__count">{{ profile.family.members.length }} 人</span>
+              </h3>
+              <p v-if="profile.family.count" class="pf-group__lead">家庭共 {{ profile.family.count }} 人（含本人）</p>
+              <div class="pf-family">
+                <div v-for="(m, i) in profile.family.members" :key="i" class="pf-family__member">
+                  <span class="pf-family__role">{{ m.role }}</span>
+                  <span class="pf-family__name">{{ m.name || '未登记' }}</span>
+                  <span class="pf-family__cells">
+                    <span v-if="m.phone" class="pf-cell pf-cell--tnum">{{ m.phone }}</span>
+                    <span v-if="m.health" class="pf-cell"><em>身体</em>{{ m.health }}</span>
+                    <span v-if="m.job" class="pf-cell"><em>工作</em>{{ m.job }}</span>
+                    <span v-if="m.note && m.note !== '无'" class="pf-cell pf-cell--note"><em>备注</em>{{ m.note }}</span>
+                  </span>
+                </div>
+              </div>
+            </section>
+            <EmptyState
+              v-else-if="student.id"
+              icon="HomeFilled"
+              title="暂无家庭信息"
+              description="可在「编辑资料 → 家庭情况」补充家庭成员"
+            />
+          </div>
 
           <template v-if="student.class">
             <h3 class="section-title">班级职务</h3>
@@ -1198,6 +1216,34 @@ function zongceFields(z) {
     .map(([label, value]) => ({ label, value }))
 }
 
+// ===== G：基础信息展示辅助（分组网格的样式/派生值） =====
+const PF_CHIP_FIELDS = new Set(['班级', '专业', '年级', '政治面貌', '学籍状态', '性别', '民族'])
+const PF_TNUM_FIELDS = new Set(['学号', '身份证号', '身份证', '手机号', '电话', 'QQ'])
+function pfValueClass(p) {
+  const label = String(p && p.label || '')
+  if (PF_CHIP_FIELDS.has(label)) return 'pf-value pf-value--chip'
+  if (PF_TNUM_FIELDS.has(label)) return 'pf-value pf-value--tnum'
+  return 'pf-value'
+}
+function isIdField(p) {
+  return ['身份证号', '身份证'].includes(String(p && p.label || ''))
+}
+/** 由身份证号第 7–14 位推算年龄（只读展示；无效号码返回空，不参与任何口径）。 */
+function ageFromId(id) {
+  const v = String(id || '').trim()
+  const m = v.match(/^(\d{6})(\d{4})(\d{2})(\d{2})\d{3}[\dXx]?$/)
+  if (!m) return ''
+  const birth = new Date(Number(m[2]), Number(m[3]) - 1, Number(m[4]))
+  if (Number.isNaN(birth.getTime())) return ''
+  const now = new Date()
+  let age = now.getFullYear() - birth.getFullYear()
+  const beforeBirthday = now.getMonth() < birth.getMonth()
+    || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())
+  if (beforeBirthday) age -= 1
+  if (age < 0 || age > 120) return ''
+  return `${age} 岁`
+}
+
 // ===== 班级职务（基础信息页签，取自班团任职记录） =====
 const currentPositions = computed(() => {
   if (!student.value?.id) return []
@@ -1661,51 +1707,55 @@ function scoreClass(record) {
   margin: 0;
 }
 
-/* 家庭情况 */
-.profile__family { display: flex; flex-direction: column; gap: 6px; }
-
-.profile__family-count {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-3);
+/* ===== G：基础信息分组卡片（2026-11-02 视觉优化） ===== */
+.pf-basics { display: flex; flex-direction: column; gap: 14px; }
+.pf-group { border: 1px solid var(--line-2, var(--line)); border-radius: var(--r-lg, 12px); background: var(--card, #fff); padding: 14px 16px; }
+.pf-group__title {
+  display: flex; align-items: center; gap: 7px;
+  margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--text-1);
 }
-
-.profile__family-member {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm, 8px);
-  background: var(--card, #fff);
+.pf-group__title .el-icon { color: var(--accent); }
+.pf-group__count { font-size: 11px; font-weight: 500; color: var(--text-3); margin-left: auto; }
+.pf-group__lead { margin: 0 0 8px; font-size: 12px; color: var(--text-3); }
+.pf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.pf-row {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: baseline; gap: 8px;
+  padding: 8px 0; border-bottom: 1px solid var(--line-2, var(--line));
   font-size: 13px;
 }
-
-.profile__family-role {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-ink);
+.pf-row:last-child { border-bottom: none; }
+.pf-label { color: var(--text-3); font-size: 12px; text-align: right; }
+.pf-value { color: var(--text-1); word-break: break-all; line-height: 1.5; }
+.pf-value--tnum { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.pf-value--chip {
+  display: inline-block; color: var(--accent-ink); background: var(--accent-soft, rgba(107,138,255,0.12));
+  border-radius: var(--r-pill, 999px); padding: 0 10px; font-size: 12px; line-height: 20px;
+}
+.pf-sub { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.pf-family { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.pf-family__member {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 10px; border: 1px solid var(--line-2, var(--line));
+  border-radius: var(--r-sm, 8px); background: var(--card-2, #fafafa); font-size: 13px;
+}
+.pf-family__role {
+  font-size: 12px; font-weight: 600; color: var(--accent-ink);
   background: var(--accent-soft, rgba(107,138,255,0.12));
   border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
-  border-radius: var(--r-pill, 999px);
-  padding: 1px 10px;
-  flex-shrink: 0;
+  border-radius: var(--r-pill, 999px); padding: 1px 10px; flex-shrink: 0;
 }
-
-.profile__family-name { font-weight: 600; color: var(--text-1); }
-
-.profile__family-cell { font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
-
-.profile__family-note { flex-basis: 100%; }
-
-.profile__family-tag {
-  font-style: normal;
-  font-size: 11px;
-  color: var(--text-mute);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0 4px;
+.pf-family__name { font-weight: 600; color: var(--text-1); }
+.pf-family__cells { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pf-cell { font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
+.pf-cell--tnum { font-variant-numeric: tabular-nums; }
+.pf-cell--note { flex-basis: 100%; }
+.pf-cell em {
+  font-style: normal; font-size: 11px; color: var(--text-3);
+  border: 1px solid var(--line-2, var(--line)); border-radius: 4px; padding: 0 4px;
+}
+@media (max-width: 1399px) {
+  .pf-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .profile__empty-hint {
