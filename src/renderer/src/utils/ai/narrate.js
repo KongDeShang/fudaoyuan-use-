@@ -107,27 +107,82 @@ function cacheSet(key, value) {
 }
 
 /**
- * 叙述 prompt（"结论说成人话"）。
- * 硬约束：逐条复述要点、只润色、不新增数字/事实；原结论数字**与姓名班级**原样保留。
+ * 叙述 prompt（2026-11-03 批 2：从「逐条复述」升级为「基于事实撰写」）。
  *
- * 为什么强调"复述"而不是"概括"：小模型自由概括必失真，必须引导它照抄。
- * 为什么单独点出姓名/班级：教育域是姓名与班级名密集（"计算机1班""张伟"），
- * 而它们都不在 verifyNumbersSubset 的覆盖范围内 —— 数字全对、形状也对，
- * 却把班级写错，是这套护栏真正拦不住的一类。prompt 层拦不住全部，但成本最低。
+ * 复述模式的天花板：模型只是格式重排器，答案永远带着模板腔。撰写模式允许它
+ * 组织语言、合并要点、抓重点——但事实边界不变：数字、姓名、班级、日期、比例
+ * 只能来自下方文本，护栏（数字/方向/实体三核对）照旧在输出侧拦。
+ *
+ * 「只润色」的旧措辞没有保留开关：护栏拦得住的放行、拦不住的回退，两版 prompt
+ * 的差别只在表达自由度，回滚等价于改回本函数（代码级参数，见计划批次 2）。
+ *
+ * hasNames：本次结论做过姓名占位符化（{{s1}} 等）时，模型侧的对应指令——
+ * 告诉它这些标记代表学生、原样保留（系统回填真名）。**不解释**标记的含义之外，
+ * 不要让模型对标记做任何"翻译"（写成"该同学"会丢名，输出侧有 name-dropped 核对）。
  */
-export function buildNarratePrompt(/** @type {any} */ conclusionText) {
+export function buildNarratePrompt(/** @type {any} */ conclusionText, { hasNames = false } = {}) {
   const text = String(conclusionText || '').trim()
   if (!text) return ''
   const persona = editionPersona()
-  return [
-    `你是${persona.platformName}的数据叙述助理。请把下面这段已经核实的统计结论，逐条复述要点，改写成几句通顺的中文说明，给${persona.audience}看。`,
-    '语气像一个熟悉学生工作的同事：自然、简洁、有分寸；不用客服腔，不堆术语，不写大标题，也不要为了显得热情而加多余感叹。',
-    '要求：只润色表达、逐条复述，禁止新增、删减或改写任何数字、姓名、班级、日期、比例等事实；原结论中的数字与姓名必须原样保留。',
-    '重要：不要使用任何序号、编号或项目符号（如 加括号的编号、第一、其一），直接按要点自然连成通顺的话。',
-    '重要：不要提到原结论中没有的任何学生、班级或数值。',
-    '原结论如下：',
-    text
-  ].join('\n')
+  const lines = []
+  lines.push(`你是${persona.platformName}的数据叙述助理。请基于下面这段已核实的事实，撰写几句通顺自然的中文说明，给${persona.audience}看。`)
+  lines.push('可以直接组织语言、合并要点、突出重点，不必逐条翻译。语气像熟悉学生工作的同事：自然、简洁、有分寸；不用客服腔，不堆术语，不写大标题，也不要为了显得热情而加多余感叹。')
+  lines.push('要求：只依据下面的文本，禁止新增、推测或改写任何数字、姓名、班级、日期、比例等事实；文本中的数字必须原样保留。')
+  if (hasNames) {
+    lines.push('文本中的 {{s1}}、{{s2}} 这类标记代表具体学生：请把它们当作姓名原样写进句子（系统随后会自动替换为真名），不要展开解释、不要改名、也不要换成"该同学"这类称呼。')
+  }
+  lines.push('重要：不要使用任何序号、编号或项目符号（如 加括号的编号、第一、其一），直接按要点自然连成通顺的话。')
+  lines.push('重要：不要提到文本中没有的任何学生、班级或数值。')
+  lines.push(hasNames ? '事实如下（已核对）：' : '原结论如下：')
+  lines.push(text)
+  return lines.join('\n')
+}
+
+/**
+ * 姓名占位符化（批 2）：把结论里的学生名换成 {{sN}}，真名不进 prompt。
+ *
+ * 规则：
+ *  · 只对**这段文本里实际出现**的名字编号（名单 300 人时不占 300 个位）；
+ *  · 同名多次出现共用同一个占位符——回填后值一致，不会错位；
+ *  · 名单按**长度降序**替换，防"张伟"吃掉"张伟杰"的前缀（与 queryByStudent 的
+ *    整名口径同一思想：部分匹配的歧义靠长名优先消解）；
+ *  · 顺带解决了 normalizeNarrated 的序号清洗误伤名单的问题（"丁一、李四"被
+ *    `[一二三四五六七八九十]{1,3}[、.．]` 吃成"丁李四"）——清洗发生在占位符
+ *    文本上，名单天然免疫。这正是旧版"带姓名的结论不送叙述层"那条铁律的成因
+ *    （见 narrateValidators 的说明），占位符化之后铁律改为"送占位符、不送真名"。
+ */
+export function anonymizeNames(/** @type {any} */ text, /** @type {any} */ names = []) {
+  const t = String(text || '')
+  const list = [...new Set((Array.isArray(names) ? names : [])
+    .map((/** @type {any} */ n) => String(n || '').trim())
+    .filter((/** @type {any} */ n) => n.length >= 2))]
+    .sort((a, b) => b.length - a.length)
+  const mapping = /** @type {Record<string, string>} */ ({})
+  let counter = 0
+  for (const name of list) {
+    if (!t.includes(name)) continue
+    mapping[name] = `{{s${++counter}}}`
+  }
+  let out = t
+  for (const name of list) {
+    const ph = mapping[name]
+    if (ph) out = out.split(name).join(ph)
+  }
+  return { text: out, mapping }
+}
+
+/**
+ * 占位符回填：把 {{sN}} 还原为真名。与 applyPlaceholders（数字）同思想——
+ * 回填出来的名字不可能错。返回 unresolved：模型输出了映射之外的 {{sK}}
+ * （改写了标记）时它 >0，调用方按失败处理，不做模糊修补。
+ */
+export function restoreNames(/** @type {any} */ text, /** @type {any} */ mapping = {}) {
+  let out = String(text || '')
+  for (const [name, ph] of Object.entries(mapping || {})) {
+    out = out.split(String(ph)).join(name)
+  }
+  const unresolved = (out.match(/\{\{s\d+\}\}/g) || []).length
+  return { text: out, unresolved }
 }
 
 /**
@@ -180,9 +235,16 @@ export async function narrateConclusion(text, opts = {}) {
  *
  * 守卫顺序是刻意的，**每一步都给出具名 reason**，让界面能如实说明"这次没润色，因为…"：
  *   开关关闭 → 浏览器模式 → 引擎未就绪 → 结论为空 → 缓存命中 → 生成
- *   → 输出为空 → 数字不变量 → 形状
- * 数字校验排在形状校验**之前**：两者都回退，但报告里看到的应该是那个更严重的原因
- * （硬不变量优先于"这段话有没有用"）。
+ *   → 输出为空 → 占位符/姓名（批 2）→ 数字不变量 → 形状
+ *
+ * 批 2 的两个新守卫放在数字核对之前（它们是"结构事故"，比"数字对不对"更优先）：
+ *   · placeholder-unresolved：模型改写了 {{sN}} 标记，回填不了；
+ *   · name-dropped：回填后结论里出现过的某个名字一次都没出现——模型把 {{s1}}
+ *     换成了"该同学"之类，数字全对也照退：**丢名就是丢事实**。
+ *
+ * ⚠️ onChunk 与占位符：增量回调里流出来的是**占位符文本**（真名只在回填后出现）。
+ * 当前唯一入口 narrateConclusion 不带 onChunk（整段校验过后才上屏），所以安全；
+ * 将来做"边生成边显示"时，这里必须先过占位符流式回填，否则 {{s1}} 会闪现在界面上。
  *
  * 目前**只被 narrateConclusion 调到**（也就是不带 onChunk 的那条路）。留着流式
  * 不是为了好看：它是这套守卫的完整形状，将来要做"边生成边显示"时改的是调用方，
@@ -190,9 +252,11 @@ export async function narrateConclusion(text, opts = {}) {
  *
  * @param {string} text 结论纯文本
  * @param {{ maxChars?: number, onChunk?: (t:string)=>void, entities?: string[],
- *   knownEntities?: string[] }} opts
+ *   knownEntities?: string[], names?: string[] }} opts
+ *   names（批 2）：本库名单。传了它，结论里的学生名先占位符化再送模型，
+ *   实体核对（knownEntities）也随之启用；不传则与旧行为完全一致。
  */
-export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, entities = [], knownEntities = [] } = {}) {
+export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, entities = [], knownEntities = [], names = [] } = {}) {
   if (!isNarrationEnabled()) return { mode: 'fallback', reason: 'narration-off' }
   if (!llmAvailable()) return { mode: 'fallback', reason: 'browser' }
 
@@ -231,7 +295,18 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
     return { mode: 'local', text: cached, cached: true }
   }
 
-  const r = await llmGenerate(buildNarratePrompt(plain), { onChunk, mode: 'narrate' })
+  /**
+   * 批 2：名单可用时先占位符化——真名不进 prompt，normalizeNarrated 的序号清洗
+   * 也发生在占位符文本上（名单免疫"丁一、"被吃的那类误伤）。
+   * names 为空 = 调用方没有名单（旧调用方/测试），一切照旧。
+   */
+  const roster = [...new Set((Array.isArray(names) ? names : [])
+    .map((/** @type {any} */ n) => String(n || '').trim())
+    .filter((/** @type {any} */ n) => n.length >= 2))]
+  const anon = anonymizeNames(plain, roster)
+  const hasPlaceholders = Object.keys(anon.mapping).length > 0
+
+  const r = await llmGenerate(buildNarratePrompt(anon.text, { hasNames: hasPlaceholders }), { onChunk, mode: 'narrate' })
   if (!r.ok || !r.text || !r.text.trim()) {
     /**
      * `busy` 是主进程的并发守卫（llm:generate 一次只放一条进来），它有自己的一句
@@ -263,25 +338,42 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
     return { mode: 'fallback', reason: 'empty-output' }
   }
 
-  const out = normalizeNarrated(r.text)
-  const authority = buildAuthority(plain, { entities })
+  // 先在占位符文本上清洗（序号剥离不再误伤名单），再回填真名
+  const cleaned = normalizeNarrated(r.text)
+  const restored = restoreNames(cleaned, anon.mapping)
+  if (restored.unresolved) {
+    return { mode: 'fallback', reason: 'placeholder-unresolved' }
+  }
+  const out = restored.text
+  // 丢名核对：结论里出现过的每个名字，回填文本里必须至少出现一次。
+  // 模型把 {{s1}} 换成"该同学"时数字全对、形状也对，但名字没了——丢名就是丢事实。
+  const dropped = Object.keys(anon.mapping).filter((/** @type {any} */ n) => !out.includes(n))
+  if (dropped.length) {
+    return { mode: 'fallback', reason: 'name-dropped', violations: [`name-dropped:${dropped.join('、')}`] }
+  }
+  const candidate = out
+  // 权威底稿一份两用：applyPlaceholders 读它的 numbers 池，guardNarration 读它的
+  // entities 允许集（批 2 并入 mapping 的键——结论里出现过的名字属于本次事实）。
+  const authority = buildAuthority(plain, {
+    entities: [...entities, ...Object.keys(anon.mapping)]
+  })
   // 占位符回填（第 1 期）：模型写 {{n1}} 就把结论里第 1 个数字的**原值**填回去。
   // 回填出来的数字不可能错；模型照抄数字的老路也照走 —— 两条都留着，见 applyPlaceholders。
-  const filled = applyPlaceholders(out, authority)
-  const candidate = filled.text
+  const filled = applyPlaceholders(candidate, authority)
+  const candidateFilled = filled.text
   // 形状与复读判的不是数字：一个判「这段是不是在复述结论」，一个判「是不是把指令吐回来了」
-  const shape = verifyNarrationShape(candidate)
+  const shape = verifyNarrationShape(candidateFilled)
   if (!shape.ok) {
     return { mode: 'fallback', reason: shape.reason, hit: shape.hit }
   }
-  const echo = verifyNotPromptEcho(candidate)
+  const echo = verifyNotPromptEcho(candidateFilled)
   if (!echo.ok) {
     return { mode: 'fallback', reason: echo.reason, hit: echo.hit }
   }
   // 截断：数字对、形状对、也没复读 prompt，但**这句话没说完**（输出被上限掐断）。
   // 放在数字核对之前：它是"排版事故"，比"数字对不对"更该优先解释 ——
   // 而且半句话根本不该进入核对（核对通过也不该上屏）。
-  const complete = verifyNarrationComplete(candidate, { maxChars: outBudgetChars })
+  const complete = verifyNarrationComplete(candidateFilled, { maxChars: outBudgetChars })
   if (!complete.ok) {
     return { mode: 'fallback', reason: complete.reason, hit: complete.hit }
   }
@@ -289,8 +381,13 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
   //   ① 按**值**比而不是按字符串比（权威写 15、模型写 15.0 不再误判成新数字）；
   //   ② 比**单位**（15% 写成 15 人：数字对、事实错）；
   //   ③ 比**方向**（下降写成上升：只比数字集合永远拦不住）。
-  // 另加实体与不变量两类。判定与处置在 answerGuard —— 策略可换，核对的事实只有一份。
-  const guard = guardNarration({ text: candidate, authority, knownEntities })
+  // 另加实体与不变量两类。批 2 起 knownEntities 并入名单（发现"提到了这次没问到的
+  // 学生"）。判定与处置在 answerGuard —— 策略可换，核对的事实只有一份。
+  const guard = guardNarration({
+    text: candidateFilled,
+    authority,
+    knownEntities: [...new Set([...knownEntities, ...roster])]
+  })
   if (guard.level === 'rollback') {
     const entity = guard.reasons.includes('entity-violation')
     return {
@@ -299,8 +396,8 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
       violations: guard.reasons
     }
   }
-  cacheSet(plain, candidate)
-  return { mode: 'local', text: candidate, placeholders: filled.used }
+  cacheSet(plain, candidateFilled)
+  return { mode: 'local', text: candidateFilled, placeholders: filled.used }
 }
 
 /**
@@ -332,6 +429,10 @@ export function narrateFallbackLabel(/** @type {any} */ reason) {
   // 提到了本次事实之外的人：与「数字对不上」是两回事，分开说（用户该查的东西不同）
   if (reason === 'entity-mismatch') return '另一版提到了这次没问到的学生，就没有采用'
   if (reason === 'number-mismatch') return '另一版和你的数据对不上，就没有采用'
+  // 批 2 的两个结构守卫：标记被模型改写（回填不了）/ 名字被模型丢掉（换成"该同学"）。
+  // 两者都是"结构没对上"，用户该做的事一样：看原始结论（数字与名单都在里面）。
+  if (reason === 'placeholder-unresolved') return '另一版没能对上原文的名单，就没有采用'
+  if (reason === 'name-dropped') return '另一版没有保留这次提到的学生，就没有采用'
   // 截断单列一句：它的成因（结论太长、这一档一次写不完）与"和原始内容对不上"
   // 完全不同，用户该做的事也不同 —— 前者换更强的档位就能解决，后者不能。
   // ⚠️ 必须在下面那条 `startsWith('shape-')` **之前**，否则会被它先接走。

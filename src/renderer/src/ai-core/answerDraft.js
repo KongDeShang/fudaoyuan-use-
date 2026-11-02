@@ -111,11 +111,15 @@ export function assembleAnswer(/** @type {any} */ id, /** @type {any} */ title, 
     // 界面据此把"换个视角"的按钮里**当前这个**去掉（3c-3）—— 不写在这里的话
     // 界面只能从权威结论那段文字里猜，而猜错的表现是"按钮点了没反应"。
     shapeMode: draft.shapeMode || null,
-    // 显式 false 优先；带了真实姓名的结论一律不送叙述层（理由见文件头）
+    // 显式 false 优先；containsNames 只标记"结论里有真实姓名"（2026-11-03 批 2 起
+    // 这不再等于"永不送叙述层"：narrateMessage 有名单时会先做 {{s1}} 占位符化，
+    // 真名不进 prompt——见 narrate.js 的 anonymizeNames 与 narrateMessage 的闸门）。
+    // 这里仍然把 narratable 压成 false：叙述的**放行决策**收在 narrateMessage 一处
+    // （它才知道名单可不可得），装配口不猜。
     narratable: draft.narratable !== false && !containsNames,
-    // 单独暴露"结论里有没有真实姓名"：界面要靠它决定回退文案该说
-    // "含姓名，不送本地模型" 还是干脆不吭声。narratable 为假有两种原因，
-    // 只给一个布尔值界面就分不清了。
+    // 单独暴露"结论里有没有真实姓名"：narrateMessage 据此决定走占位符化路径还是
+    // 旧的不送路径，界面据此选回退文案。narratable 为假有两种原因，
+    // 只给一个布尔值它们就分不清了。
     containsNames,
     // 这一句是**"我答不了"的兜底**，界面据此决定要不要把原因指向档位
     // （气泡下面挂「看档位对比」，见 answerBuilders 的 tierGapLines）。

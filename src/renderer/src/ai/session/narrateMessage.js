@@ -12,15 +12,19 @@ let narrating = false
 /**
  * 把一条已经上屏的权威结论交给本地模型润色，结果补进**同一个气泡**。
  *
- * 只有 `answer.narratable` 为真才做：**带真实姓名的结论一律 false**（见 answer.js
- * 那段说明），于是学生姓名永远不会进到生成里。这里不再自己判一次姓名 —— 同一个
- * 判断写两处，迟早分家，而分家的方向恰好是"把姓名送出去"。这里读 `containsNames`
- * 只为一件事：**挑一句回退文案**，它不参与"送不送"的决定。
+ * 「送不送」的闸门（2026-11-03 批 2 起）：
+ *  · `answer.narratable` 为真 → 送；
+ *  · 不可叙述但 `containsNames` 且**调用方给了名单**（opts.names）→ 也送：
+ *    narrateConclusion 内部会先把姓名占位符化（{{s1}}），**真名不进 prompt**——
+ *    旧版"带姓名的一律不送"是为了防两件事：真名离开结论进入生成、以及序号清洗
+ *    误伤名单，占位符化把两件都解了（见 narrate.js 的 anonymizeNames）；
+ *  · 没给名单（旧调用方 / 测试）→ 维持旧行为，不送、只留一句"含姓名"的说明。
+ *
+ * 这里读 `containsNames` 仍然只为一件事：**挑一句回退文案**。
  *
  * 成功与失败都必须**看得见**：成功补一块「本地润色」，失败留一句具名原因
- * （"未通过数字校验"而不是闷掉），因隐私而不是不润色的（结论含姓名）同样说一句。
- * 不提示的只有两种：浏览器预览（本来就没有模型）、用户自己关掉了润色
- * （开关就在面板上，不必每条结论下面再提醒一次）。
+ * （"未通过数字校验"而不是闷掉）。不提示的只有两种：浏览器预览（本来就没有模型）、
+ * 用户自己关掉了润色（开关就在面板上，不必每条结论下面再提醒一次）。
  *
  * **一次只润色一条**：本地模型是单会话的（主进程只有一个 activeController），
  * 两条生成交错会互相打断。撞上就跳过并如实说一句，而不是排队等 —— 排队的话
@@ -28,13 +32,17 @@ let narrating = false
  *
  * @param {any} msg chatSession 里那条已经 push 进 messages 的消息（reactive）
  * @param {any} answer 规则层/模型层算出来的答案（读 .narratable / .containsNames / .text）
+ * @param {{ names?: string[] }} [opts] 名单（store.students 的姓名）。给了它，
+ *   含姓名的结论才能走占位符化路径；它同时启用叙述层的实体核对。
  * @returns {Promise<Object|null>} narrate 的原始结果（测试用），未触发时为 null
  */
-export async function narrateMessage(msg, answer) {
+export async function narrateMessage(msg, answer, opts = {}) {
   if (!msg || !answer) return null
-  if (!answer.narratable) {
+  const roster = opts && Array.isArray(opts.names) ? opts.names : []
+  const canAnonymize = roster.length > 0
+  if (!answer.narratable && !(answer.containsNames && canAnonymize)) {
     // 不可叙述有两种原因，必须分开处理（answerDraft 专门为此单独暴露了 containsNames）：
-    //   · 结论里带了学生姓名 → 这是**隐私规则**决定的，要说出来。不说的话，
+    //   · 结论里带了学生姓名、又没有名单可占位符化 → 隐私规则，要说出来。不说的话，
     //     同一屏上有的结论底下有润色块、有的没有，唯一的解释只能靠用户自己猜，
     //     而最自然的猜法是"这几条答得不好"。
     //   · 其余（暂无数据、统计出错、多意图里有一段不可叙述）→ 没什么可润色的，
@@ -53,7 +61,7 @@ export async function narrateMessage(msg, answer) {
   msg.narration = 'running'
   let r
   try {
-    r = await narrateConclusion(plain)
+    r = await narrateConclusion(plain, { names: roster })
   } catch (err) {
     // narrate 自己已经把所有失败都收成 fallback 了，能抛到这里的是意外的错
     // （磁盘、IPC 形状变化）。照样按"这一条没润色"处理，不往上抛。

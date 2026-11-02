@@ -293,9 +293,16 @@ export async function sendMessage(text, opts = {}) {
    *   · 先上屏再润色，结果回来只往同一个气泡里补一块，位置不跳。
    * 所以这里**不 await**：润色是后台事，输入框此刻已经恢复可用了。
    * 已经又问了下一句（turn 变了）就不再补 —— 那条答案早就不是最新的了。
+   *
+   * 批 2（2026-11-03）：把名册传下去。名单在手，narrateConclusion 才能对含姓名的
+   * 结论做占位符化（{{s1}}），实体核对也随之启用——「张伟成绩怎么样」这类最高频
+   * 的问题由此第一次能过模型。名单为空时叙述层自动退回旧行为。
    */
   if (turn === turnState.seq) {
-    narrateMessage(msg, answer).catch(() => { /* 叙述层绝不许把这一轮带崩，见函数内 */ })
+    const roster = ((store && store.students) || [])
+      .map((/** @type {any} */ s) => (s && s.name) || '')
+      .filter(Boolean)
+    narrateMessage(msg, answer, { names: roster }).catch(() => { /* 叙述层绝不许把这一轮带崩，见函数内 */ })
   }
 }
 

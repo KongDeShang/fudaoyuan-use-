@@ -59,9 +59,14 @@ describe('固定问题快路径', () => {
     expect(getAiTelemetry().at(-1).route).toBe('clarify')
   })
 
-  it('“请假到什么时候”是查询，不会走写操作', async () => {
+  it('“请假到什么时候”是查询，不会走写操作（叙述层的润色调用除外）', async () => {
     await sendMessage('张伟请假到什么时候', { typewriter: { charDelay: 0 } })
-    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    // 批 2（2026-11-03）起，含姓名的结论经占位符化进入叙述层——那是合法的润色调用
+    // （mode='narrate'，真名不进 prompt）。这个哨兵防的是"查询被误判成写操作/自由
+    // 问答而进模型"：断言收窄为"没有非叙述模式的模型调用"。
+    const nonNarrate = globalThis.__routeGenerate.mock.calls
+      .filter((/** @type {any} */ c) => !(c[1] && c[1].mode === 'narrate'))
+    expect(nonNarrate).toHaveLength(0)
     const answer = messages.value.find(m => m.role === 'assistant')
     expect(answer.route).toBe('rule-query')
     expect(answer.writeProposal).toBeNull()
