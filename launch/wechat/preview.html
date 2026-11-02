@@ -62,6 +62,10 @@
       color: var(--ink-2);
       font-size: 16px;
     }
+    .lead {
+      color: #333a3e;
+      font-size: 17px;
+    }
     h2 {
       margin: 38px 0 15px;
       font-family: var(--serif);
@@ -82,6 +86,46 @@
       background: #f6f4ef;
       border-left: 3px solid var(--accent);
       font-size: 14px;
+    }
+    .pullquote {
+      margin: 30px 0;
+      padding: 24px 0;
+      color: var(--accent);
+      background: transparent;
+      border: 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      font-family: var(--serif);
+      font-size: 25px;
+      line-height: 1.5;
+      letter-spacing: -.02em;
+    }
+    .highlights {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      margin: 24px 0 30px;
+      border-top: 2px solid var(--ink);
+      border-left: 1px solid var(--line);
+    }
+    .highlight-item {
+      min-height: 126px;
+      padding: 18px;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .highlight-item span {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .08em;
+    }
+    .highlight-item b {
+      display: block;
+      margin-top: 25px;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 18px;
+      line-height: 1.45;
     }
     .end {
       margin-top: 40px;
@@ -107,7 +151,7 @@
 
     <img src="assets/cover.png" alt="教育工作台首次发布封面">
 
-    <p>为提升学院学生工作在记录、协作和材料整理中的效率，学院秘书处与教育工作台项目团队联合开发了“教育工作台”。软件已完成首次发布，现面向学院辅导员和班委开放体验。</p>
+    <p class="lead">为提升学院学生工作在记录、协作和材料整理中的效率，学院秘书处与教育工作台项目团队联合开发了“教育工作台”。软件已完成首次发布，现面向学院辅导员和班委开放体验。</p>
 
     <p>它不是一套新的云端系统。学生业务数据保存在本机，核心记录、查询、备份和本机 AI 可以离线完成。学院内部使用时，不需要改变现有工作职责，只把每天重复的查找、录入、核对和催交收进一套工作流。</p>
 
@@ -115,6 +159,18 @@
     <img src="assets/pain.png" alt="学生工作中的重复劳动">
     <p>名单在 Excel 里，材料散在群聊里，班委的记录又在不同电脑里。每次汇总，都要重新找一遍、抄一遍、核对一遍；每次催材料，都要逐个人问一遍。</p>
     <p>真正耗时间的往往不是某一项工作，而是同一件事被反复处理。教育工作台的首次发布，就从这条重复劳动最重的地方开始。</p>
+
+    <blockquote class="pullquote">找一遍，抄一遍，核一遍，再催一遍。</blockquote>
+
+    <h2>首次发布的六个重点</h2>
+    <div class="highlights">
+      <div class="highlight-item"><span>01 / ROLES</span><b>一个安装包<br>两个完整角色</b></div>
+      <div class="highlight-item"><span>02 / RECORD</span><b>学生档案到材料归档<br>围绕同一名学生</b></div>
+      <div class="highlight-item"><span>03 / COLLAB</span><b>班委局域网协同<br>本次正式发布</b></div>
+      <div class="highlight-item"><span>04 / LOCAL</span><b>本地部署<br>核心流程离线可用</b></div>
+      <div class="highlight-item"><span>05 / AI</span><b>本机 AI<br>先查数再回答</b></div>
+      <div class="highlight-item"><span>06 / SAFETY</span><b>备份、恢复与审计<br>形成数据闭环</b></div>
+    </div>
 
     <h2>一个安装包，两个角色</h2>
     <img src="assets/roles.png" alt="辅导员端与班干部端">
