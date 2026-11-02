@@ -1,16 +1,17 @@
 <template>
-  <div class="cadre-export">
-    <h3>班级交接导出</h3>
+  <!-- U-8：加 -view 后缀让全局 [class$="-view"] 宽度外壳接住（1920 下不再拉满失控）。 -->
+  <div class="cadre-export cadre-export-view">
+    <PageHeader title="班级交接导出" subtitle="把本班数据按模块打包成 .ewclass，交给辅导员导入" />
     <p v-if="workspace.source === 'demo'" class="cadre-export__warn">本班包含演示数据，暂不能导出正式交接包。</p>
     <div class="cadre-export__form">
-      <el-radio-group v-model="mode">
+      <el-radio-group v-model="mode" aria-label="导出范围">
         <el-radio value="full">完整班级</el-radio>
         <el-radio value="single">单个模块</el-radio>
       </el-radio-group>
-      <el-select v-if="mode === 'single'" v-model="module" placeholder="选择模块" style="width: 220px">
+      <el-select v-if="mode === 'single'" v-model="module" placeholder="选择模块" aria-label="选择导出模块" style="width: 220px">
         <el-option v-for="m in MODULES" :key="m" :label="m" :value="m" />
       </el-select>
-      <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" />
+      <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" aria-label="记录日期范围" placeholder="记录日期范围" />
       <el-button type="primary" :loading="exporting" :disabled="!canExport" @click="doExport">导出 .ewclass</el-button>
     </div>
     <div v-if="mode === 'single'" class="cadre-export__records">
@@ -35,6 +36,7 @@ import { saveClassPackage, readAttachmentFile } from '../../utils/ebridge'
 import { uid, today } from '../../utils/dates'
 import { encryptBackup } from '../../utils/crypto'
 import { withBusy } from '../../utils/busyFeedback'
+import PageHeader from '../../components/common/PageHeader.vue'
 
 const MODULES = ['students', 'talks', 'attendance', 'leave', 'dorm', 'psych', 'discipline', 'finance', 'honor']
 const store = useAppStore()

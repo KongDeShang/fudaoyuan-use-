@@ -85,6 +85,14 @@
       <span class="attend-stats__hint">{{ selectedStudent ? `「${selectedStudent.name}」全部异常记录` : '全部学生异常记录' }}</span>
     </div>
 
+    <!-- U-1：两张 10 节×7 天课表默认折叠——异常记录列表成为首屏主内容，需要课表再展开。 -->
+    <el-collapse v-model="scheduleOpen" class="attendance-schedule-collapse">
+      <el-collapse-item name="schedules">
+        <template #title>
+          <span class="attendance-schedule-collapse__title">考勤课表（10 节 × 7 天）</span>
+          <span class="attendance-schedule-collapse__hint">点击展开 · 点格子看名单/登记请假</span>
+        </template>
+
     <!-- B-25：异常热力图与班级考勤课表合并为同一张网格。 -->
     <el-card shadow="hover" class="schedule-card class-schedule-card attendance-board">
       <template #header>
@@ -238,6 +246,8 @@
       </div>
       <EmptyState v-else icon="Calendar" title="选择学生查看课表" description="点击课表中的课程连续选中多节课，可一次登记请假 / 缺勤 / 迟到" />
     </el-card>
+      </el-collapse-item>
+    </el-collapse>
 
     <!-- 异常记录列表 -->
     <el-card shadow="hover" class="records-card">
@@ -457,6 +467,8 @@ const rowActions = [
 
 const recordTableRef = ref(null)
 const selectedIds = ref([])
+// U-1：课表折叠默认收起
+const scheduleOpen = ref([])
 const batchFields = formFields
   .filter(f => f.key !== 'studentName' && f.type !== 'group')
   .map(f => f.key === 'reason' ? { ...f, required: false } : f)
@@ -1103,4 +1115,9 @@ function onStudentChange() {
   font-size: 12px;
   color: var(--text-mute);
 }
+
+/* U-1：课表折叠 */
+.attendance-schedule-collapse { margin-bottom: 12px; }
+.attendance-schedule-collapse__title { font-weight: 600; color: var(--text-1); }
+.attendance-schedule-collapse__hint { margin-left: 12px; font-size: 12px; color: var(--text-3); }
 </style>
