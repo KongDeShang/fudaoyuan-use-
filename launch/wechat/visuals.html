@@ -406,29 +406,96 @@
     .local-card h3 { margin: 28px 0 7px; font-family: var(--serif); font-size: 19px; }
     .local-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
 
-    .overview { min-height: 520px; background: linear-gradient(180deg, #f5fbff, #eaf6ff); }
-    .overview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 32px; }
-    .overview-card {
-      min-height: 165px;
-      padding: 23px;
-      border: 1px solid rgba(255,255,255,.98);
-      border-radius: 15px;
-      background: rgba(255,255,255,.84);
-      box-shadow: 0 20px 46px -38px rgba(13,43,78,.36);
-    }
-    .overview-card.primary {
-      color: #fff;
-      border-color: rgba(89,194,227,.32);
+    .overview {
+      min-height: 570px;
+      color: #f7fbff;
       background:
-        radial-gradient(circle at 90% 0%, rgba(255,255,255,.18), transparent 36%),
-        linear-gradient(145deg, var(--blue-deep), var(--blue), #138bb5);
-      box-shadow: 0 25px 58px -34px rgba(22,119,255,.62);
+        radial-gradient(540px 340px at 82% 3%, rgba(39,190,232,.28), transparent 64%),
+        radial-gradient(420px 300px at 3% 100%, rgba(22,119,255,.24), transparent 64%),
+        linear-gradient(145deg, #06172e, #0b315c 60%, #0a4169);
     }
-    .overview-card span { color: var(--blue); font-family: var(--mono); font-size: 8px; letter-spacing: .1em; }
-    .overview-card.primary span { color: rgba(255,255,255,.65); }
-    .overview-card h3 { margin: 43px 0 8px; font-family: var(--serif); font-size: 23px; }
-    .overview-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
-    .overview-card.primary p { color: rgba(255,255,255,.7); }
+    .overview::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: .18;
+      background-image: linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px);
+      background-size: 42px 42px;
+      mask-image: radial-gradient(90% 88% at 50% 44%, #000, transparent);
+    }
+    .overview .section-head { border-color: rgba(255,255,255,.16); }
+    .overview .section-label { color: #83e3f1; }
+    .overview h2, .overview h2 em { color: #f7fbff; }
+    .overview .section-side { color: rgba(244,250,255,.58); }
+    .platform-map {
+      position: relative;
+      height: 360px;
+      margin-top: 24px;
+    }
+    .map-lines {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .map-lines path {
+      fill: none;
+      stroke: rgba(126,226,242,.28);
+      stroke-width: 1;
+    }
+    .map-lines circle {
+      fill: #6fe1f1;
+      filter: drop-shadow(0 0 7px rgba(111,225,241,.85));
+    }
+    .platform-hub {
+      position: absolute;
+      z-index: 3;
+      left: 50%;
+      top: 50%;
+      width: 258px;
+      min-height: 156px;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 22px;
+      border: 1px solid rgba(126,226,242,.38);
+      border-radius: 20px;
+      background:
+        radial-gradient(circle at 30% 0%, rgba(255,255,255,.15), transparent 42%),
+        rgba(10,47,81,.9);
+      box-shadow: 0 28px 66px -28px rgba(0,0,0,.55), 0 0 34px rgba(39,190,232,.13);
+      text-align: center;
+    }
+    .platform-hub::before {
+      content: "";
+      position: absolute;
+      inset: -15px;
+      border: 1px dashed rgba(126,226,242,.2);
+      border-radius: 26px;
+    }
+    .platform-hub span { color: #83e3f1; font-family: var(--mono); font-size: 8px; letter-spacing: .13em; }
+    .platform-hub b { margin: 10px 0 7px; font-family: var(--serif); font-size: 28px; }
+    .platform-hub small { color: rgba(244,250,255,.6); font-size: 10px; line-height: 1.7; }
+    .platform-node {
+      position: absolute;
+      z-index: 2;
+      width: 205px;
+      min-height: 105px;
+      padding: 18px;
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 11px;
+      background: linear-gradient(145deg, rgba(255,255,255,.11), rgba(255,255,255,.055));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .platform-node span { color: #7ee1f0; font-family: var(--mono); font-size: 8px; letter-spacing: .1em; }
+    .platform-node h3 { margin: 20px 0 6px; color: #fff; font-family: var(--serif); font-size: 19px; }
+    .platform-node p { margin: 0; color: rgba(244,250,255,.54); font-size: 9px; line-height: 1.55; }
+    .node-a { left: 72px; top: 5px; }
+    .node-b { right: 72px; top: 5px; }
+    .node-c { left: 72px; bottom: 3px; }
+    .node-d { right: 72px; bottom: 3px; }
 
     .start { min-height: 520px; background: linear-gradient(180deg, #f8fcff, #eef7ff); }
     .start-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-top: 32px; }
@@ -542,12 +609,21 @@
   </section>
 
   <section class="visual panel overview" id="overview">
-    <div class="section-head"><div><p class="section-label">PLATFORM OVERVIEW</p><h2>平台概览，<br><em>四个核心能力。</em></h2></div><p class="section-side">一个安装包，两个角色。记录、协作、AI 与数据安全在同一套平台内完成。</p></div>
-    <div class="overview-grid">
-      <article class="overview-card primary"><span>01 / ROLES</span><h3>一个安装包，两个角色</h3><p>辅导员端管理多班，班干部端绑定单班。</p></article>
-      <article class="overview-card"><span>02 / LOCAL</span><h3>本地部署</h3><p>核心记录、查询、评议和备份可在断网时完成。</p></article>
-      <article class="overview-card"><span>03 / AI</span><h3>本机 AI</h3><p>先查询数据，再生成回答与材料草稿。</p></article>
-      <article class="overview-card"><span>04 / COLLAB</span><h3>班委局域网协同</h3><p>增量同步、状态提示与人工冲突裁定。</p></article>
+    <div class="section-head"><div><p class="section-label">PLATFORM OVERVIEW</p><h2>一个平台，<br><em>连接学生工作的每个环节。</em></h2></div><p class="section-side">一个安装包，两个角色，四个核心能力。</p></div>
+    <div class="platform-map">
+      <svg class="map-lines" viewBox="0 0 790 360" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M203 55 C285 55 320 126 356 151"/>
+        <path d="M587 55 C505 55 470 126 434 151"/>
+        <path d="M203 306 C285 306 320 234 356 209"/>
+        <path d="M587 306 C505 306 470 234 434 209"/>
+        <circle cx="290" cy="94" r="3"/><circle cx="500" cy="94" r="3"/>
+        <circle cx="290" cy="266" r="3"/><circle cx="500" cy="266" r="3"/>
+      </svg>
+      <article class="platform-node node-a"><span>01 / ROLES</span><h3>一个安装包，两个角色</h3><p>辅导员管多班，班干部管单班。</p></article>
+      <article class="platform-node node-b"><span>02 / LOCAL</span><h3>本地部署</h3><p>核心记录、查询和备份可离线完成。</p></article>
+      <article class="platform-node node-c"><span>03 / AI</span><h3>本机 AI</h3><p>先查询数据，再生成回答与草稿。</p></article>
+      <article class="platform-node node-d"><span>04 / COLLAB</span><h3>班委局域网协同</h3><p>增量同步、状态提示与冲突裁定。</p></article>
+      <div class="platform-hub"><span>EDU WORKBENCH</span><b>教育工作台</b><small>1 个安装包 · 2 个角色<br>4 项核心能力 · 1 条数据链</small></div>
     </div>
   </section>
 
