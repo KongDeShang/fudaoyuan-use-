@@ -5,14 +5,32 @@
     v-bind="embedded ? {} : {
       modelValue,
       title: `${module === 'honor' ? '评优' : '资助'}评议批次`,
-      size: '760',
+      size: '100%',
       appendToBody: true
     }"
     :class="embedded ? 'rr-embedded' : ''"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <div v-if="modelValue || embedded" class="rr">
-      <div class="rr-top">
+    <div v-if="modelValue || embedded" class="rr" :class="{ 'rr--fullscreen': !embedded }">
+      <!-- F：全屏模式下顶部固定操作条——标题/语境 + 主次操作，保存不再沉在表单底部。 -->
+      <div v-if="!embedded" class="rr-topbar">
+        <div class="rr-topbar__left">
+          <span class="rr-topbar__heading">
+            {{ isNew ? `新建${moduleText}评议` : (form.title || `${moduleText}评议批次`) }}
+          </span>
+          <span v-if="className || form.term" class="rr-topbar__ctx">
+            {{ [className, form.term || props.term].filter(Boolean).join(' · ') }}
+          </span>
+        </div>
+        <div class="rr-topbar__actions">
+          <template v-if="editingId || isNew">
+            <el-button :disabled="saving" @click="cancelEdit">取消</el-button>
+            <el-button type="primary" :loading="saving" :disabled="!editable" @click="saveRound">保存批次</el-button>
+          </template>
+          <el-button v-else type="primary" @click="startCreate">新建评议批次</el-button>
+        </div>
+      </div>
+      <div v-if="embedded" class="rr-top">
         <div>
           <div v-if="showClassColumns && (className || term)" class="rr-context">
             <template v-if="className">{{ className }}</template>
@@ -58,8 +76,9 @@
             </div>
           </div>
           <el-form label-width="82px" label-position="right">
+            <h4 class="rr-section-title">基本信息</h4>
             <el-form-item label="标题">
-              <el-input v-model="form.title" :disabled="!editable" placeholder="如：2026 年国家励志奖学金班级评议" />
+              <el-input ref="titleRef" v-model="form.title" :disabled="!editable" placeholder="如：2026 年国家励志奖学金班级评议" />
             </el-form-item>
             <el-form-item label="评议日期">
               <el-date-picker v-model="form.reviewDate" :disabled="!editable" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
@@ -75,8 +94,15 @@
                 <el-button v-else-if="!isNew" link size="small" type="primary" @click="doArchive">归档</el-button>
               </div>
             </el-form-item>
-            <el-form-item label="小组成员">
+            <h4 class="rr-section-title">小组成员</h4>
+            <el-form-item label-width="0" label=" ">
               <div class="rr-members">
+                <div class="rr-members__bar">
+                  <span class="rr-members__hint">评议小组与记录人；保存后随批次留档</span>
+                  <el-button link size="small" type="primary" :disabled="!editable" @click="bringCurrentDuties">
+                    从现任班委带入
+                  </el-button>
+                </div>
                 <div v-for="(m, i) in form.committeeMembers" :key="i" class="rr-member">
                   <el-input v-model="m.name" :disabled="!editable" placeholder="姓名" />
                   <el-input v-model="m.role" :disabled="!editable" placeholder="角色（组长/学生代表）" />
@@ -88,14 +114,15 @@
             <el-form-item label="备注">
               <el-input v-model="form.notes" :disabled="!editable" type="textarea" :rows="2" placeholder="评议范围、公示时间等" />
             </el-form-item>
-            <div class="rr-actions">
+            <div v-if="embedded" class="rr-actions">
               <el-button size="small" @click="cancelEdit">取消</el-button>
               <el-button size="small" type="primary" :disabled="!editable" @click="saveRound">保存批次</el-button>
             </div>
           </el-form>
+        </div>
 
-          <template v-if="!isNew">
-            <el-divider content-position="left">评议材料</el-divider>
+        <div v-if="!isNew" class="rr-side">
+            <h4 class="rr-section-title">评议材料</h4>
             <AttachmentPanel owner-type="reviewRound" :owner-id="editingId" compact />
             <el-divider content-position="left">关联学生记录</el-divider>
             <div v-if="linked.length" class="rr-linked">
@@ -168,7 +195,6 @@
               </div>
             </div>
             <el-empty v-else description="本班当前没有待关联的记录。" :image-size="60" />
-          </template>
         </div>
       </div>
     </div>
@@ -192,7 +218,7 @@ import {
 import { exportMaterialsPackage } from '../../utils/materialsPackage'
 import { buildReviewPackagePlan } from '../../utils/review/reviewPackage'
 import { classNameOf } from '../../utils/classList'
-import { termOf as termOfAny } from '../../utils/term'
+import { termOf as termOfAny, termForDate } from '../../utils/term'
 import { REVIEW_DECISIONS, REVIEW_PARTICIPANT_STATUS } from '../../utils/constants/status'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 import { useWorkspaceCapabilities } from '../../utils/workspaceContext'
@@ -215,7 +241,11 @@ const { showClassColumns } = useWorkspaceCapabilities()
 const editingId = ref('')
 const isNew = ref(false)
 const selectedIds = ref([])
+const saving = ref(false)
+const titleRef = ref(null)
 const form = reactive(emptyForm())
+
+const moduleText = computed(() => (props.module === 'finance' ? '资助' : '评优'))
 
 /** P-6：草稿与已评议可编辑基本信息；已归档需先解锁（解锁后状态回到草稿）。 */
 const editable = computed(() =>
@@ -299,7 +329,35 @@ function startCreate() {
   editingId.value = ''
   isNew.value = true
   selectedIds.value = []
-  Object.assign(form, emptyForm())
+  const defaultTerm = props.term || termForDate(today())
+  Object.assign(form, {
+    ...emptyForm(),
+    term: defaultTerm,
+    title: defaultTerm ? `${defaultTerm} ${moduleText.value}评议` : ''
+  })
+}
+
+/** F：小组成员一键带入现任班委（org 中未卸任的记录），可再手动增删。 */
+function bringCurrentDuties() {
+  if (!store.org || !store.org.length) {
+    ElMessage.warning('班团组织里还没有现任班委记录')
+    return
+  }
+  const duties = store.org
+    .filter((o) => o && o.studentName && !o.endDate)
+    .map((o) => ({ name: String(o.studentName), role: String(o.position || '') }))
+  if (!duties.length) {
+    ElMessage.warning('没有未卸任的班委记录')
+    return
+  }
+  const existing = new Set(form.committeeMembers.map((m) => m.name).filter(Boolean))
+  let added = 0
+  for (const d of duties) {
+    if (existing.has(d.name)) continue
+    form.committeeMembers.push(d)
+    added += 1
+  }
+  ElMessage.success(added ? `已带入 ${added} 名现任班委` : '现任班委都已在名单里')
 }
 
 function cancelEdit() {
@@ -421,11 +479,22 @@ function generateRecord(participant) {
   ElMessage.success(`已为 ${participant.name} 生成一条${label}记录，请到${label}页面补全标题与等级`)
 }
 
-function saveRound() {
+async function saveRound() {
   if (!String(form.title || '').trim()) {
     ElMessage.warning('先填一个评议标题')
+    titleRef.value?.focus?.()
     return
   }
+  if (saving.value) return
+  saving.value = true
+  try {
+    await doSave()
+  } finally {
+    saving.value = false
+  }
+}
+
+function doSave() {
   const payload = {
     title: String(form.title).trim(),
     reviewDate: form.reviewDate || today(),
@@ -617,6 +686,35 @@ watch(
 .rr-candidates { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; }
 .rr-candidate { height: 26px; }
 .rr-candidate-actions { display: flex; justify-content: flex-end; }
+
+/* F：全屏模式（非 embedded）——顶部固定操作条 + 双栏主体。 */
+.rr--fullscreen { height: 100%; }
+.rr-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 4px 2px 12px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--card, #fff); z-index: 2;
+}
+.rr-topbar__left { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.rr-topbar__heading { font-size: 16px; font-weight: 700; color: var(--text-1); }
+.rr-topbar__ctx { font-size: 12px; color: var(--text-3); }
+.rr-topbar__actions { display: flex; align-items: center; gap: 8px; }
+.rr--fullscreen .rr-layout {
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px; align-items: start;
+}
+.rr--fullscreen .rr-form { padding: 2px 0; }
+.rr-side { min-width: 0; }
+.rr-section-title {
+  margin: 14px 0 8px; font-size: 13px; font-weight: 700; color: var(--text-1);
+  letter-spacing: .02em;
+}
+.rr-section-title:first-child { margin-top: 2px; }
+.rr-members__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.rr-members__hint { font-size: 12px; color: var(--text-3); }
+@media (max-width: 1399px) {
+  .rr--fullscreen .rr-layout { grid-template-columns: minmax(0, 1fr); }
+  .rr--fullscreen .rr-list { max-height: 200px; overflow: auto; }
+}
 @media (max-width: 700px) {
   .rr-layout { grid-template-columns: 1fr; }
   .rr-list { max-height: 180px; overflow: auto; }

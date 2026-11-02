@@ -1,4 +1,4 @@
-﻿<!-- 班级评议总览页（C3）：按评议 / 按班级双视图 + 未归入评议 -->
+<!-- 班级评议总览页（C3）：按评议 / 按班级双视图 + 未归入评议 -->
 <template>
   <div class="reviews-view">
     <PageHeader title="班级评议">
@@ -140,7 +140,7 @@
       <EmptyState v-else icon="Stamp" title="暂无评议相关数据" description="评议批次与学生记录关联后，会按班级汇总在这里" />
     </template>
 
-    <ReviewRoundsDrawer v-model="roundDrawerOpen" :module="roundModule" />
+    <ReviewRoundsDrawer v-model="roundDrawerOpen" :module="roundModule" :className="reviewsClassName" />
   </div>
 
 </template>
@@ -150,7 +150,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useViewState } from '../utils/useViewState'
-import { useWorkspaceCapabilities } from '../utils/workspaceContext'
+import { useWorkspaceCapabilities, cadreWorkspaceClassName } from '../utils/workspaceContext'
 import { roundsFor, linkedRecords, roundMaterialStats } from '../utils/reviewRounds'
 import { classGroupSort, classNameOf } from '../utils/classList'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -163,6 +163,8 @@ const store = useAppStore()
 const router = useRouter()
 // S-1：班委端单班口径——不渲染「按班级」视图，只留「按评议」。
 const { singleClass } = useWorkspaceCapabilities()
+// F：班委端把绑定班名传给评议抽屉（新批次自动带班级上下文）。
+const reviewsClassName = computed(() => (singleClass ? cadreWorkspaceClassName(store.settings) : ''))
 const ui = useViewState('reviews', { viewMode: 'rounds', moduleFilter: '', classFilter: '', termFilter: '' })
 const roundDrawerOpen = ref(false)
 const roundModule = ref('honor')
