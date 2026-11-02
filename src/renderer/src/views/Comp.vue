@@ -1,4 +1,4 @@
-﻿/* ==================================================
+/* ==================================================
  * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -83,7 +83,7 @@
           <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="comp">按赛事</el-radio-button>
         </el-radio-group>
-        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+        <el-button v-if="!singleClass" size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
           缺材料筛选
         </el-button>
       </div>
@@ -170,7 +170,7 @@
           <el-radio-button v-if="!singleClass" value="class">按班级</el-radio-button>
           <el-radio-button value="type">按成果类型</el-radio-button>
         </el-radio-group>
-        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+        <el-button v-if="!singleClass" size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
           缺材料筛选
         </el-button>
       </div>

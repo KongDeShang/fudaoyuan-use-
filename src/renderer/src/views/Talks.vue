@@ -80,9 +80,8 @@
     />
 
     <!-- 统计：口径与下面的班级卡片、钻取完全一致（都读 filteredTalks），
-         所以筛选一变这几个数就跟着变；生效中的条件由 StatScopeTag 写在脸上 -->
+         所以筛选一变这几个数就跟着变（D：不再挂「已按筛选统计」标识）。 -->
     <div class="talk-stats">
-      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="talk-stat">
         <span class="talk-stat__value">{{ stat.total }}</span>
         <span class="talk-stat__label">总记录</span>
@@ -296,7 +295,6 @@ import { pinyinMatch } from '../utils/pinyin'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { getMutationService } from '../stores/mutation'
 import { talkStats, isFollowUpOverdue, followUpOverdueDays } from '../utils/talksStats'
-import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -369,8 +367,7 @@ const formFields = [
   { key: 'followUpDate', label: '回访日期', type: 'date' }
 ]
 
-// 生效中的筛选项：既说明上面那几个数是按什么算的，也是"看不见的条件"的清单，
-// 点 StatScopeTag 的 ✕ 一次清空（与筛选控件上的 clearable 同一个效果）
+// 生效中的筛选项清单：供 hasFilter 判断（D：不再渲染 StatScopeTag，仅作状态来源）
 const dateRangeText = computed(() => {
   const [from, to] = dateRange.value || []
   return from && to ? `${from}~${to}` : ''

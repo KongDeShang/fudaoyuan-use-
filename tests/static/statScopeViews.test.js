@@ -9,20 +9,18 @@ import { readFileSync, readdirSync } from 'node:fs'
  * 筛到一个班，列表只剩一个班，上面还写着全年级的总数。
  *
  * 行为那一半在 tests/talksStats.test.js 里（真跑 talkStats）；这里管的是
- * **这些页面的数字确实取自与列表同一个变量**，以及三件容易悄悄回退的事：
- *   ① 统计又改回读 store.xxx（本次修的就是这个）；
- *   ② 标记「已按筛选统计」的那枚 tag 被拿掉 —— 数字跟着筛选走之后，
- *      没有它就会出现"就业率 100%"这种分不清真假的情况；
- *   ③ tag 上列出的条件清不掉（清空按钮漏了某个筛选框）—— 用户看得见
- *      某个条件在生效，却关不掉它。
+ * **这些页面的数字确实取自与列表同一个变量**，以及一件容易悄悄回退的事：
+ * 统计又改回读 store.xxx（本次修的就是这个）。
+ *
+ * （D · 2026-11-02 用户口径）「已按筛选统计」标识已全部移除：
+ * 统计与列表同源后，筛选清空由筛选控件自身承担，统计区不再挂筛选标识。
+ * 本文件同时钉住「任何页面不得再出现该标识」。
  *
  * .vue 在这个环境里挂不起来（environment: 'node'），所以这里读源码。
  */
 
 const VIEW_DIR = new URL('../../src/renderer/src/views/', import.meta.url)
 const viewSource = (file) => readFileSync(new URL(file, VIEW_DIR), 'utf8')
-
-const TAG_PATH = '../../src/renderer/src/components/data-display/StatScopeTag.vue'
 
 /** 每个页面：统计与列表共同的那个数据源，以及本轮之前的写法 */
 const PAGES = {
@@ -56,9 +54,6 @@ const PAGES = {
     old: [/computed\(\(\) => store\.focus\.filter/]
   }
 }
-
-// B-15：重点学生 / 毕业生就业已去掉「已按筛选统计」标签；统计同源的守护仍保留在 PAGES。
-const TAGGED_PAGES = ['Talks.vue', 'Warnhelp.vue']
 
 describe('C6 四个页面的顶部统计取自与列表同一份数据', () => {
   for (const [file, { strip, list }] of Object.entries(PAGES)) {
@@ -120,61 +115,26 @@ describe('C6 四个页面的顶部统计取自与列表同一份数据', () => {
   })
 })
 
-describe('C6 「已按筛选统计」那枚标记（一份实现，保留页面共用）', () => {
-  it('保留页面都引同一个 StatScopeTag，且没人另抄一份文案', () => {
-    for (const file of TAGGED_PAGES) {
-      const src = viewSource(file)
-      expect(src, file).toMatch(/import StatScopeTag from '\.\.\/components\/data-display\/StatScopeTag\.vue'/)
-      expect(src, `${file} 没把 tag 画上`).toMatch(/<StatScopeTag :filters="scopeFilters" @clear="clearFilters" \/>/)
-      // 文案只有组件那一份：页面的**模板**里不该自己写一遍这句（注释里提到不算）
+describe('D 「已按筛选统计」标识已移除（2026-11-02 用户口径）', () => {
+  it('任何页面都不再渲染 StatScopeTag，也不再出现这句文案', () => {
+    const files = readdirSync(VIEW_DIR).filter((f) => f.endsWith('.vue'))
+    for (const f of files) {
+      const src = viewSource(f)
+      expect(src, `${f} 又挂了 StatScopeTag`).not.toContain('<StatScopeTag')
       const tpl = src.slice(0, src.indexOf('</template>'))
-      expect(tpl, `${file} 的模板里自己抄了一份文案`).not.toContain('已按筛选统计')
+      expect(tpl, `${f} 的模板里出现了「已按筛选统计」`).not.toContain('已按筛选统计')
     }
   })
 
-  it('tag 只在真的筛了的时候出现，并把生效条件写进 title', () => {
-    const tag = readFileSync(new URL(TAG_PATH, import.meta.url), 'utf8')
-    expect(tag).toMatch(/v-if="active"/)
-    expect(tag).toMatch(/defineEmits\(\['clear'\]\)/)
-    expect(tag).toMatch(/@close="\$emit\('clear'\)"/)
-    // 空值（''/空白）不算生效条件，否则没筛选时也常驻一枚黄标签
-    expect(tag).toMatch(/props\.filters\.filter\(f => f && f\.value && String\(f\.value\)\.trim\(\)\)/)
-    expect(tag).toMatch(/顶部数字只统计当前筛选出的记录/)
+  it('组件本体已删除（文案只有一处事实源，不留半死组件）', () => {
+    const gone = () => readFileSync(new URL('../../src/renderer/src/components/data-display/StatScopeTag.vue', import.meta.url), 'utf8')
+    expect(gone).toThrow()
   })
 
-  /** tag 上列出的筛选项（如 ui.filterClass）—— 清空时必须全都清掉 */
-  function taggedRefs(src) {
-    const block = src.match(/const scopeFilters = computed\(\(\) => \[([\s\S]*?)\]\)/)?.[1] || ''
-    const refs = [...block.matchAll(/value:\s*(ui\.[A-Za-z_$][\w$]*|[A-Za-z_$][\w$]*)/g)].map(m => m[1])
-    // 日期区间在 tag 上显示成拼好的字符串（dateRangeText），清空的是它背后那个 ref
-    return refs.map(r => (r === 'dateRangeText' ? 'dateRange' : r))
-  }
-
-  function clearBody(src) {
-    return src.match(/function clearFilters\s*\(\)\s*\{([\s\S]*?)\n\}/)?.[1] || ''
-  }
-
-  for (const file of TAGGED_PAGES) {
-    const { scope } = PAGES[file]
-    it(`${file}：tag 上列出的每个条件，✕ 都能清掉`, () => {
-      const src = viewSource(file)
-      const refs = taggedRefs(src)
-      const body = clearBody(src)
-      // 先保证解析真的抓到了东西（否则下面几条会变成永远为真的空断言）
-      expect(refs.length, `${file} 的 scopeFilters 没解析出来`).toBeGreaterThanOrEqual(2)
-      expect(refs.some(r => r.endsWith('filterClass')), `${file} 的 tag 上少了班级筛选`).toBe(true)
-      for (const r of refs) {
-        expect(body, `${file} 的 clearFilters 没清 ${r}`).toContain(r)
-      }
-      expect(body, `${file} 的 clearFilters 是空的`).toMatch(/= ''|= null/)
-      // 顺带：统计那一份变量名在页面里是唯一的来源（不是名字对不上的另一份）
-      expect(src).toContain(scope)
-    })
-  }
-
-  it('没有别的页面在照抄这套（只有保留的两个页面画了 tag）', () => {
-    const files = readdirSync(VIEW_DIR).filter(f => f.endsWith('.vue'))
-    const withTag = files.filter(f => viewSource(f).includes('<StatScopeTag'))
-    expect(withTag.sort()).toEqual([...TAGGED_PAGES].sort())
+  it('科创竞赛：班委端（singleClass）不显示「缺材料筛选」按钮，筛选标识只留在辅导员端', () => {
+    const src = viewSource('Comp.vue')
+    // 两处按钮都带 v-if="!singleClass"
+    const hits = src.match(/<el-button v-if="!singleClass" size="small" :type="onlyMissingMaterials[^>]*>[\s\S]*?缺材料筛选/g) || []
+    expect(hits, '缺材料筛选按钮没有按 !singleClass 收口').toHaveLength(2)
   })
 })

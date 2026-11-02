@@ -13,6 +13,8 @@ registerDomain({
   label: '毕业生就业',
   icon: 'School',
   group: '就业与资料',
+  // B（2026-11-02 用户口径）：毕业生去向仅辅导员端可见，班委端移除。
+  editions: ['counselor'],
   policyCategory: '就业政策',
   routes: [
     {

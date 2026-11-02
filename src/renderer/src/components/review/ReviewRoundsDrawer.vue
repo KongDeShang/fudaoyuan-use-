@@ -1,11 +1,11 @@
-﻿<template>
+<template>
   <!-- P-4：embedded 时不再套抽屉，直接作为全页正文（评议详情页复用同一份逻辑）。 -->
   <component
     :is="embedded ? 'div' : 'el-drawer'"
     v-bind="embedded ? {} : {
       modelValue,
       title: `${module === 'honor' ? '评优' : '资助'}评议批次`,
-      size: 'min(760px, 94vw)',
+      size: '760',
       appendToBody: true
     }"
     :class="embedded ? 'rr-embedded' : ''"

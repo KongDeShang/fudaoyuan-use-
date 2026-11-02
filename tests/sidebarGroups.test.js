@@ -145,7 +145,8 @@ describe('双产品 edition 过滤', () => {
     expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
     // Q-2：辅导员专属栏目从班委端移除（数据保留，仅不可见）。
     // 班级画像（P3-3）是跨班汇总看板，班委端是单班工作区，同样仅辅导员可见。
-    const counselorOnly = ['talks', 'pcontact', 'alumni', 'class-profile']
+    // B（2026-11-02）：毕业生就业（毕业生去向）同样仅辅导员端可见。
+    const counselorOnly = ['talks', 'pcontact', 'alumni', 'class-profile', 'graduate']
     expect(cadre).toEqual(expect.arrayContaining(counselor.filter(id => !counselorOnly.includes(id))))
     expect(counselor).toEqual(expect.arrayContaining(counselorOnly))
     // C-6：班委协作域收敛为「班内协作」；交接导出隐藏侧栏但域仍注册。

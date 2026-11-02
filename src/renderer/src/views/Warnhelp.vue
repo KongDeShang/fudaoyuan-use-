@@ -25,10 +25,9 @@
       </template>
     </ListToolbar>
 
-    <!-- 统计：与下面的班级卡片同口径（都读 scopedRecords），筛选一变就跟着变；
-         生效中的条件由 StatScopeTag 写在脸上 -->
+    <!-- 统计：与下面的列表同口径（都读 scopedRecords），筛选一变就跟着变。
+         （D：不再挂「已按筛选统计」标识——筛选入口自带清空，统计区不重复提示。） -->
     <div class="warn-stats">
-      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="warn-stat warn-stat--active">
         <span class="warn-stat__value">{{ activeCount }}</span>
         <span class="warn-stat__label">预警中</span>
@@ -135,7 +134,6 @@ import { useCrud } from '../utils/useCrud'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
-import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
@@ -228,16 +226,7 @@ const scopedRecords = computed(() => {
   return list
 })
 
-// 生效中的筛选项（给 StatScopeTag）：说明上面那几个数是按什么算的，点 ✕ 一次清空
-const scopeFilters = computed(() => [
-  { label: '班级', value: filterClass.value },
-  { label: '等级', value: filterLevel.value }
-])
-function clearFilters() {
-  filterClass.value = ''
-  filterLevel.value = ''
-}
-
+// （D：scopeFilters/clearFilters 随 StatScopeTag 移除；筛选清空由控件 clearable 承担。）
 // 顶部五个数：与卡片同一份 scopedRecords（原先各自 filter 未经筛选的 store.warnhelp）
 const activeCount = computed(() => scopedRecords.value.filter(w => w.status === '预警中').length)
 const helpedCount = computed(() => scopedRecords.value.filter(w => w.status === '已帮扶').length)
