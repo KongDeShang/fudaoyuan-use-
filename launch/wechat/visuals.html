@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>教育工作台微信公众号配图</title>
+  <style>
+    :root {
+      --paper: #f6f4ef;
+      --surface: #fbfaf7;
+      --ink: #182026;
+      --ink-2: #3d464c;
+      --muted: #626b70;
+      --line: #d5d1c8;
+      --accent: #285d70;
+      --accent-soft: #e2eaec;
+      --sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+      --serif: "Songti SC", "STSong", "Noto Serif SC", serif;
+      --mono: "Cascadia Code", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #ddd9d1;
+      font-family: var(--sans);
+    }
+    .visual {
+      position: relative;
+      width: 900px;
+      margin: 0 auto 28px;
+      overflow: hidden;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    .mono {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .cover { height: 383px; padding: 32px 38px 26px; }
+    .visual-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 15px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: .1em;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      color: var(--paper);
+      background: var(--ink);
+      border-radius: 6px;
+    }
+    .cover-body {
+      display: grid;
+      grid-template-columns: 1.05fr .95fr;
+      gap: 30px;
+      align-items: center;
+      height: 260px;
+    }
+    .release {
+      margin: 0 0 10px;
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .1em;
+    }
+    .cover h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 56px;
+      line-height: 1.05;
+      letter-spacing: -.055em;
+    }
+    .cover h1 em { color: var(--accent); font-style: normal; }
+    .cover-copy p:last-child {
+      margin: 18px 0 0;
+      color: var(--ink-2);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+    .shot {
+      padding: 7px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+    .shot img {
+      display: block;
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+    }
+    .cover-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: .07em;
+    }
+
+    .panel { padding: 46px 52px 42px; }
+    .section-label {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .12em;
+    }
+    .panel-title {
+      margin: 0;
+      max-width: 720px;
+      font-family: var(--serif);
+      font-size: 42px;
+      line-height: 1.13;
+      letter-spacing: -.045em;
+    }
+    .panel-title em { color: var(--accent); font-style: normal; }
+    .panel-lead {
+      max-width: 690px;
+      margin: 15px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.75;
+    }
+    .roles { min-height: 520px; }
+    .role-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      margin-top: 34px;
+      border-top: 1px solid var(--line);
+    }
+    .role {
+      padding: 26px 28px 2px 0;
+    }
+    .role + .role {
+      padding-right: 0;
+      padding-left: 28px;
+      border-left: 1px solid var(--line);
+    }
+    .role span {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: .1em;
+    }
+    .role h2 {
+      margin: 35px 0 10px;
+      font-family: var(--serif);
+      font-size: 28px;
+    }
+    .role p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.75;
+    }
+    .role ul {
+      margin: 18px 0 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--line);
+    }
+    .role li {
+      padding: 9px 0;
+      border-bottom: 1px solid var(--line);
+      color: var(--ink-2);
+      font-size: 12px;
+    }
+
+    .flow { min-height: 510px; }
+    .flow-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin-top: 36px;
+      border-top: 1px solid var(--line);
+    }
+    .flow-step {
+      min-height: 255px;
+      padding: 24px 22px 20px 0;
+    }
+    .flow-step + .flow-step {
+      padding-left: 22px;
+      border-left: 1px solid var(--line);
+    }
+    .flow-icon {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+    }
+    .flow-step h3 {
+      margin: 66px 0 9px;
+      font-family: var(--serif);
+      font-size: 24px;
+    }
+    .flow-step p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .ai { min-height: 550px; }
+    .ai-grid {
+      display: grid;
+      grid-template-columns: .76fr 1.24fr;
+      gap: 34px;
+      align-items: center;
+      margin-top: 32px;
+    }
+    .ai-copy p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.8;
+    }
+    .ai-list {
+      margin: 22px 0 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--line);
+    }
+    .ai-list li {
+      padding: 11px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .ai-list span {
+      margin-right: 8px;
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 9px;
+    }
+
+    .start { min-height: 510px; }
+    .start-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 34px;
+    }
+    .start-card {
+      min-height: 235px;
+      padding: 24px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .start-no {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+    }
+    .start-card h3 {
+      margin: 54px 0 10px;
+      font-family: var(--serif);
+      font-size: 22px;
+    }
+    .start-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    .start-note {
+      margin-top: 24px;
+      padding: 12px 14px;
+      color: #705b39;
+      background: #efe9dd;
+      border: 1px solid #dcd1bf;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <section class="visual cover" id="cover">
+    <div class="visual-head">
+      <div class="brand"><span class="brand-mark">教</span><span>教育工作台</span></div>
+      <span>机械工程学院秘书处 × 教育工作台项目团队</span>
+    </div>
+    <div class="cover-body">
+      <div class="cover-copy">
+        <p class="release">V5.6.0 · 首次发布</p>
+        <h1>学生工作，<br>收进<em>一台电脑</em>。</h1>
+        <p>一个安装包，两个角色。辅导员管多班，班干部管单班。</p>
+      </div>
+      <div class="shot">
+        <img src="../product-launch/assets/screenshots/home-light-wide.png" alt="教育工作台首页">
+      </div>
+    </div>
+    <div class="cover-foot">
+      <span>本机运行 · 核心流程离线可用</span>
+      <span>统一安装包 · 安装时选择角色</span>
+    </div>
+  </section>
+
+  <section class="visual panel roles" id="roles">
+    <p class="section-label">ONE PRODUCT · TWO ROLES</p>
+    <h2 class="panel-title">一套产品，<em>两个完整角色。</em></h2>
+    <p class="panel-lead">统一安装包，安装时选择辅导员端或班干部端。装后独立数据、独立更新。</p>
+    <div class="role-grid">
+      <article class="role">
+        <span>COUNSELOR / 多班</span>
+        <h2>辅导员端</h2>
+        <p>跨班汇总、风险发现、评议审核、正式数据与材料归档，在一个入口完成。</p>
+        <ul><li>学生档案</li><li>成绩与考勤</li><li>班级评议</li><li>材料归档</li></ul>
+      </article>
+      <article class="role">
+        <span>CADRE / 单班</span>
+        <h2>班干部端</h2>
+        <p>一个实例只绑定一个班级，负责本班记录、成员协作和交接。</p>
+        <ul><li>单班工作区</li><li>卫生与请假</li><li>心理摸排</li><li>.ewclass 交接</li></ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="visual panel flow" id="flow">
+    <p class="section-label">ONE DATA CHAIN</p>
+    <h2 class="panel-title">记录、交接、归档，<em>一条线完成。</em></h2>
+    <p class="panel-lead">班级侧只录入一次，辅导员侧只审核一次。</p>
+    <div class="flow-grid">
+      <article class="flow-step"><span class="flow-icon">01 / RECORD</span><h3>班级记录</h3><p>卫生、请假、心理摸排与班务，在单班工作区完成。</p></article>
+      <article class="flow-step"><span class="flow-icon">02 / HANDOFF</span><h3>增量交接</h3><p>.ewclass 只带本期新增，清单、附件与哈希一并交付。</p></article>
+      <article class="flow-step"><span class="flow-icon">03 / ARCHIVE</span><h3>审核归档</h3><p>预览、去重、处理冲突，确认后入库，整批可撤销。</p></article>
+    </div>
+  </section>
+
+  <section class="visual panel ai" id="ai">
+    <p class="section-label">LOCAL AI</p>
+    <h2 class="panel-title">先查数，<em>再回答。</em></h2>
+    <div class="ai-grid">
+      <div class="ai-copy">
+        <p>学生数据留在本机，4B / 8B 模型按需下载。统计数字由结构化查询计算。</p>
+        <ul class="ai-list">
+          <li><span>01</span>回答带来源与数据截止时间</li>
+          <li><span>02</span>无数据时明确说明没有记录</li>
+          <li><span>03</span>写入先生成待确认提案</li>
+        </ul>
+      </div>
+      <div class="shot">
+        <img src="../product-launch/assets/screenshots/ai-answer-data.png" alt="本机 AI 回答示例">
+      </div>
+    </div>
+  </section>
+
+  <section class="visual panel start" id="start">
+    <p class="section-label">GET STARTED</p>
+    <h2 class="panel-title">三步开始使用，<em>先从熟悉的班级开始。</em></h2>
+    <div class="start-grid">
+      <article class="start-card"><span class="start-no">01</span><h3>获取安装包</h3><p>由学院秘书处统一发布。安装时选择辅导员端或班干部端。</p></article>
+      <article class="start-card"><span class="start-no">02</span><h3>导入本班数据</h3><p>导入本班名单，或先生成演示数据查看完整界面。</p></article>
+      <article class="start-card"><span class="start-no">03</span><h3>完成一次试用</h3><p>完成一次查数、一次记录和一次交接，确认符合工作习惯。</p></article>
+    </div>
+    <div class="start-note">班内局域网同步当前标注为预览，建议先在两台同 Wi-Fi 设备上小范围体验。</div>
+  </section>
+</body>
+</html>

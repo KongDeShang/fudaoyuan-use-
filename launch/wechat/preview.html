@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>公众号推文预览｜教育工作台</title>
+  <style>
+    :root {
+      --paper: #f1efea;
+      --surface: #fff;
+      --ink: #202529;
+      --ink-2: #4a5155;
+      --muted: #6b7276;
+      --line: #e3e0d9;
+      --accent: #285d70;
+      --serif: "Songti SC", "STSong", "Noto Serif SC", serif;
+      --sans: "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 36px 16px 70px;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: var(--sans);
+      line-height: 1.9;
+    }
+    article {
+      width: min(677px, 100%);
+      margin: 0 auto;
+      padding: 30px 28px 44px;
+      background: var(--surface);
+    }
+    .kicker {
+      margin: 0 0 14px;
+      color: var(--accent);
+      font-size: 13px;
+      letter-spacing: .08em;
+    }
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 30px;
+      line-height: 1.35;
+      letter-spacing: -.02em;
+    }
+    .meta {
+      margin: 16px 0 28px;
+      padding-bottom: 18px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    img {
+      display: block;
+      width: 100%;
+      margin: 24px 0;
+      border: 1px solid var(--line);
+    }
+    p {
+      margin: 18px 0;
+      color: var(--ink-2);
+      font-size: 16px;
+    }
+    h2 {
+      margin: 38px 0 15px;
+      font-family: var(--serif);
+      font-size: 22px;
+      line-height: 1.45;
+    }
+    strong { color: var(--ink); }
+    ol, ul {
+      padding-left: 1.4em;
+      color: var(--ink-2);
+      font-size: 16px;
+    }
+    li { margin: 8px 0; }
+    blockquote {
+      margin: 24px 0;
+      padding: 14px 18px;
+      color: var(--ink-2);
+      background: #f6f4ef;
+      border-left: 3px solid var(--accent);
+      font-size: 14px;
+    }
+    .end {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.8;
+    }
+    @media (max-width: 560px) {
+      body { padding: 0 0 40px; }
+      article { padding: 24px 18px 36px; }
+      h1 { font-size: 26px; }
+      p, ol, ul { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <article>
+    <p class="kicker">教育工作台 · 首次发布</p>
+    <h1>学生工作，收进一台电脑｜教育工作台面向学院辅导员与班委开放使用</h1>
+    <p class="meta">供稿：机械工程学院秘书处、教育工作台项目团队</p>
+
+    <img src="assets/cover.png" alt="教育工作台首次发布封面">
+
+    <p>为提升学院学生工作在记录、协作和材料整理中的效率，学院秘书处与教育工作台项目团队联合开发了“教育工作台”。软件已完成首次发布，现面向学院辅导员和班委开放体验。</p>
+
+    <p>它不是一套新的云端系统。学生业务数据保存在本机，核心记录、查询、备份和本机 AI 可以离线完成。学院内部使用时，不需要改变现有工作职责，只把每天重复的查找、录入、核对和催交收进一套工作流。</p>
+
+    <h2>一个安装包，两个角色</h2>
+    <img src="assets/roles.png" alt="辅导员端与班干部端">
+    <p><strong>辅导员端</strong>面向多班管理。学生档案、成绩、考勤、谈话、预警、班级评议与材料归档集中在同一处，方便跨班汇总和正式数据维护。</p>
+    <p><strong>班干部端</strong>面向单班工作。一个安装实例只绑定一个班级，用于卫生、请假、心理摸排、班务记录和班内协作，不提供跨班切换。</p>
+    <p>安装时选择角色，装后两端拥有独立数据目录和独立更新通道。</p>
+
+    <h2>从班级记录，到辅导员归档</h2>
+    <img src="assets/workflow.png" alt="记录、交接、归档工作流">
+    <p>班干部先在本班完成记录；需要上交时，生成 <strong>.ewclass</strong> 增量交接包，里面带模块清单、记录数量、附件清单和文件哈希。</p>
+    <p>辅导员收到后先预览，再去重、校验和处理冲突。确认后的数据进入正式库，整批操作可以撤销。</p>
+
+    <h2>本机 AI，先查数，再回答</h2>
+    <img src="assets/ai.png" alt="本机 AI 回答示例">
+    <p>教育工作台的 AI 优先解决“查得准”的问题。统计数字由本机结构化查询计算，回答显示数据来源和截止时间；没有记录时会明确说明没有记录。</p>
+    <p>需要新增或修改数据时，AI 先生成待确认提案。辅导员确认后才会写入正式数据。</p>
+
+    <h2>为什么适合学院内部使用</h2>
+    <ul>
+      <li>学生业务数据默认留在本机，不进入云端数据库。</li>
+      <li>修改、删除、恢复与同步均保留操作记录。</li>
+      <li>辅导员端与班干部端独立运行，避免不同班级数据串用。</li>
+      <li>完整备份、换机恢复和诊断信息都有明确入口。</li>
+    </ul>
+
+    <h2>三步开始使用</h2>
+    <img src="assets/start.png" alt="三步开始使用教育工作台">
+    <ol>
+      <li><strong>获取安装包：</strong>由学院秘书处统一发布。安装时选择辅导员端或班干部端。</li>
+      <li><strong>导入本班数据：</strong>导入本班名单，或先生成演示数据查看完整界面。</li>
+      <li><strong>完成一次试用：</strong>完成一次查数、一次记录和一次交接，确认符合日常工作习惯。</li>
+    </ol>
+    <blockquote>首次使用建议先在两台电脑上完成小范围体验。班内局域网同步当前标注为“预览”，真实双机验收后会更新发布状态。</blockquote>
+
+    <h2>把时间还给学生工作</h2>
+    <p>教育工作台的第一版已经完成。接下来，项目团队会根据学院辅导员和班委的真实使用反馈继续优化。</p>
+    <p>软件获取、安装协助和使用建议，请联系学院秘书处或教育工作台项目团队。</p>
+
+    <p class="end">供稿｜机械工程学院秘书处、教育工作台项目团队<br>版本｜教育工作台 v5.6.0</p>
+  </article>
+</body>
+</html>
