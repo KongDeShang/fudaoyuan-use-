@@ -52,6 +52,30 @@ describe('D4 · 班级包导入计划', () => {
     expect(store.talks).toHaveLength(1)
   })
 
+  it('P0-1：≥2 名学生不再共用 operationId，整批导入成功', () => {
+    const store = { students: [], talks: [] }
+    const mutations = createMutationService({
+      getCollection: name => store[name],
+      markDirty: () => {}
+    })
+    store.mutations = mutations
+    const manifest = { packageId: 'pkg-2', moduleList: ['students'], className: '计算机1班' }
+    const modules = {
+      students: [
+        { id: 's1', name: '张三', class: '计算机1班' },
+        { id: 's2', name: '李四', class: '计算机1班' },
+        { id: 's3', name: '王五', class: '计算机1班' }
+      ]
+    }
+    const plan = buildClassPackageImport(store, manifest, modules)
+    const opIds = plan.operations.map(op => op.operationId)
+    expect(new Set(opIds).size).toBe(opIds.length)
+    expect(opIds.every(id => !id.includes(':-1:'))).toBe(true)
+    const applied = applyClassPackageImport(store, plan)
+    expect(applied.ok).toBe(true)
+    expect(store.students).toHaveLength(3)
+  })
+
   it('能识别包内学生缺失的关联记录为建议删除，但不自动删', () => {
     const store = {
       students: [],

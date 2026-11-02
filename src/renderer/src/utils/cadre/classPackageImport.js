@@ -77,8 +77,9 @@ export function buildClassPackageImport(store, manifest, modules = {}, options =
       }
       const id = String(row.id)
       const existing = byId.get(id)
-      const index = rows.indexOf(row)
-      const operationId = `pkg:${packageId}:${collection}:${index}:${existing ? 'u' : 'c'}`
+      // P0-1：operationId 用记录 id 而不是行号——行号一旦是 -1（row 是新对象，
+      // indexOf 恒 -1），同批多行共用同一 operationId，applyBatch 会整批拒绝。
+      const operationId = `pkg:${packageId}:${collection}:${id}:${existing ? 'u' : 'c'}`
 
       if (!existing) {
         operations.push({ type: 'create', collection, record: row, operationId })
