@@ -357,9 +357,9 @@ function openOutsiderProfile(room, name) {
 function saveOutsider() {
   const room = store.dorm.find(d => d.id === outsiderRoomId.value)
   if (!room) return
-  room.ext = room.ext || {}
-  room.ext[outsiderName.value] = { ...outsiderDraft.value }
-  store.markDirty('dorm')
+  const nextExt = { ...(room.ext || {}), [outsiderName.value]: { ...outsiderDraft.value } }
+  const result = writeDormPatch(room, { ext: nextExt }, 'dorm:校外住宿档案')
+  if (!result.ok) return
   outsiderDialog.value = false
   ElMessage.success('档案已保存')
 }
@@ -455,22 +455,44 @@ function openCheck() {
   checkLevels.value = {}   // 每次检查从空白开始，不复用上一次的评级
   checkDialog.value = true
 }
+
+/**
+ * P0-3：宿舍嵌套记录（cleans/safety/ext）写入统一走 mutation 层——
+ * 生成 operationId/revision/outbox/操作日志（班内同步可见、日志可撤销），
+ * 不再「直接改数组 + markDirty」（那样不同步、不留痕、删了撤不回）。
+ */
+function writeDormPatch(room, patch, reason) {
+  const service = store.mutations
+  if (!service || typeof service.updateRecord !== 'function') {
+    ElMessage.error('写入服务不可用，保存失败')
+    return { ok: false }
+  }
+  const result = service.updateRecord({
+    collection: 'dorm',
+    id: room.id,
+    patch,
+    expectedRevision: room.revision,
+    reason
+  })
+  if (!result.ok) ElMessage.error(result.conflict?.message || '保存失败，请重试')
+  return result
+}
+
 function saveCheck() {
   const date = checkDate.value || today()
   let saved = 0
   for (const room of allRooms.value) {
     const level = checkLevels.value[roomKey(room)]
     if (!level) continue
-    room.cleans = room.cleans || []
-    // 同一天已有记录 → 改它，不再追加一条
-    const sameDay = room.cleans.find(c => c.date === date)
+    // 同一天已有记录 → 改它，不再追加一条；整体以 patch 写入（可撤销、可同步）。
+    const nextCleans = [...(room.cleans || [])]
+    const sameDay = nextCleans.find(c => c.date === date)
     if (sameDay) sameDay.level = level
-    else room.cleans.push({ date, level })
-    room.date = date
-    saved++
+    else nextCleans.push({ date, level })
+    const result = writeDormPatch(room, { cleans: nextCleans, date }, 'dorm:卫生检查')
+    if (result.ok) saved++
   }
   checkLevels.value = {}
-  store.markDirty('dorm')
   checkDialog.value = false
   ElMessage.success(`本次卫生检查已保存 ${saved} 间宿舍`)
 }
@@ -541,10 +563,11 @@ function saveSafety() {
     date: d.date || today(),
     status: d.status
   }
-  room.safety = room.safety || []
-  if (safetyEditingIndex.value >= 0) room.safety[safetyEditingIndex.value] = rec
-  else room.safety.push(rec)
-  store.markDirty('dorm')
+  const nextSafety = [...(room.safety || [])]
+  if (safetyEditingIndex.value >= 0) nextSafety[safetyEditingIndex.value] = rec
+  else nextSafety.push(rec)
+  const result = writeDormPatch(room, { safety: nextSafety }, 'dorm:安全记录')
+  if (!result.ok) return
   safetyDialog.value = false
   ElMessage.success('安全记录已保存')
 }
@@ -552,16 +575,15 @@ async function removeSafety(i) {
   const room = currentRoom.value
   if (!room) return
   const rec = (room.safety || [])[i]
-  // 这条安全记录**嵌在宿舍记录里**（room.safety[]），不是顶层集合 ——
-  // 操作日志的撤销快照只覆盖顶层集合，所以这里必须直说"撤不回来"，
-  // 不能顺手抄一句"可在操作日志里撤销"。
   const what = rec ? `［${[rec.date, rec.desc].filter(Boolean).join(' · ')}］` : '这条'
   const roomName = [room.building, room.room].filter(Boolean).join(' ') || '这个宿舍'
+  // P0-3：删除以 patch 写入（留痕、可撤销、可同步），不再直接 splice。
   if (!await confirmDanger(
-    `将删除 ${roomName} 的${what}安全记录，删除后无法恢复（它不随宿舍记录进操作日志）。`,
+    `将删除 ${roomName} 的${what}安全记录，删除后可在操作日志中撤销。`,
     '确认删除安全记录')) return
-  room.safety.splice(i, 1)
-  store.markDirty('dorm')
+  const nextSafety = (room.safety || []).filter((_, idx) => idx !== i)
+  const result = writeDormPatch(room, { safety: nextSafety }, 'dorm:删除安全记录')
+  if (!result.ok) return
   ElMessage.success('安全记录已删除')
 }
 </script>

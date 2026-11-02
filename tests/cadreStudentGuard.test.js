@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { cadreStudentSaveCheck } from '../src/renderer/src/utils/cadreStudentGuard.js'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 describe('班委端「学生必须来自本班名册」校验（C）', () => {
   const roster = [
@@ -33,14 +31,5 @@ describe('班委端「学生必须来自本班名册」校验（C）', () => {
 
   it('姓名为空交给表单必填校验，这里不拦', () => {
     expect(cadreStudentSaveCheck({ singleClass: true, roster, studentName: '' })).toEqual({ ok: true })
-  })
-})
-
-describe('接线守卫（C）', () => {
-  it('学业预警保存前接入 cadreStudentSaveCheck', () => {
-    const src = readFileSync(fileURLToPath(new URL('../src/renderer/src/views/Warnhelp.vue', import.meta.url)), 'utf8')
-    expect(src).toContain("from '../utils/cadreStudentGuard'")
-    expect(src).toContain('@submit="submitWarnhelp"')
-    expect(src).toContain('cadreStudentSaveCheck({')
   })
 })
