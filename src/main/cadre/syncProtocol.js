@@ -43,7 +43,14 @@ function advanceCursor(cursors, deviceId, sequence) {
 }
 
 /**
- * 把一条操作应用到一条记录（幂等、不可变）。
+ * G-6（2026-11-02）：字段级合并与冲突裁定在生产里由渲染层 `cadreSync.js`
+ * 的 detectLocalConflicts / buildConflictResolution 承担（那是真正生效的那份，
+ * 且有配套测试）；本文件曾保留一份从不被生产路径调用的副本，制造"冲突逻辑有测试"
+ * 的错觉。已删死导出，只保留运行时**内存兜底与纯协议测试**用到的两个纯函数。
+ */
+
+/**
+ * 把一条操作应用到一条记录（幂等、不可变）。仅用于运行时内存兜底与协议单测。
  * @param {Record<string, any>|null} record 当前记录（null 表示不存在）
  * @param {SyncOperation} op
  * @returns {{record: Record<string, any>|null, applied: boolean}}
@@ -64,7 +71,8 @@ function applyOperation(record, op) {
       return { record: { ...rest, _rev: rev }, applied: true }
     }
     case 'update': {
-      if (!record) return { record: { ...(op.fields || {}), _rev: rev }, applied: true }
+      // G-6：缺失记录不接受 update（旧实现会产出一条没有 id 的孤儿记录）。
+      if (!record) return { record, applied: false }
       return { record: { ...record, ...(op.fields || {}), _rev: rev }, applied: true }
     }
     default:
@@ -72,47 +80,4 @@ function applyOperation(record, op) {
   }
 }
 
-/**
- * 字段级合并本地与远端同一条记录，返回冲突字段（值不同才算冲突）。
- * @param {Record<string, any>} local 本地最终记录
- * @param {Record<string, any>} remote 远端最终记录
- * @param {Record<string, any>} [base] 公共基线（无基线时不同值也算冲突）
- * @returns {string[]} 冲突字段名
- */
-function conflictFields(local, remote, base) {
-  const keys = new Set([...(Object.keys(local || {})), ...(Object.keys(remote || {}))])
-  const conflicts = []
-  for (const k of keys) {
-    if (k === '_rev' || k === '_deletedAt') continue
-    const l = JSON.stringify(local && local[k])
-    const r = JSON.stringify(remote && remote[k])
-    if (l === r) continue
-    if (base && base[k] !== undefined) {
-      // 有基线：只有双方都改了、且都偏离基线时才算冲突（一方改了、另一方未动不算）
-      const b = JSON.stringify(base[k])
-      if (l !== b && r !== b) conflicts.push(k)
-    } else {
-      conflicts.push(k)
-    }
-  }
-  return conflicts
-}
-
-/**
- * 冲突裁定：班内以班长（monitor）为准；非班长设备之间一律交人工/班长裁定。
- *
- * ADR-0015 起禁止用本机时间戳在非班长设备之间静默选胜者：两台设备时钟不一致时，
- * 时间戳并不能证明谁的业务事实更新，而且失败方会被无痕覆盖。
- * @param {{isMonitor:boolean}} localPeer 本地设备身份
- * @param {{isMonitor:boolean}} remotePeer 远端设备身份
- * @param {Record<string, any>} local 本地记录
- * @param {Record<string, any>} remote 远端记录
- * @returns {'local'|'remote'|'conflict'} 胜者；无明确权威时返回 conflict 交人工
- */
-function resolveConflict(localPeer, remotePeer, local, remote) {
-  if (localPeer.isMonitor) return 'local'
-  if (remotePeer.isMonitor) return 'remote'
-  return 'conflict'
-}
-
-module.exports = { advanceCursor, applyOperation, conflictFields, resolveConflict }
+module.exports = { advanceCursor, applyOperation }

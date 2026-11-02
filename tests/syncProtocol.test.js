@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { advanceCursor, applyOperation, conflictFields, resolveConflict } from '../src/main/cadre/syncProtocol.js'
+import { advanceCursor, applyOperation } from '../src/main/cadre/syncProtocol.js'
 
-describe('同步协议纯核心', () => {
+/**
+ * G-6（2026-11-02）：生产路径的字段级合并与冲突裁定在渲染层
+ * `apps/cadre/cadreSync.js`（detectLocalConflicts / buildConflictResolution，
+ * 见 tests/cadreSync.test.js）。本文件只保留运行时内存兜底用的两个纯函数，
+ * 不再给"不生效的冲突实现"提供测试掩护。
+ */
+describe('同步协议 · 内存兜底纯函数', () => {
   it('游标按设备单调推进，旧 sequence 不倒退', () => {
     let c = {}
     c = advanceCursor(c, 'dev-a', 3)
@@ -24,22 +30,11 @@ describe('同步协议纯核心', () => {
     expect(r.name).toBe('张三丰')
   })
 
-  it('字段级冲突检测：双方都改了同一字段才算冲突', () => {
-    const base = { name: '张三', phone: '111', note: 'a' }
-    const local = { name: '张三丰', phone: '111', note: 'a' } // 只改了 name
-    const remote = { name: '张三', phone: '222', note: 'a' } // 只改了 phone
-    expect(conflictFields(local, remote, base)).toEqual([])
-    const local2 = { name: '张三丰', phone: '111' }
-    const remote2 = { name: '张三三', phone: '111' }
-    expect(conflictFields(local2, remote2, base)).toEqual(['name'])
-  })
-
-  it('班长裁定：班长胜；非班长之间一律进人工冲突', () => {
-    const local = { timestamp: '2026-01-02', value: 1 }
-    const remote = { timestamp: '2026-01-03', value: 2 }
-    expect(resolveConflict({ isMonitor: true }, { isMonitor: false }, local, remote)).toBe('local')
-    expect(resolveConflict({ isMonitor: false }, { isMonitor: true }, local, remote)).toBe('remote')
-    expect(resolveConflict({ isMonitor: false }, { isMonitor: false }, local, remote)).toBe('conflict')
-    expect(resolveConflict({ isMonitor: false }, { isMonitor: false }, { value: 1 }, { value: 2 })).toBe('conflict')
+  it('G-6：缺失记录不接受 update/delete/restore（不再产出无 id 的孤儿记录）', () => {
+    expect(applyOperation(null, { action: 'update', fields: { name: 'x' }, revision: 1 })).toEqual({ record: null, applied: false })
+    expect(applyOperation(null, { action: 'delete', revision: 1 })).toEqual({ record: null, applied: false })
+    expect(applyOperation(null, { action: 'restore', revision: 1 })).toEqual({ record: null, applied: false })
+    // create 在缺失时照常应用
+    expect(applyOperation(null, { action: 'create', record: { id: 's2' }, revision: 1 }).applied).toBe(true)
   })
 })
