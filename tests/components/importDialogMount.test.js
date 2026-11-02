@@ -43,6 +43,8 @@ describe('ImportDialog 挂载行为（不加载 Element Plus 真实渲染）', (
     expect(w.text()).toContain('选择文件')
     expect(w.text()).toContain('下载导入模板')
     expect(w.text()).toContain('数据只在本机处理')
+    expect(w.find('.imp-drop').exists()).toBe(true)
+    expect(w.find('.imp-drop__chips').text()).toContain('只在本机读取')
     const input = w.find('input[type="file"]')
     expect(input.exists()).toBe(true)
     expect(input.attributes('accept')).toContain('.csv')

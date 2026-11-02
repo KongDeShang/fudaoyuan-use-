@@ -31,3 +31,23 @@ test('E5 新增待办类型可批量导入并在工作任务里看到', async ()
     await ctx.close()
   }
 })
+
+test('导入对话框支持把文件直接拖进来', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/import-center' })
+    await expect(page.locator('.import-center-view')).toBeVisible()
+    await page.locator('.import-center-card').first().getByRole('button', { name: /导入/ }).click()
+    await expect(page.locator('.imp-drop')).toBeVisible()
+    await page.evaluate(() => {
+      const dt = new DataTransfer()
+      dt.items.add(new File(['学号,姓名,班级\n2026001,张三,机2401-1\n'], 'students.csv', { type: 'text/csv' }))
+      document.querySelector('.import-host').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    })
+    await expect(page.getByText(/读了 1 行数据/)).toBeVisible({ timeout: 15_000 })
+  } finally {
+    await ctx.close()
+  }
+})

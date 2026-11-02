@@ -10,8 +10,9 @@
        就永久空白（见 tests/singleRootViews.test.js）。 -->
   <div
     class="import-host"
+    @dragenter.prevent="onDragEnter"
     @dragover.prevent="dragActive = true"
-    @dragleave="dragActive = false"
+    @dragleave.prevent="onDragLeave"
     @drop.prevent="onDrop"
   >
     <el-dialog
@@ -63,14 +64,35 @@
       <!-- ① 选文件 -->
       <div v-else-if="step === 'pick'" class="imp-step">
         <p class="imp-lead">
-          选一份 CSV / Excel（.xlsx、.xls）文件，也可以把文件直接拖进来。表头写「学号」「姓名」「科目」这类常见叫法就认得出来，
+          选一份 CSV / Excel（.xlsx、.xls），也可以把文件直接拖进来。表头写「学号」「姓名」「科目」这类常见叫法就认得出来，
           认不准的下一步可以自己改。数据只在本机处理。
         </p>
         <p v-if="classLockedTo" class="imp-hint">
           单班工作区锁定为「{{ classLockedTo }}」：空班级会归入本班，明确写了其他班级的行会在预演中跳过。
         </p>
-        <div class="imp-file-row">
-          <el-button type="primary" @click="chooseFile">选择文件</el-button>
+        <div
+          class="imp-drop"
+          :class="{ 'is-dragging': dragActive }"
+          v-activate
+          aria-label="拖入或选择 CSV、Excel 文件"
+          @click="chooseFile"
+        >
+          <span class="imp-drop__glow" aria-hidden="true"></span>
+          <span class="imp-drop__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4" /><path d="m8 8 4-4 4 4" />
+              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+          </span>
+          <span class="imp-drop__copy">
+            <strong>{{ dragActive ? '松手，马上读取这份表' : '把文件拖到这里，或选择文件' }}</strong>
+            <span>CSV / Excel（.xlsx、.xls）· 单文件</span>
+          </span>
+          <span class="imp-drop__chips" aria-hidden="true">
+            <i>只在本机读取</i><i>自动识别表头</i><i>可预演 · 可撤销</i>
+          </span>
+        </div>
+        <div class="imp-file-row imp-file-row--tools">
           <el-button link type="primary" @click="downloadTemplate">下载导入模板</el-button>
           <input ref="fileInput" class="imp-file" type="file" :accept="accept" @change="onFile">
         </div>
@@ -388,7 +410,18 @@ const step = ref(scopeFields.value.length ? 'scope' : 'pick')
 const fileName = ref('')
 // O-4：拖放导入（拖过时高亮、放下即读表）。
 const dragActive = ref(false)
+let dragDepth = 0
 const fileInput = ref(null)
+
+function onDragEnter() {
+  dragDepth += 1
+  dragActive.value = true
+}
+
+function onDragLeave() {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) dragActive.value = false
+}
 const table = ref({ headers: [], rows: [], lines: [] })
 const objects = ref(null)          // JSON 那条路：本身就是记录数组，没有表头可对
 const grid = ref(null)             // 网格那条路：7 列 × 10 节的整块课表（课表模板的形状）
@@ -675,6 +708,8 @@ const scopeSuffix = computed(() => (scopeFields.value.length ? `（${scopeSummar
 
 function reset() {
   step.value = scopeFields.value.length ? 'scope' : 'pick'
+  dragDepth = 0
+  dragActive.value = false
   fileName.value = ''
   table.value = { headers: [], rows: [], lines: [] }
   objects.value = null
@@ -797,6 +832,7 @@ async function onFile(e) {
 /** O-4：拖放导入——只收一个文件，类型交给 readTable 校验。 */
 /** @param {any} e */
 async function onDrop(e) {
+  dragDepth = 0
   dragActive.value = false
   const file = (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) || null
   if (!file) return
@@ -1135,6 +1171,120 @@ async function undo() {
 </script>
 
 <style scoped>
+/* 选文件：一块可拖放的入口，拖入时整块亮起 */
+.imp-drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-6) var(--sp-5);
+  text-align: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.imp-drop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(360px 120px at 88% -20%, var(--accent-soft), transparent 70%);
+  opacity: .7;
+  pointer-events: none;
+}
+.imp-drop:hover {
+  border-color: var(--accent-line);
+  background: var(--card);
+  box-shadow: var(--sh-xs, 0 1px 2px rgba(20,32,51,.04));
+}
+.imp-drop.is-dragging {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.imp-drop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.imp-drop__glow {
+  position: absolute;
+  top: -40px;
+  right: 10%;
+  width: 180px;
+  height: 120px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  filter: blur(28px);
+  opacity: 0;
+  transition: opacity .25s;
+  pointer-events: none;
+}
+.imp-drop.is-dragging .imp-drop__glow { opacity: .9; }
+.imp-drop__icon {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: var(--sh-xs, 0 1px 2px rgba(20,32,51,.04));
+  transition: border-color .2s, transform .2s;
+}
+.imp-drop.is-dragging .imp-drop__icon,
+.imp-drop:hover .imp-drop__icon {
+  border-color: var(--accent-line);
+  transform: translateY(-1px);
+}
+.imp-drop__copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.imp-drop__copy strong {
+  font-size: var(--fs-body);
+  font-weight: var(--weight-sb);
+  color: var(--text-1);
+  line-height: var(--lh-tight);
+}
+.imp-drop__copy span {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: var(--lh-body);
+}
+.imp-drop__chips {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: var(--sp-1);
+}
+.imp-drop__chips i {
+  font-style: normal;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  padding: 3px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  white-space: nowrap;
+}
+.imp-file-row--tools { margin-top: calc(var(--sp-1) * -1); justify-content: center; }
+
 /* 对话框自己不该被撑满，表格类的内容给它一点呼吸 */
 .import-host :deep(.el-dialog__body) { padding-top: 8px; }
 .import-host :deep(.el-dialog__footer) { padding-top: 6px; }
