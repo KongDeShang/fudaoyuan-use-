@@ -1,6 +1,6 @@
 # 活跃计划执行索引
 
-- 更新日期：2026-10-30
+- 更新日期：2026-11-02
 - 当前版本基线：5.3.0 已发布 / `master`
 - 当前唯一执行队列：`2026Q4-deep-assessment-and-remediation-plan.md`
 
@@ -28,6 +28,7 @@
 | [局域网同步 v2](2026Q4-lan-sync-v2-optimization-plan.md) | 同步、附件、续传和诊断输入 |
 | [双端优化总计划](2026Q4-dual-edition-optimization-plan.md) | 双端差异、班委边界和产品一致性 |
 | [双端执行规格](2026Q4-dual-edition-execution-spec.md) | 批次拆解参考 |
+| [AI 本地智能化](2026-11-02-ai-local-smart-plan.md) | AI 智能路线（本地封顶）：GPU 加速落地（现状为纯 CPU 后端）、smart 档（30B-A3B-2507）、撰写模式、Agent 分层升级、生成式洞察；**待确认（2026-11-02，同日复审修订见其 §9）** |
 
 ## 3. 已基本完成但保留历史记录的计划
 
