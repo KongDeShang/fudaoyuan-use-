@@ -254,6 +254,139 @@
       font-size: 9px;
     }
 
+    .pain { min-height: 520px; }
+    .pain-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin-top: 34px;
+      border-top: 1px solid var(--line);
+    }
+    .pain-card {
+      min-height: 230px;
+      padding: 24px 22px 20px 0;
+    }
+    .pain-card + .pain-card {
+      padding-left: 22px;
+      border-left: 1px solid var(--line);
+    }
+    .pain-no {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: .08em;
+    }
+    .pain-card h3 {
+      margin: 58px 0 9px;
+      font-family: var(--serif);
+      font-size: 23px;
+    }
+    .pain-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    .pain-note {
+      margin-top: 17px;
+      padding: 14px 18px;
+      color: var(--ink-2);
+      background: #efe9dd;
+      border-left: 3px solid #9d8154;
+      font-size: 13px;
+    }
+
+    .collab { min-height: 560px; }
+    .collab-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      margin-top: 32px;
+    }
+    .collab-peers {
+      display: grid;
+      gap: 10px;
+    }
+    .peer {
+      padding: 15px 17px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+    }
+    .peer b {
+      display: block;
+      margin-bottom: 4px;
+      font-family: var(--serif);
+      font-size: 17px;
+    }
+    .peer span {
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .sync-board {
+      padding: 20px;
+      background: var(--accent-soft);
+      border: 1px solid #c8d7db;
+      border-radius: 8px;
+    }
+    .sync-board h3 {
+      margin: 0 0 15px;
+      font-family: var(--serif);
+      font-size: 22px;
+    }
+    .sync-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 0;
+      border-top: 1px solid rgba(40, 93, 112, .16);
+      font-size: 11px;
+    }
+    .sync-row span { color: var(--muted); }
+    .sync-row b { color: var(--accent); font-family: var(--mono); font-size: 11px; }
+    .sync-row.warn b { color: #865f2d; }
+    .collab-note {
+      margin-top: 20px;
+      padding: 11px 14px;
+      color: #705b39;
+      background: #efe9dd;
+      border: 1px solid #dcd1bf;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+
+    .local { min-height: 520px; }
+    .local-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 34px;
+    }
+    .local-card {
+      min-height: 154px;
+      padding: 22px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .local-card span {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: .08em;
+    }
+    .local-card h3 {
+      margin: 30px 0 8px;
+      font-family: var(--serif);
+      font-size: 22px;
+    }
+    .local-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.65;
+    }
+
     .start { min-height: 510px; }
     .start-grid {
       display: grid;
@@ -366,6 +499,51 @@
     </div>
   </section>
 
+  <section class="visual panel pain" id="pain">
+    <p class="section-label">THE REAL PROBLEM</p>
+    <h2 class="panel-title">同一件事，<em>为什么要做三遍？</em></h2>
+    <p class="panel-lead">名单、材料和记录散在不同地方，真正耗时间的是反复查找、录入、核对和催交。</p>
+    <div class="pain-grid">
+      <article class="pain-card"><span class="pain-no">01 / EXCEL</span><h3>名单在表格里</h3><p>学号、宿舍和联系方式各有一份版本，改了一处，另一处还在等下一次同步。</p></article>
+      <article class="pain-card"><span class="pain-no">02 / GROUP CHAT</span><h3>材料在群聊里</h3><p>谁交了、缺哪份、什么时候补，需要往上翻记录，再逐个人问一遍。</p></article>
+      <article class="pain-card"><span class="pain-no">03 / DEVICES</span><h3>记录在不同电脑里</h3><p>班委各自记录，辅导员再汇总。谁改了什么、哪台设备还没同步，很难一眼确认。</p></article>
+    </div>
+    <div class="pain-note">教育工作台要解决的，是让同一件事只录入一次、只核对一次、只追问一次。</div>
+  </section>
+
+  <section class="visual panel collab" id="collab">
+    <p class="section-label">CLASS COMMITTEE LAN COLLABORATION</p>
+    <h2 class="panel-title">班委局域网协同，<em>把状态说清楚。</em></h2>
+    <p class="panel-lead">班长、团支书、学委、心理委员在同一 Wi-Fi 下各自记录，以不可变增量同步到同一条班级数据链。</p>
+    <div class="collab-grid">
+      <div class="collab-peers">
+        <div class="peer"><b>团支书电脑</b><span>团日记录 · 已同步</span></div>
+        <div class="peer"><b>学委电脑</b><span>成绩与考勤 · 已同步</span></div>
+        <div class="peer"><b>心理委员电脑</b><span>本期摸排 · 等待班长裁定</span></div>
+      </div>
+      <div class="sync-board">
+        <h3>班长主数据 · 正式水位 #128</h3>
+        <div class="sync-row"><span>上次成功同步</span><b>14:02</b></div>
+        <div class="sync-row"><span>本机状态</span><b>已最新</b></div>
+        <div class="sync-row warn"><span>同字段冲突</span><b>1 条待确认</b></div>
+        <div class="sync-row"><span>同步诊断</span><b>可导出</b></div>
+      </div>
+    </div>
+    <div class="collab-note">班委局域网协同是本次发布的正式能力：增量同步、班长主数据、冲突人工裁定和同步诊断共同组成完整链路。</div>
+  </section>
+
+  <section class="visual panel local" id="local">
+    <p class="section-label">LOCAL DEPLOYMENT</p>
+    <h2 class="panel-title">本地部署，<em>核心流程不依赖云端。</em></h2>
+    <p class="panel-lead">应用、数据、模型和备份都围绕本机工作。断网时，核心记录、查询、评议和备份仍可继续完成。</p>
+    <div class="local-grid">
+      <article class="local-card"><span>01 / DATA</span><h3>学生数据保存在本机</h3><p>业务记录写入本机用户目录，不进入云端数据库。</p></article>
+      <article class="local-card"><span>02 / AI</span><h3>4B / 8B 模型按需下载</h3><p>本机推理，不调用云端大模型；模型可随安装包之外单独部署。</p></article>
+      <article class="local-card"><span>03 / BACKUP</span><h3>加密备份与换机恢复</h3><p>完整备份可设置口令，恢复前先检查文件与加密凭据。</p></article>
+      <article class="local-card"><span>04 / AUDIT</span><h3>操作记录可追溯</h3><p>写入、删除、恢复和同步都保留操作人、时间与字段变化。</p></article>
+    </div>
+  </section>
+
   <section class="visual panel start" id="start">
     <p class="section-label">GET STARTED</p>
     <h2 class="panel-title">三步开始使用，<em>先从熟悉的班级开始。</em></h2>
@@ -374,7 +552,7 @@
       <article class="start-card"><span class="start-no">02</span><h3>导入本班数据</h3><p>导入本班名单，或先生成演示数据查看完整界面。</p></article>
       <article class="start-card"><span class="start-no">03</span><h3>完成一次试用</h3><p>完成一次查数、一次记录和一次交接，确认符合工作习惯。</p></article>
     </div>
-    <div class="start-note">班内局域网同步当前标注为预览，建议先在两台同 Wi-Fi 设备上小范围体验。</div>
+    <div class="start-note">首次使用建议由班长建立班级工作区，再邀请本班班委成员加入，共同维护同一份班级数据。</div>
   </section>
 </body>
 </html>
