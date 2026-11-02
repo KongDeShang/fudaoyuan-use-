@@ -151,7 +151,12 @@ function run() {
     const delta = (current.medianMs - before.medianMs) / before.medianMs
     current.regressionPct = Number((delta * 100).toFixed(1))
     current.absoluteDeltaMs = Number((current.medianMs - before.medianMs).toFixed(2))
-    if (delta > MAX_REGRESSION && current.absoluteDeltaMs >= MIN_ABSOLUTE_REGRESSION_MS) {
+    // P-5：亚毫秒用例（中位数 <1ms）旧判据「>10% 且 ≥2ms」永远判不出回归——
+    // 这类用例按「>50% 且 ≥0.5ms」判定，放大 fixture 之前的兜底口径。
+    const subMs = before.medianMs < 1
+    const relativeGate = subMs ? 0.5 : MAX_REGRESSION
+    const absoluteGate = subMs ? 0.5 : MIN_ABSOLUTE_REGRESSION_MS
+    if (delta > relativeGate && current.absoluteDeltaMs >= absoluteGate) {
       regressions.push(`${current.name} +${current.regressionPct}%`)
     }
   }
