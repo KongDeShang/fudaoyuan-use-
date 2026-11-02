@@ -198,7 +198,7 @@
 - 批次9 P-5/6：亚毫秒基准新判据、E2E 台账口径更新
 - 全量 verify 绿（6475 测试；视觉 144；bundle 通过）；每批独立提交并推送 master
 
-## 明确 defer（写入 backlog，不视为未完成）
+## 第二轮（2026-11-02 傍晚）已再完成`r`n`r`n- 全量 E2E 重跑 **48/48 全绿**（30 spec / 48 test，3.6m），台账已回填`r`n- G-8：班级包学生去重与 Excel 同口径（同学号/唯一同名认人），含回归用例`r`n- G-6：删除 syncProtocol 不生效的合并/裁定死导出，内存兜底拒绝无主记录 update`r`n- P-2：超期（30 天）未同步流水同窗裁剪，syncState 不再无界增长`r`n- G-9：核实 dataSheets 已含 leave/dorm/safety/party/org 等 29 个集合模板（审计信息过时），无需补；曾误加重复键已回退`r`n- G-1：实测 vue-tsc@3.3.13 与仓库 typescript@7.0.2 不兼容（ERR_PACKAGE_PATH_NOT_EXPORTED），类型门禁受阻于工具链——需先固定 typescript@^5.9 或等 vue-tsc 支持 TS7`r`n`r`n## 明确 defer（写入 backlog，不视为未完成）
 
 | 项 | 原因 |
 |---|---|
