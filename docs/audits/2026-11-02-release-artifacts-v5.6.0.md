@@ -3,7 +3,7 @@
 - 源码候选提交：`a6970afa`（tag `v5.6.0`）
 - 版本：`5.6.0`
 - Electron：`44.10.0`
-- 状态：**候选已构建并通过本机全部门禁，尚未上传 Release**
+- 状态：**已正式发布（2026-11-02）**——两个 GitHub Release 均为公开、非草稿，并成为各自发布仓 Latest
 - 产品范围：辅导员工作平台、班干部工作平台、统一安装包
 - 说明：v5.5.0 为内部候选、未公开发布；本版本号在 5.5.0 内容之上补齐两轮审查修复，正式对外以 5.6.0 发布。
 
@@ -33,7 +33,7 @@
 - 证书未进入系统受信任根，干净 Windows 机器仍可能显示 SmartScreen「未知发布者」；
 - 落地页与 README 已提供「更多信息 → 仍要运行」与 SHA256 核对引导（用户选择暂不采购正式证书）。
 
-## 尚未完成（发布前/发布后跟踪）
+## 发布地址`r`n`r`n- 辅导员 / 统一包：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v5.6.0`r`n- 班干部端：https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/tag/v5.6.0-cadre`r`n- 落地页统一包直链：https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-unified-setup.exe（已实测 HTTP 200）`r`n`r`n## 发布后仍需补证
 
 - GitHub 两个 Release 尚未创建或上传（等待用户确认后执行：fudaoyuan-releases 的 `v5.6.0` 与 fudaoyuan-cadre-releases 的 `v5.6.0-cadre`）；
 - 干净 Windows 机器安装统一包并分别选择两个角色的实机记录；
