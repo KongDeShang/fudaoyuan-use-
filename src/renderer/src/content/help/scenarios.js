@@ -81,12 +81,15 @@ export const HELP_SCENARIOS = [
       { text: '打开「设置 → AI 与模型」', route: '/settings?tab=ai&section=sec-models', routeLabel: '打开' },
       { text: '在「模型与联网」里点「检测我的电脑」，按推荐选 4B 或 8B。' },
       { text: '点下载，等待校验完成；下载期间可以继续用其他页面。' },
-      { text: '回到「AI 助手」提问，模型就绪后复杂问题会走本地模型。' }
+      { text: '回到「AI 助手」提问，模型就绪后复杂问题会走本地模型。' },
+      { text: '高配电脑（32GB 内存）可手动选「智能档」：约 17.36GB，能力更强、体感速度接近 8B；它不会自动推荐，按需选择。' },
+      { text: '「GPU 加速」状态行显示推理是否已移入显存：独显电脑显示已启用层数；显示纯 CPU 时换更强档位也不会变快。' }
     ],
     result: '模型状态显示已就绪；复杂分析、自然语言写改可用。',
     troubleshooting: [
-      { symptom: '下载很慢或失败', action: '检查磁盘空间与网络；模型约 2.33GB（4B）/ 4.68GB（8B）。' },
-      { symptom: '提示档位不支持', action: '基础版不含 AI；标准版起可用，见「授权与升级」。' }
+      { symptom: '下载很慢或失败', action: '检查磁盘空间与网络；模型约 2.33GB（4B）/ 4.68GB（8B）/ 17.36GB（智能档）。' },
+      { symptom: '提示档位不支持', action: '基础版不含 AI；标准版起可用，见「授权与升级」。' },
+      { symptom: '智能档下载后选不了', action: '智能档需要 32GB 以上内存；内存不够时选强力档（8B）同样能做复杂分析。' }
     ],
     relatedRoutes: [
       { path: '/settings?tab=ai&section=sec-models', label: '设置 · AI 与模型' },
@@ -110,7 +113,10 @@ export const HELP_SCENARIOS = [
     troubleshooting: [
       { symptom: '回答“没太听懂”', action: '补上班级/学生/时间范围，或换一种更具体的问法。' },
       { symptom: '提示模型未就绪', action: '规则问答不需要模型；复杂分析先到设置里下载模型。' },
-      { symptom: '数字对不上', action: '点回答里的引用打开对应页面核对；以页面/数据体检为准。' }
+      { symptom: '数字对不上', action: '点回答里的引用打开对应页面核对；以页面/数据体检为准。' },
+      { symptom: '有的问题秒答，有的要等一会儿', action: '秒答的是本机统计；要等的在让本地模型多想几步（深入分析），答案出来前会显示分析中，等它一下。' },
+      { symptom: '分析还没完，我又想到一个问题', action: '直接发出去：它会自动排队，上一条分析完就回答它（只保留最新一条）；等不及就点「停止」。' },
+      { symptom: '回答下面多了一段“本地模型撰写版”', action: '那是基于同一份数据写的流畅版本，方便直接引用；数字若有出入，一律以上方可编辑内容为准。' }
     ],
     relatedRoutes: [
       { path: '/ai', label: 'AI 助手' },
