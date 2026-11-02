@@ -26,6 +26,7 @@ import { isElectron, exportBackupNative,
   exportBackupArchiveNative, autoExportBackupArchiveNative, importBackupArchiveNative,
   commitBackupArchiveNative, discardBackupArchiveNative } from './ebridge'
 import { toDateStr } from './dates'
+import { PRODUCT_CAPABILITIES } from '../features/productContext'
 import { readableIpcError } from './ipcError'
 import { STATIC_SENSITIVE_COLLECTIONS, isStaticVault, unlockStaticVault } from './staticCrypto'
 import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
@@ -144,7 +145,8 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
   const payload = buildBackupPayload(store)
   const date = toDateStr()
   let outgoing = payload
-  let filename = `辅导员工作平台-备份-${date}.json`
+  // G-5：备份文件名按产品身份取名（班委端不再导出「辅导员工作平台」文件名）。
+  let filename = `${PRODUCT_CAPABILITIES.productName}-备份-${date}.json`
 
   if (encrypted) {
     const password = await askNewPassword()
@@ -158,7 +160,7 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
     } finally {
       loading.close()
     }
-    filename = `辅导员工作平台-加密备份-${date}.json`
+    filename = `${PRODUCT_CAPABILITIES.productName}-加密备份-${date}.json`
   }
 
   // IPC 抛异常时**不要**让它冒出去：这个函数的返回值以前没人接，
@@ -215,7 +217,7 @@ export async function exportMigrationBackupFlow() {
   }
 
   const payload = migrationBackupPayload(b, BACKUP_VERSION)
-  const filename = `辅导员工作平台-升级前自动备份-${toDateStr()}.json`
+  const filename = `${PRODUCT_CAPABILITIES.productName}-升级前自动备份-${toDateStr()}.json`
 
   let ipcError = ''
   if (isElectron()) {
@@ -355,7 +357,7 @@ export async function exportArchiveFlow(store) {
     password = '' // 取消加密 / 取消口令
   }
   // 默认就给同一个文件名：用户不必每次生成一份新副本；要留历史可以自己在保存框改名。
-  const filename = '辅导员工作平台-完整备份.zip'
+  const filename = `${PRODUCT_CAPABILITIES.productName}-完整备份.zip`
   let result
   try {
     result = await exportBackupArchiveNative(payload, { filename, password })

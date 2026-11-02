@@ -28,7 +28,7 @@ try {
   buffer = []
 }
 
-let flushTimer = null
+let flushTimer = /** @type {any} */ (null)
 
 function flush() {
   try {

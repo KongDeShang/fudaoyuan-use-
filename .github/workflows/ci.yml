@@ -55,6 +55,9 @@ jobs:
       - name: 单元测试 + 覆盖率
         run: npm run test:coverage
 
+      - name: 班委版单测（EDU_APP_EDITION=cadre，单班行为 13 条不再跳过）
+        run: npm run test:cadre
+
       - name: 覆盖率棘轮
         # 自托管 runner 的沙箱会让部分分支覆盖略低于本机；覆盖率门禁以本机 verify 为准。
         continue-on-error: true

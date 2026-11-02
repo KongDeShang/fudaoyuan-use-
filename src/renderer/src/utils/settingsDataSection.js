@@ -26,10 +26,10 @@ import { relativeTime } from './dates'
  */
 export function createSettingsDataSection({ store, isElectronMode, logSettingsChange }) {
 // ===== 数据与存储（批次五 · 7b）=====
-const storageInfo = ref(null)
+const storageInfo = ref(/** @type {any} */ (null))
 const storageBusy = ref(false)
 const storageError = ref('')
-const storageLastResult = ref(null)
+const storageLastResult = ref(/** @type {any} */ (null))
 /** userData 绝对路径。即使明细统计失败也要显示得出路径 —— 它是这张卡最要紧的一行。 */
 const userDataPath = ref('')
 
@@ -40,7 +40,7 @@ const storagePathText = computed(() => storageInfo.value?.userDataDir || userDat
  * 这些名字来自 Electron 自己的约定与本应用的落点，谁也不能保证下次升级不多出一个。
  * 编一个像模像样的中文名比显示原名更糟：用户到时候按这个名字去资源管理器里找，找不到。
  */
-const STORAGE_LABELS = {
+const STORAGE_LABELS = /** @type {Record<string, string>} */ ({
   IndexedDB: '业务数据',
   'Local Storage': '浏览器本地存储',
   'Session Storage': '会话存储',
@@ -50,7 +50,8 @@ const STORAGE_LABELS = {
   logs: '操作记录',
   'Crashpad': '崩溃收集',
   'blob_storage': '临时文件'
-}
+})
+/** @param {string} name */
 function storageLabel(name) {
   return STORAGE_LABELS[name] || name
 }
@@ -265,7 +266,7 @@ async function clearMigrationBackupAsk() {
 // 体积（主进程 stat 就有，不用读文件）；**里面到底有多少学生、多少条记录**
 // 要到点「回滚到这份」时才读出来 —— 那一刻的确认框里会列出全部栏目与条数
 // （复用导入前那份报告），那一屏才是真正让人看清楚"这一份是什么"的地方。
-const preUpdate = ref(null)        // null = 还没问过；{ ok, dir, items, keepMax, ... }
+const preUpdate = ref(/** @type {any} */ (null))        // null = 还没问过；{ ok, dir, items, keepMax, ... }
 const preUpdateBusy = ref(false)
 const preUpdateError = ref('')
 const rollingBack = ref('')        // 正在回滚的那一份文件名（按钮转圈用）
@@ -305,18 +306,23 @@ async function loadPreUpdateBackups() {
   }
 }
 
-/** 20261005 → 2026-10-05。解不出来就原样显示，不猜一个日期出来。 */
+/** 20261005 → 2026-10-05。解不出来就原样显示，不猜一个日期出来。
+ * @param {any} date
+ */
 function preUpdateDateText(date) {
   const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(date || ''))
   return m ? `${m[1]}-${m[2]}-${m[3]}` : String(date || '')
 }
 
-/** 文件名里那个版本是**被替换掉的那一版**，所以读作"v1.2.0 更新之前" */
+/** 文件名里那个版本是**被替换掉的那一版**，所以读作"v1.2.0 更新之前"
+ * @param {any} version
+ */
 function preUpdateVersionText(version) {
   const v = String(version || '')
   return !v || v === 'unknown' ? '版本未知' : `v${v} 更新之前`
 }
 
+/** @param {any} item */
 async function rollbackTo(item) {
   rollingBack.value = item.name
   try {

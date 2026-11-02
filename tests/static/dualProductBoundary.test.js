@@ -30,6 +30,15 @@ const EDITION_AWARE = new Set([
   'components/settings/SettingsAboutPane.vue'
 ])
 
+/**
+ * G-7：utils 里允许持有 edition 语义的 adapter/流程文件——它们是「能力收口层」，
+ * 业务 utils 一律不得散写 isCadre / __APP_EDITION__。
+ */
+const UTILS_EDITION_AWARE = new Set([
+  'utils/workspaceContext.js',  // 单班能力 adapter（页面从这里取 capability，不在页面里判断）
+  'utils/startupFlow.js'        // 启动流程按角色选下一站（外壳层）
+])
+
 function walkVue(dir, base, out) {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name)
@@ -39,10 +48,23 @@ function walkVue(dir, base, out) {
   }
 }
 
+function walkJs(dir, base, out) {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name)
+    const rel = path.relative(base, full).split(path.sep).join('/')
+    if (statSync(full).isDirectory()) walkJs(full, base, out)
+    else if (name.endsWith('.js')) out.push(rel)
+  }
+}
+
 const files = []
 walkVue(path.join(SRC, 'views'), SRC, files)
 walkVue(path.join(SRC, 'components'), SRC, files)
 const business = files.filter(f => !EDITION_AWARE.has(f))
+
+const utilFiles = []
+walkJs(path.join(SRC, 'utils'), SRC, utilFiles)
+const businessUtils = utilFiles.filter(f => !UTILS_EDITION_AWARE.has(f))
 
 describe('O-7 双产品边界：共享业务页产品中立', () => {
   it('共享业务视图/组件不出现 isCadre 散写判断', () => {
@@ -64,6 +86,18 @@ describe('O-7 双产品边界：共享业务页产品中立', () => {
         expect(src, `${f} 用产品名「${name}」做判断`).not.toMatch(new RegExp(`===\\s*['"\`]${name}['"\`]`))
       }
       expect(src, `${f} 用 productName 比较`).not.toContain('productName ===')
+    }
+  })
+
+  it('G-7：业务 utils 不散写 isCadre / __APP_EDITION__（adapter 白名单除外）', () => {
+    for (const f of businessUtils) {
+      // 注释里提到不算散写（评审笔记常引用这两个词），只看代码行。
+      const src = read(path.join(SRC, f))
+        .split('\n')
+        .filter(line => !/^\s*(\/\/|\*)/.test(line))
+        .join('\n')
+      expect(src, `${f} 散写了 isCadre 判断`).not.toContain('isCadre')
+      expect(src, `${f} 散写了 __APP_EDITION__`).not.toContain('__APP_EDITION__')
     }
   })
 })

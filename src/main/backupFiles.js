@@ -158,7 +158,10 @@ async function readBackupFileAsync(file, { fs = nodeFs } = {}) {
 /** 记用户亲手选过的备份目录的文件名（与 backupIpc 共用同一份） */
 const TRUSTED_DIR_FILE = 'backup-dir.json'
 
-/** 读「用户亲手选过的备份目录」；没有就是空串。 */
+/** 读「用户亲手选过的备份目录」；没有就是空串。
+ * @param {string} userDataDir
+ * @param {{fs?:Record<string, any>}} [o]
+ */
 function readTrustedDirFile(userDataDir, { fs = nodeFs } = {}) {
   try {
     const raw = fs.readFileSync(nodePath.join(userDataDir, TRUSTED_DIR_FILE), 'utf-8')
@@ -169,7 +172,10 @@ function readTrustedDirFile(userDataDir, { fs = nodeFs } = {}) {
   }
 }
 
-/** 目录里有没有应用自己写过的备份（升级迁移判定用） */
+/** 目录里有没有应用自己写过的备份（升级迁移判定用）
+ * @param {string} dir
+ * @param {{fs?:Record<string, any>}} [o]
+ */
 function hasOurBackupFiles(dir, { fs = nodeFs } = {}) {
   try {
     return fs.readdirSync(dir).some(
