@@ -956,21 +956,31 @@ export function createMutationService(options) {
       batches: state.batches.length
     }
 
-    // 已确认的 outbox 保留最近 maxOutbox 条；pending 一律保留。
-    const pendingOutbox = state.outbox.filter((/** @type {any} */ item) => item && item.status !== 'synced')
+    // P-2：未同步项也有年龄窗口（默认 30 天）。辅导员端永不同步，pending 无限
+    // 增长会让 syncState 每次落盘都整块重写；班委端离线超过窗口的旧操作同样
+    // 失去"续传价值"。窗口内的 pending 照旧保留（含现有单测语义）。
+    const pendingOutbox = state.outbox.filter((/** @type {any} */ item) => (
+      item
+      && item.status !== 'synced'
+      && Date.parse(String(item.enqueuedAt || item.syncedAt || item.timestamp || '')) >= cutoff
+    ))
     const syncedOutbox = state.outbox
       .filter((/** @type {any} */ item) => item && item.status === 'synced')
       .filter((/** @type {any} */ item) => Date.parse(String(item.syncedAt || item.enqueuedAt || '')) >= cutoff)
       .slice(-Math.max(0, maxOutbox - pendingOutbox.length))
     const keptSyncedIds = new Set(syncedOutbox.map((/** @type {any} */ item) => String(item.operationId)))
-    // 保持原有追加顺序，只移除已确认中超出窗口的旧项。
+    // 保持原有追加顺序，只移除「已确认中超出窗口」与「超期的未同步」旧项。
     state.outbox = state.outbox.filter((/** @type {any} */ item) => (
-      !item ||
-      item.status !== 'synced' ||
-      keptSyncedIds.has(String(item.operationId))
+      !item
+      || (item.status !== 'synced' && Date.parse(String(item.enqueuedAt || item.syncedAt || item.timestamp || '')) >= cutoff)
+      || keptSyncedIds.has(String(item.operationId))
     ))
 
-    // 未同步 changes 绝不裁剪；已同步 changes 按记录保留最近 maxChanges 条。
+    // 未同步 changes 在窗口内绝不裁剪（同步冲突检测依赖它）；超期同窗裁剪。
+    const freshPending = (/** @type {any} */ change) => (
+      change && change.syncStatus !== 'synced'
+      && Date.parse(String(change.timestamp || change.createdAt || '')) >= cutoff
+    )
     const syncedByKey = new Map()
     for (const change of state.changes) {
       if (!change || change.syncStatus !== 'synced') continue
@@ -987,11 +997,11 @@ export function createMutationService(options) {
     }
     keptSynced.sort((/** @type {any} */ a, /** @type {any} */ b) => Number(a.sequence || 0) - Number(b.sequence || 0))
     const keptSyncedSet = new Set(keptSynced)
-    // 保持原有追加顺序，只移除已同步中超出窗口的旧项。
+    // 保持原有追加顺序，只移除已同步中超出窗口的旧项与超期 pending。
     state.changes = state.changes.filter((/** @type {any} */ change) => (
-      !change ||
-      change.syncStatus !== 'synced' ||
-      keptSyncedSet.has(change)
+      !change
+      || freshPending(change)
+      || keptSyncedSet.has(change)
     ))
 
     state.batches = state.batches

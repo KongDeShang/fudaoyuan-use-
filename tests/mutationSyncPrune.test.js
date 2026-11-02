@@ -55,7 +55,7 @@ describe('同步流水与撤销台账上界（G-3）', () => {
     expect(service.outbox().filter(item => item.status === 'synced')).toHaveLength(2)
   })
 
-  it('未同步的 pending changes 与 outbox 永不裁剪', () => {
+  it('窗口内的 pending changes 与 outbox 不裁剪；超期 pending 同窗裁掉（P-2）', () => {
     const { service } = makeService()
     const ids = []
     for (let index = 0; index < 6; index += 1) {
@@ -70,5 +70,10 @@ describe('同步流水与撤销台账上界（G-3）', () => {
 
     expect(service.outbox().filter(item => item.status === 'pending')).toHaveLength(3)
     expect(service.changeLog().filter(change => change.syncStatus === 'pending')).toHaveLength(3)
+
+    // 60 天后：超期 pending 视作"无续传价值"被裁，流水不再无界增长
+    service.pruneSyncState({ maxChangesPerRecord: 1, maxOutboxSynced: 1, maxAgeDays: 30, nowIso: '2026-12-25T08:00:00.000Z' })
+    expect(service.outbox().filter(item => item.status === 'pending')).toHaveLength(0)
+    expect(service.changeLog().filter(change => change.syncStatus === 'pending')).toHaveLength(0)
   })
 })
