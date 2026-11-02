@@ -30,16 +30,13 @@ export const PERSONA = Object.freeze({
 /**
  * AI 人设按产品形态区分的称呼（与主进程 shared/productEdition.js 的 aiPersonaFor 同口径）。
  * 渲染层用构建期注入的 __APP_EDITION__，主进程用 resolveEdition()，两边文案一致。
- * G-5：产品名不复制第三份——platformName 一律取 productContext 的 PRODUCT_CAPABILITIES。
  * @param {string} [edition]
  */
-import { PRODUCT_CAPABILITIES } from '../features/productContext'
-
 export function editionPersona(edition = typeof __APP_EDITION__ === 'string' ? __APP_EDITION__ : 'counselor') {
   if (String(edition) === 'cadre') {
-    return Object.freeze({ platformName: PRODUCT_CAPABILITIES.productName, audience: '班级班干部', honorific: '同学' })
+    return Object.freeze({ platformName: '班干部工作平台', audience: '班级班干部', honorific: '同学' })
   }
-  return Object.freeze({ platformName: PRODUCT_CAPABILITIES.productName, audience: '高校辅导员', honorific: '老师' })
+  return Object.freeze({ platformName: '辅导员工作平台', audience: '高校辅导员', honorific: '老师' })
 }
 
 const GREETING_DAY = [

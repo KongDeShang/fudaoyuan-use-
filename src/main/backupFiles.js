@@ -196,7 +196,10 @@ function resolveArchiveAutoDir({ userDataDir, requested = '', fs = nodeFs }) {
   const root = String(userDataDir || '')
   const asked = String(requested || '').trim()
   const dir = asked ? nodePath.resolve(asked) : nodePath.join(root, 'backups')
-  if (asked && !samePath(dir, readTrustedDirFile(root, { fs })) && !hasOurBackupFiles(dir, { fs })) {
+  const defaultDir = nodePath.join(root, 'backups')
+  // 放行三种：① 没指定（默认目录）；② 就是默认目录本身；③ 用户亲手选过 / 本应用写过备份的目录。
+  const isDefault = !asked || samePath(dir, defaultDir)
+  if (!isDefault && !samePath(dir, readTrustedDirFile(root, { fs })) && !hasOurBackupFiles(dir, { fs })) {
     return {
       ok: false,
       dir,
