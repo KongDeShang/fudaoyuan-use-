@@ -353,7 +353,8 @@ describe('C · 各页接线（源码级）', () => {
       name: '宿舍安全记录',
       file: 'src/renderer/src/views/Dorm.vue',
       fn: 'async function removeSafety(',
-      act: 'room.safety.splice'
+      // P0-3：删除改为 patch 写入 mutation（留痕可撤销），不再直接 splice。
+      act: "writeDormPatch(room, { safety: nextSafety }, 'dorm:删除安全记录')"
     },
     {
       name: '自定义假期',
