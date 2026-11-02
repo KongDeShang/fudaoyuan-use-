@@ -69,10 +69,10 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
 
     // 本地改了 name，远端也改 name → 冲突
     const conflict = detectLocalConflicts(store, [
-      { operationId: 'op-2', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三三', phone: '111' } }
+      { operationId: 'op-2', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三三', phone: '111' }, deviceId: 'dev-b', sequence: 7 }
     ], 'dev-b')
     expect(conflict.conflicts).toHaveLength(1)
-    expect(conflict.conflicts[0]).toMatchObject({ field: 'name', peerDeviceId: 'dev-b' })
+    expect(conflict.conflicts[0]).toMatchObject({ field: 'name', peerDeviceId: 'dev-b', deviceId: 'dev-b', sequence: 7 })
 
     // create 永远先应用；delete 在本地有未同步改动时进冲突
     const mixed = detectLocalConflicts(store, [
@@ -119,5 +119,33 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     expect(buildConflictResolution({}, conflict, 'merge')).toEqual({
       collection: 'students', id: 's1', patch: { phone: '138', note: '远程备注' }
     })
+  })
+
+  it('P0-2：入账的冲突也要推进游标（对端不再无限重发）', async () => {
+    const { receiveIncomingOperations } = await import('../src/renderer/src/apps/cadre/cadreSyncCycle.js')
+    const advanced = []
+    const store = {
+      students: [{ id: 's1', name: '张三', phone: '111' }],
+      mutations: {
+        changeLog: () => [{ collection: 'students', recordId: 's1', syncStatus: 'pending', fields: [{ field: 'name' }] }],
+        applyBatch: () => ({ ok: true, changed: true })
+      }
+    }
+    const result = await receiveIncomingOperations({
+      store,
+      operations: [
+        { operationId: 'op-1', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三三' }, deviceId: 'dev-b', sequence: 9 }
+      ],
+      sourceDeviceId: 'dev-b',
+      isMonitor: false,
+      deps: {
+        conflict: async (c) => ({ ok: true, conflict: { ...c, id: 'cf-1' } }),
+        resolveConflict: async () => ({ ok: true }),
+        advanceCursor: async ({ remoteDeviceId, sequence }) => { advanced.push([remoteDeviceId, sequence]) },
+        prune: async () => {}
+      }
+    })
+    expect(result.ok).toBe(true)
+    expect(advanced).toContainEqual(['dev-b', 9])
   })
 })

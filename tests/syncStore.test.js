@@ -66,6 +66,25 @@ describe('班内同步持久化 store（ADR-011）', () => {
     expect(store.resolveConflict(conflict.id, 'whatever').ok).toBe(false)
   })
 
+  it('P0-2：同一 (集合/记录/字段/对端) 的冲突幂等入账，重发只更新快照不叠加', () => {
+    const store = createSyncStore({ dir: 'C:/tmp', fs: makeFs(), now: () => '2026-10-26T00:00:00.000Z' })
+    const first = store.enqueueConflict({
+      collection: 'scores', recordId: 'sc1', field: 'score', local: 90, remote: 88, peerDeviceId: 'dev-b'
+    })
+    const second = store.enqueueConflict({
+      collection: 'scores', recordId: 'sc1', field: 'score', local: 90, remote: 91, peerDeviceId: 'dev-b'
+    })
+    expect(second.ok).toBe(true)
+    expect(second.duplicate).toBe(true)
+    expect(second.conflict.id).toBe(first.conflict.id)
+    expect(store.listConflicts()).toHaveLength(1)
+    // 远端快照被刷新成第二次的值
+    expect(store.listConflicts()[0].remote).toBe(91)
+    // 不同字段仍各入各账
+    store.enqueueConflict({ collection: 'scores', recordId: 'sc1', field: 'rank', local: 1, remote: 2, peerDeviceId: 'dev-b' })
+    expect(store.listConflicts()).toHaveLength(2)
+  })
+
   it('D-2：appendOperations 幂等落盘，重启后日志仍在', () => {
     const fs = makeFs()
     const dir = 'C:/tmp'

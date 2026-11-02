@@ -63,7 +63,9 @@ export async function receiveIncomingOperations({ store, operations, sourceDevic
   }
   const applied = await applyIncomingOperations(store, toApply, sourceDeviceId)
   if (applied.ok) {
-    const byDevice = maxSequenceByDevice(toApply)
+    // P0-2：冲突已入台账（两端值都在账里），这些操作同样视为"已消费"——
+    // 游标要把 toApply 与 conflicts 一起推进，否则对端每轮 pull 都会重发同一批。
+    const byDevice = maxSequenceByDevice([...toApply, ...conflicts])
     for (const [deviceId, sequence] of Object.entries(byDevice)) {
       await deps.advanceCursor({ remoteDeviceId: deviceId, sequence })
     }

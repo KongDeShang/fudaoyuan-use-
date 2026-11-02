@@ -215,6 +215,23 @@ function createSyncStore(options = {}) {
    * }} input
    */
   function enqueueConflict(input) {
+    // P0-2：同一 (collection, recordId, field, peerDeviceId) 的冲突只入账一次
+    // （对端每轮重发时不再叠加新条目）；若远端快照有更新，覆盖快照保留原 id。
+    const key = [
+      String(input.collection || ''),
+      String(input.recordId || ''),
+      String(input.field === undefined || input.field === null ? '' : input.field),
+      String(input.peerDeviceId || '')
+    ].join('|')
+    const existing = state.conflicts.find((/** @type {any} */ item) =>
+      item.status === 'open'
+      && [String(item.collection || ''), String(item.recordId || ''), String(item.field === null ? '' : item.field), String(item.peerDeviceId || '')].join('|') === key)
+    if (existing) {
+      if (input.remote !== undefined) existing.remote = enc(input.remote)
+      if (input.base !== undefined) existing.base = enc(input.base)
+      save()
+      return { ok: true, conflict: existing, duplicate: true }
+    }
     const id = `conflict-${now().replace(/\D/g, '')}-${Math.random().toString(36).slice(2, 8)}`
     state.conflicts.push({
       id,

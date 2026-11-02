@@ -175,7 +175,10 @@ export function detectLocalConflicts(store, operations, sourceDeviceId) {
           field: '（本地有未同步改动）',
           local,
           remote,
-          peerDeviceId: sourceDeviceId
+          peerDeviceId: sourceDeviceId,
+          // P0-2：带上来源序列——冲突入账后游标也要前进，否则对端每轮重发。
+          deviceId: String(op.deviceId || sourceDeviceId),
+          sequence: Number(op.sequence) || 0
         })
       } else {
         toApply.push(op)
@@ -199,7 +202,10 @@ export function detectLocalConflicts(store, operations, sourceDeviceId) {
           field: conflictFields.join('、'),
           local,
           remote,
-          peerDeviceId: sourceDeviceId
+          peerDeviceId: sourceDeviceId,
+          // P0-2：带上来源序列——冲突入账后游标也要前进，否则对端每轮重发。
+          deviceId: String(op.deviceId || sourceDeviceId),
+          sequence: Number(op.sequence) || 0
         })
         continue
       }
