@@ -6,6 +6,14 @@
   <meta name="theme-color" content="#eaf5ff">
   <title>辅导员工作台 · 带班工作更有章法</title>
   <style>
+    @font-face {
+      font-family: "Noto Sans SC Poster";
+      src: url("./assets/fonts/NotoSansSC-Poster.woff") format("woff");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
     :root {
       --blue-900: #073f9c;
       --blue-800: #0752b7;
@@ -18,7 +26,7 @@
       --white: #f9fdff;
       --panel: rgba(255, 255, 255, .82);
       --shadow: 0 16px 38px rgba(26, 91, 153, .17);
-      --sans: "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
+      --sans: "Noto Sans SC Poster", "Noto Sans SC", "Source Han Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
     }
 
     * {
@@ -34,6 +42,10 @@
       background: #d9ebfb;
       font-family: var(--sans);
       color: var(--ink);
+      font-kerning: normal;
+      font-synthesis: weight;
+      text-rendering: geometricPrecision;
+      -webkit-font-smoothing: antialiased;
     }
 
     body {
@@ -283,10 +295,10 @@
     .hero-subline {
       position: relative;
       margin-top: 4px;
-      font-size: 68px;
+      font-size: 70px;
       line-height: 1.05;
       font-weight: 900;
-      letter-spacing: .015em;
+      letter-spacing: .008em;
       color: #0d3a78;
       white-space: nowrap;
       background: linear-gradient(180deg, #163865 0%, #0c2f60 70%, #19497c 100%);
@@ -325,10 +337,10 @@
       justify-content: center;
       border-radius: 999px;
       color: #fff;
-      font-size: 29px;
+      font-size: 27px;
       line-height: 1;
       font-weight: 800;
-      letter-spacing: .025em;
+      letter-spacing: .012em;
       text-shadow: 0 2px 2px rgba(0, 70, 150, .22);
       background:
         linear-gradient(180deg, rgba(255, 255, 255, .14), transparent 44%),
