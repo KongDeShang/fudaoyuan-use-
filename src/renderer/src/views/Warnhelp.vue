@@ -118,20 +118,22 @@
       <EmptyState v-else icon="Warning" title="该生暂无预警" description="点击「新增预警」录入" />
     </el-drawer>
 
-    <EditorModal ref="editorRef" :title="editingId ? '编辑预警' : '新增预警'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+    <EditorModal ref="editorRef" :title="editingId ? '编辑预警' : '新增预警'" :fields="formFields" :model-value="formData" @submit="submitWarnhelp" />
   </div>
 </template>
 
 <script setup>
 defineOptions({ name: 'Warnhelp' })
 import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
-import { termOptions as termOptionList } from '../utils/term'
+import { termOptions as termOptionList, termForDate } from '../utils/term'
 import { WARNHELP_STATUS, WARNHELP_TYPES, WARN_YELLOW, WARN_RED, WARN_LEVELS } from '../utils/constants/status'
 import { warnLevelLabel } from '../utils/warnhelp'
 import { useCrud } from '../utils/useCrud'
-import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { useWorkspaceClassSync, useWorkspaceCapabilities, cadreWorkspaceClassName } from '../utils/workspaceContext'
+import { cadreStudentSaveCheck } from '../utils/cadreStudentGuard'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -162,9 +164,30 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
   subject: '预警记录',
   describe: (r) => [r.studentName, r.warnType].filter(Boolean).join(' · '),
   defaults: () => ({
-    studentName: '', semester: '', failCredits: '', warnType: '', course: '', date: today(), reason: '', measures: '', status: '预警中', notes: ''
+    studentName: '', semester: termForDate(today()) || (termOptionList()[0] || ''), failCredits: '', warnType: '', course: '', date: today(), reason: '', measures: '', status: '预警中', notes: ''
   })
 })
+
+// C（2026-11-02 用户口径）：班委端单班工作区里，学生必须来自本班名册。
+// 手输一个名册外的名字，保存后会因为「未分班」被单班筛选过滤掉，看起来像"新增没反应"。
+// 所以保存前拦一道，把原因说清；辅导员端多班管理不受影响。
+const { singleClass } = useWorkspaceCapabilities()
+const boundClass = computed(() => (singleClass ? cadreWorkspaceClassName(store.settings) : ''))
+
+function submitWarnhelp(raw) {
+  const check = cadreStudentSaveCheck({
+    singleClass,
+    roster: store.students,
+    studentName: raw && raw.studentName,
+    studentNo: raw && raw.studentId,
+    boundClass: boundClass.value
+  })
+  if (!check.ok) {
+    ElMessage.warning(check.message)
+    return
+  }
+  return onSubmit(raw)
+}
 
 // 学期名只有一套出处：utils/term.js（`2025-2026学年第一学期`）。
 //
