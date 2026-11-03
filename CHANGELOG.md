@@ -2,6 +2,18 @@
 
 本文件记录面向用户的版本变更。格式参考 Keep a Changelog，版本号遵循语义化版本。
 
+## [Unreleased]
+
+### 工程
+
+- 覆盖率口径修复：主进程与 preload 首次计入报告（86 个 `src/main` 文件入账，总行数 59,256 → 78,887）；基线重设为 行 89.9% / 语句 89.97% / 函数 81.68% / 分支 77.94%，覆盖率棘轮新增口径断言（main 条目为 0 即失败）
+- 163 个 `.vue` 组件首次纳入类型检查：新增 `tsconfig.vue.json` 与 SFC 棘轮门禁（strict 下 163/163 零错误），`typecheck:vue` 已接入 verify 与 CI
+- TypeScript 7.0.2 → 5.9.x：解除 vue-tsc 工具链阻塞（G-1），修复 4 个存量类型标注错误
+- CI 门禁分级：覆盖率棘轮、存储/UX 基准、AI 单轮评测在 master 与 tag 上必红（PR 保持软），自托管 runner 全部 job 串行排队
+- 新增 flaky 重试观测：靠 retry 才通过的用例落盘 `tests/report/flaky-retries.txt`，发布门禁校验必须为空
+- 删除三处零引用死代码组件（共 280 行）与空目录 `domains/importCenter/`；新增组件引用守卫（121 个组件全量校验）
+- 班内同步会话 token 校验改为常数时间比较（timingSafeEqual）
+
 ## [6.0.0] - 2026-11-03
 
 ### 新增
