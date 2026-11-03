@@ -66,25 +66,17 @@
     .brand-icon { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(21,91,215,.24)); }
     .brand-copy strong { display: block; font-size: 34px; font-weight: 780; line-height: 1.1; letter-spacing: .03em; }
     .brand-copy span { display: block; margin-top: 6px; color: var(--muted); font-size: 16px; letter-spacing: .12em; }
-    .hero { position: relative; z-index: 4; padding: 62px 82px 0; }
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 14px;
-      color: var(--blue);
-      font-size: 24px;
-      font-weight: 650;
-      letter-spacing: .04em;
-    }
-    .eyebrow::before { content: ""; width: 34px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--blue), var(--cyan)); }
+    .hero { position: relative; z-index: 4; padding: 82px 82px 0; }
     h1 {
-      max-width: 920px;
-      margin: 26px 0 0;
-      font-size: 88px;
-      font-weight: 800;
-      line-height: 1.08;
-      letter-spacing: -.055em;
+      max-width: 916px;
+      margin: 0;
+      font-family: "STXingkai", "华文行楷", "STKaiti", "KaiTi", serif;
+      font-size: 92px;
+      font-weight: 700;
+      line-height: 1.02;
+      letter-spacing: -.035em;
     }
+    h1 span, h1 em { display: block; }
     h1 em {
       color: var(--blue);
       background: linear-gradient(100deg, #0b3f9e, #126ce0 55%, #24aee0);
@@ -93,10 +85,10 @@
       font-style: normal;
     }
     .hero-sub {
-      max-width: 760px;
-      margin: 26px 0 0;
+      max-width: 860px;
+      margin: 30px 0 0;
       color: var(--ink-2);
-      font-size: 30px;
+      font-size: 27px;
       line-height: 1.62;
       letter-spacing: .005em;
     }
@@ -167,7 +159,7 @@
       grid-template-columns: 1fr 324px;
       gap: 30px;
       align-items: center;
-      min-height: 404px;
+      min-height: 520px;
       margin: 38px 72px 0;
       padding: 22px 34px 22px 42px;
       overflow: hidden;
@@ -226,8 +218,8 @@
     }
     .qr-slot span { display: block; font-size: 24px; font-weight: 750; }
     .qr-slot small { display: block; margin-top: 6px; color: #7893b1; font-size: 14px; }
-    .qr-hint { color: #4d6d91; font-size: 14px; line-height: 1.45; text-align: center; }
-    .qr-hint strong { color: var(--blue); }
+    .join .qr-hint { margin: 0; color: #405f82; font-size: 14px; line-height: 1.45; text-align: center; }
+    .join .qr-hint strong { color: var(--blue); font-size: 16px; }
 
     footer {
       position: absolute;
@@ -262,9 +254,8 @@
     </header>
 
     <section class="hero">
-      <div class="eyebrow">面向辅导员老师与班委同学</div>
-      <h1>把学生工作，<br>放进<em>更清楚的工作台。</em></h1>
-      <p class="hero-sub"><strong>一份学生工作数据，两端协作，本机保存。</strong><br>辅导员统筹多个班级，班委专注本班事务。</p>
+      <h1><span>少一点重复整理，</span><em>多一点时间留给学生。</em></h1>
+      <p class="hero-sub"><strong>面向辅导员老师与班委同学的学生工作协作平台。</strong><br>一份学生数据，两端协作，本机保存。</p>
     </section>
 
     <section class="screen-wrap">
@@ -285,13 +276,13 @@
     <section class="join">
       <div class="join-copy">
         <h2>扫码添加项目团队</h2>
-        <p>获取<strong>安装包、使用说明与交流入口</strong>。<br>添加时请备注：学校 + 辅导员 / 班委。</p>
+        <p>获取<strong>安装包、使用说明与交流入口</strong>。<br>备注：学校/学院 + 辅导员/班委 + 姓名。</p>
       </div>
       <aside class="qr-card" aria-label="二维码占位区">
         <b>扫描二维码</b>
         <small>添加项目团队</small>
         <div class="qr-slot"><div><span>二维码待替换</span><small>接入有效二维码后即为终稿</small></div></div>
-        <p class="qr-hint">添加时请备注<br><strong>学校 + 辅导员 / 班委</strong></p>
+        <p class="qr-hint">添加时请备注<br><strong>学校/学院<br>+ 辅导员/班委<br>+ 姓名</strong></p>
       </aside>
     </section>
 
