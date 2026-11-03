@@ -14,6 +14,7 @@ import { buildDirectTurn } from './directTurn'
 import { applyReplyPlan, applyTierGap, streamFinalAnswer } from './finalize'
 import { runComplexAgent } from './complexAgent'
 import { runModelFallback } from './modelFallback'
+import { authorRewrite, retryPendingAuthor } from './authorRewrite'
 import { tryRagAnswer } from '../../utils/ai/rag'
 import { narrateMessage } from './narrateMessage'
 import { persistConversation } from './persistence'
@@ -306,25 +307,37 @@ export async function sendMessage(text, opts = {}) {
 
   // 这段可能刚把模型加载起来（或加载失败），徽标要跟上真实状态
   if (turn === turnState.seq) await refreshStatus()
+  // 主笔待补：模型在这一轮之前没就绪、现在刚就绪时，补跑最近一条未主笔的
+  // 规则答案（每轮只补一次；见 authorRewrite 的 pending 语义）
+  if (turn === turnState.seq) {
+    retryPendingAuthor().catch(() => { /* 补跑绝不许把这一轮带崩 */ })
+  }
 
   /**
-   * ③ 叙述层：**在权威结论上屏之后**才动。顺序是刻意的，两条都不能反 ——
-   *   · 它慢（小模型纯 CPU 一次数秒），挡在答案前面就是把"秒回"换成"盯着转圈等模型"，
-   *     而模型这一层本来就只是锦上添花；
-   *   · 先上屏再润色，结果回来只往同一个气泡里补一块，位置不跳。
-   * 所以这里**不 await**：润色是后台事，输入框此刻已经恢复可用了。
-   * 已经又问了下一句（turn 变了）就不再补 —— 那条答案早就不是最新的了。
+   * ③ 模型层（主笔 → 润色）：**在权威结论上屏之后**才动。顺序是刻意的，两条都不能反 ——
+   *   · 它慢（本地模型一次数秒到几十秒），挡在答案前面就是把"秒回"换成"盯着转圈等模型"；
+   *   · 先上屏再升级，结果回来只替换同一个气泡的正文，位置不跳。
+   * 所以这里**不 await**：后台事，输入框此刻已经恢复可用了。
+   *
+   * 主笔优先（2026-11-03）：数据查询先让模型写全文（过对账才替换）；主笔没接手
+   * （档位不够/对账不过/未就绪）才落到叙述润色。两条路共用 applyPrimaryText 的
+   * 替换机制，同一气泡只被模型文本接管一次。
    *
    * 批 2（2026-11-03）：把名册传下去。名单在手，narrateConclusion 才能对含姓名的
-   * 结论做占位符化（{{s1}}），实体核对也随之启用——「张伟成绩怎么样」这类最高频
-   * 的问题由此第一次能过模型。名单为空时叙述层自动退回旧行为。
+   * 结论做占位符化（{{s1}}），实体核对也随之启用。名单为空时叙述层自动退回旧行为。
    */
   if (turn === turnState.seq) {
     // 名册也走单班作用域：叙述层的姓名占位符与实体核对只认本班（缺陷批 2）
     const roster = ((aiStore && aiStore.students) || [])
       .map((/** @type {any} */ s) => (s && s.name) || '')
       .filter(Boolean)
-    narrateMessage(msg, answer, { names: roster }).catch(() => { /* 叙述层绝不许把这一轮带崩，见函数内 */ })
+    const narrateAfter = () => {
+      if (turn !== turnState.seq) return
+      narrateMessage(msg, answer, { names: roster }).catch(() => { /* 叙述层绝不许把这一轮带崩 */ })
+    }
+    authorRewrite(msg, answer, { askText, route: routeDecision.route })
+      .then((/** @type {boolean} */ took) => { if (!took) narrateAfter() })
+      .catch(() => { if (turn === turnState.seq) narrateAfter() })
   }
 
   /**

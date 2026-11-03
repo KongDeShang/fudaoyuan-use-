@@ -3,6 +3,7 @@ import { messages } from './runtime'
 import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from '../../utils/ai/narrate'
 import { currentModelTierId, humanPrimaryTier } from './modelCalls'
 import { persistConversation } from './persistence'
+import { applyPrimaryText } from './primaryText'
 
 /**
  * 叙述层（T2-B3 part 7）：把已上屏的结论交给本地模型润色，结果补进同一条消息。
@@ -79,18 +80,17 @@ export async function narrateMessage(msg, answer, opts = {}) {
   }
 
   if (r && r.mode === 'local' && r.text) {
-    msg.content = r.text
-    msg.narration = 'done'
-    msg.narrationLabel = ''
     // 人话占主位：档位够就把**这一段人话**当正文，原来的结论收进"看具体数字"。
     //
     // 两条都满足才换：① 这段过了叙述层三道校验（能走到这里就说明过了）；
     // ② 档位在下限之上（小模型会把并列句意思改反）。
     // 复制 / 导出 / 报告页仍然读 `authority`（原始结论）—— 那条铁律没变。
     if (humanPrimaryTier(await currentModelTierId())) {
-      msg.originalShown = msg.shown
-      msg.shown = String(r.text || '')
-      msg.humanPrimary = true
+      applyPrimaryText(msg, r.text)
+    } else {
+      msg.content = r.text
+      msg.narration = 'done'
+      msg.narrationLabel = ''
     }
   } else {
     // 回退要如实：清掉可能残留的润色文本（留着就是"假装成功"），并把原因写清楚。

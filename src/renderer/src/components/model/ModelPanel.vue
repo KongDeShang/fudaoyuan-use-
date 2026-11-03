@@ -64,6 +64,15 @@
         </div>
         <el-switch v-model="agentFirst" aria-label="复杂问题先让本地模型多想一遍" />
       </div>
+      <!-- 主笔（2026-11-03）：数据查询的规则答案上屏后，让模型在后台重写全文并替换。
+           8B/智能档默认自动；4B 需显式打开。规则答案永远先出（300ms 保底），模型只是升级。 -->
+      <div class="model-pref">
+        <div class="model-pref__text">
+          <span class="model-pref__title">AI 深度回答</span>
+          <span class="model-pref__desc">查询结果先秒出，随后由本地模型（8B/智能档）写一段更完整的回答替换；数字仍以规则结果为准，对不上就不替换。</span>
+        </div>
+        <el-switch v-model="deepAnswer" aria-label="查询后由本地模型重写回答" />
+      </div>
       <!-- 本机硬件概览 + 推荐档位（2.4）：硬件检测结果与「检测我的电脑」同一份采集 -->
       <div v-if="hwScan" class="hw-card">
         <div class="hw-card__head">
@@ -438,6 +447,24 @@ const agentFirst = computed({
       before: { aiAgentPriority: before },
       after: { aiAgentPriority: !!v },
       detail: `${v ? '开启' : '关闭'} AI 深度思考优先`
+    })
+  }
+})
+
+/** 主笔开关（2026-11-03）：缺省开；显式关掉后数据查询不再被模型重写。 */
+const deepAnswer = computed({
+  get: () => store.settings?.aiDeepAnswer !== false,
+  set: (v) => {
+    const before = store.settings?.aiDeepAnswer !== false
+    store.settings = { ...store.settings, aiDeepAnswer: !!v }
+    store.markDirty('settings')
+    logChangeTo(store, {
+      collection: 'settings',
+      action: '配置',
+      source: 'settings',
+      before: { aiDeepAnswer: before },
+      after: { aiDeepAnswer: !!v },
+      detail: `${v ? '开启' : '关闭'} AI 深度回答`
     })
   }
 })
