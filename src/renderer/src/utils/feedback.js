@@ -99,6 +99,8 @@ export const MIN_DESCRIPTION = 5
  * @returns {{ok:boolean, errors:Record<string, string>}} errors 是按字段名给的、能直接显示的一句话
  */
 export function validateFeedback({ type, description, contact } = {}) {
+  // V-3：TS5.9 对「字面量形状 → Record 索引签名」更严（TS2322），显式标注桶类型。
+  /** @type {Record<string, string>} */
   const errors = {}
   if (!FEEDBACK_TYPES.includes(String(type || ''))) errors.type = '请选择一个反馈类型'
   const desc = String(description || '').trim()

@@ -66,6 +66,9 @@ function loadAll () {
   // 用**对象身份**而不是脏标记来作废：生产环境里 localStorage 始终是同一个对象，
   // 缓存一直有效；而单测每次换一个替身对象，缓存自动失效 —— 不需要给测试开后门。
   if (cache && cacheOwner === ls) return cache
+  // V-3：TS5.9 推断 `let v = {}` 为 '{}' 形状，赋给 Record<string,string> 报 TS2322；
+  // 显式标注后 parsed（any）赋入与兜底空桶都成立。
+  /** @type {Record<string, string>} */
   let v = {}
   try {
     const parsed = JSON.parse((ls && ls.getItem(KEY)) || '{}')

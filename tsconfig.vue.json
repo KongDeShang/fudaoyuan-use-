@@ -1,0 +1,27 @@
+{
+  // V-3（2026-11-03）：SFC（.vue）类型检查配置。
+  // 此前 tsconfig.json 的 include 只有 .js/.d.ts，163 个 .vue 从未被任何
+  // 类型检查覆盖；vue-tsc 装了但无脚本调用（G-1 受阻于 typescript@7）。
+  // typescript 已钉回 ~5.9 后，本配置 + scripts/strict-vue-ratchet.mjs 把
+  // 组件纳入与 strict 棘轮同范式的「零错误只增不减」门禁。
+  //
+  // 注意：vue-tsc 默认把 tsconfig 的 checkJs 强行为 true（这是它检查 SFC
+  // 里 <script> JS 的方式）；这里 allowJs 保持 true、strict 由棘轮配置
+  // 逐文件推进，不在这里全量开启 strict（存量错误量会非常大）。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": false,
+    "types": ["node"]
+  },
+  "include": [
+    "src/renderer/src/**/*.vue",
+    "src/renderer/src/**/*.js",
+    "src/types/*.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "release",
+    "**/*.test.js"
+  ]
+}

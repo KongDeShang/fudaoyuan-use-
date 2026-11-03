@@ -110,7 +110,11 @@ function sameJson(a, b) {
 }
 
 /**
- * @param {ReturnType<typeof useAppStore> | null} store
+ * V-3：这里不能用 `ReturnType<typeof useAppStore>`——本函数回写 store.settings，
+ * 类型链 store ← ReturnType ← settings ← 本函数 成环，tsc 5.9 报 TS2502
+ * （TS7 恰好能解，但不能依赖版本的环解析）。改为只声明用到的两个成员的
+ * 结构化类型，顺带让 utils 层不依赖完整 store 形状。
+ * @param {{ settings?: Record<string, any>, markDirty?: (key: string) => void } | null} store
  * @param {string} domain
  * @param {Record<string, any>} state
  * @param {Record<string, any>} defaults

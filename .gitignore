@@ -107,6 +107,9 @@ tests/e2e/o1-visual-artifacts/
 playwright-report/
 test-results/
 
+# V-4：flaky 重试观测产物（运行时生成，由 check-flaky-retries 门禁消费）
+tests/report/
+
 # Cache
 .eslintcache
 .vite/

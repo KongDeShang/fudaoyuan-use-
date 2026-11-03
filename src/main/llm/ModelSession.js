@@ -223,7 +223,9 @@ class ModelSession {
    */
   async generate(prompt, onChunk, signal, opts = {}) {
     if (!this.loaded) return { ok: false, error: '模型未加载' }
-    const tier = this.tier || {}
+    // V-3：TS5.9 在此处不采纳构造器里 this.tier 的 @type {any} 声明，
+    // `this.tier || {}` 被收窄为 '{}' 而报 TS2339；显式断言恢复档位元数据形状。
+    const tier = /** @type {any} */ (this.tier) || {}
     const onThinking = typeof opts.onThinking === 'function' ? opts.onThinking : null
     const noThink = !!opts.noThink
     const maxOutput = opts.maxTokens || tier.maxTokens || 128

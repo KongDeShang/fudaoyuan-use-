@@ -99,7 +99,9 @@ export function classScopeOptions(store) {
 
 /**
  * 写 settings 的唯一入口。只改 settings，不碰任何业务集合。
- * @param {ReturnType<typeof useAppStore>} store
+ * V-3：结构化类型替代 ReturnType<typeof useAppStore>——回写 settings 造成
+ * 类型环（TS2502，tsc 5.9）；utils 层本就只应依赖用到的成员。
+ * @param {{ settings?: Record<string, any>, markDirty?: (key: string) => void }} store
  * @param {Record<string, any>} patch
  */
 function patchSettings(store, patch) {

@@ -97,6 +97,10 @@ export default defineConfig({
     environment: 'node',
     // T-6：偶发失败自动重试一次（瞬时抖动不打断流水线；根因必须修）。
     retry: 1,
+    // V-4：retry 会静默吸收 flaky——观察器把「靠重试才过」的用例落盘到
+    // tests/report/flaky-retries.txt，由 scripts/check-flaky-retries.mjs 在
+    // 发布门禁校验必须为空。default 在前，保持终端输出不变。
+    reporters: ['default', resolve(projectRoot, 'scripts/vitest-retry-observer.mjs')],
     coverage: {
       provider: 'v8',
       // vitest 的 root 是 src/renderer；报告统一落到仓库根 coverage/，
@@ -105,9 +109,22 @@ export default defineConfig({
       // 覆盖率只算**逻辑**，不算 .vue 与样式。理由：整天在看的是
       // "哪段判定还没被测到"，组件覆盖率本来就靠抽查界面；把 30 个 .vue
       // 一起算进来，只会让这个数掉到两成、从此没人再看它一眼。
-      // 路径相对 vite 的 root（src/renderer），所以主进程要写成 ../main。
-      include: ['src/**/*.js', '../main/**/*.js', '../preload/**/*.js'],
-      exclude: ['src/utils/demo.js'], // 演示数据生成器，测它等于测自己造的假数据
+      //
+      // V-1（2026-11-03）：主进程与 preload 此前从未进过覆盖率报告。两层原因：
+      //   ① include 的 '../main/**/*.js' 相对模式不被解析（应写仓库根绝对路径）；
+      //   ② @vitest/coverage-v8 默认 relativePath:!allowExternal —— vitest root
+      //     （src/renderer）之外的文件一律丢弃，include 写得再对也没用。
+      // 修法：allowExternal: true + 绝对路径 glob（正斜杠，Windows 下反斜杠 glob 匹配不到）。
+      // 口径说明：renderer 侧有 all-glob 兜底（未测文件计 0%）；main/preload 侧只计
+      // 被测试 import 触达的文件，未被任何测试 import 的主进程文件不进分母。
+      // scripts/coverage-ratchet.mjs 有结构断言：main/preload 条目为 0 直接失败。
+      allowExternal: true,
+      include: [
+        'src/renderer/src/**/*.js',
+        'src/main/**/*.js',
+        'src/preload/**/*.js'
+      ].map((g) => projectRoot.replace(/\\/g, '/') + '/' + g),
+      exclude: [projectRoot.replace(/\\/g, '/') + '/src/renderer/src/utils/demo.js'], // 演示数据生成器，测它等于测自己造的假数据
       reporter: ['text-summary', 'text', 'json-summary']
     }
   }
