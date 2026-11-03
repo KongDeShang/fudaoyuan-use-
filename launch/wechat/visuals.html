@@ -66,7 +66,7 @@
       padding: 28px 36px 0;
     }
     .brand { display: inline-flex; align-items: center; gap: 9px; font-family: var(--serif); font-size: 16px; font-weight: 700; }
-    .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-radius: 6px; }
+    .brand-mark { display: block; flex: none; width: 30px; height: 30px; object-fit: contain; }
     .joint { color: rgba(247,251,255,.58); font-family: var(--mono); font-size: 8px; letter-spacing: .08em; }
     .cover-body {
       position: relative;
@@ -539,7 +539,7 @@
 </head>
 <body>
   <section class="visual cover" id="cover">
-    <div class="cover-head"><div class="brand"><span class="brand-mark">教</span><span>教育工作台</span></div><span class="joint">机械工程学院秘书处 × 教育工作台项目团队</span></div>
+    <div class="cover-head"><div class="brand"><img class="brand-mark" src="../../build/icon.png" alt="教育工作台桌面端图标"><span>教育工作台</span></div><span class="joint">机械工程学院秘书处 × 教育工作台项目团队</span></div>
     <div class="cover-body">
       <div><div class="release">V5.6.0 · 2026年11月</div><h1>教育工作台<br><em>正式发布</em></h1><p class="cover-sub">面向学院辅导员和班委开放使用。一个安装包，两个角色，数据、协作与本机 AI 进入同一套工作流。</p></div>
       <div class="cover-visual"><div class="cover-screen"><img src="../product-launch/assets/screenshots/home-light-wide.png" alt="教育工作台首页"></div></div>
