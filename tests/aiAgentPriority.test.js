@@ -53,7 +53,8 @@ describe('AI 思考开关：默认开', () => {
   })
 
   it('Agent 优先**排在规则答案之后**：规则答案先算好，才有可回退的底线', () => {
-    const rule = SEND.indexOf('answer = answerQuestion(askText, store')
+    // aiStore 是缺陷批 2 起传给 answerQuestion 的单班作用域视图（变量更名，语义不变）
+    const rule = SEND.indexOf('answer = answerQuestion(askText, aiStore')
     const entry = SEND.indexOf('runComplexAgent(')
     expect(rule).toBeGreaterThan(-1)
     expect(entry).toBeGreaterThan(rule)
