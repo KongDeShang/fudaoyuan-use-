@@ -12,6 +12,7 @@ import { candidatesFor } from '../../ai-core/readTools'
 import { readMemory, writeMemory, memoryLines } from '../../ai-core/memory'
 import { absorbTurn } from '../../ai-core/memoryExtract'
 import { buildEarlierDigest, digestBudgetFor } from '../../ai-core/sessionSummary'
+import { scopedStoreForAi, resolveClassScope } from '../../ai-core/classScope'
 import { contextLines } from '../../ai-core/contextResolution'
 import { buildTurnHistory } from './helpers'
 import {
@@ -81,7 +82,9 @@ export function humanPrimaryTier (tierId) {
  * @returns {boolean} 是否写入了
  */
 export function absorbIntoMemory(question, shape, page) {
-  const store = useAppStore()
+  const rawStore = useAppStore()
+  // 班委端单班作用域（缺陷批 2）：AI 读侧一律走绑定班口径（辅导员端恒为原 store）
+  const store = scopedStoreForAi(rawStore, resolveClassScope(rawStore))
   const before = readMemory(store.settings)
   const after = absorbTurn(before, { question, store, shape, page }, Date.now())
   if (JSON.stringify(after.items) === JSON.stringify(before.items)) return false
@@ -95,7 +98,9 @@ export function absorbIntoMemory(question, shape, page) {
  * @param {any[]} history
  */
 export async function tryModelQuery(question, history = []) {
-  const store = useAppStore()
+  const rawStore = useAppStore()
+  // 班委端单班作用域（缺陷批 2）：AI 读侧一律走绑定班口径（辅导员端恒为原 store）
+  const store = scopedStoreForAi(rawStore, resolveClassScope(rawStore))
   if (!llmAvailable() || noModel.value) return null
   await refreshStatus()
   if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
@@ -145,7 +150,9 @@ export const CASUAL_RETRY_SUFFIX = '\n\n请直接给出最终成品，不要只�
  * @param {Function|null} [onAnswerStream]
  */
 export async function tryCasualChat(question, history = [], onThinkingStream = null, onAnswerStream = null) {
-  const store = useAppStore()
+  const rawStore = useAppStore()
+  // 班委端单班作用域（缺陷批 2）：AI 读侧一律走绑定班口径（辅导员端恒为原 store）
+  const store = scopedStoreForAi(rawStore, resolveClassScope(rawStore))
   if (!llmAvailable() || noModel.value) return null
   if (!agentPriorityEnabled()) return null
   await refreshStatus()
@@ -363,7 +370,9 @@ export function agentPriorityEnabled() {
  *   不是"能多塞数据"，上下文成本那一头不能跟着涨。
  */
 export async function tryAgent(question, history = [], { complex = false, onEvent = null } = {}) {
-  const store = useAppStore()
+  const rawStore = useAppStore()
+  // 班委端单班作用域（缺陷批 2）：AI 读侧一律走绑定班口径（辅导员端恒为原 store）
+  const store = scopedStoreForAi(rawStore, resolveClassScope(rawStore))
   if (!llmAvailable() || noModel.value) return null
   await refreshStatus()
   if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
@@ -430,7 +439,9 @@ export async function tryAgent(question, history = [], { complex = false, onEven
  * @param {any} opts
  */
 export async function tryModelPlan(question, history = [], opts = {}) {
-  const store = useAppStore()
+  const rawStore = useAppStore()
+  // 班委端单班作用域（缺陷批 2）：AI 读侧一律走绑定班口径（辅导员端恒为原 store）
+  const store = scopedStoreForAi(rawStore, resolveClassScope(rawStore))
   if (!llmAvailable() || noModel.value) return null
   await refreshStatus()
   if (llmState.value !== 'ready' && llmState.value !== 'generating') return null

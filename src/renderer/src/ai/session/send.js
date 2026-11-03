@@ -6,6 +6,7 @@ import { failureFor, inferFailureCode } from '../../ai-core/failureReason'
 import { progressFromEvent } from '../../ai-core/progress'
 import { analyzeRoles } from '../../ai-core/roleResolver'
 import { routeQuestion } from '../../ai-core/router'
+import { scopedStoreForAi, resolveClassScope } from '../../ai-core/classScope'
 import { createTurnBudget } from '../../utils/ai/latencyBudget'
 import { counters } from './counter'
 import { buildAssistantMessage } from './message'
@@ -53,6 +54,10 @@ export async function sendMessage(text, opts = {}) {
   const turn = ++turnState.seq
   const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'routeQuestion' })
   const store = /** @type {any} */ (useAppStore)()
+  // 班委端单班作用域（2026-11-03 缺陷批 2）：AI 的一切取数走这个代理——
+  // 规则引擎/路由/工具层/模型查询读到的都是绑定班口径的数据；写入（mutation）
+  // 仍走原始 store，不经过代理。辅导员端 resolveClassScope 恒返回 null，行为不变。
+  const aiStore = scopedStoreForAi(store, resolveClassScope(store))
 
   const userMsgList = /** @type {any[]} */ (messages.value)
   userMsgList.push({ id: ++counters.msg, role: 'user', content: q, time: getTimeStr(), turnId: turn })
@@ -80,9 +85,9 @@ export async function sendMessage(text, opts = {}) {
   //    规则层提取参数、校验、入确认队列，等用户点头才落库（见 writeConfirm）。
   let answer
   if (opts.context) setAiContext(opts.context)
-  const roles = analyzeRoles(opts.ask || q, { context: aiContext, store, history: priorMessages })
+  const roles = analyzeRoles(opts.ask || q, { context: aiContext, store: aiStore, history: priorMessages })
   const askText = roles.normalized
-  const routeDecision = routeQuestion(askText, { store, context: aiContext, history: priorMessages })
+  const routeDecision = routeQuestion(askText, { store: aiStore, context: aiContext, history: priorMessages })
   const budget = createTurnBudget(routeDecision.route, opts.budget || routeDecision.budget)
   const onProgress = (/** @type {any} */ event) => {
     if (turn !== turnState.seq) return
@@ -100,7 +105,7 @@ export async function sendMessage(text, opts = {}) {
   //    模型只做"把已核实的结论改写成通顺中文"，不做问答。
   if (!answer) {
     try {
-      answer = answerQuestion(askText, store, { suggest: opts.suggest, shape: opts.shape })
+      answer = answerQuestion(askText, aiStore, { suggest: opts.suggest, shape: opts.shape })
     } catch (caught) {
       // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
       const broken = '抱歉，统计出错了：' + (caught && caught.message)
@@ -180,7 +185,7 @@ export async function sendMessage(text, opts = {}) {
   //    用户看到的是"模型的一段闲聊"配一张"确认写入"的卡，两边说的不是一件事。
   //    写操作本来就该走它自己那条路（确认卡 + 算法层 schema 校验），不许被 Agent 抢。
   const complex = await runComplexAgent({
-    answer, msgWrite, askText, store, budget, onProgress,
+    answer, msgWrite, askText, store: aiStore, budget, onProgress,
     agentPriorityEnabled, tryAgent, buildHistory: buildModelHistory, enterModelWait
   })
   if (complex) {
@@ -193,7 +198,7 @@ export async function sendMessage(text, opts = {}) {
   if (answer.id === 'help' && !msgWrite && !answer.skipModel) {
     enterModelWait()
     const fb = await runModelFallback({
-      answer, askText, store, budget, onProgress,
+      answer, askText, store: aiStore, budget, onProgress,
       buildHistory: buildModelHistory,
       tryAgent, tryModelPlan, tryModelQuery, tryRagAnswer, tryCasualChat,
       agentPriorityEnabled,
@@ -315,7 +320,8 @@ export async function sendMessage(text, opts = {}) {
    * 的问题由此第一次能过模型。名单为空时叙述层自动退回旧行为。
    */
   if (turn === turnState.seq) {
-    const roster = ((store && store.students) || [])
+    // 名册也走单班作用域：叙述层的姓名占位符与实体核对只认本班（缺陷批 2）
+    const roster = ((aiStore && aiStore.students) || [])
       .map((/** @type {any} */ s) => (s && s.name) || '')
       .filter(Boolean)
     narrateMessage(msg, answer, { names: roster }).catch(() => { /* 叙述层绝不许把这一轮带崩，见函数内 */ })

@@ -103,3 +103,22 @@
 - 用户机器模型未就绪的诊断/界面明示：待用户提供三读数后再决定是否立项（§1.5）。
 
 # 第五部分：完成与遗留（待执行后填写）
+
+## 批次 1（2026-11-03 执行，e528d1f5）
+
+- `HUMAN_PRIMARY_TIERS` 补 `smart`；同口径补齐两处：`CASUAL_CHAT_TIERS`、`modelFallback` 的 casualEmpty 名单；
+- **执行中扩大一处**：`modelAccess.MODEL_REQUIRES` 补 `smart: 'standard'`——缺 key 会被 `checkModelAccess` 默认放行，基础版也能下 17GB 智能档（批 1 同类回归，一并修复）；
+- 钉测：`narrateWiring` 断言 `humanPrimaryTier('smart')===true`；`modelAccess` 断言三档要求表；verify 全绿。
+
+## 批次 2（2026-11-03 执行）
+
+**已完成**：
+
+- 新模块 `ai-core/classScope.js`：`resolveClassScope`（班委端读 `settings.cadreWorkspace.name`，与 UI 的 workspaceClass 同源；辅导员端/未绑定班恒 null）、`buildScope`、`keepRecord`（class 字段严格等于绑定班含空串排除——与 `classKeyOf` 同口径；className 空值视为不特定班级保留；studentName 按本班名册，空姓名集体记录保留；无班级字段的记录不参与过滤）、`scopedStoreForAi`（读侧 Proxy + WeakMap 缓存，方法与 settings 透传）；
+- 接线：`send.js`（analyzeRoles/routeQuestion/answerQuestion/runComplexAgent/runModelFallback/叙述层名册全部改用 aiStore）；`modelCalls.js` 五个模型函数（absorbIntoMemory/tryModelQuery/tryCasualChat/tryAgent/tryModelPlan）读侧走作用域 store——记忆抽取也不再记跨班实体；
+- 测试：`tests/classScope.test.js`（12 用例，口径矩阵+代理透传+辅导员版 null）；`tests/aiCadreScope.test.js`（cadre 版 4 用例：本班照答/外班学生查无且无数据泄漏/外班班级不答/非班级数据完整）；辅导员回归（answer/eval/routeFastPath 等 146 用例）全绿。
+
+**执行中的两个口径决策（已写进代码注释）**：
+
+1. `class` 字段空串**排除**（未分班记录不进绑定班视图，与 Students.vue 的 classKeyOf 一致）；`className` 字段空串**保留**（课表类「不特定班级」的安排不误伤）——两个字段语义不同，分开处理；
+2. 对「其他班级」提问的应答是规则层既有的「没有找到」/澄清话术，**不新造**「只答本班」提示——跨班数据不可见即正确行为；如需更明确的提示文案另立小批。
