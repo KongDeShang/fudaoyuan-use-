@@ -44,18 +44,35 @@
       height: 383px;
       color: #f7fbff;
       background:
-        radial-gradient(520px 300px at 82% 5%, rgba(39,190,232,.28), transparent 64%),
-        radial-gradient(460px 330px at 7% 100%, rgba(22,119,255,.26), transparent 65%),
-        linear-gradient(145deg, #06172e, #0b315c 58%, #0a436f);
+        radial-gradient(520px 300px at 84% 22%, rgba(40,186,236,.20), transparent 67%),
+        radial-gradient(430px 330px at 2% 108%, rgba(22,119,255,.30), transparent 67%),
+        linear-gradient(118deg, #031326 0%, #062344 45%, #082f57 70%, #0a3b68 100%);
+      isolation: isolate;
     }
     .cover::before {
       content: "";
       position: absolute;
       inset: 0;
-      opacity: .22;
-      background-image: linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px);
-      background-size: 48px 48px;
-      mask-image: radial-gradient(80% 90% at 50% 40%, #000, transparent 86%);
+      z-index: -1;
+      opacity: .18;
+      background-image: radial-gradient(rgba(174,224,255,.48) .7px, transparent .7px);
+      background-size: 9px 9px;
+      mask-image: linear-gradient(90deg, #000, transparent 66%);
+    }
+    .cover::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: 470px;
+      height: 470px;
+      right: -108px;
+      top: -20px;
+      border: 1px solid rgba(107,220,246,.15);
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 46px rgba(91,211,242,.025),
+        0 0 0 47px rgba(91,211,242,.09),
+        0 0 80px rgba(36,168,224,.08);
     }
     .cover-head {
       position: relative;
@@ -63,83 +80,109 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 28px 36px 0;
+      padding: 23px 34px 0;
     }
-    .brand { display: inline-flex; align-items: center; gap: 9px; font-family: var(--serif); font-size: 16px; font-weight: 700; }
-    .brand-mark { display: block; flex: none; width: 30px; height: 30px; object-fit: contain; }
-    .joint { color: rgba(247,251,255,.58); font-family: var(--mono); font-size: 8px; letter-spacing: .08em; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; }
+    .brand-mark { display: block; flex: none; width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 7px 14px rgba(0,0,0,.28)); }
+    .brand-copy { display: flex; flex-direction: column; gap: 2px; }
+    .brand-copy strong { color: #f7fbff; font-family: var(--sans); font-size: 18px; font-weight: 750; line-height: 1.2; letter-spacing: .035em; }
+    .brand-copy small { color: rgba(177,222,244,.52); font-family: var(--mono); font-size: 7px; line-height: 1; letter-spacing: .18em; }
+    .org { display: flex; align-items: center; gap: 10px; }
+    .org-badge { display: block; width: 42px; height: 42px; object-fit: contain; filter: drop-shadow(0 5px 12px rgba(0,0,0,.25)); }
+    .org-name { color: rgba(245,250,255,.86); font-size: 12.5px; font-weight: 650; line-height: 1.4; letter-spacing: .025em; white-space: nowrap; }
     .cover-body {
-      position: relative;
+      position: absolute;
       z-index: 3;
+      top: 64px;
+      bottom: 40px;
+      left: 34px;
+      right: 0;
       display: grid;
-      grid-template-columns: 1fr 370px;
-      gap: 28px;
+      grid-template-columns: 430px minmax(0, 1fr);
+      column-gap: 22px;
       align-items: center;
-      padding: 30px 36px 0;
-      height: 290px;
     }
-    .release { display: inline-flex; align-items: center; gap: 9px; color: #99dff0; font-family: var(--mono); font-size: 9px; letter-spacing: .1em; }
-    .release::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #52d8ee; box-shadow: 0 0 16px rgba(82,216,238,.8); }
+    .cover-copy { display: flex; min-width: 0; flex-direction: column; justify-content: center; }
+    .release { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; padding: 5px 9px; color: #a5e8f7; border: 1px solid rgba(93,214,242,.23); border-radius: 999px; background: rgba(62,185,222,.08); font-family: var(--mono); font-size: 8px; letter-spacing: .1em; }
+    .release::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #55dff4; box-shadow: 0 0 13px rgba(85,223,244,.85); }
+    .release i { width: 1px; height: 9px; margin: 0 2px; background: rgba(165,232,247,.26); }
     .cover h1 {
-      margin: 15px 0 0;
+      margin: 14px 0 0;
       color: #f7fbff;
-      font-family: var(--serif);
-      font-size: 59px;
-      line-height: 1.02;
-      letter-spacing: -.055em;
-      text-shadow: 0 8px 32px rgba(0,0,0,.22);
+      font-family: var(--sans);
+      font-size: 64px;
+      font-weight: 800;
+      line-height: .99;
+      letter-spacing: -.075em;
+      text-shadow: 0 10px 36px rgba(0,0,0,.24);
     }
-    .cover h1 em { color: #7bdcf0; font-style: normal; }
-    .cover-sub { max-width: 420px; margin: 16px 0 0; color: rgba(245,250,255,.74); font-size: 11px; line-height: 1.7; }
-    .cover-visual { position: relative; align-self: stretch; }
+    .cover h1 span { display: block; }
+    .cover h1 em {
+      display: block;
+      padding-top: 4px;
+      color: #74d9ed;
+      background: linear-gradient(92deg, #e4fbff 0%, #76e2f4 46%, #36bce7 100%);
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-style: normal;
+      letter-spacing: -.065em;
+    }
+    .cover-sub { max-width: 350px; margin: 16px 0 0; color: rgba(235,247,255,.76); font-size: 12px; line-height: 1.75; }
+    .cover-sub strong { color: #f7fbff; font-weight: 600; }
+    .cover-proof { display: flex; align-items: center; gap: 7px; margin-top: 13px; color: rgba(188,228,244,.64); font-size: 9px; letter-spacing: .035em; }
+    .cover-proof i { width: 3px; height: 3px; border-radius: 50%; background: rgba(98,214,240,.56); }
+    .cover-visual { position: absolute; top: -3px; left: 452px; width: 560px; height: 278px; }
     .cover-visual::before {
       content: "";
       position: absolute;
-      left: 0;
-      right: -34px;
-      top: 48px;
-      height: 180px;
-      border: 1px solid rgba(126,219,239,.24);
+      left: 46px;
+      top: 17px;
+      width: 400px;
+      height: 235px;
+      border: 1px solid rgba(126,219,239,.17);
       border-radius: 50%;
-      transform: rotate(-8deg);
+      transform: rotate(-7deg);
     }
     .cover-visual::after {
       content: "";
       position: absolute;
-      right: -20px;
-      top: 95px;
-      width: 220px;
-      height: 220px;
-      border: 1px dashed rgba(126,219,239,.23);
+      right: 32px;
+      top: 49px;
+      width: 205px;
+      height: 205px;
+      border: 1px dashed rgba(126,219,239,.18);
       border-radius: 50%;
     }
     .cover-screen {
       position: absolute;
       z-index: 2;
-      left: 22px;
-      top: 35px;
-      width: 540px;
-      padding: 7px;
-      border: 1px solid rgba(255,255,255,.28);
-      border-radius: 10px;
-      background: rgba(240,249,255,.92);
-      box-shadow: 0 36px 80px rgba(0,0,0,.32);
-      transform: perspective(1200px) rotateY(-8deg) rotateZ(-2deg);
+      left: 0;
+      top: 19px;
+      width: 558px;
+      padding: 6px;
+      border: 1px solid rgba(175,235,251,.58);
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(221,247,255,.98), rgba(169,226,246,.92));
+      box-shadow:
+        0 38px 70px rgba(0,8,24,.42),
+        0 0 38px rgba(73,200,238,.12);
+      transform: perspective(1600px) rotateY(-6deg) rotateZ(-1.4deg);
+      transform-origin: 50% 50%;
     }
-    .cover-screen img { display: block; width: 100%; border: 1px solid rgba(12,60,104,.16); border-radius: 5px; }
+    .cover-screen img { display: block; width: 100%; border: 1px solid rgba(12,60,104,.14); border-radius: 7px; }
     .cover-foot {
       position: absolute;
       z-index: 3;
-      left: 36px;
-      right: 36px;
-      bottom: 22px;
+      left: 34px;
+      right: 34px;
+      bottom: 15px;
       display: flex;
       justify-content: space-between;
-      padding-top: 10px;
-      border-top: 1px solid rgba(255,255,255,.14);
-      color: rgba(245,250,255,.56);
+      padding-top: 8px;
+      border-top: 1px solid rgba(152,218,242,.12);
+      color: rgba(200,231,245,.46);
       font-family: var(--mono);
-      font-size: 8px;
+      font-size: 7px;
       letter-spacing: .08em;
     }
 
@@ -539,12 +582,26 @@
 </head>
 <body>
   <section class="visual cover" id="cover">
-    <div class="cover-head"><div class="brand"><img class="brand-mark" src="../../build/icon.png" alt="教育工作台桌面端图标"><span>教育工作台</span></div><span class="joint">机械工程学院秘书处 × 教育工作台项目团队</span></div>
+    <div class="cover-head">
+      <div class="brand">
+        <img class="brand-mark" src="../../build/icon.png" alt="教育工作台桌面端图标">
+        <span class="brand-copy"><strong>教育工作台</strong><small>EDU WORKBENCH</small></span>
+      </div>
+      <div class="org">
+        <img class="org-badge" src="assets/swtu-badge.png" alt="石家庄铁道大学机械工程学院院徽">
+        <span class="org-name">石家庄铁道大学机械工程学院</span>
+      </div>
+    </div>
     <div class="cover-body">
-      <div><div class="release">V5.6.0 · 2026年11月</div><h1>教育工作台<br><em>正式发布</em></h1><p class="cover-sub">面向学院辅导员和班委开放使用。一个安装包，两个角色，数据、协作与本机 AI 进入同一套工作流。</p></div>
+      <div class="cover-copy">
+        <div class="release">V5.6.0 <i></i> 首次发布 · 2026.11</div>
+        <h1><span>教育工作台</span><em>正式发布</em></h1>
+        <p class="cover-sub"><strong>面向高校辅导员和班委开放使用。</strong><br>一个安装包，两个角色，本机数据与本机 AI 进入同一套工作流。</p>
+        <div class="cover-proof"><span>本机保存</span><i></i><span>断网可用</span><i></i><span>增量协作</span></div>
+      </div>
       <div class="cover-visual"><div class="cover-screen"><img src="../product-launch/assets/screenshots/home-light-wide.png" alt="教育工作台首页"></div></div>
     </div>
-    <div class="cover-foot"><span>本机运行 · 核心流程离线可用</span><span>安装时选择角色 · 两端独立更新</span></div>
+    <div class="cover-foot"><span>学生数据默认保存在本机 · 核心流程离线可用</span><span>安装时选择角色 · 两端独立数据与更新</span></div>
   </section>
 
   <section class="visual panel roles" id="roles">
