@@ -61,34 +61,26 @@
       justify-content: space-between;
       padding: 50px 72px 0;
     }
-    .brand, .school { display: flex; align-items: center; }
+    .brand { display: flex; align-items: center; }
     .brand { gap: 18px; }
     .brand-icon { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 10px 18px rgba(21,91,215,.24)); }
     .brand-copy strong { display: block; font-size: 34px; font-weight: 780; line-height: 1.1; letter-spacing: .03em; }
     .brand-copy span { display: block; margin-top: 6px; color: var(--muted); font-size: 16px; letter-spacing: .12em; }
-    .school { gap: 14px; }
-    .school img { width: 72px; height: 72px; object-fit: contain; }
-    .school span { max-width: 190px; color: var(--ink-2); font-size: 18px; font-weight: 650; line-height: 1.45; }
-
     .hero { position: relative; z-index: 4; padding: 62px 82px 0; }
     .eyebrow {
       display: inline-flex;
       align-items: center;
-      gap: 12px;
-      padding: 10px 18px;
+      gap: 14px;
       color: var(--blue);
-      border: 1px solid rgba(21,91,215,.18);
-      border-radius: 999px;
-      background: rgba(255,255,255,.78);
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 650;
       letter-spacing: .04em;
     }
-    .eyebrow::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 0 6px rgba(48,191,231,.12); }
+    .eyebrow::before { content: ""; width: 34px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--blue), var(--cyan)); }
     h1 {
       max-width: 920px;
-      margin: 22px 0 0;
-      font-size: 86px;
+      margin: 26px 0 0;
+      font-size: 88px;
       font-weight: 800;
       line-height: 1.08;
       letter-spacing: -.055em;
@@ -101,35 +93,21 @@
       font-style: normal;
     }
     .hero-sub {
-      max-width: 840px;
-      margin: 22px 0 0;
+      max-width: 760px;
+      margin: 26px 0 0;
       color: var(--ink-2);
-      font-size: 29px;
+      font-size: 30px;
       line-height: 1.62;
       letter-spacing: .005em;
     }
     .hero-sub strong { color: var(--ink); font-weight: 700; }
-    .proof {
-      display: flex;
-      gap: 12px;
-      margin-top: 18px;
-    }
-    .proof span {
-      padding: 9px 17px;
-      color: #41658f;
-      border: 1px solid #d6e7fa;
-      border-radius: 999px;
-      background: rgba(255,255,255,.82);
-      font-size: 19px;
-      font-weight: 600;
-    }
 
     .screen-wrap {
       position: relative;
       z-index: 3;
       width: 916px;
-      height: 400px;
-      margin: 34px auto 0;
+      height: 390px;
+      margin: 42px auto 0;
       padding: 9px;
       border: 1px solid rgba(21,91,215,.2);
       border-radius: 30px;
@@ -167,37 +145,20 @@
       z-index: 4;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 22px;
-      margin: 24px 72px 0;
+      margin: 38px 82px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
     }
     .role-card {
       position: relative;
-      min-height: 220px;
-      padding: 26px 28px 24px;
-      border: 1px solid var(--line);
-      border-radius: 28px;
-      background: rgba(255,255,255,.9);
-      box-shadow: 0 14px 34px rgba(28,72,127,.08);
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      padding: 26px 0;
     }
-    .role-top { display: flex; align-items: center; gap: 18px; }
-    .role-no {
-      display: grid;
-      place-items: center;
-      width: 58px;
-      height: 58px;
-      color: #fff;
-      border-radius: 18px;
-      background: linear-gradient(145deg, var(--blue), #3595eb);
-      font-family: var(--mono);
-      font-size: 21px;
-      font-weight: 750;
-      box-shadow: 0 9px 20px rgba(21,91,215,.24);
-    }
-    .role-card h2 { margin: 0; font-size: 35px; line-height: 1.2; letter-spacing: -.03em; }
-    .role-card .role-note { display: block; margin-top: 5px; color: var(--muted); font-size: 18px; font-weight: 500; }
-    .role-list { display: grid; gap: 8px; margin-top: 20px; }
-    .role-list span { display: flex; align-items: center; gap: 11px; color: #456587; font-size: 20px; }
-    .role-list span::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 0 5px rgba(48,191,231,.10); }
+    .role-card + .role-card { padding-left: 42px; border-left: 1px solid var(--line); }
+    .role-card h2 { margin: 0; font-size: 32px; line-height: 1.2; letter-spacing: -.03em; }
+    .role-card .role-note { display: block; color: var(--muted); font-size: 20px; font-weight: 500; }
 
     .join {
       position: relative;
@@ -207,7 +168,7 @@
       gap: 30px;
       align-items: center;
       min-height: 404px;
-      margin: 24px 72px 0;
+      margin: 38px 72px 0;
       padding: 22px 34px 22px 42px;
       overflow: hidden;
       color: #fff;
@@ -229,13 +190,9 @@
       box-shadow: 0 0 0 56px rgba(164,226,249,.025), 0 0 0 57px rgba(164,226,249,.08);
     }
     .join-copy { position: relative; z-index: 2; }
-    .join-kicker { color: #6edcf5; font-family: var(--mono); font-size: 17px; font-weight: 700; letter-spacing: .12em; }
-    .join h2 { margin: 12px 0 0; font-size: 50px; line-height: 1.16; letter-spacing: -.045em; }
-    .join p { max-width: 480px; margin: 14px 0 0; color: rgba(235,247,255,.76); font-size: 22px; line-height: 1.62; }
+    .join h2 { margin: 0; font-size: 54px; line-height: 1.16; letter-spacing: -.045em; }
+    .join p { max-width: 500px; margin: 20px 0 0; color: rgba(235,247,255,.76); font-size: 24px; line-height: 1.65; }
     .join strong { color: #fff; font-weight: 700; }
-    .join-steps { display: flex; align-items: center; gap: 8px; margin-top: 22px; color: rgba(219,241,252,.7); font-size: 16px; }
-    .join-steps b { color: #fff; font-weight: 600; }
-    .join-steps i { color: #55d9f2; font-style: normal; }
 
     .qr-card {
       position: relative;
@@ -302,17 +259,12 @@
           <span>学生工作协作平台</span>
         </div>
       </div>
-      <div class="school">
-        <img src="assets/swtu-badge.png" alt="石家庄铁道大学机械工程学院院徽">
-        <span>石家庄铁道大学<br>机械工程学院</span>
-      </div>
     </header>
 
     <section class="hero">
       <div class="eyebrow">面向辅导员老师与班委同学</div>
       <h1>把学生工作，<br>放进<em>更清楚的工作台。</em></h1>
       <p class="hero-sub"><strong>一份学生工作数据，两端协作，本机保存。</strong><br>辅导员统筹多个班级，班委专注本班事务。</p>
-      <div class="proof"><span>本机保存</span><span>断网可用</span><span>本地 AI</span><span>有序交接</span></div>
     </section>
 
     <section class="screen-wrap">
@@ -321,35 +273,19 @@
 
     <section class="roles" aria-label="两种使用角色">
       <article class="role-card">
-        <div class="role-top">
-          <span class="role-no">01</span>
-          <div><h2>辅导员端</h2><span class="role-note">统筹多个班级</span></div>
-        </div>
-        <div class="role-list">
-          <span>学生情况集中查看</span>
-          <span>评议材料与交接审核</span>
-          <span>重点事项持续跟进</span>
-        </div>
+        <h2>辅导员端</h2>
+        <span class="role-note">统筹多个班级</span>
       </article>
       <article class="role-card">
-        <div class="role-top">
-          <span class="role-no">02</span>
-          <div><h2>班干部端</h2><span class="role-note">专注一个班级</span></div>
-        </div>
-        <div class="role-list">
-          <span>日常事务就地记录</span>
-          <span>本班材料集中整理</span>
-          <span>换届备份有序交接</span>
-        </div>
+        <h2>班干部端</h2>
+        <span class="role-note">专注一个班级</span>
       </article>
     </section>
 
     <section class="join">
       <div class="join-copy">
-        <span class="join-kicker">WELCOME TO EDU WORKBENCH</span>
         <h2>扫码添加项目团队</h2>
         <p>获取<strong>安装包、使用说明与交流入口</strong>。<br>添加时请备注：学校 + 辅导员 / 班委。</p>
-        <div class="join-steps"><b>扫码</b><i>→</i><b>选择身份</b><i>→</i><b>安装使用</b><i>→</i><b>导入名单</b></div>
       </div>
       <aside class="qr-card" aria-label="二维码占位区">
         <b>扫描二维码</b>
