@@ -8,6 +8,8 @@
 - `preview.html`：公众号排版预览
 - `assets/cover.png`：公众号封面图，900×383
 - `assets/swtu-badge.png`：封面使用的学院院徽
+- `download-invite.html`：辅导员与班委下载邀请海报源文件
+- `assets/download-invite-draft.png`：1080×1920 邀请海报草案，二维码待替换
 - `assets/overview.png`：平台能力连接总览图
 - `assets/roles-promo.png`：双角色平台详情图
 - `assets/collab-promo.png`：班委局域网协同图
