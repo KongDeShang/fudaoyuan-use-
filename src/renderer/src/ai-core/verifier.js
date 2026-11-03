@@ -57,6 +57,17 @@ function sameValue(a, b) {
   return Number.isFinite(a) && Number.isFinite(b) && a === b
 }
 
+/** 计数类同义量词组：等价只在这几组内成立（「条成绩」=「科次成绩」）。 */
+const COUNT_UNIT_GROUPS = [
+  ['条', '科次', '门次', '个', '项'],
+  ['人', '名']
+]
+
+/** @param {string} a @param {string} b */
+function sameCountUnit(a, b) {
+  return COUNT_UNIT_GROUPS.some(g => g.includes(a) && g.includes(b))
+}
+
 /**
  * 核对。
  *
@@ -81,8 +92,12 @@ export function verifyNarration({ text, authority, knownEntities = [] } = {}) {
       issues.push({ kind: 'unknown-number', raw: a.raw, value: a.value, sentence: a.sentence })
       continue
     }
-    // 单位：只在两边都写了单位时比 —— 权威没写单位（如「共 3」）不比，免得凭空判错
-    if (hit.unit && a.unit && hit.unit !== a.unit) {
+    // 单位：只在两边都写了单位时比 —— 权威没写单位（如「共 3」）不比，免得凭空判错。
+    // **同义量词等价**（2026-11-03 深度测试实测）：规则说「2 条成绩」、模型说
+    // 「2 科次」——数字对、事实对，只是换了中文量词，判 unit-mismatch 属于误杀。
+    // 等价只给"计数类量词"：真正的度量单位（% / 分 / 人次 / 元…）仍严格比对，
+    // 「15%」写成「15 人」照样拦（那条对抗用例继续钉着）。
+    if (hit.unit && a.unit && hit.unit !== a.unit && !sameCountUnit(hit.unit, a.unit)) {
       issues.push({ kind: 'unit-mismatch', raw: a.raw + a.unit, expected: hit.raw + hit.unit, sentence: a.sentence })
       continue
     }

@@ -128,7 +128,11 @@ export function agentAutoTier(/** @type {any} */ tier) {
  */
 export function createModelStep({ generate = llmGenerate } = {}) {
   return async (/** @type {any} */ { prompt }) => {
-    const r = await generate(prompt, { mode: AGENT_MODE })
+    // noThink（2026-11-03 深度测试实测后加）：Agent 每步要的是一小段结构化 JSON，
+    // 思考模式让 8B 每步多花 3–5 倍时间且不改善 JSON 质量（10 问对照：思考模式
+    // 每问约 4 分钟，noThink 3–24 秒、工具调用一次成型）。思考能力留给复杂
+    // 问题的规划（planning）与自由问答，不花在"选工具、吐 JSON"上。
+    const r = await generate(prompt, { mode: AGENT_MODE, noThink: true })
     if (r && r.aborted) throw new Error('已停止')
     if (!r || !r.ok || !r.text) throw new Error((r && r.error) || '本地模型没有返回内容')
     return r.text

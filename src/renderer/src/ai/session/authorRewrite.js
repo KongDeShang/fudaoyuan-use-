@@ -77,6 +77,43 @@ export async function authorRewrite(msg, answer, { askText, route }) {
   return runAuthor(msg, answer, askText)
 }
 
+/** Agent final 是不是"放弃话术"：没有可用工具/查不到时，模型会诚实地说"无法提供"——
+ *  这句话**替换**掉本有内容的规则答案，比不替换更糟（深度测试实测：「谁有心理危机」
+ *  的规则答案里有张伟的记录，模型一句"当前工具没有该功能"差点把它顶掉）。
+ *  判据：文本很短、没有任何数字、且命中放弃措辞 → 不替换，规则答案保留。
+ *  @param {string} text @param {string} ruleText */
+function gaveUpText(text, ruleText) {
+  const t = String(text || '').trim()
+  if (t.length > 80) return false
+  if (/\d/.test(t)) return false // 有数字说明它至少报了事实，交给对账判
+  if (!/(无法提供|无法获取|无法查询|没有相关|没有找到|没有该功能|没有直接|暂不支持|无法确定)/.test(t)) return false
+  return String(ruleText || '').trim().length > 0 // 规则答案有内容才谈得上"保护"
+}
+
+/**
+ * 信息量对照（深度测试第二批发现）：数字全对但**只报一小截**的答案，
+ * 替换掉信息量更高的规则答案是负收益（实测：「有多少待办」规则给了 5 个数字
+ * ——3 项/待办 1/进行 1/完成 1/逾期 1——模型只写"待办任务有 1 项"）。
+ * 三道判据（任一不过即不值得替换）：
+ *   ① 放弃话术（见 gaveUpText）；
+ *   ② 长度比：agent 文本不足规则答案的 40%——值匹配测不出"同一数字代表
+ *      多个指标"的缩水（规则的四个"1 项"被模型一次"1 项"全覆盖），长度兜底；
+ *   ③ 数字覆盖：规则答案的数字至少一半（按值匹配）被提到。
+ * 导出供测试与深度测试脚本共用，口径只有这一份。
+ * @param {string} agentText @param {string} ruleText @returns {boolean}
+ */
+export function authorReplaceWorthy(agentText, ruleText) {
+  const agent = String(agentText || '').trim()
+  const rule = String(ruleText || '').trim()
+  if (gaveUpText(agent, rule)) return false
+  if (rule.length >= 40 && agent.length < rule.length * 0.4) return false
+  const nums = (rule.match(/-?\d+(?:\.\d+)?/g) || []).map(Number)
+  if (!nums.length) return true // 规则答案没数字，无从对照，交给对账
+  const said = new Set((agent.match(/-?\d+(?:\.\d+)?/g) || []).map(Number))
+  const hit = nums.filter(n => said.has(n)).length
+  return hit / nums.length >= 0.5
+}
+
 /** 真正跑 Agent + 对账 + 替换。 */
 /** @param {any} msg @param {any} answer @param {string} askText */
 async function runAuthor(msg, answer, askText) {
@@ -87,7 +124,20 @@ async function runAuthor(msg, answer, askText) {
 
   const agent = await tryAgent(askText, buildModelHistory(), {})
   if (!agent || !agent.answer || !String(agent.answer.text || '').trim()) return false
-  const rule = reconcileWithRuleAnswer(agent.answer.text, answer.text, knownNames)
+  if (!authorReplaceWorthy(agent.answer.text, answer.text)) return false
+  // 对账权威 = 规则答案 ∪ 工具观察（2026-11-03 深度测试定的口径）：
+  //   · 模型可能报**派生数字**（"1 科次不及格"）——它不在规则答案文本里，但
+  //     是工具真算出来的（观察里有）。只对规则答案核会误杀；
+  //   · 但不能为此放宽 unknown-number——派生和编造在核对器里无法区分
+  //     （实测：宽松策略把"45 名学生"的编造也放行了）。正解是把观察并进
+  //     权威池：观察里有的数字合法；规则与观察都没有的，才是编造，拦。
+  //   · 严格策略保持默认：单位/方向/实体的对抗口径不变。
+  const obsText = (Array.isArray(agent.trace) ? agent.trace : [])
+    .filter((/** @type {any} */ t) => t && t.role === 'observation')
+    .map((/** @type {any} */ t) => String(t.text || ''))
+    .join('\n')
+  const authorityText = String(answer.text || '') + (obsText ? '\n' + obsText : '')
+  const rule = reconcileWithRuleAnswer(agent.answer.text, authorityText, knownNames)
   if (!rule.ok) return false
   // 消息已被清空/删除时不往上写（与叙述层同一守卫）
   if (!messages.value.some((/** @type {any} */ m) => m && m.id === msg.id)) return false

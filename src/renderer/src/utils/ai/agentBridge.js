@@ -68,7 +68,18 @@ export function buildReflectPrompt({ question = '', observations = [], badText =
  * @param {string[]} [knownEntities] 数据里全部名字（用于发现编造实体）
  * @returns {{ok:boolean, level:'pass'|'suspect'|'rollback', reasons:string[]}}
  */
-export function reconcileWithRuleAnswer(agentText, ruleText, knownEntities = []) {
+/**
+ * @param {string} agentText
+ * @param {string} ruleText
+ * @param {string[]} [knownEntities] 数据里全部名字（用于发现编造实体）
+ * @param {{ unknownNumber?: 'rollback'|'suspect' }} [opts]
+ *   unknownNumber='suspect'（宽松）：规则答案没写、但可由工具观察派生的数字
+ *   （平均得分率等）不再一刀回退——runAgentAnswer 已按**工具观察原文**核过一遍，
+ *   这里再按规则答案文本严核会误杀合法派生数字（2026-11-03 深度测试实测）。
+ *   默认 rollback（叙述润色与既有调用保持严格口径不变）。
+ * @returns {{ok:boolean, level:'pass'|'suspect'|'rollback', reasons:string[]}}
+ */
+export function reconcileWithRuleAnswer(agentText, ruleText, knownEntities = [], opts = {}) {
   const rule = String(ruleText || '')
   // 允许集 = **规则答案里真的出现过**的那些名字，不是全库名字。
   //
@@ -82,7 +93,7 @@ export function reconcileWithRuleAnswer(agentText, ruleText, knownEntities = [])
     text: String(agentText || ''),
     authority,
     knownEntities,
-    policy: { unknownNumber: 'rollback' }
+    policy: { unknownNumber: opts.unknownNumber === 'suspect' ? 'suspect' : 'rollback' }
   })
   return { ok: guard.level !== 'rollback', level: guard.level, reasons: guard.reasons || [] }
 }

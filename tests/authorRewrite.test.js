@@ -29,7 +29,7 @@ vi.mock('../src/renderer/src/stores/appStore', () => ({
 
 import { tryAgent } from '../src/renderer/src/ai/session/modelCalls'
 import { llmState, llmTierId, messages } from '../src/renderer/src/ai/session/runtime'
-import { authorRewrite, retryPendingAuthor } from '../src/renderer/src/ai/session/authorRewrite'
+import { authorRewrite, retryPendingAuthor, authorReplaceWorthy } from '../src/renderer/src/ai/session/authorRewrite'
 
 const RULE_TEXT = '计算机1班本学期共有 30 名学生。'
 const AGENT_TEXT = '计算机1班这个学期一共有 30 名学生，名单已经可以导出。'
@@ -152,5 +152,65 @@ describe('未就绪补做', () => {
     tryAgent.mockClear()
     await retryPendingAuthor()
     expect(tryAgent).not.toHaveBeenCalled()
+  })
+})
+
+describe('对账权威 = 规则答案 ∪ 工具观察（深度测试定的口径）', () => {
+  it('派生数字（观察里有、规则答案没写）放行——它不是编造', async () => {
+    globalThis.__agentResult = {
+      answer: { text: '计算机1班共 2 科次成绩，其中 1 科次不及格，平均得分率 65.3%。', refs: [] },
+      trace: [{ role: 'observation', text: '共 2 条成绩，不及格 1 条，平均得分率 65.3%' }]
+    }
+    const msg = aMsg()
+    messages.value = [msg]
+    const took = await authorRewrite(msg, ruleAnswer(), { askText: 'q', route: 'rule-query' })
+    expect(took).toBe(true) // 1 与 65.3 都在观察里，合法派生
+    expect(msg.shown).toContain('1 科次不及格')
+  })
+
+  it('两边都没有的数字才是编造——照拦（宽松策略会被这个用例逮住）', async () => {
+    globalThis.__agentResult = {
+      answer: { text: '计算机1班共 45 名学生参加了统计。', refs: [] },
+      trace: [{ role: 'observation', text: '共 2 条成绩' }]
+    }
+    const msg = aMsg()
+    messages.value = [msg]
+    const took = await authorRewrite(msg, ruleAnswer(), { askText: 'q', route: 'rule-query' })
+    expect(took).toBe(false) // 45 不在规则答案也不在观察
+    expect(msg.shown).toBe(RULE_TEXT)
+  })
+
+  it('放弃话术（没有该功能）不替换规则答案', async () => {
+    globalThis.__agentResult = {
+      answer: { text: '当前工具中没有直接查询心理危机状态的功能。', refs: [] },
+      trace: []
+    }
+    const msg = aMsg()
+    messages.value = [msg]
+    const took = await authorRewrite(msg, ruleAnswer(), { askText: '谁有心理危机', route: 'rule-query' })
+    expect(took).toBe(false)
+    expect(msg.shown).toBe(RULE_TEXT) // 规则答案里张伟的记录保住了
+  })
+})
+
+describe('信息量对照（authorReplaceWorthy）', () => {
+  it('偷工减料：规则 5 个数字只报 1 个 → 不值得替换', async () => {
+    globalThis.__agentResult = { answer: { text: '待办任务有1项。', refs: [] }, trace: [] }
+    const todoText = '工作任务共 3 项，待办 1 项，进行中 1 项，已完成 1 项，已逾期 1 项，其中高优先级 1 项'
+    const todoAnswer = ruleAnswer({ text: todoText })
+    const msg = aMsg()
+    messages.value = [msg]
+    const took = await authorRewrite(msg, todoAnswer, { askText: '有多少待办', route: 'rule-query' })
+    expect(took).toBe(false)
+    expect(msg.shown).toBe(RULE_TEXT) // 信息量缩水（长度 8/42 与值覆盖双卡），不替换
+  })
+  it('覆盖率过半（含派生数字）→ 放行', () => {
+    expect(authorReplaceWorthy(
+      '计算机1班共 2 科次成绩，其中 1 科次不及格，平均得分率 65.3%。',
+      '2 条成绩 平均得分率 65.3% 及格率 50%'
+    )).toBe(true) // 65.3 命中；2 命中；1 为派生 —— 覆盖 2/3
+  })
+  it('规则答案无数字时不设卡（交给对账）', () => {
+    expect(authorReplaceWorthy('这个班学生整体状态平稳。', '暂无异常')).toBe(true)
   })
 })
