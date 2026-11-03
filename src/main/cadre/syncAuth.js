@@ -58,7 +58,13 @@ function createSession(identity, token) {
 function authorize(request, session, revoked = []) {
   const revokedSet = new Set(revoked)
   if (!session) return { ok: false, reason: '设备未配对' }
-  if (session.token !== request.token) return { ok: false, reason: '会话 token 无效' }
+  // S-1：token 比较用常数时间（timingSafeEqual），与 syncCrypto 的 HMAC 校验一致；
+  // 长度不同时不能直接喂 timingSafeEqual（会抛异常），先比长度短路。
+  const expected = Buffer.from(String(session.token || ''), 'utf8')
+  const provided = Buffer.from(String(request.token || ''), 'utf8')
+  if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) {
+    return { ok: false, reason: '会话 token 无效' }
+  }
   if (session.classId !== request.classId) return { ok: false, reason: '班级不一致，拒绝握手' }
   if (revokedSet.has(request.deviceId)) return { ok: false, reason: '设备已被撤销' }
   return { ok: true }
