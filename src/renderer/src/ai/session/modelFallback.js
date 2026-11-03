@@ -81,7 +81,8 @@ export async function runModelFallback({
         } else if (
           casualEligible && agentPriorityEnabled() && !budget.timedOut
           && llmState.value === 'ready'
-          && ['plus', 'strong'].includes(String(llmTierId.value || ''))
+          // 与 modelCalls 的 HUMAN_PRIMARY_TIERS 同口径（2026-11-03 补 smart）
+          && ['plus', 'strong', 'smart'].includes(String(llmTierId.value || ''))
         ) {
           casualEmpty = true
         }

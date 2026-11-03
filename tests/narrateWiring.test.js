@@ -226,3 +226,15 @@ describe('一次只润色一条', () => {
     expect(b.narrationLabel).toBe('')
   })
 })
+
+describe('humanPrimaryTier 档位白名单（批 1 回归修复钉测，2026-11-03）', () => {
+  it('plus / strong / smart 都是正文档；认不出的不是', async () => {
+    const { humanPrimaryTier } = await import('../src/renderer/src/ai/session/modelCalls')
+    expect(humanPrimaryTier('plus')).toBe(true)
+    expect(humanPrimaryTier('strong')).toBe(true)
+    expect(humanPrimaryTier('smart')).toBe(true) // 批 1 曾漏：智能档机器润色永远当不了正文
+    expect(humanPrimaryTier('light')).toBe(false)
+    expect(humanPrimaryTier('')).toBe(false)
+    expect(humanPrimaryTier(null)).toBe(false)
+  })
+})

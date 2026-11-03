@@ -27,7 +27,9 @@ import { persistConversation } from './persistence'
  * 模型调用与档位判断（T2-B3 part 6）：从 chatSession 抽出，sendMessage 只消费这里的结果。
  * 依赖注入由导入完成；不反向依赖 chatSession。
  */
-const HUMAN_PRIMARY_TIERS = ['plus', 'strong']
+// 批 1 回归修复（2026-11-03）：smart（智能档 30B）漏入本表——模型润色文本永远当不了正文。
+// 与 CASUAL_CHAT_TIERS、modelFallback 的 casualEmpty 名单同口径，三处一起维护。
+const HUMAN_PRIMARY_TIERS = ['plus', 'strong', 'smart']
 /** @param {any} tierId */
 export function humanPrimaryTier (tierId) {
   return HUMAN_PRIMARY_TIERS.includes(String(tierId || ''))
@@ -127,9 +129,9 @@ export async function tryModelQuery(question, history = []) {
  *
  * 与 tryModelQuery 同一契约：任一环节不过返回 null，调用方接着走 help，不硬答。
  * 开关沿用「AI 思考」（agentPriorityEnabled）—— 不新增设置项；
- * 档位只放 4B/8B（更小的模型只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
+ * 档位放 4B/8B/智能档（更小的模型只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
  */
-const CASUAL_CHAT_TIERS = ['plus', 'strong']
+const CASUAL_CHAT_TIERS = ['plus', 'strong', 'smart']
 /** 问句含这些词 → 当数据问题处理，不让模型自由发挥（模型没有本机数据，答了就是编）。
  *  只放"查询钩子"与**精确的域词/记录词**，不放"学生/谈话/成绩"这类单字：
  *  「怎么和学生谈话更有技巧」是方法论问句，不该被"学生""谈话"误伤；而

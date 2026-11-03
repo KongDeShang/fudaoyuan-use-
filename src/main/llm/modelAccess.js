@@ -43,7 +43,9 @@ const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standa
  * 不描述「哪一档能下」，把定价策略塞进模型清单会让两件事以后互相绊住。
  */
 /** @type {Record<string, string>} */
-const MODEL_REQUIRES = { plus: 'standard', strong: 'standard' }
+// 2026-11-03 补 smart：批 1 漏入此表——缺 key 会被 checkModelAccess 默认放行，
+// 基础版也能下 17GB 智能档。要求与 strong 一致：标准版起可下。
+const MODEL_REQUIRES = { plus: 'standard', strong: 'standard', smart: 'standard' }
 
 /**
  * 未激活时的额度：与 30 天体验版一致（`tierService.TRIAL_TIER` = 标准版）。

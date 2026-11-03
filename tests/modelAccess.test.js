@@ -80,8 +80,8 @@ describe('边界', () => {
     expect(checkModelAccess(undefined, LICENSE('basic')).ok).toBe(true)
   })
 
-  it('要求表与开关表同口径：plus=standard / strong=standard', () => {
-    expect(MODEL_REQUIRES).toEqual({ plus: 'standard', strong: 'standard' })
+  it('要求表与开关表同口径：plus / strong / smart = standard', () => {
+    expect(MODEL_REQUIRES).toEqual({ plus: 'standard', strong: 'standard', smart: 'standard' })
   })
 })
 
