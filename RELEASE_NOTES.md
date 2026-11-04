@@ -1,36 +1,32 @@
-# 辅导员工作平台 v6.0.0 发布说明
+# 辅导员工作平台 v6.1.0 发布说明
 
-- 版本：6.0.0
-- 构建时间：2026/11/3 01:37:28
+- 版本：6.1.0
+- 构建时间：（release 脚本生成时回填）· 2026/11/3 01:37:28
 
 ## 班内同步验收状态
 - 预览（尚未真机签字；验收清单见 docs/operations/cadre-collab-two-machine-checklist.md）
 
 ## 安装包
-- 不含模型：edu-workbench-6.0.0-setup.exe（约 222MB）
+- 不含模型：edu-workbench-6.1.0-setup.exe（约 222MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 统一包（首次安装）
-- 统一包：`release-unified/edu-workbench-6.0.0-setup.exe`（品牌「教育工作台」，安装时选角色）。
+- 统一包：`release-unified/edu-workbench-6.1.0-setup.exe`（品牌「教育工作台」，安装时选角色）。
 - 首次安装用统一包；统一包装的机器**继续用统一包更新**（latest-unified.yml → edu-workbench-unified-setup.exe，安装器保留已选角色），独立包装的机器走各自产品更新包。
 
 ## 本次变更
-- 本地模型新增「智能档」：约 17.36GB（需 32GB 内存），体感速度接近 8B、能力对标 30B，面向高配电脑手动选择
-- 模型上下文与输出上限放开（4B 8K / 8B 16K / 智能档 32K），长对话与长回答不再轻易截断
-- 「本地模型」页新增 GPU 加速状态行，独显电脑可确认推理已移入显存
-- 含学生姓名的回答首次进入本地模型润色：姓名占位符脱敏（真名不进模型），模型丢名或改数字时自动回退原文
-- AI 回答从逐条复述升级为基于事实撰写，数字与事实边界由校验继续守住
-- AI 分析进行中提交新问题改为自动排队，完成后自动回答，不再丢弃
-- 工作总结新增「本地模型撰写版」：基于同样数据生成流畅段落，导出与历史仍以可编辑内容为准
-- AI 长会话记忆随档位加强，「那个班」「上次那个学生」指代更接得住
+- AI 深度回答（模型主笔）上线：数据查询先秒出统计结果，本地模型（8B/智能档自动，4B 可手动开启）随后写出完整回答替换正文；数字与事实经对账，对不上就保留原结论，原文可随时切回
+- 模型回答速度提升约 5 倍（工具调用步骤不再走思考模式），对账支持模型基于工具结果的派生数字（平均得分率等）
+- 班委端 AI 锁定本班：其他班级的学生与数据不再出现在回答里
+- 智能档（30B）补入正文白名单与下载授权闸门（此前智能档机器的模型文本只能当附块，基础版也能误下 17GB 模型）
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、两个固定名安装包和 SHA256SUMS 六项资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v6.0.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-6.0.0-setup.exe release/latest.yml release/edu-workbench-6.0.0-setup.exe.blockmap \
+gh release create v6.1.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-6.1.0-setup.exe release/latest.yml release/edu-workbench-6.1.0-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/edu-workbench-unified-setup.exe release/latest-unified.yml release/SHA256SUMS.txt
 ```
 
@@ -44,9 +40,9 @@ gh release create v6.0.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELE
 把班委端安装包同样上传到 KongDeShang/fudaoyuan-cadre-releases 的 Release（存量班委端安装靠它更新）：
 
 ```
-gh release create v6.0.0-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v6.0.0" \
-  release-cadre/class-cadre-workbench-6.0.0-setup.exe release-cadre/latest.yml \
-  release-cadre/class-cadre-workbench-6.0.0-setup.exe.blockmap release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt
+gh release create v6.1.0-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v6.1.0" \
+  release-cadre/class-cadre-workbench-6.1.0-setup.exe release-cadre/latest.yml \
+  release-cadre/class-cadre-workbench-6.1.0-setup.exe.blockmap release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt
 ```
 
 ## 网页下载链接

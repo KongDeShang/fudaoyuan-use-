@@ -1,8 +1,8 @@
-# 班干部工作平台 v6.0.0 发布说明
+# 班干部工作平台 v6.1.0 发布说明
 
-- 版本：6.0.0
-- 构建时间：2026/11/3 01:37:28
-- 安装包：class-cadre-workbench-6.0.0-setup.exe（约 222MB）
+- 版本：6.1.0
+- 构建时间：（release 脚本生成时回填）· 2026/11/3 01:37:28
+- 安装包：class-cadre-workbench-6.1.0-setup.exe（约 222MB）
 
 ## 本次变更
 - 本地模型新增「智能档」：约 17.36GB（需 32GB 内存），体感速度接近 8B、能力对标 30B，面向高配电脑手动选择
@@ -21,8 +21,8 @@
 
 ## 上传命令
 ```
-gh release create v6.0.0-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v6.0.0" \
-  release-cadre/class-cadre-workbench-6.0.0-setup.exe release-cadre/latest.yml \
-  release-cadre/class-cadre-workbench-6.0.0-setup.exe.blockmap \
+gh release create v6.1.0-cadre --repo KongDeShang/fudaoyuan-cadre-releases --title "班干部工作平台 v6.1.0" \
+  release-cadre/class-cadre-workbench-6.1.0-setup.exe release-cadre/latest.yml \
+  release-cadre/class-cadre-workbench-6.1.0-setup.exe.blockmap \
   release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt
 ```
