@@ -26,7 +26,7 @@ const { generateDemoWorkspace, clearDemoWorkspace } =
   await import('../src/renderer/src/utils/demoWorkspaceFlow.js')
 
 const demoResult = {
-  students: 320,
+  students: 400,
   scores: 800,
   validation: { problems: [], stats: { dormFullRate: 100, mixedDorms: 0 } }
 }
@@ -59,9 +59,9 @@ describe('generateDemoWorkspace：确认、备份、动态生成', () => {
     const result = await generateDemoWorkspace(store)
 
     expect(autoBackupFlow).toHaveBeenCalledWith(store)
-    expect(generateDemoData).toHaveBeenCalledWith(store, { studentCount: 320 })
+    expect(generateDemoData).toHaveBeenCalledWith(store, { classCount: 10, studentCount: 400 })
     expect(result.ok).toBe(true)
-    expect(ElMessageBox.confirm.mock.calls[0][0]).toContain('320 名学生')
+    expect(ElMessageBox.confirm.mock.calls[0][0]).toContain('400 名学生')
     expect(ElMessageBox.confirm.mock.calls[0][0]).toContain('每班约 40 人')
     expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('已先备份'))
   })

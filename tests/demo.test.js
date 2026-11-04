@@ -146,13 +146,13 @@ describe('演示数据 profile（DM-1）：多班默认 / 单班班委', () => {
     return store
   }
 
-  it('默认 profile 是 8 个班、每班约 40 人', () => {
+  it('默认 profile 是 10 个班、每班 40 人', () => {
     const store = generate({})
     const sizes = new Map()
     for (const s of store.students) sizes.set(s.class, (sizes.get(s.class) || 0) + 1)
-    expect(sizes.size).toBe(8)
-    expect([...sizes.values()]).toEqual(Array(8).fill(40))
-    expect(store.students).toHaveLength(320)
+    expect(sizes.size).toBe(10)
+    expect([...sizes.values()]).toEqual(Array(10).fill(40))
+    expect(store.students).toHaveLength(400)
   })
 
   it('单班 profile：40 人、班级名用工作区名，课表/考勤/班委/会议都只落这一个班', () => {
