@@ -192,7 +192,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
@@ -353,6 +353,23 @@ const timelineNodes = computed(() => {
   }
   if (!inserted) nodes.push({ key: 'now', type: 'now' })
   return nodes
+})
+
+/**
+ * 窄窗口（1024）下时间线节点多于一屏，「现在」标记会落在滚动区之外——
+ * 用户打开页面的第一眼看不到最该看的时间点（巡检 ui-sweep 在 1024 下实测）。
+ * 挂载后把滚动容器对准「现在」：容器可继续左右滑，初始视野不再错过当前点。
+ */
+onMounted(() => {
+  nextTick(() => {
+    const container = document.querySelector('.holiday-timeline__scroll')
+    const mark = document.querySelector('.now-mark')
+    if (!container || !mark) return
+    const c = container.getBoundingClientRect()
+    const m = mark.getBoundingClientRect()
+    if (m.right <= c.right && m.left >= c.left) return // 已在视野内，不动（宽屏常态）
+    container.scrollLeft += (m.left + m.width / 2) - (c.left + c.width / 2)
+  })
 })
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
