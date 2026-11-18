@@ -7,7 +7,9 @@ test('评议总览使用大卡片时间轴和待归入工作区', async () => {
   try {
     await page.getByRole('button', { name: '生成演示数据' }).first().click()
     await page.getByRole('button', { name: '确定生成' }).click()
-    await expect(page.getByText(/已生成 320 名学生/)).toBeVisible({ timeout: 30_000 })
+    // 演示规模 2026-11-04 由 320/8 班调成 400/10 班（6bf0e24a），文案随之变化；
+    // 这条断言当时漏改，E2E 自那天起红。钉当前口径（400），不再写死旧规模。
+    await expect(page.getByText(/已生成 400 名学生/)).toBeVisible({ timeout: 30_000 })
 
     await page.evaluate(() => { window.location.hash = '#/reviews' })
     await expect(page.locator('.review-board')).toBeVisible({ timeout: 20_000 })

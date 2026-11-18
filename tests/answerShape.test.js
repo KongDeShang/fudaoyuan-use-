@@ -504,7 +504,15 @@ describe('⑥ 没抽到形态 / 答不了形态 → 概览一个字节都不改'
     const p = answerQuestion('心理摸排近半年趋势', store, { now: NOW })
     expect(p.shapeMode).toBe('trend')
     expect(p.plain).toContain('近 6 个月的趋势')
-    const w = answerQuestion('预警帮扶近半年趋势', store, { now: NOW })
+    // 条数断言**不能用 fixture 的相对日期**：NOW 钉在 2026-10-15，而 dayOffset(-6)
+    // 是按**真实今天**算的 —— 2026-11-07 起它滑出「近 6 个月」，这条断言随即翻红
+    // （本用例自己预测过这一天）。把预警日期显式钉进窗口内，断言只测「趋势形态 + 累计条数」。
+    const w = answerQuestion('预警帮扶近半年趋势', makeStore({
+      warnhelp: [
+        { id: 'w1', studentName: '丁一', warnType: '成绩预警', status: '预警中', date: '2026-10-02' },
+        { id: 'w2', studentName: '李四', warnType: '学分预警', status: '已帮扶', date: '2026-09-15' }
+      ]
+    }), { now: NOW })
     expect(w.shapeMode).toBe('trend')
     expect(w.plain).toContain('共 2 条')
     // 「这个月」会把没记录的月份筛空 → 诚实报"筛完没有记录"而不是硬画空趋势。
