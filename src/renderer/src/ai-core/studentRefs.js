@@ -48,6 +48,33 @@ export function buildNameIndex(names, lookup = null) {
 }
 
 /**
+ * 由「学生 + 校友」两个名册构建姓名索引（AI 面板正文链接用）。
+ *
+ * 与 store 的 `studentNameIndex` 同口径：学生在前、校友在后，同名**先到先得**；
+ * 单字姓名不参与链接、长名优先，交给 buildNameIndex 统一处理。
+ *
+ * ⚠️ 2026-11-18（缺陷批 2 补漏）：传进来的名册应当是**单班作用域**读出的数组
+ * （班委端 = 绑定班名册）。此前面板直读 `store.studentNames`，班委端库里只要有
+ * 跨班数据，历史消息里的外班姓名也会被链成可点 —— 点开就是外班学生的档案。
+ *
+ * @param {Array<any>} students
+ * @param {Array<any>} alumni
+ * @returns {{names: string[], map: Map<string, any>}}
+ */
+export function buildNameIndexFromRosters(students = [], alumni = []) {
+  const byName = new Map()
+  const list = [
+    ...(Array.isArray(students) ? students : []),
+    ...(Array.isArray(alumni) ? alumni : [])
+  ]
+  for (const s of list) {
+    const name = String((s && s.name) || '').trim()
+    if (name && !byName.has(name)) byName.set(name, s)
+  }
+  return buildNameIndex([...byName.keys()], (/** @type {string} */ n) => byName.get(n) || null)
+}
+
+/**
  * 允许出现在姓名**前面**的字。
  *
  * 中文没有词边界，唯一的硬信号是：一个姓名**很少**紧跟在另一个汉字后面。

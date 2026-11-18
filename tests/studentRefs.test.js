@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildNameIndex, linkifyNames, studentProfileRefs, classRefs
+  buildNameIndex, buildNameIndexFromRosters, linkifyNames, studentProfileRefs, classRefs
 } from '../src/renderer/src/utils/ai/studentRefs.js'
+import { makeStore } from './fixtures/aiStore.js'
+import { buildScope, scopedStoreForAi } from '../src/renderer/src/ai-core/classScope.js'
 
 /**
  * 批次一「精准跳转」的判定层。
@@ -126,5 +128,37 @@ describe('班级入口（1D）', () => {
 
   it('没分班的学生不产生入口（不给一条点进去空白的链接）', () => {
     expect(classRefs([{ class: '' }, { class: '  ' }, {}])).toEqual([])
+  })
+})
+
+/**
+ * AI 面板正文链接的姓名索引（缺陷批 2 补漏，2026-11-18）。
+ *
+ * 面板从「直读全量名册」改成「读单班作用域名册」，判定口径必须与 store 的
+ * studentNameIndex 一致：学生在前、校友在后、同名先到先得，脏名字先 trim。
+ */
+describe('名册 → 姓名索引（buildNameIndexFromRosters）', () => {
+  it('学生在前、校友在后，同名先到先得（与 store.studentNameIndex 同口径）', () => {
+    const index = buildNameIndexFromRosters(
+      [{ id: 's1', name: '张伟' }],
+      [{ id: 'a1', name: '张伟' }, { id: 'a2', name: '往届甲' }]
+    )
+    expect(index.map.get('张伟').id).toBe('s1')
+    expect(index.names).toContain('往届甲')
+  })
+
+  it('姓名两端空白先 trim（带空格的脏名字也能链，且不会链出空白片段）', () => {
+    const index = buildNameIndexFromRosters([{ id: 's1', name: '  张伟 ' }], [])
+    expect(index.names).toEqual(['张伟'])
+    expect(index.map.get('张伟').id).toBe('s1')
+  })
+
+  it('单班作用域名册 → 外班姓名不进索引（班委端不再链出外班档案）', () => {
+    const store = makeStore({ settings: { cadreWorkspace: { name: '计算机1班' } } })
+    const scoped = scopedStoreForAi(store, buildScope('计算机1班', store.students))
+    const index = buildNameIndexFromRosters(scoped.students, scoped.alumni)
+    expect(index.names).toContain('张伟')
+    expect(index.names).not.toContain('李四')
+    expect(index.names).not.toContain('王芳')
   })
 })

@@ -4,6 +4,7 @@ import {
 } from '../src/renderer/src/utils/ai/pageContext.js'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { makeStore, emptyStore } from './fixtures/aiStore.js'
+import { buildScope, scopedStoreForAi } from '../src/renderer/src/ai-core/classScope.js'
 
 /**
  * 快捷问法。这一组只钉一件事：**按钮点下去必须真答得出来**。
@@ -149,6 +150,21 @@ describe('快捷问法 · 数据可用性', () => {
     // 考勤还在 → 只依赖考勤的那两条不受牵连
     expect(quickAsksFor('/attendance', QUICK_ASK_LIMIT, { store: s }).map(q => q.text))
       .toContain('这个月考勤怎么样')
+  })
+
+  it('作用域 store（班委端）：只按本班数据判断"有没有"，外班记录不算可用', () => {
+    // 缺陷批 2 补漏（2026-11-18）：面板把作用域 store 传给问法推荐，
+    // 外班记录不能撑起一条"点了必然查不到"的问法。
+    const s = makeStore({ settings: { cadreWorkspace: { name: '计算机1班' } } })
+    const scoped = scopedStoreForAi(s, buildScope('计算机1班', s.students))
+    // fixture 里 warnhelp 是丁一（1班）+ 李四（2班）：把本班那条去掉，只留外班
+    s.warnhelp = [{ id: 'w2', studentName: '李四', warnType: '学分预警', status: '已帮扶', date: '2025-09-10' }]
+    expect(quickAsksFor('/warnhelp', QUICK_ASK_LIMIT, { store: scoped }).map(q => q.text))
+      .not.toContain('学业预警的学生有几个')
+    // 本班有记录时照常出现（作用域不能把该推的也筛掉）
+    s.warnhelp = [{ id: 'w1', studentName: '丁一', warnType: '成绩预警', status: '预警中', date: '2025-09-10' }]
+    expect(quickAsksFor('/warnhelp', QUICK_ASK_LIMIT, { store: scoped }).map(q => q.text))
+      .toContain('学业预警的学生有几个')
   })
 
   it('requiresAny：只要有一份数据就留着（跨栏目汇总不该被单个空栏目拖走）', () => {

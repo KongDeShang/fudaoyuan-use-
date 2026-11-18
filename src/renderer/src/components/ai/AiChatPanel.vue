@@ -149,7 +149,8 @@ import { useAppStore } from '../../stores/appStore'
 import AiChatWelcome from './AiChatWelcome.vue'
 import AiMessageList from './AiMessageList.vue'
 import { useFeature } from '../../features/useFeature'
-import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
+import { buildNameIndexFromRosters, linkifyNames } from '../../utils/ai/studentRefs'
+import { resolveClassScope, scopedStoreForAi } from '../../ai-core/classScope'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating, llmTag,
   waitPhase, busySince, llmState, liveThinking, liveAnswer, liveProgress,
@@ -182,7 +183,20 @@ defineProps({
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
-const proactiveItems = computed(() => buildProactiveSuggestions(store, {
+/**
+ * AI 读侧的班级作用域（缺陷批 2 补漏，2026-11-18）。
+ *
+ * 问答链路已由 send.js 统一走作用域 store；但**面板自己的三处取数**漏在外面：
+ * 「今天值得关注」的主动建议、智能推荐问法的数据可用性判断、正文里的姓名链接
+ * 索引。班委端库里一旦有跨班存量数据（历史导入/同步/下发），建议卡会冒出外班
+ * 学生，历史回答里的外班姓名也会被链成可点（点开即外班档案），问法推荐还会被
+ * 外班记录撑出一条"点了必然查不到"的问法。这里把这三处也收进同一条口径。
+ *
+ * 辅导员端 `resolveClassScope` 恒为 null，代理原样返回原始 store，行为与改造前
+ * 完全一致（学生 + 校友名册口径不变）。
+ */
+const aiStore = computed(() => scopedStoreForAi(store, resolveClassScope(store)))
+const proactiveItems = computed(() => buildProactiveSuggestions(aiStore.value, {
   dismissed: store.settings?.proactiveDismissed || []
 }))
 function dismissProactive(id) {
@@ -277,8 +291,12 @@ const preciseJump = useFeature('ai.precisionJump')
  */
 const smartRecommend = useFeature('ai.smartRecommend')
 
-/** 姓名 → 学生。走 store.studentNames（长的在前）与 store.studentByName（一处真相） */
-const nameIndex = computed(() => buildNameIndex(store.studentNames, n => store.studentByName(n)))
+/**
+ * 姓名 → 学生。走**单班作用域**里的「学生 + 校友」名册（学生在前、同名先到先得，
+ * 与 store.studentNameIndex 同一口径）：班委端外班姓名不进索引，历史回答里的外班
+ * 姓名因此不会被链成可点；辅导员端作用域为 null、名册与改造前一致。
+ */
+const nameIndex = computed(() => buildNameIndexFromRosters(aiStore.value.students, aiStore.value.alumni))
 
 /**
  * 一段文字按"普通片段 / 某个学生"切段（1B）。拼起来逐字等于入参 ——
@@ -436,7 +454,9 @@ const asks = computed(() => quickAsksFor(
   route.path,
   QUICK_ASK_LIMIT,
   // 关掉开关 = 不传 ctx = 老行为（不筛数据、不加时间信号），一行的差别
-  smartRecommend.ok.value ? { store, now: new Date() } : {}
+  // 传 aiStore（不是 store）：班委端"有没有数据"只按本班算，外班记录撑不起
+  // 一条点了必然查不到的问法（缺陷批 2 补漏，2026-11-18）
+  smartRecommend.ok.value ? { store: aiStore.value, now: new Date() } : {}
 ))
 const welcomeExamples = computed(() => {
   const list = asks.value.length ? asks.value : DEFAULT_QUICK_ASKS

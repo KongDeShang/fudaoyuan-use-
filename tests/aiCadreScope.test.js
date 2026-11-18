@@ -33,6 +33,9 @@ vi.mock('../src/renderer/src/utils/llmClient', () => ({
 }))
 
 import { messages, busy, sendMessage } from '../src/renderer/src/utils/ai/chatSession'
+import { buildProactiveSuggestions } from '../src/renderer/src/ai-core/proactiveSuggest'
+import { resolveClassScope, scopedStoreForAi } from '../src/renderer/src/ai-core/classScope'
+import { buildNameIndexFromRosters } from '../src/renderer/src/ai-core/studentRefs'
 
 beforeEach(() => {
   // 两个班的真实形状数据（fixture 自带头两位 1 班、后两位 2 班）
@@ -78,5 +81,31 @@ describe.skipIf(!cadreBuild)('班委端 AI 只答本班', () => {
     const a = lastAnswer()
     // 待办是个人数据：3 项必须全部还在（聚合计数），证明作用域没有误滤非班级集合
     expect(a).toContain('共 3 项')
+  })
+
+  /* ── 缺陷批 2 补漏（2026-11-18）：AI 面板的非问答取数也要锁本班 ──────────
+   * 问答链路已由 send.js 统一走作用域 store；面板自己的两处取数（主动建议、
+   * 姓名链接索引）以前仍直读全量 store。下面两条用**真实的**
+   * resolveClassScope（cadre 构建下才非 null）钉住这两处的读侧口径。 */
+  it('AI 面板「今天值得关注」只用本班数据', () => {
+    const store = globalThis.__routeStore
+    const scope = resolveClassScope(store)
+    expect(scope).not.toBeNull()
+    expect(scope.boundClass).toBe('计算机1班')
+    const items = buildProactiveSuggestions(scopedStoreForAi(store, scope))
+    expect(items.length).toBeGreaterThan(0)
+    const names = items.map((/** @type {any} */ x) => x.studentName).filter(Boolean)
+    for (const n of names) expect(['张伟', '丁一']).toContain(n)
+    expect(names).not.toContain('李四')
+    expect(names).not.toContain('王芳')
+  })
+
+  it('AI 面板姓名索引只认本班名册（历史消息里的外班姓名不再可点）', () => {
+    const store = globalThis.__routeStore
+    const scoped = scopedStoreForAi(store, resolveClassScope(store))
+    const index = buildNameIndexFromRosters(scoped.students, scoped.alumni)
+    expect(index.names).toContain('张伟')
+    expect(index.names).not.toContain('李四')
+    expect(index.names).not.toContain('王芳')
   })
 })

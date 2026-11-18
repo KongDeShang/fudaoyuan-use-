@@ -1,7 +1,7 @@
-# AI 两缺陷修复计划（2026-11-03 · 待确认 · 未动工）
+# AI 两缺陷修复计划（2026-11-03 · v6.1.0 已发布 · 2026-11-18 补漏收口）
 
-- 状态：**待确认（2026-11-03）**——只写计划，未动任何业务代码
-- 基线：v6.0.0，`master`
+- 状态：**已完成**——批 1/批 2 于 2026-11-03 执行、随 **v6.1.0（2026-11-04）** 发布；批 2 遗留的 AI 面板读侧缺口于 **2026-11-18** 补漏并收口（见 §五）
+- 基线：执行时 v6.0.0 → 发布基线 v6.1.0，`master`
 - 来源：用户实测反馈两条：①「AI 很傻，感觉模型压根没用起来，全是规则引擎在回答」；②「班干部的 AI 助手会答到辅导员端的数据」
 - 取证结论（2026-11-03，代码级）：
   - ① 直接成因是 **批 1 回归**：`modelCalls.js:30` 的 `HUMAN_PRIMARY_TIERS = ['plus', 'strong']` 漏了 `smart`——智能档机器上模型润色文本永远当不了正文（详见 §1）；
@@ -122,3 +122,15 @@
 
 1. `class` 字段空串**排除**（未分班记录不进绑定班视图，与 Students.vue 的 classKeyOf 一致）；`className` 字段空串**保留**（课表类「不特定班级」的安排不误伤）——两个字段语义不同，分开处理；
 2. 对「其他班级」提问的应答是规则层既有的「没有找到」/澄清话术，**不新造**「只答本班」提示——跨班数据不可见即正确行为；如需更明确的提示文案另立小批。
+
+## 批次 2 补漏（2026-11-18 收口，master）
+
+复查 v6.1.0 的发布代码时发现：问答链路已闭环，但 **AI 面板自己的三处非问答取数仍直读全量 store**——`AiChatPanel.vue` 的「今天值得关注」主动建议（`buildProactiveSuggestions(store, …)`）、智能推荐问法的数据可用性判断（`quickAsksFor(…, { store })`）、正文姓名链接索引（`buildNameIndex(store.studentNames, …)`）。班委端库里一旦有跨班存量数据（历史导入/同步/下发），建议卡会冒出外班学生，历史回答里的外班姓名也会被链成可点（点开即外班档案），问法推荐还会被外班记录撑出一条"点了必然查不到"的问法。
+
+修法（复用批 2 的同一处作用域入口，不新增第二套口径）：
+
+- 面板新增 `const aiStore = computed(() => scopedStoreForAi(store, resolveClassScope(store)))`；主动建议、问法数据依赖、姓名索引都改读 `aiStore.value`——辅导员端 `resolveClassScope` 恒为 null，代理原样返回原始 store，行为不变；
+- `ai-core/studentRefs.js` 新增纯函数 `buildNameIndexFromRosters(students, alumni)`：与 store 的 `studentNameIndex` 同口径（学生在前、校友在后、同名先到先得、脏名字先 trim），名册由调用方按作用域给出；
+- 测试：`tests/studentRefs.test.js`（+3 用例：先到先得/trim/单班作用域名册不含外班）、`tests/proactiveSuggest.test.js`（+2 用例：作用域建议只来自绑定班、辅导员端行为不变）、`tests/quickAsks.test.js`（+1 用例：外班记录不算"有数据"）、`tests/aiCadreScope.test.js`（+2 用例，cadre 构建下用真实 `resolveClassScope` 钉主动建议与姓名索引）、新增静态接线守卫 `tests/static/aiPanelClassScopeWiring.test.js`（防回退成直读全量 store）。
+
+**遗留（明确不做）**：不动用户存量数据——面板不再**读**跨班数据，但不清理库里已有的跨班记录（删数据需用户确认，另议）；`contextStudent`（路由指向的学生）仍按 id/name 在原始 store 里查，班委端拿不到跨班学生的档案页入口，且问答取数已走作用域，不构成数据泄漏面。
