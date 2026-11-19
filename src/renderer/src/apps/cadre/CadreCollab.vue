@@ -615,16 +615,16 @@ const latestSyncText = computed(() => {
 })
 const syncHeadline = computed(() => {
   if (syncing.value) return '正在对齐本班数据'
-  if (conflictCount.value) return '有记录需要确认'
+  if (conflictCount.value) return '有两台设备改同一条，需要选版本'
   if (pendingCount.value) return `${pendingCount.value} 条改动等待同步`
   if (!deviceRows.value.length) return '等待另一台班委电脑'
   return '本班数据已对齐'
 })
 const syncSummary = computed(() => {
-  if (conflictCount.value) return `先处理 ${conflictCount.value} 处字段出入，再继续同步。`
+  if (conflictCount.value) return `先处理 ${conflictCount.value} 处双端修改（两台设备改了同一条），再继续同步。`
   if (pendingCount.value) return '连接可用后，本机改动会按操作日志发送给主节点。'
   if (!deviceRows.value.length) return '先连接同一 WiFi 下的设备；完成配对后即可开始同步。'
-  return '当前没有待发送记录，也没有未处理冲突。'
+  return '当前没有待发送记录，也没有两台设备改同一条的情况。'
 })
 const syncTone = computed(() => ({
   'is-syncing': syncing.value,
@@ -776,7 +776,7 @@ async function pollRoleState() {
     stopRolePolling()
     roleRequestState.value = 'granted'
     setNodeRole('main')
-    ElMessage.success('已接管主节点，本机现在负责冲突裁定')
+    ElMessage.success('已接管主节点，本机现在负责处理双端修改')
     await refreshStatus()
   } else if (request.status === 'rejected') {
     stopRolePolling()
@@ -845,7 +845,7 @@ async function onNodeRoleChange(next) {
   if (isMonitor.value) {
     try {
       await ElMessageBox.confirm(
-        '本机将不再负责班内冲突裁定；如果班里没有其他主节点，冲突会转为人工处理。确定切换吗？',
+        '本机将不再负责处理班内双端修改；如果班里没有其他主节点，这些修改会转为人工处理。确定切换吗？',
         '切换本机节点',
         { type: 'warning', confirmButtonText: '确认切换', cancelButtonText: '取消' }
       )

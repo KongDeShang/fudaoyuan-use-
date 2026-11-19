@@ -69,13 +69,15 @@ export const llmTag = computed(() => {
   switch (llmState.value) {
     case 'ready':
     case 'generating':
-      return { type: 'success', text: '本地模型就绪' }
+      return { type: 'success', text: '本地模型已就绪' }
     case 'loading':
-      return { type: 'warning', text: '本地模型加载中' }
+      return { type: 'warning', text: '本地模型加载中…' }
     case 'failed':
-      return { type: 'danger', text: '本地模型不可用' }
+      return { type: 'danger', text: '本地模型不可用（仍可快速问答）' }
     default:
-      return { type: 'info', text: '内置统计应答' }
+      // 2026-11-19「最后一厘米」1.1：原「内置统计应答」是实现层说法，
+      // 用户不知道它意味着「没装模型也能用」。这里直接说人话。
+      return { type: 'info', text: '快速问答（免模型）' }
   }
 })
 

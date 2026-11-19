@@ -18,7 +18,7 @@ export const writePending = ref(null)
 export const waitPhase = ref('idle')
 export const busySince = ref(0)
 export const llmState = ref('unavailable')
-export const llmTag = ref({ type: 'info', text: '内置统计应答' })
+export const llmTag = ref({ type: 'info', text: '快速问答（免模型）' })
 export const liveThinking = ref('')
 export const liveAnswer = ref('')
 export const liveProgress = ref(null)
@@ -53,7 +53,7 @@ export function resetChatSessionMock() {
   waitPhase.value = 'idle'
   busySince.value = 0
   llmState.value = 'unavailable'
-  llmTag.value = { type: 'info', text: '内置统计应答' }
+  llmTag.value = { type: 'info', text: '快速问答（免模型）' }
   liveThinking.value = ''
   liveAnswer.value = ''
   liveProgress.value = null

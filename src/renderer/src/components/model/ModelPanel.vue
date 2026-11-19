@@ -385,8 +385,10 @@
                 <div class="spec-value">只在自己的电脑上算，数据不出本机</div>
               </div>
               <div class="spec-item">
-                <div class="spec-label">GPU 加速</div>
-                <div class="spec-value">{{ gpuStateText }}</div>
+                <div class="spec-label">AI 加速</div>
+                <!-- 2026-11-19「最后一厘米」1.2：主文案只说「更快/较慢」，
+                     具体参与推理的层数是诊断信息，放进悬停提示（截屏取证能力保留）。 -->
+                <div class="spec-value" :title="gpuStateDetail">{{ gpuStateText }}</div>
               </div>
             </div>
             <div v-if="status.info && status.info.path" class="spec-path">
@@ -840,19 +842,28 @@ const statusDesc = computed(() => {
 })
 
 /**
- * GPU 加速状态（2026-11-03 批 1）：推理后端由 node-llama-cpp 自动选择（Vulkan
- * 二进制随包），界面上此前**没有任何地方**能看到这次推理到底走没走 GPU——
- * "独显机器也觉得慢"时无从分辨。数据来自主进程 llm:status 的 runtime.gpuLayers
- * （ModelSession.runtimeInfo 上报，G-4 已有），这里只做展示。
- * 这一行兼作用户自助诊断入口：支持请求让用户截这一行即可定位性能问题。
+ * AI 加速状态（2026-11-03 批 1，2026-11-19「最后一厘米」1.2 人话化）：
+ * 推理后端由 node-llama-cpp 自动选择（Vulkan 二进制随包），界面上此前**没有
+ * 任何地方**能看到这次推理到底走没走显卡 ——"独显机器也觉得慢"时无从分辨。
+ * 数据来自主进程 llm:status 的 runtime.gpuLayers（ModelSession.runtimeInfo 上报）。
+ *
+ * 口径：主文案只回答用户关心的「更快/较慢」；层数属于诊断信息，放 gpuStateDetail
+ * 的悬停提示里（支持请求仍可让用户截这一行定位性能问题）。
  */
 const gpuStateText = computed(() => {
   const s = status.value.state
-  if (s !== 'ready' && s !== 'generating') return '模型加载后显示'
+  if (s !== 'ready' && s !== 'generating') return '加载模型后显示'
   const rt = status.value.runtime
   const layers = rt ? Number(rt.gpuLayers) : NaN
-  if (Number.isFinite(layers) && layers > 0) return `已启用（${layers} 层移入显存）`
-  return '未启用（纯 CPU 推理）'
+  if (Number.isFinite(layers) && layers > 0) return '已启用（更快）'
+  return '未启用（较慢）'
+})
+/** 诊断细节：悬停可见，不占主文案（用户不需要理解「层」是什么）。 */
+const gpuStateDetail = computed(() => {
+  const rt = status.value.runtime
+  const layers = rt ? Number(rt.gpuLayers) : NaN
+  if (Number.isFinite(layers) && layers > 0) return `显卡承担 ${layers} 层推理（诊断信息）`
+  return '显卡未参与推理，全部由 CPU 计算（诊断信息）'
 })
 
 // ---------- 试玩区 ----------

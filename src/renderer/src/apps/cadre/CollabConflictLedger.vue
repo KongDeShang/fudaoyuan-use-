@@ -22,8 +22,8 @@ function onResolve(conflict, mode) { emit('resolve', conflict, mode) }
     <header class="collab__section-head">
       <div>
         <span class="collab__section-kicker">需要处理</span>
-        <h3>有出入的记录 <span>{{ conflicts.length }}</span></h3>
-        <p>两台设备修改了同一个字段。主节点确认后，处理结果会再次留痕。</p>
+        <h3>两台设备改了同一条 <span>{{ conflicts.length }}</span></h3>
+        <p>请选一个要保留的版本；处理结果会留痕，之后可以继续同步。</p>
       </div>
       <el-icon class="collab__attention-icon"><WarningFilled /></el-icon>
     </header>

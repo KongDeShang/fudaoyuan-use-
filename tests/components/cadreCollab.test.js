@@ -111,7 +111,7 @@ describe('CadreCollab 班内协作页', () => {
     const w = mountCollab()
     await w.vm.$nextTick()
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(w.text()).toContain('有出入的记录')
+    expect(w.text()).toContain('两台设备改了同一条')
     expect(w.text()).toContain('本机内容')
     expect(w.text()).toContain('对方内容')
 
