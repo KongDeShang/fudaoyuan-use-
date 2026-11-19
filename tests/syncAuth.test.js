@@ -67,6 +67,24 @@ describe('局域网同步设备认证（ADR-011）', () => {
       []
     )).toEqual({ ok: false, reason: '会话 token 无效' })
 
+    // S-1：token 比较改常数时间后，长度不同 / 缺失必须走长度短路 ——
+    // 直接喂 timingSafeEqual 会抛异常，那会把「一次错 token」变成主进程报错。
+    expect(authorize(
+      { classId: 'cls_1', deviceId: 'dev-a', token: 'tok-1-longer-than-session' },
+      session,
+      []
+    )).toEqual({ ok: false, reason: '会话 token 无效' })
+    expect(authorize(
+      { classId: 'cls_1', deviceId: 'dev-a', token: '' },
+      session,
+      []
+    )).toEqual({ ok: false, reason: '会话 token 无效' })
+    expect(authorize(
+      { classId: 'cls_1', deviceId: 'dev-a' },
+      session,
+      []
+    )).toEqual({ ok: false, reason: '会话 token 无效' })
+
     expect(authorize(
       { classId: 'cls_2', deviceId: 'dev-a', token: 'tok-1' },
       session,
