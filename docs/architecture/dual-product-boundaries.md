@@ -87,9 +87,9 @@ src/renderer/src/apps/cadre/
   CadreExportCenter.vue
   CadreSyncCenter.vue
   CadreSyncDiff.vue
-  CadreConflictResolver.vue
-  CadreHandoffCenter.vue
 ```
+
+> 2026-11-03 变更：`CadreConflictResolver.vue`（冲突裁定并入 `CadreSyncCenter`/`CadreSyncDiff` 流程）与 `CadreHandoffCenter.vue`（"接收下发"未接线）经零引用检查后删除（计划 V/C 批 C-1，见 `docs/plans/active/2026-11-03-verification-trust-and-cleanup-plan.md`）。git 历史可找回；"接收下发"能力待真机验收后按需重建。
 
 这些文件只能承担：
 
@@ -505,3 +505,4 @@ cadreExportBatches
 | 2026-10-26 | 补三层同步拓扑：班内全量互传 + 班长权威；交接批次上交/接收双向筛选（随总纲 v2 重定位） |
 | 2026-11-02 | 补班委端专属首次引导组件边界：`CadreOnboarding.vue` 只承担产品介绍，不进入共享业务页判断 |
 | 2026-11-02 | **editions 域声明口径**（G-10）：班委端不可见的辅导员专属域 = `talks / pcontact / alumni / class-profile / graduate`（前四者 Q-2/P3-3，graduate 为用户口径 B）；`policy / feeds / models` 保持双端可见——按 AGENTS §10「两端功能一致」由**档位**控制而非按产品隐藏，plan §2.8.4 的"建议排除"明确不采纳，特此记录 |
+| 2026-11-03 | C-1：删除零引用组件 `CadreConflictResolver.vue` / `CadreHandoffCenter.vue`（apps/cadre 清单收敛），新增组件引用守卫 `tests/static/componentReferenced.test.js`（豁免清单只减不增） |
