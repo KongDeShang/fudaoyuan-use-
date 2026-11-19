@@ -92,11 +92,91 @@ for (const [ch, pinyin] of Object.entries(SURNAME_MAP)) {
   SURNAME_INITIAL[ch] = pinyin[0]
 }
 
+// ── 复姓（2026-11-19「最后一厘米」批次 2）──────────────────────────────
+// 姓氏全拼兜底要认两字复姓：只取首字（欧 → ou）会把「欧阳」当单姓，
+// 搜 "ouyang" 永远匹配不上。
+const COMPOUND_SURNAMES = {
+  '欧阳': 'ouyang', '司马': 'sima', '上官': 'shangguan', '诸葛': 'zhuge',
+  '东方': 'dongfang', '皇甫': 'huangfu', '尉迟': 'yuchi', '公孙': 'gongsun',
+  '长孙': 'zhangsun', '宇文': 'yuwen', '司徒': 'situ', '司空': 'sikong',
+  '夏侯': 'xiahou', '令狐': 'linghu', '慕容': 'murong', '南宫': 'nangong',
+  '西门': 'ximen', '独孤': 'dugu', '端木': 'duanmu', '轩辕': 'xuanyuan',
+  '呼延': 'huyan', '申屠': 'shentu', '太史': 'taishi', '钟离': 'zhongli',
+  '万俟': 'moqi', '淳于': 'chunyu', '单于': 'chanyu', '赫连': 'helian',
+  '澹台': 'tantai', '公冶': 'gongye', '宗政': 'zongzheng', '濮阳': 'puyang',
+  '梁丘': 'liangqiu', '拓跋': 'tuoba', '夹谷': 'jiagu', '段干': 'duangan',
+  '东郭': 'dongguo', '百里': 'baili', '微生': 'weisheng', '羊舌': 'yangshe',
+  '第五': 'diwu'
+}
+
 /**
- * 获取汉字拼音首字母（简易版）
+ * ICU 拼音排序兜底（2026-11-19「最后一厘米」批次 2）。
  *
- * 只认 SURNAME_MAP 里那约 400 个字，其余汉字**不给它编一个声母**。
- * 见下面未收录分支的说明 —— 搜错比搜不到更糟。
+ * 为什么需要它：`SURNAME_MAP` 只收了姓氏用字，名字里的字（伟/杰/芳/娜…）大多
+ * 不在表内；以前这些字**不贡献首字母**，于是「zw → 张伟」根本搜不到——
+ * 计划里的这一条此前从未成立（旧测试注释也写明了这一点）。
+ *
+ * 做法：Chromium / Node 自带的 `Intl.Collator('zh')` 是拼音序。取每个声母的
+ * 起始音节作锚点，二分找到该汉字落在哪个声母区间。不内嵌几百 KB 拼音表，
+ * 也不引入第三方依赖。
+ *
+ * 两条安全边界（搜索的假阳性比搜不到更糟）：
+ * 1. 只对常用汉字区（U+4E00–U+9FFF）兜底；扩展区生僻字（䶮、𠮷 等）仍原样
+ *    返回，不给不认识的字编字母；
+ * 2. 启动时用几组已知字自检排序是否真是拼音序；不是就整体停用，退回
+ *    「不贡献首字母」——宁可搜不到，也不能搜出一个不相干的人。
+ */
+/** @type {Array<[string, string]>} */
+const PINYIN_ANCHORS = [
+  ['a', '阿'], ['b', '八'], ['c', '擦'], ['d', '搭'], ['e', '鹅'], ['f', '发'],
+  ['g', '嘎'], ['h', '哈'], ['j', '击'], ['k', '咖'], ['l', '拉'], ['m', '妈'],
+  ['n', '拿'], ['o', '哦'], ['p', '趴'], ['q', '七'], ['r', '然'], ['s', '撒'],
+  ['t', '他'], ['w', '挖'], ['x', '昔'], ['y', '压'], ['z', '匝']
+]
+const HAN_RANGE = /^[\u4e00-\u9fff]$/
+const pinyinCollator = (() => {
+  try { return new Intl.Collator('zh') } catch (_) { return null }
+})()
+const collatorIsPinyin = (() => {
+  const collator = pinyinCollator
+  if (!collator) return false
+  /** @param {string} a @param {string} b */
+  const cmp = (a, b) => Math.sign(collator.compare(a, b))
+  return cmp('阿', '八') < 0 && cmp('张', '王') > 0 && cmp('李', '刘') < 0 &&
+    cmp('于', '张') < 0 && cmp('曹', '赵') < 0
+})()
+/** @type {Map<string, string>} */
+const collatorInitialCache = new Map()
+
+/** @param {string} char @returns {string} 声母字母，认不出返回空串 */
+function collatorInitial(char) {
+  const collator = pinyinCollator
+  if (!collatorIsPinyin || !collator || !HAN_RANGE.test(char)) return ''
+  const cached = collatorInitialCache.get(char)
+  if (cached !== undefined) return cached
+  let lo = 0
+  let hi = PINYIN_ANCHORS.length - 1
+  let found = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (collator.compare(char, PINYIN_ANCHORS[mid][1]) >= 0) {
+      found = mid
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  const letter = found < 0 ? '' : PINYIN_ANCHORS[found][0]
+  if (collatorInitialCache.size >= 4000) collatorInitialCache.clear()
+  collatorInitialCache.set(char, letter)
+  return letter
+}
+
+/**
+ * 获取一个字的拼音首字母。
+ *
+ * 顺序：字母 → 姓氏表（多音姓氏取姓氏读音）→ ICU 拼音兜底 → 原样返回。
+ * 未收录的生僻字不再「随机分配字母」（A17 的老坑），只可能走「直接包含」命中。
  */
 /** @param {string} char */
 function getInitial(char) {
@@ -105,15 +185,10 @@ function getInitial(char) {
   const mapped = SURNAME_INITIAL[char]
   if (mapped) return mapped
 
-  // 未收录的汉字原样返回，不猜声母。
-  //
-  // 这里以前是 `FALLBACK_INITIALS[(code - 0x4e00) % 26]`：按 Unicode 码位对 26
-  // 取模，等于给每个生僻字**随机分配一个字母**。后果是搜 "x" 会命中一个名字里
-  // 带生僻字、实际跟 x 毫无关系的学生 —— 而且这个假匹配还是稳定复现的，看起来
-  // 特别像真结果。宁可搜不到（用户改用名字直接搜），也不能搜出一个错的人。
-  //
-  // 原样返回该字后，它只可能通过 pinyinMatch 里那条"直接包含"命中，
-  // 拼音首字母这条路上它不贡献任何字母。
+  const coll = collatorInitial(char)
+  if (coll) return coll
+
+  // 扩展区生僻字 / 非汉字：原样返回，不贡献首字母。
   return char.toLowerCase()
 }
 
@@ -138,6 +213,28 @@ export function toPinyinInitials(str) {
 }
 
 /**
+ * 目标的姓氏全拼与占用的字数（单姓 1 字、复姓 2 字；认不出返回 null）。
+ * @param {string} target
+ * @returns {{pinyin: string, chars: number}|null}
+ */
+function surnamePinyin(target) {
+  const chars = [...String(target || '')]
+  /** @type {Record<string, string>} */
+  const compounds = COMPOUND_SURNAMES
+  /** @type {Record<string, string>} */
+  const singles = SURNAME_MAP
+  if (chars.length >= 2) {
+    const compound = compounds[chars[0] + chars[1]]
+    if (compound) return { pinyin: compound, chars: 2 }
+  }
+  if (chars.length) {
+    const single = singles[chars[0]]
+    if (single) return { pinyin: single, chars: 1 }
+  }
+  return null
+}
+
+/**
  * 拼音模糊匹配
  * @param {string} query - 搜索关键词
  * @param {string} target - 目标字符串（中文姓名等）
@@ -145,18 +242,29 @@ export function toPinyinInitials(str) {
  */
 export function pinyinMatch(query, target) {
   if (!query || !target) return false
-  const q = query.toLowerCase()
-  const t = target.toLowerCase()
+  const q = String(query).toLowerCase()
+  const t = String(target).toLowerCase()
 
   // 直接包含匹配
   if (t.includes(q)) return true
 
-  // 拼音首字母匹配
+  // 拼音首字母匹配（姓氏 + 名字用字，见 getInitial 的三级口径）
   const initials = toPinyinInitials(target)
   if (initials.includes(q)) return true
-
-  // 前缀匹配
   if (initials.startsWith(q)) return true
+
+  // 姓氏全拼兜底（2026-11-19「最后一厘米」批次 2）：
+  //   "zhang" / "zhangw" 能搜到「张伟」；复姓按两字整体（"ouyang" → 欧阳）。
+  // 只对姓氏做全拼，不给名用字拼全拼——否则要内嵌整张拼音表。
+  const surname = surnamePinyin(target)
+  if (surname) {
+    if (surname.pinyin.startsWith(q)) return true
+    if (q.startsWith(surname.pinyin)) {
+      const rest = q.slice(surname.pinyin.length)
+      const given = [...String(target)].slice(surname.chars).join('')
+      return !!rest && toPinyinInitials(given).startsWith(rest)
+    }
+  }
 
   return false
 }

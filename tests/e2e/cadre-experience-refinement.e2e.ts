@@ -32,7 +32,7 @@ test('班委端学生名单按绑定班硬隔离，并进入独立档案页', as
     await expect(page.locator('.students-view')).toBeVisible({ timeout: 15_000 })
 
     await expect(page.locator('.user-brief:not(.user-brief--mini)')).not.toContainText('管理：')
-    await expect(page.getByPlaceholder('搜索姓名/学号')).toBeVisible()
+    await expect(page.getByPlaceholder('搜索姓名/拼音/学号')).toBeVisible()
     await expect(page.locator('.students-class-rail')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /筛选学生/ })).toBeVisible()
 

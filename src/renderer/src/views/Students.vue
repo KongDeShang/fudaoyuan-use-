@@ -11,7 +11,7 @@
       <template #search>
         <SearchBox
           v-model="searchQuery"
-          :placeholder="showClassColumns ? '搜索姓名/学号/班级…' : '搜索姓名/学号'"
+          :placeholder="showClassColumns ? '搜索姓名/拼音/学号/班级…' : '搜索姓名/拼音/学号'"
           style="width: 100%"
         />
       </template>
@@ -492,14 +492,19 @@ const emptyGroupTitle = computed(() => (singleClass
   : filterClass.value
   ? `「${filterClass.value}」里没有符合条件的学生`
   : '没有符合条件的学生'))
-const emptyGroupGuide = computed(() => (singleClass
-  ? ['清掉搜索词或筛选条件再试', '学生名单还在，只是这一屏没有匹配的人']
-  : filterClass.value
-  ? [
-      '这个分组确实还没有人，或者都被上面的搜索 / 筛选条件挡住了',
-      '清掉搜索词再试，或回班级总览看看别的班'
-    ]
-  : ['清掉搜索词或筛选条件再试', '学生名单还在，只是这一屏没有匹配的人']))
+const emptyGroupGuide = computed(() => {
+  const base = singleClass
+    ? ['清掉搜索词或筛选条件再试', '学生名单还在，只是这一屏没有匹配的人']
+    : filterClass.value
+    ? [
+        '这个分组确实还没有人，或者都被上面的搜索 / 筛选条件挡住了',
+        '清掉搜索词再试，或回班级总览看看别的班'
+      ]
+    : ['清掉搜索词或筛选条件再试', '学生名单还在，只是这一屏没有匹配的人']
+  // 2026-11-19「最后一厘米」2.1：只给搜过的人看拼音口径，别占正常空态的位置。
+  if (!searchQuery.value) return base
+  return [...base, '支持拼音：姓名首字母（如 zw 找张伟）或姓氏全拼（如 zhang）']
+})
 
 // 首页「我的班级」那张卡片点进来的落点：直接打开那个班的学生列表。
 //
