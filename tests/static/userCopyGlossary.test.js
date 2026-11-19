@@ -58,4 +58,11 @@ describe('用户可见文案禁词（最后一厘米 · 批次 1）', () => {
     expect(collab).not.toContain('也没有未处理冲突')
     expect(collab).toContain('两台设备改同一条')
   })
+
+  it('首页动线文案（最后一厘米 · 批次 3）：最短路径提示 + 待办收尾', () => {
+    const home = code(read('views/Home.vue'))
+    expect(home).toContain('也可以直接在 AI 助手说一句话记录')
+    expect(home).toContain('已完成')
+    expect(home).toContain('今天的事都办完了')
+  })
 })

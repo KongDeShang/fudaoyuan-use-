@@ -91,6 +91,21 @@ export function useDashboard(store) {
     return taskOverview(store.tasks).overdue
   })
 
+  /**
+   * 今天已经勾掉的待办数（「最后一厘米」批次 3.2 的计数反馈）。
+   *
+   * 首页勾选后条目会离开 todayTasks（它排除已完成），用户只看到"一条消失了"；
+   * 标题里给出「已完成 2/5」才是确认反馈。口径：completedAt 等于今天；
+   * 取消勾选时 toggleTask 会把 completedAt 清空，计数会减回去。
+   */
+  const doneTodayCount = computed(() => {
+    tickDependency()
+    const today = toDateStr()
+    return store.tasks.filter((/** @type {any} */ t) =>
+      t.status === TASK_DONE && String(t.completedAt || '') === today
+    ).length
+  })
+
   // ===== 人员口径 =====
   // 这四个数字是「人」，不是「记录条数」——两个人可能各留两条关注记录，
   // 按记录数算既是错的，也会让 `students.length - focusCount` 变成负数
@@ -353,6 +368,7 @@ export function useDashboard(store) {
     showAllAlerts,
     displayedAlerts,
     todayTasks,
+    doneTodayCount,
     isTaskOverdue,
     overdueCount,
     overdueDays,

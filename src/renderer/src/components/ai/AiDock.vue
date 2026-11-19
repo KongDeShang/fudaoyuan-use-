@@ -118,7 +118,7 @@
  */
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
-import { aiDockOpenRequest } from '../../utils/ai/dockBus'
+import { aiDockOpenRequest, aiDockPrefill } from '../../utils/ai/dockBus'
 import {
   DOCK_DEFAULT_WIDTH,
   DOCK_MIN_WIDTH,
@@ -147,6 +147,8 @@ let stopSessionSync = () => {}
 let resizeStartX = 0
 let resizeStartWidth = DOCK_DEFAULT_WIDTH
 let resizing = false
+/** 待填进输入框的文本（「最后一厘米」3.1：首页一句话记谈话）；会话就绪前先存着。 */
+let pendingPrefill = ''
 const onViewportResize = () => { viewportWidth.value = window.innerWidth }
 const route = useRoute()
 
@@ -217,14 +219,15 @@ function retrySession() {
 
 // 首次加载完成后（而不是抽屉动画刚结束）再聚焦：此时输入框才真的渲染出来。
 watch(sessionReady, (ready) => {
-  if (ready) nextTick(() => focusInput())
+  if (ready) nextTick(() => { applyPendingPrefill(); focusInput() })
 })
 
 watch(open, (v) => { if (v) ensureSession() })
 watch(aiDockOpenRequest, () => {
+  pendingPrefill = String(aiDockPrefill.value || '')
   if (!onAiPage.value) {
     open.value = true
-    ensureSession()
+    ensureSession().then(() => { nextTick(applyPendingPrefill) })
   }
 })
 
@@ -246,6 +249,22 @@ async function clearConversation() {
  */
 function focusInput() {
   document.querySelector('.ai-drawer textarea')?.focus()
+}
+
+/**
+ * 把 dockBus 的预填文本写进输入框（「最后一厘米」3.1：首页「记谈话」直达）。
+ *
+ * 会话模块是动态加载的：输入框可能还没渲染，此时**不清空** pendingPrefill，
+ * 等 sessionReady 那一下再写（见上面的 watch）。inputText 由 chatSession 导出，
+ * 这里是同一个 ref —— 用户看到光标在预填模板末尾，接着补名字即可。
+ */
+function applyPendingPrefill() {
+  if (!pendingPrefill) return
+  const mod = sessionModule.value
+  if (!mod || !mod.inputText) return
+  mod.inputText.value = pendingPrefill
+  pendingPrefill = ''
+  nextTick(() => focusInput())
 }
 
 function startResize (event) {

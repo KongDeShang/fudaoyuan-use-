@@ -142,6 +142,22 @@ describe('useDashboard —— 今日待办', () => {
     expect(useDashboard(makeStore({ tasks: many })).todayTasks.value).toHaveLength(8)
   })
 
+  /** 「最后一厘米」批次 3.2：勾选后的计数反馈（没这个数字，用户只看到一条消失）。 */
+  it('今天勾掉的条数按 completedAt 计，昨天/没时间戳的不算', () => {
+    freezeAt(2026, 10, 8)
+    const dash = useDashboard(makeStore({
+      tasks: [
+        { id: 'a', title: '今天完成', status: 'done', completedAt: '2026-10-08' },
+        { id: 'b', title: '昨天完成', status: 'done', completedAt: '2026-10-07' },
+        { id: 'c', title: '没有完成时间', status: 'done' },
+        { id: 'd', title: '还没做', status: 'todo', dueDate: '2026-10-08' }
+      ]
+    }))
+    expect(dash.doneTodayCount.value).toBe(1)
+    // 首页列表只摆未完成的；标题里「已完成 N/M」的 M 由两者相加得到
+    expect(dash.todayTasks.value).toHaveLength(1)
+  })
+
   it('逾期判定与逾期天数', () => {
     freezeAt(2026, 10, 8)
     const dash = useDashboard(store())

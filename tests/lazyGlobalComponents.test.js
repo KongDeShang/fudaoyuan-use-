@@ -41,7 +41,7 @@ describe('全局重组件按需加载', () => {
   it('AiDock 保留轻量悬浮球和快捷键，chatSession、聊天面板与会话菜单均在打开抽屉后加载', () => {
     const dock = read('src/renderer/src/components/ai/AiDock.vue')
 
-    expect(dock).toContain("import { aiDockOpenRequest } from '../../utils/ai/dockBus'")
+    expect(dock).toContain("import { aiDockOpenRequest, aiDockPrefill } from '../../utils/ai/dockBus'")
     expect(dock).not.toMatch(/from ['"]\.\.\/\.\.\/utils\/ai\/chatSession['"]/)
     expect(dock).toContain("defineAsyncComponent(() => import('./AiChatPanel.vue'))")
     expect(dock).toContain("defineAsyncComponent(() => import('./AiSessionMenu.vue'))")

@@ -18,6 +18,17 @@ import { ref } from 'vue'
  */
 export const aiDockOpenRequest = ref(0)
 
-export function requestAiDock() {
+/**
+ * 打开抽屉时要预填进输入框的文本（'' = 不预填）。
+ *
+ * 与计数器分开存：「最后一厘米」批次 3.1 让首页「记谈话」把最短路径标出来，
+ * 点一下直达 AI 并预填话术模板；调用方只给「这一次要填什么」，消费与否由
+ * AiDock 决定（连续两次请求以最后一次为准，与计数器语义一致）。
+ */
+export const aiDockPrefill = ref('')
+
+/** @param {string} [prefill] 打开后预填到输入框的文本 */
+export function requestAiDock(prefill = '') {
+  aiDockPrefill.value = String(prefill || '')
   aiDockOpenRequest.value += 1
 }

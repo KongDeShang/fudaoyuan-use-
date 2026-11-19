@@ -106,7 +106,7 @@
       <article class="home-panel home-panel--tasks">
         <header class="panel-head">
           <div>
-            <h2>今日待办</h2>
+            <h2>今日待办<template v-if="doneTodayCount"> · 已完成 {{ doneTodayCount }}/{{ doneTodayCount + todayTasks.length }}</template></h2>
             <p>{{ todoText }}</p>
           </div>
           <el-button size="small" text @click="navigate('/tasks')">查看全部</el-button>
@@ -273,6 +273,13 @@
         <el-icon><Document /></el-icon>
         <span>工作总结</span>
       </button>
+      <!-- 「最后一厘米」3.1：产品里最短的谈话录入路径是 AI 确认卡（一句话成卡），
+           以前从首页根本看不见。这里只把它标出来，点击直达 AI 抽屉并预填话术模板。 -->
+      <button
+        type="button"
+        class="quick-actions__hint"
+        @click="askAiToRecordTalk"
+      >也可以直接在 AI 助手说一句话记录</button>
     </section>
 
     <WorkSummaryPanel v-model="workSummaryVisible" />
@@ -306,6 +313,7 @@ import { backupStateOf } from '../utils/backup'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 import { buildHomeSetupSteps, shouldShowHomeSetup } from '../utils/homeSetup'
 import { hasDemoData } from '../utils/demoState'
+import { requestAiDock } from '../utils/ai/dockBus'
 
 const store = useAppStore()
 // 单班能力：班委端只展示当前班工作台，隐藏跨班卡片与多班统计（R8）。
@@ -340,6 +348,7 @@ const {
   weeklySuggestions,
   overdueCount,
   todayTasks,
+  doneTodayCount,
   recentTalks,
   prioLabel,
   toggleTask,
@@ -445,11 +454,25 @@ const onboardingSteps = computed(() => (
 ))
 
 const todoText = computed(() => {
-  if (!todayTasks.value.length) return '今日无待办'
-  return overdueCount.value > 0
+  const done = doneTodayCount.value
+  const total = done + todayTasks.value.length
+  if (!total) return '今日无待办'
+  // 勾完最后一件事后不显示“0 项”，给一句收尾（「最后一厘米」3.2）。
+  if (!todayTasks.value.length) return '今天的事都办完了'
+  const base = overdueCount.value > 0
     ? `${overdueCount.value} 项逾期需处理`
     : `${todayTasks.value.length} 项 · 无逾期`
+  return done > 0 ? `已完成 ${done}/${total} · ${base}` : base
 })
+
+/**
+ * 「最后一厘米」3.1：首页「记谈话」的最短路径提示。
+ * 不加新逻辑，只把既有能力（AI 确认卡）标到用户看得见的地方——预填模板，
+ * 用户接着补学生名/时长即可，最终仍走既有「AI 写提案 → 确认 → mutation」流程。
+ */
+function askAiToRecordTalk() {
+  requestAiDock('记一次谈话：<学生姓名>，<时长>分钟，主题是……')
+}
 
 const alertText = computed(() => {
   const risk = riskAlerts.value
@@ -1085,6 +1108,26 @@ onMounted(() => {
   border-color: var(--accent-line);
   background: var(--card-2);
   color: var(--accent-ink);
+}
+
+/* 「最后一厘米」3.1：最短路径提示（整行、轻量、不是第 5 个主按钮）。 */
+.quick-actions__hint {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 2px 2px 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.quick-actions__hint:hover,
+.quick-actions__hint:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 @media (max-width: 1200px) {

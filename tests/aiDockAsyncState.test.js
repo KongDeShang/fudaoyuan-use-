@@ -29,4 +29,12 @@ describe('AI 抽屉的异步加载状态', () => {
     expect(dock).not.toMatch(/from ['"]\.\.\/\.\.\/utils\/ai\/chatSession['"]/)
     expect(dock).toMatch(/await import\(['"]\.\.\/\.\.\/utils\/ai\/chatSession['"]\)/)
   })
+
+  /** 「最后一厘米」批次 3.1：首页「记谈话」直达 AI 并预填话术模板的接线。 */
+  it('预填接线：dockBus 文本在会话就绪后写进输入框并聚焦', () => {
+    const dock = read('src/renderer/src/components/ai/AiDock.vue')
+    expect(dock).toContain('aiDockPrefill')
+    expect(dock).toContain('applyPendingPrefill')
+    expect(dock).toContain('mod.inputText.value = pendingPrefill')
+  })
 })
