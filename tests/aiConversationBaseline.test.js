@@ -62,7 +62,7 @@ describe('B0 对话质量种子与基线', () => {
 
   it('当前实现可以重新计算同一规模的基线', () => {
     const now = buildConversationBaseline()
-    expect(now.totalQuestions).toBe(325)
+    expect(now.totalQuestions).toBe(352)
     expect(now.roleSeeds).toBe(30)
     expect(now.failureSeeds).toBe(30)
     expect(now.languageSeeds).toBe(20)

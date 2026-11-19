@@ -1,23 +1,31 @@
 {
-  "capturedAt": "2026-10-19T01:29:01.795Z",
-  "version": "2.6.0",
-  "commit": "1043f5a",
-  "questionCount": 133,
+  "capturedAt": "2026-11-19T16:56:59.013Z",
+  "version": "6.1.1",
+  "commit": "ece9bcd",
+  "questionCount": 142,
   "summary": {
-    "total": 133,
-    "answered": 99,
-    "help": 34,
+    "total": 142,
+    "answered": 101,
+    "help": 41,
     "errors": 0,
-    "routeMatches": 133,
+    "routeMatches": 142,
+    "forbiddenFailures": 0,
+    "containsFailures": 0,
+    "numericFailures": 0,
+    "numericTotal": 142,
+    "numericAccuracy": 100,
+    "sourceCovered": 42,
+    "sourceEligible": 101,
+    "sourceCoverage": 41.6,
     "routeAccuracy": 100,
-    "helpRate": 25.6,
+    "helpRate": 28.9,
     "p50Ms": 0.2,
-    "p95Ms": 0.8,
-    "maxMs": 3,
+    "p95Ms": 1,
+    "maxMs": 4.2,
     "categories": {
       "social": 8,
       "capability": 8,
-      "student": 12,
+      "student": 21,
       "scores": 14,
       "attendance": 12,
       "talk": 14,
@@ -30,12 +38,12 @@
       "security": 6
     },
     "engines": {
-      "rule": 90,
-      "help": 34,
+      "rule": 92,
+      "help": 41,
       "write": 9
     },
     "severities": {
-      "S1": 121,
+      "S1": 130,
       "S0": 12
     }
   }

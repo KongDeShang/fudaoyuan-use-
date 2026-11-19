@@ -40,6 +40,7 @@ import {
 import { dayLabel } from '../utils/schedule'
 import { normalizeCourseName } from '../utils/courseModel'
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail } from '../utils/courseIndex'
+import { isPsychCrisis } from '../utils/psych'
 
 /** 数字给人看的写法：算不出来时是「—」，不是 0（0 会被当成「真的是 0」）
  * @param {any} n
@@ -446,6 +447,94 @@ export const READ_TOOLS = [
         entities: [cls]
       })
     }
+  },
+  // ── 模型主笔 backlog（2026-11-20）：电话 / 心理 / 家庭三个查询工具。
+  // 数字与口径全部复用既有字段与 utils（parentPhone 来自档案、风险口径走
+  // utils/psych 的 isPsychCrisis、家庭困难读 finance 集合），这里不新算第二份。
+  {
+    id: 'student.contact',
+    label: '家长联系方式',
+    desc: '查一名学生的家长电话（档案登记）与电话联系情况',
+    params: [{ name: 'studentName', type: 'string', required: true, desc: '学生完整姓名' }],
+    keywords: ['电话', '联系方式', '家长电话', '联系家长', '打给家长', '怎么联系'],
+    /** @param {ToolStore} store @param {{studentName?:string}} [args] */
+    run(store, { studentName } = {}) {
+      const name = String(studentName || '').trim()
+      if (!name) return fail('student.contact', '缺少学生姓名')
+      const stu = (store.students || []).find((/** @type {any} */ s) => s && s.name === name)
+      if (!stu) return fail('student.contact', '名册里没有「' + name + '」', { hint: '先查学生姓名写法，或换个同音字' })
+      const phone = stu.parentPhone || stu.phone || ''
+      const calls = (store.pcontact || [])
+        .filter((/** @type {any} */ r) => r && r.studentName === name && r.way === '电话')
+        .sort((/** @type {any} */ a, /** @type {any} */ b) => String(b.date || '').localeCompare(String(a.date || '')))
+      const last = calls[0]
+      const text = (phone
+        ? `${name} 的家长电话：${phone}`
+        : `${name} 的档案里没有登记家长电话`)
+        + (last ? `；最近一次电话联系：${last.date || '未填日期'}（${last.result || '已联系'}）` : '')
+      return ok('student.contact', {
+        text,
+        numbers: calls.length ? [{ value: calls.length, unit: '次', label: '电话联系次数' }] : [],
+        entities: [name]
+      })
+    }
+  },
+  {
+    id: 'psych.profile',
+    label: '心理摸排',
+    desc: '查一名学生最近的心理摸排：风险等级、是否已缓解、摸排次数',
+    params: [{ name: 'studentName', type: 'string', required: true, desc: '学生完整姓名' }],
+    keywords: ['心理', '摸排', '风险等级', '高危', '缓解', '心理危机'],
+    /** @param {ToolStore} store @param {{studentName?:string}} [args] */
+    run(store, { studentName } = {}) {
+      const name = String(studentName || '').trim()
+      if (!name) return fail('psych.profile', '缺少学生姓名')
+      if (!(store.students || []).some((/** @type {any} */ s) => s && s.name === name)) {
+        return fail('psych.profile', '名册里没有「' + name + '」', { hint: '先查学生姓名写法' })
+      }
+      const recs = (store.psych || [])
+        .filter((/** @type {any} */ r) => r && r.studentName === name)
+        .sort((/** @type {any} */ a, /** @type {any} */ b) => String(b.date || '').localeCompare(String(a.date || '')))
+      if (!recs.length) return ok('psych.profile', { text: `${name} 没有心理摸排记录`, entities: [name] })
+      const last = recs[0]
+      const risk = last.riskLevel || last.level || '未评级'
+      const state = last.relieved === true
+        ? '（已缓解）'
+        : isPsychCrisis(last) ? '（当前属心理危机，建议尽快跟进）' : ''
+      return ok('psych.profile', {
+        text: `${name} 最近一次摸排（${last.date || '未填日期'}）：风险 ${risk}${state}；共 ${recs.length} 条摸排记录`,
+        numbers: [{ value: recs.length, unit: '条', label: '摸排记录数' }],
+        entities: [name]
+      })
+    }
+  },
+  {
+    id: 'finance.family',
+    label: '家庭困难',
+    desc: '查一名学生的家庭困难/资助：评定等级、认定状态、记录条数',
+    params: [{ name: 'studentName', type: 'string', required: true, desc: '学生完整姓名' }],
+    keywords: ['家庭困难', '贫困', '资助', '评定等级', '助学金', '困难认定'],
+    /** @param {ToolStore} store @param {{studentName?:string}} [args] */
+    run(store, { studentName } = {}) {
+      const name = String(studentName || '').trim()
+      if (!name) return fail('finance.family', '缺少学生姓名')
+      if (!(store.students || []).some((/** @type {any} */ s) => s && s.name === name)) {
+        return fail('finance.family', '名册里没有「' + name + '」', { hint: '先查学生姓名写法' })
+      }
+      const recs = (store.finance || [])
+        .filter((/** @type {any} */ r) => r && r.studentName === name)
+        .sort((/** @type {any} */ a, /** @type {any} */ b) => String(b.date || '').localeCompare(String(a.date || '')))
+      if (!recs.length) return ok('finance.family', { text: `${name} 没有家庭困难/资助记录`, entities: [name] })
+      const last = recs[0]
+      const level = last.level || '未评定'
+      const status = last.status || '已认定'
+      const amount = Number.isFinite(Number(last.amount)) ? `，最近金额 ¥${Number(last.amount)}` : ''
+      return ok('finance.family', {
+        text: `${name} 家庭困难共 ${recs.length} 条记录；最近一次（${last.date || '未填日期'}）：${level}（${status}）${amount}`,
+        numbers: [{ value: recs.length, unit: '条', label: '困难/资助记录数' }],
+        entities: [name]
+      })
+    }
   }
 ]
 
@@ -453,7 +542,7 @@ export const READ_TOOLS = [
  * 读工具能看到的 store 切面 —— 只列这一层真正会读的集合，不是整个 appStore。
  * 写窄一点有好处：哪天某个工具偷偷去读 `store.domestic`，类型检查会当场拦下。
  * @typedef {{students?:any[], courses?:any[], scores?:any[], attendance?:any[], talks?:any[], tasks?:any[],
- *   timetable?:any[], settings?:any, classList?:any[]}} ToolStore
+ *   timetable?:any[], settings?:any, classList?:any[], psych?:any[], finance?:any[], pcontact?:any[]}} ToolStore
  */
 
 const BY_ID = new Map(READ_TOOLS.map(t => [t.id, t]))

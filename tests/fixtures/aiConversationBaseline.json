@@ -1,16 +1,16 @@
 {
   "schema": "ai-conversation-baseline-v1",
-  "capturedAt": "2026-10-19T06:11:38.694Z",
-  "version": "2.7.1",
-  "commit": "2287d6a",
-  "totalQuestions": 325,
+  "capturedAt": "2026-11-19T16:58:51.710Z",
+  "version": "6.1.1",
+  "commit": "ece9bcd",
+  "totalQuestions": 352,
   "roleSeeds": 30,
   "failureSeeds": 30,
   "languageSeeds": 20,
   "categories": {
     "social": 8,
     "capability": 8,
-    "student": 36,
+    "student": 63,
     "scores": 42,
     "attendance": 36,
     "talk": 42,
@@ -25,7 +25,7 @@
   "routeCounts": {
     "answer": 39,
     "clarify": 39,
-    "rule-query": 211,
+    "rule-query": 238,
     "pra": 12,
     "fallback": 15,
     "write": 9
@@ -37,23 +37,23 @@
   "repeatedOpenings": [
     {
       "opening": "张伟 · 计算机",
-      "count": 63
+      "count": 90
     },
     {
-      "opening": "已录入 4 条成",
-      "count": 26
+      "opening": "你说的“这个班”",
+      "count": 29
     },
     {
       "opening": "本月有考勤记录的",
       "count": 21
     },
     {
-      "opening": "共 3 条谈话记",
+      "opening": "按 4 条有分数",
       "count": 17
     },
     {
-      "opening": "筛选条件：状态 ",
-      "count": 9
+      "opening": "共 3 条谈话记",
+      "count": 14
     }
   ],
   "roleRouteMatches": 30,

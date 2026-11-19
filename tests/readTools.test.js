@@ -13,7 +13,7 @@ import { isToolResult } from '../src/renderer/src/utils/ai/toolResult.js'
 
 const STORE = {
   students: [
-    { id: 's1', name: '张伟', class: '计算机1班', gender: '男', status: '在读' },
+    { id: 's1', name: '张伟', class: '计算机1班', gender: '男', status: '在读', parentPhone: '13900139000' },
     { id: 's2', name: '李四', class: '计算机1班', gender: '女', status: '在读' },
     { id: 's3', name: '王五', class: '计算机2班', gender: '男', status: '在读' },
     // 一个什么记录都没有的班，专门用来验「没有」是 ok 而不是 fail
@@ -33,6 +33,21 @@ const STORE = {
   talks: [
     { id: 't1', studentName: '张伟', date: '2026-03-01', followUp: true, followUpDone: false, followUpDate: '2000-01-01' },
     { id: 't2', studentName: '李四', date: '2020-01-01', followUp: true, followUpDone: true }
+  ],
+  // 模型主笔 backlog（2026-11-20）：电话 / 心理 / 家庭三个新工具的样本
+  pcontact: [
+    { id: 'pc1', studentName: '张伟', way: '电话', date: '2026-03-10', result: '已联系' },
+    { id: 'pc2', studentName: '张伟', way: '电话', date: '2026-02-01', result: '未接通' },
+    { id: 'pc3', studentName: '李四', way: '家访', date: '2026-03-05', result: '已联系' }
+  ],
+  psych: [
+    { id: 'p1', studentName: '张伟', riskLevel: '高危', date: '2026-03-01', relieved: false },
+    { id: 'p2', studentName: '张伟', riskLevel: '中危', date: '2026-01-01', relieved: false },
+    { id: 'p3', studentName: '王五', riskLevel: '低危', date: '2026-02-01', relieved: true }
+  ],
+  finance: [
+    { id: 'f1', studentName: '张伟', level: '特别困难', status: '已认定', amount: 3000, date: '2026-03-01' },
+    { id: 'f2', studentName: '李四', level: '困难', status: '已认定', amount: 1500, date: '2026-03-02' }
   ],
   timetable: [
     {
@@ -254,5 +269,69 @@ describe('alert.scan / task.summary', () => {
     const r = runTool('task.summary', { tasks: [] }, {})
     expect(r.ok).toBe(true)
     expect(r.numbers.find(n => n.label === '完成率')).toBeUndefined()
+  })
+})
+
+/**
+ * 模型主笔 backlog（2026-11-20）：电话 / 心理 / 家庭三个查询工具。
+ * 锁三件事：数字与文案来自同一份字段口径、没有记录时如实说"没有"、
+ * 名册里没有这个人时给 fail + 提示（而不是编一个电话）。
+ */
+describe('student.contact / psych.profile / finance.family', () => {
+  it('家长电话：档案登记的号码 + 电话联系次数与最近一次', () => {
+    const r = runTool('student.contact', STORE, { studentName: '张伟' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('13900139000')
+    expect(r.text).toContain('2026-03-10')
+    expect(numOf(r, '电话联系次数')).toBe(2)
+  })
+
+  it('家长电话：没登记号码时如实说，不编', () => {
+    const r = runTool('student.contact', STORE, { studentName: '李四' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('没有登记家长电话')
+    expect(r.numbers).toEqual([])
+  })
+
+  it('家长电话：名册里没有的人 → fail + 提示', () => {
+    const r = runTool('student.contact', STORE, { studentName: '王小明' })
+    expect(r.ok).toBe(false)
+    expect(r.hint).toBeTruthy()
+  })
+
+  it('心理摸排：最近一次的风险等级 + 危机口径 + 条数', () => {
+    const r = runTool('psych.profile', STORE, { studentName: '张伟' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('高危')
+    expect(r.text).toContain('当前属心理危机')
+    expect(numOf(r, '摸排记录数')).toBe(2)
+  })
+
+  it('心理摸排：已缓解的记录不报危机；没有记录如实说', () => {
+    const relieved = runTool('psych.profile', STORE, { studentName: '王五' })
+    expect(relieved.ok).toBe(true)
+    expect(relieved.text).toContain('已缓解')
+    expect(relieved.text).not.toContain('危机')
+    const none = runTool('psych.profile', STORE, { studentName: '赵六' })
+    expect(none.ok).toBe(true)
+    expect(none.text).toContain('没有心理摸排记录')
+  })
+
+  it('家庭困难：等级 / 状态 / 金额 / 条数；没有记录如实说', () => {
+    const r = runTool('finance.family', STORE, { studentName: '张伟' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('特别困难')
+    expect(r.text).toContain('已认定')
+    expect(r.text).toContain('¥3000')
+    expect(numOf(r, '困难/资助记录数')).toBe(1)
+    const none = runTool('finance.family', STORE, { studentName: '赵六' })
+    expect(none.ok).toBe(true)
+    expect(none.text).toContain('没有家庭困难/资助记录')
+  })
+
+  it('两级路由：电话/心理/家庭的关键词都能选到对应工具', () => {
+    expect(candidatesFor('张伟的家长电话是多少')[0].id).toBe('student.contact')
+    expect(candidatesFor('张伟最近的心理摸排风险怎么样')[0].id).toBe('psych.profile')
+    expect(candidatesFor('张伟的家庭困难认定等级是什么')[0].id).toBe('finance.family')
   })
 })

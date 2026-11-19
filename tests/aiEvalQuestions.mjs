@@ -216,6 +216,25 @@ const rows = [
     ['standard', '竞赛获奖情况']
   ]),
 
+  // 模型主笔 backlog（2026-11-20）：三个新查询工具的针对性问法——
+  // 电话/心理/家庭此前只有「有没有」式的规则问法，这里补「最近一次/等级/状态」
+  // 这类必须走 readTools 工具口径的问法，防止工具加了却没人用。
+  ...family(STUDENT, 'contact-phone-detail', { route: 'rule-query', modelCalls: 0 }, [
+    ['standard', '张伟最近一次电话联系家长是什么时候？结果怎么样？'],
+    ['colloquial', '我上次给张伟家打电话是啥时候？打通了吗？'],
+    ['alias', '张伟家长电话是多少，最近联系过吗？']
+  ]),
+  ...family(STUDENT, 'psych-latest', { route: 'rule-query', modelCalls: 0 }, [
+    ['standard', '张伟最近一次心理摸排的风险等级是什么？'],
+    ['short', '张伟心理情况怎么样？'],
+    ['colloquial', '张伟心理上还高危吗？缓解了没有？']
+  ]),
+  ...family(STUDENT, 'family-level', { route: 'rule-query', modelCalls: 0 }, [
+    ['standard', '张伟的家庭困难评定等级和认定状态是什么？'],
+    ['colloquial', '张伟家庭困难认定到几级了？'],
+    ['compound', '张伟这学期的资助金额和困难等级？']
+  ]),
+
   ...family(COMPOUND, 'compound-score-att', { route: 'rule-query', modelCalls: 0 }, [
     ['compound', '成绩和考勤一起看'],
     ['compound', '帮我看这个班成绩、考勤和谈话', { expected: { route: 'clarify' } }],
