@@ -9,6 +9,22 @@ import {
   retrieveRelevant, buildRagContext, guardRagNumbers, guardRagClaims
 } from '../src/renderer/src/utils/ai/rag'
 
+/**
+ * tryRagAnswer 的模型调用 mock（全链用例共用）。
+ *
+ * 注意：rag 模块需**动态 import** 才能吃到 vi.mock —— 顶部静态 import 的实例
+ * 已经绑定真实 llmClient，mock 不会生效（前一个版本就是这么错的）。
+ * vi.mock 是**文件级提升**的：同一个模块只能 mock 一次，多个定义会互相覆盖，
+ * 所以这里只声明一次，各用例用 mockImplementation 切换 llmStatus / llmGenerate。
+ * vitest 5 起 `vi.hoisted` / `vi.mock` 必须写在模块顶层（这里即顶层）。
+ */
+const mocks = vi.hoisted(() => ({
+  llmAvailable: vi.fn(() => true),
+  llmStatus: vi.fn(() => Promise.resolve({ currentTierId: 'plus', state: 'ready' })),
+  llmGenerate: vi.fn(() => Promise.resolve({ ok: true, text: 'default' }))
+}))
+vi.mock('../src/renderer/src/utils/llmClient', () => mocks)
+
 /** 一份小样本 store：3 名学生 + 谈话/考勤/成绩各几条 */
 function makeStore() {
   return {
@@ -150,17 +166,6 @@ describe('guardRagClaims：声明级护栏（P3-2-5）', () => {
 })
 
 describe('tryRagAnswer：全链（mock 模型）', () => {
-  // 注意：rag 模块需**动态 import** 才能吃到 vi.mock —— 顶部静态 import 的实例
-  // 已经绑定真实 llmClient，mock 不会生效（前一个版本就是这么错的）。
-  // vi.mock 是**文件级提升**的：同一个模块只能 mock 一次，多个定义会互相覆盖，
-  // 所以这里只声明一次，各用例用 mockImplementation 切换 llmStatus / llmGenerate 返回值。
-  const mocks = vi.hoisted(() => ({
-    llmAvailable: vi.fn(() => true),
-    llmStatus: vi.fn(() => Promise.resolve({ currentTierId: 'plus', state: 'ready' })),
-    llmGenerate: vi.fn(() => Promise.resolve({ ok: true, text: 'default' }))
-  }))
-  vi.mock('../src/renderer/src/utils/llmClient', () => mocks)
-
   it('检索为空 → 不调模型直接 null', async () => {
     const { tryRagAnswer } = await import('../src/renderer/src/utils/ai/rag')
     const r = await tryRagAnswer('今天天气怎么样', [], makeStore())

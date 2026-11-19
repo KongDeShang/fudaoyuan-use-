@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
-import yaml from 'js-yaml'
+import { load as yamlLoad } from 'js-yaml'
 
 /**
  * G-8 · 崩溃可观测性的 sourcemap 策略。
@@ -24,7 +24,7 @@ describe('sourcemap 策略（G-8）', () => {
   })
 
   it('electron-builder 把 dist 与 dist-cadre 的 .map 排除在安装包之外', () => {
-    const cfg = yaml.load(read('electron-builder.yml'))
+    const cfg = yamlLoad(read('electron-builder.yml'))
     const files = JSON.stringify(cfg.files || [])
     expect(files).toContain('!dist/**/*.map')
     expect(files).toContain('!dist-cadre/**/*.map')

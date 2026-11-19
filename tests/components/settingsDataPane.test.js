@@ -38,7 +38,10 @@ function makeCtx() {
 
 describe('设置页数据栏', () => {
   it('默认只显示批量导入和折叠的数据明细，不铺开一屏', async () => {
-    const wrapper = mount(SettingsDataPane, { props: { ctx: makeCtx() }, global: appGlobal() })
+    // attachTo：jsdom 31 起脱离文档的元素 getComputedStyle 恒为空串，
+    // isVisible() 会因此误报"可见"；挂到 body 上按真实渲染判定。
+    const wrapper = mount(SettingsDataPane, { props: { ctx: makeCtx() }, global: appGlobal(), attachTo: document.body })
+    await wrapper.vm.$nextTick()
     const rows = wrapper.findAllComponents(SettingsRow)
     expect(rows).toHaveLength(1)
     expect(rows[0].props('label')).toContain('Excel')

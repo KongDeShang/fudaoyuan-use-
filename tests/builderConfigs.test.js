@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
-import yaml from 'js-yaml'
+import { load as yamlLoad } from 'js-yaml'
 
 /**
  * 打包配置的不变量。
@@ -18,7 +18,7 @@ import yaml from 'js-yaml'
 
 const ROOT = path.resolve(__dirname, '..')
 const CONFIG = 'electron-builder.yml'
-const load = (f = CONFIG) => yaml.load(fs.readFileSync(path.join(ROOT, f), 'utf-8'))
+const load = (f = CONFIG) => yamlLoad(fs.readFileSync(path.join(ROOT, f), 'utf-8'))
 
 describe('打包配置', () => {
   /**

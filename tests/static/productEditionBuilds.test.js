@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import yaml from 'js-yaml'
+import { load as yamlLoad } from 'js-yaml'
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const editions = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/shared/product-editions.json'), 'utf8'))
@@ -69,7 +69,7 @@ describe('双产品构建入口', () => {
   })
 
   it('班委打包配置与唯一产品配置一致', () => {
-    const config = yaml.load(read('electron-builder.cadre.yml'))
+    const config = yamlLoad(read('electron-builder.cadre.yml'))
     const cadre = editions.cadre
     expect(config.appId).toBe(cadre.appId)
     expect(config.productName).toBe(cadre.productName)
@@ -101,7 +101,7 @@ describe('双产品构建入口', () => {
   })
 
   it('打包文件包含共享产品配置', () => {
-    const config = yaml.load(read('electron-builder.yml'))
+    const config = yamlLoad(read('electron-builder.yml'))
     expect(config.files).toContain('src/shared/**/*')
   })
 })

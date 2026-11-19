@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os'
 import { createPrivateKey, sign, verify } from 'node:crypto'
 // 第 7 项检查：把 electron-builder.yml 的 publish 与包里的 app-update.yml 对照。
 // js-yaml 是 devDependency —— 本脚本只在打包/校验时跑，不进发行包。
-import yaml from 'js-yaml'
+import { load as yamlLoad } from 'js-yaml'
 
 const require = createRequire(import.meta.url)
 
@@ -366,8 +366,8 @@ for (const dir of dirs) {
     console.log(`      检查 ${configName} 的 publish 段是否还在`)
     failed++
   } else {
-    const want = (yaml.load(readFileSync(cfgPath, 'utf-8')) || {}).publish || {}
-    const got = yaml.load(readFileSync(updPath, 'utf-8')) || {}
+    const want = (yamlLoad(readFileSync(cfgPath, 'utf-8')) || {}).publish || {}
+    const got = yamlLoad(readFileSync(updPath, 'utf-8')) || {}
     const bad = []
     if (got.provider !== want.provider) bad.push(`provider 包里是 ${got.provider}、配置里是 ${want.provider}`)
     if (want.provider === 'generic') {

@@ -105,7 +105,12 @@ export default defineConfig({
       // 覆盖率只算**逻辑**，不算 .vue 与样式。理由：整天在看的是
       // "哪段判定还没被测到"，组件覆盖率本来就靠抽查界面；把 30 个 .vue
       // 一起算进来，只会让这个数掉到两成、从此没人再看它一眼。
-      // 路径相对 vite 的 root（src/renderer），所以主进程要写成 ../main。
+      //
+      // 2026-11-20（升级 vitest 5）说明：vitest 5 的 include 无法匹配 vite
+      // root（src/renderer）之外的文件，`'../main/**/*.js'` 这类"走出去"的
+      // 写法被静默忽略（Windows 下候选路径带反斜杠、picomatch 不认）。实测
+      // 绝对路径、**-前缀都救不回来，主进程/preload 不再进入覆盖率统计口径；
+      // 棘轮基线已按 renderer-only 口径重锁（tests/benchmarks/coverage.json）。
       include: ['src/**/*.js', '../main/**/*.js', '../preload/**/*.js'],
       exclude: ['src/utils/demo.js'], // 演示数据生成器，测它等于测自己造的假数据
       reporter: ['text-summary', 'text', 'json-summary']
