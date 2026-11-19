@@ -108,6 +108,10 @@
           从 {{ fileName }} 读了 {{ rawCount }} 行数据、{{ columns.length }} 列。下面是我们按表头猜的对应关系，
           不对的可以改；选「不导入」就把这一列丢掉。
         </p>
+        <!-- 「最后一厘米」6.2：把自动匹配的成果说清楚，剩余待确认的也给出数量 -->
+        <p v-if="autoMatchCount" class="imp-hint">
+          已按列名自动匹配 {{ autoMatchCount }} 项{{ pendingMatchCount ? `，还有 ${pendingMatchCount} 项请确认` : '，可直接预演' }}。
+        </p>
         <p v-if="classLockedTo" class="imp-hint">
           本次只会写入「{{ classLockedTo }}」；其他班级的行不会静默改班。
         </p>
@@ -195,6 +199,10 @@
       <div v-else class="imp-step">
         <p class="imp-done">
           导入完成：新增 {{ result.added }} 条、更新 {{ result.updated }} 条<template v-if="result.skipped">，跳过 {{ result.skipped }} 行</template>。
+        </p>
+        <!-- 「最后一厘米」6.1：跳过原因分布直接放第一屏（逐行原因仍可导出 CSV） -->
+        <p v-if="skippedBreakdown.length" class="imp-hint">
+          跳过原因：{{ skippedBreakdown.join('、') }}
         </p>
         <p v-if="importRecovery?.ok" class="imp-hint">
           导入前恢复点：{{ importRecovery.path || importRecovery.dir }}
@@ -332,6 +340,7 @@ import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFiel
 import { mergeRows, planRows } from '../../utils/importRows'
 import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
+import { autoMatchStats, skipReasonBreakdown } from '../../utils/importSummary'
 import { getMutationService } from '../../stores/mutation'
 import { createImportRecoveryPoint } from '../../utils/importRecovery'
 import { uid } from '../../utils/dates'
@@ -428,6 +437,13 @@ const grid = ref(null)             // 网格那条路：7 列 × 10 节的整块
 // [{ idx, header, field, sample, mappedBy, autoField, suggestedField, suggestedLabel }]
 const columns = reactive([])
 const result = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
+
+// 「最后一厘米」6.2：把自动匹配的成果摆在第一步，用户不用逐行看小标签数数。
+const matchStats = computed(() => autoMatchStats(columns))
+const autoMatchCount = computed(() => matchStats.value.auto)
+const pendingMatchCount = computed(() => matchStats.value.pending)
+// 「最后一厘米」6.1：结果页顶部直接给跳过原因分布（想逐行看仍可导出 CSV）。
+const skippedBreakdown = computed(() => skipReasonBreakdown(result.value.skippedRows))
 const logId = ref('')
 const conflictChoices = reactive({})
 const importing = ref(false)
