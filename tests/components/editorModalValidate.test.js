@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { ElForm } from 'element-plus'
 import { appGlobal, installCanvasStub } from './helpers/mountView.js'
 
@@ -63,5 +63,51 @@ describe('EditorModal：提交这件事的交互保证', () => {
     w.vm.open()
     await w.vm.$nextTick()
     expect(w.findComponent(ElForm).props('scrollToError')).toBe(true)
+  })
+})
+
+/**
+ * 「最后一厘米」批次 4.3：回车提交（多行字段除外）。
+ *
+ * jsdom 里 Element Plus 的 validate 行为有限，但这两条测的是**事件分流**：
+ * 普通输入框的回车要走到同一个 onSubmit；textarea 的回车必须留给换行。
+ */
+describe('EditorModal：回车提交', () => {
+  const mountWith = (fields, modelValue) => mount(EditorModal, {
+    props: { fields, modelValue },
+    global: appGlobal()
+  })
+
+  it('普通输入框里回车 = 提交（与点保存同一个入口）', async () => {
+    const w = mountWith([{ key: 'name', label: '姓名', type: 'input', required: true }], { name: '张伟' })
+    w.vm.open()
+    await w.vm.$nextTick()
+    const input = w.find('input')
+    expect(input.exists()).toBe(true)
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(w.emitted('submit')).toHaveLength(1)
+    expect(w.emitted('submit')[0][0]).toMatchObject({ name: '张伟' })
+  })
+
+  it('textarea 里回车不提交（那是换行）', async () => {
+    const w = mountWith([{ key: 'reason', label: '说明', type: 'textarea' }], { reason: '第一行' })
+    w.vm.open()
+    await w.vm.$nextTick()
+    const textarea = w.find('textarea')
+    expect(textarea.exists()).toBe(true)
+    await textarea.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(w.emitted('submit')).toBeUndefined()
+  })
+
+  it('输入法组字中的回车不提交（上屏不是确认）', async () => {
+    const w = mountWith([{ key: 'name', label: '姓名', type: 'input', required: true }], { name: '张伟' })
+    w.vm.open()
+    await w.vm.$nextTick()
+    const input = w.find('input')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await flushPromises()
+    expect(w.emitted('submit')).toBeUndefined()
   })
 })

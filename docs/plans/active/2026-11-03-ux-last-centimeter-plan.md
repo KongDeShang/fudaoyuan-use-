@@ -137,3 +137,11 @@
 - 3.2 今日待办勾选反馈：`useDashboard` 新增 `doneTodayCount`（口径：`completedAt` 等于今天）；首页标题随动「今日待办 · 已完成 N/M」，勾完最后一件时副标题给一句收尾「今天的事都办完了」；勾选仍走 mutation（`dashboard:toggle-task`），撤销会减回去；
 - 测试：dockBus 预填/清空、`doneTodayCount` 口径、AiDock 预填接线守卫、首页动线文案守卫；定向 43 用例全绿；strict 425/425；
 - 视觉基线随批刷新（首页快捷区新增一行提示）。
+
+## 批次 4：录入体验（2026-11-19 执行）
+
+- 4.1 考勤批量操作条内嵌说明：批量条首次出现（选中 ≥1 节课）时补一句「连续选中多节课后，点右侧『登记请假』可一次处理，不用逐节登记」；每**会话**只提示一次（sessionStorage 记忆，隐私模式下不记忆也不报错），选中清空后收起；
+- 4.2 批量登记完成回显：新增纯函数 `bulkTypeSummary(rows)`（`utils/attendanceFields.js`，类型口径复用 `attType`，旧 schema 回退 status）——成功提示从「已为 N 节课登记请假」改为「已登记 N 节：请假 2、缺勤 1」；
+- 4.3 回车提交（多行除外）：共享 `EditorModal` 增加表单级 `keydown` 分流——普通输入框回车走与「保存」完全相同的 `onSubmit`（含防连点/校验）；textarea 回车保留换行；输入法组字中（isComposing/229）不提交；下拉/日期/数字/级联/自动补全控件里的回车让给控件自身；Tab 顺序沿用 DOM 字段顺序，打开即聚焦首字段（E-2 既有能力）；
+- 测试：`editorModalValidate` 新增 3 条（回车提交 / textarea 不提交 / 组字不提交），`attendanceFields` 新增 3 条（分桶/单类型/旧 schema 与脏输入），定向 27 用例全绿；
+- 视觉基线随批刷新（时间相关正常漂移；批量条提示只在选中后出现，不在静态快照里）。

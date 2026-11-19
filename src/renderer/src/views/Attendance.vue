@@ -236,6 +236,8 @@
         <div v-if="selectedLessons.length" class="bulk-bar">
           <span class="bulk-bar__count">已选 {{ selectedLessons.length }} 节课</span>
           <span class="bulk-bar__courses">{{ selectedLessons.map(l => l.lesson.course).join('、') }}</span>
+          <!-- 「最后一厘米」4.1：批量条第一次出现时给一句内嵌说明（每会话一次） -->
+          <span v-if="bulkHintVisible" class="bulk-bar__hint">连续选中多节课后，点右侧「登记请假」可一次处理，不用逐节登记。</span>
           <div class="bulk-bar__actions">
             <el-button size="small" type="primary" @click="openBulkLeave">
               <el-icon><Calendar /></el-icon> 登记请假
@@ -316,7 +318,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
-import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason, attCovers, attRecordsOf } from '../utils/attendanceFields'
+import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason, attCovers, attRecordsOf, bulkTypeSummary } from '../utils/attendanceFields'
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
@@ -716,6 +718,27 @@ function clearSelection() {
   selectedLessons.value = []
 }
 
+// ---- 批量条首次说明（「最后一厘米」4.1）----
+// 「连续点选多节课」这个用法靠用户自己发现；批量条第一次出现时补一句按法说明。
+// 每**会话**只提示一次：用 sessionStorage 而不是 localStorage —— 后者会让这台
+// 机器此后永远不再提示（"每会话一次"是产品口径）。
+const BULK_HINT_KEY = 'edu-workbench:attendance:bulk-hint-seen'
+function readBulkHintSeen() {
+  try { return sessionStorage.getItem(BULK_HINT_KEY) === '1' } catch (_) { return true }
+}
+let bulkHintSeen = readBulkHintSeen()
+const bulkHintVisible = ref(false)
+watch(() => selectedLessons.value.length, (n) => {
+  if (n === 0) {
+    bulkHintVisible.value = false
+    return
+  }
+  if (bulkHintSeen) return
+  bulkHintSeen = true
+  bulkHintVisible.value = true
+  try { sessionStorage.setItem(BULK_HINT_KEY, '1') } catch (_) { /* 隐私模式：不记忆 */ }
+})
+
 // ---- 批量登记（连续选中多节课） ----
 const bulkEditorRef = ref(null)
 const bulkForm = reactive({
@@ -778,7 +801,9 @@ function onBulkSubmit(data) {
      }
    })
   selectedLessons.value = []
-  ElMessage.success(`已为 ${rows.length} 节课登记${type}`)
+  // 「最后一厘米」4.2：回显按类型分桶，用户一眼知道这几节各登记成了什么。
+  const summary = bulkTypeSummary(rows)
+  ElMessage.success(summary ? `已登记 ${rows.length} 节：${summary}` : `已登记 ${rows.length} 节`)
 }
 
 // ---- 按时间段请假（连续多天） ----
@@ -1059,6 +1084,8 @@ function onStudentChange() {
 .bulk-bar__count { font-size: 13px; font-weight: 700; color: var(--accent-ink); }
 .bulk-bar__courses { font-size: 12px; color: var(--text-2); }
 .bulk-bar__actions { margin-left: auto; display: flex; gap: 8px; }
+/* 「最后一厘米」4.1：说明独占一行，不挤按钮 */
+.bulk-bar__hint { width: 100%; font-size: 12px; color: var(--text-3); }
 
 .lesson { display: flex; flex-direction: column; gap: 2px; }
 .lesson__name { font-size: 12px; font-weight: 600; color: var(--text-1); }

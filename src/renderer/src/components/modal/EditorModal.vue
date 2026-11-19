@@ -51,6 +51,7 @@
       :label-width="labelWidth"
       label-position="right"
       scroll-to-error
+      @keydown="onFormKeydown"
     >
       <template v-for="field in fields" :key="field.key || field.label">
       <el-form-item
@@ -592,6 +593,29 @@ function resolveIdKeys(payload) {
     out[field.idKey] = r.student ? r.student.id : ''
   }
   return { payload: out }
+}
+
+/**
+ * 「最后一厘米」4.3：回车提交（多行字段除外）。
+ *
+ * 录入弹窗只有一个主操作，填完最后一个字段顺手回车是肌肉记忆。三种情况不能
+ * 当提交：
+ *   ① 多行文本（textarea）—— 回车是换行；
+ *   ② 输入法组字中的回车（isComposing / keyCode 229）—— 那是"上屏"不是"确认"；
+ *   ③ 下拉 / 日期 / 数字控件里的回车 —— 它们是"选中当前项"，抢过来会误提交。
+ * 其余（普通输入框内回车）走与「保存」按钮完全相同的 onSubmit（防连点 + 校验）。
+ */
+/** @param {KeyboardEvent} e */
+function onFormKeydown(e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.isComposing || e.keyCode === 229) return
+  const el = /** @type {any} */ (e.target)
+  const tag = String((el && el.tagName) || '').toLowerCase()
+  if (tag === 'textarea') return
+  if (el && typeof el.closest === 'function' &&
+    el.closest('.el-select, .el-date-editor, .el-input-number, .el-cascader, .el-autocomplete')) return
+  e.preventDefault()
+  onSubmit()
 }
 
 async function onSubmit() {

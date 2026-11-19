@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  absentDaysInMonth, attCovers, attRecordsOf, attStartDate, attEndDate
+  absentDaysInMonth, attCovers, attRecordsOf, attStartDate, attEndDate, bulkTypeSummary
 } from '../src/renderer/src/utils/attendanceFields.js'
 
 /**
@@ -105,5 +105,24 @@ describe('absentDaysInMonth：按天不按条', () => {
     ], '2026-03')).toBe(1)
     expect(absentDaysInMonth([{ id: 'y', type: '缺勤', startDate: 'not-a-date' }], '2026-03')).toBe(0)
     expect(absentDaysInMonth(null, '2026-03')).toBe(0)
+  })
+})
+
+/** 「最后一厘米」批次 4.2：批量登记完成回显按类型分桶。 */
+describe('bulkTypeSummary：批量登记回显', () => {
+  it('按类型分桶计数，顺序即出现顺序', () => {
+    expect(bulkTypeSummary([
+      { type: '请假' }, { type: '请假' }, { type: '缺勤' }
+    ])).toBe('请假 2、缺勤 1')
+  })
+
+  it('单一类型只报一条', () => {
+    expect(bulkTypeSummary([{ type: '请假' }, { type: '请假' }])).toBe('请假 2')
+  })
+
+  it('旧 schema 回退 status；空/脏输入不抛', () => {
+    expect(bulkTypeSummary([{ status: '缺勤' }, { type: '迟到' }])).toBe('缺勤 1、迟到 1')
+    expect(bulkTypeSummary([])).toBe('')
+    expect(bulkTypeSummary(null)).toBe('')
   })
 })

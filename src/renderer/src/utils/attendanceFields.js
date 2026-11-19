@@ -172,3 +172,22 @@ export function absentDaysInMonth(records, monthPrefix) {
   }
   return days.size
 }
+
+/**
+ * 批量登记完成回显（「最后一厘米」批次 4.2）：按类型分桶。
+ *
+ * 为什么单独抽纯函数：批量条一次能登记多节，用户需要知道"这几节各是什么"，
+ * 而不只是一句"成功了"。类型仍取自同一份字段口径（`type`，旧记录回退
+ * `status`），不在这里另造第二套枚举。
+ *
+ * @param {Array<any>} rows 带 type/status 的记录
+ * @returns {string} 如「请假 2、缺勤 1」；空数组返回空串
+ */
+export function bulkTypeSummary(rows) {
+  const count = new Map()
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const t = String(attType(r) || '考勤')
+    count.set(t, (count.get(t) || 0) + 1)
+  }
+  return [...count.entries()].map(([t, n]) => `${t} ${n}`).join('、')
+}
