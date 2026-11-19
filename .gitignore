@@ -106,6 +106,8 @@ tests/e2e/artifacts/
 tests/e2e/o1-visual-artifacts/
 playwright-report/
 test-results/
+# flaky 重试观测产物（vitest-retry-observer 运行时生成，发版门禁要求为空）
+tests/report/
 
 # Cache
 .eslintcache
@@ -160,3 +162,12 @@ tmp-ai-*.mjs
 # 打包/冒烟在仓库根留下的临时解包目录（electron-builder / asar / 统一包构建，
 # 名如 ._asar-*、._uni-new，构建中断时可能残留）。统一用点号开头目录兜底。
 ._*/
+
+# 营销大媒体与生成物（2026-11-19 / ADR-0017）：海报、公众号的视频、音频与
+# 抽帧/巡检输出体积大且可重建，只留本机营销工作区，不进版本库
+# （GitHub 单文件 100MB 上限）。入库的只有页面/样式/截图/文案。
+launch/**/*.mp4
+launch/**/*.wav
+launch/**/_check/
+launch/**/_frames/
+launch/**/_live/

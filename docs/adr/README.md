@@ -1,4 +1,4 @@
-﻿# 架构决策记录（ADR）
+# 架构决策记录（ADR）
 
 ADR 记录“我们为什么这样做”，而不是“代码怎么写”。一个决策一篇，编号递增，状态可追溯。
 
@@ -39,3 +39,4 @@ ADR 记录“我们为什么这样做”，而不是“代码怎么写”。一�
 | 0014 | [加密数据换机与灾难恢复](0014-encrypted-data-migration-and-recovery.md) | 已接受 | vault 随完整备份，口令不随包 |
 | 0015 | [班内同步拓扑、班长权威与正式水位](0015-cadre-sync-topology-and-authority.md) | 已接受 | 全量传输 + 班长正式水位；未确认不得显示最新 |
 | 0016 | [检索路线冻结为 BM25](0016-retrieval-bm25-freeze.md) | 已接受 | 语义检索未启用；编号冲突已收口 |
+| 0017 | [发布线主目录、营销工作区与未合并分支处置](0017-release-line-workspace-and-unmerged-branches.md) | 已接受 | 主目录=master；营销独立工作区；V 批门禁归档 |
