@@ -201,6 +201,8 @@
               </div>
               <div class="tier-dl__meta">
                 {{ formatSize(downloadState.received) }} / {{ formatSize(downloadState.total) }}
+                <!-- 「最后一厘米」5.1：有足够样本时给"还要等多久"，不猜也乱跳 -->
+                <span v-if="downloadEtaText" class="tier-dl__eta">{{ downloadEtaText }}</span>
                 <!-- F7：4.7GB 的下载此前没有任何退出途径，误点只能等完或杀进程 -->
                 <el-button size="small" link type="danger" @click="cancelDownload">取消下载</el-button>
               </div>
@@ -420,6 +422,7 @@ import {
 } from '../../utils/modelsClient'
 import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
+import { estimateEtaSeconds, formatEtaText, pushEtaSample } from '../../utils/downloadEta'
 import { refreshModelPresence } from '../../utils/ai/chatSession'
 import { logChangeTo } from '../../utils/operationLog'
 import { editionPersona } from '../../utils/ai/persona'
@@ -480,6 +483,10 @@ const modelsDir = ref('')
 const currentTierId = ref(null)
 const switching = ref('')
 const downloadState = ref(null)
+/** 下载速度样本（仅保留最近 10 秒，见 utils/downloadEta.js） */
+const etaSamples = ref(/** @type {Array<{t:number, received:number}>} */ ([]))
+/** 「约剩余 x 分」文案；样本不足时为空（不显示） */
+const downloadEtaText = ref('')
 /**
  * 是否**正在下载**。
  * downloadState 非空也可能是"上次失败、等着用户重试"，那种状态不能把
@@ -695,6 +702,13 @@ async function cancelDownload() {
   if (!r || !r.ok) ElMessage.error((r && r.error) || '取消失败')
   // canceled=false = 主进程说"本来就没有下载在跑"：界面状态兜底清掉即可，不必报错
   else if (!r.canceled && downloadState.value) downloadState.value = null
+  resetEta()
+}
+
+/** 清掉下载预计时间的样本与文案（开始 / 完成 / 取消 / 失败时调用）。 */
+function resetEta() {
+  etaSamples.value = []
+  downloadEtaText.value = ''
 }
 
 async function startDownload(t) {
@@ -704,6 +718,8 @@ async function startDownload(t) {
   // 「取消」就什么都不做 —— 连 downloadState 都不设，界面停在原样。
   if (!(await ensureNet('model'))) return
   downloadState.value = { id: t.id, pct: 0, received: 0, total: t.sizeBytes || 0, error: '' }
+  // 新一次下载：清掉上一次的速度样本与预计时间（失败后重试也走这里）
+  resetEta()
   try {
     let r = await modelsDownload(t.id)
     // 放行了但请求仍被拒：只可能是那份一次性放行已经过期（弹窗开着一分多钟
@@ -717,20 +733,24 @@ async function startDownload(t) {
       ElMessage.success(`${label} 下载完成`)
       log('配置', `下载本地模型完成：${label} ${verified}`)
       downloadState.value = null
+      resetEta()
     } else if (r && r.canceled) {
       // 取消不是失败：进度区整个收起，.part 留在磁盘上，下次从断点继续
       ElMessage.info('已取消下载，已下载的部分已保留，下次将从断点继续')
       log('配置', `下载本地模型已取消：${label}`)
       downloadState.value = null
+      resetEta()
     } else {
       const err = (r && r.error) || '下载失败'
       downloadState.value = { ...downloadState.value, error: err }
       log('配置', `下载本地模型失败：${label} —— ${err}`)
+      resetEta()
     }
   } catch (err) {
     const msg = (err && err.message) || String(err || '未知原因')
     downloadState.value = { ...downloadState.value, error: msg }
     log('配置', `下载本地模型异常：${label} —— ${msg}`)
+    resetEta()
   } finally {
     await refresh()
     await listTiers()
@@ -758,6 +778,7 @@ function retryDownload() {
 /** 关掉失败提示，回到可操作状态 */
 function dismissDownload() {
   downloadState.value = null
+  resetEta()
 }
 
 /**
@@ -1032,6 +1053,11 @@ onMounted(async () => {
     if (!p || !downloadState.value || downloadState.value.error) return
     if (p.id !== downloadState.value.id) return
     downloadState.value = { ...downloadState.value, pct: p.pct || 0, received: p.received || 0, total: p.total || downloadState.value.total }
+    // 「最后一厘米」5.1：最近 10 秒的平均速度 → 「约剩余 x 分 y 秒」。
+    // 样本不足/速度算不出来时 formatEtaText 返回空串，界面就不显示，绝不瞎猜。
+    const now = Date.now()
+    etaSamples.value = pushEtaSample(etaSamples.value, { t: now, received: downloadState.value.received })
+    downloadEtaText.value = formatEtaText(estimateEtaSeconds(etaSamples.value, downloadState.value.total, now))
   })
   // 刻意**不**在进页面时自动加载模型：这一页的存在意义是管理模型，
   // 而首启时一个档位都没装（安装包不随包带模型），自动加载会先吃满一次 6 秒的失败加载。
@@ -1145,6 +1171,8 @@ onBeforeUnmount(() => {
 .tier-dl__row { display: flex; align-items: center; gap: var(--sp-2); }
 .tier-dl__pct { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tier-dl__meta { font-size: var(--fs-2xs); color: var(--text-3); }
+/* 「最后一厘米」5.1：预计剩余时间单独一点颜色，和体积数字分开读 */
+.tier-dl__eta { margin-left: var(--sp-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tier-dl__err { color: var(--danger-ink); margin-left: var(--sp-2); }
 /* 失败行：原因 + 重试/关闭，换行时不挤在一起 */
 .tier-dl__fail { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-2xs); }

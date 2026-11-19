@@ -30,6 +30,8 @@ import { PRODUCT_CAPABILITIES } from '../features/productContext'
 import { readableIpcError } from './ipcError'
 import { STATIC_SENSITIVE_COLLECTIONS, isStaticVault, unlockStaticVault } from './staticCrypto'
 import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
+import { backupSavedText } from './pathText'
+import { passphraseRetryText, PASSPHRASE_MAX_ATTEMPTS } from './passphraseRetry'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
 const CANCELED = Symbol('canceled')
@@ -56,6 +58,30 @@ async function askPassword(message) {
   } catch (_) {
     throw CANCELED
   }
+}
+
+/**
+ * 口令重试（「最后一厘米」批次 5.3）。
+ *
+ * 恢复加密备份时**没有找回通道**：输错一次就整次放弃，会让用户以为备份坏了、
+ * 甚至不敢再碰。这里允许同一轮恢复内重试（最多 5 次），并把「口令错」与
+ * 「文件坏」区分开；第 5 次仍失败时由调用方提示改用明文备份/新建备份。
+ *
+ * @param {string} base 第一次的提示语
+ * @param {(password: string) => Promise<boolean>} check 校验口令（内部消化异常，返回是否可用）
+ * @returns {Promise<{password?: string, canceled?: boolean, exhausted?: boolean}>}
+ */
+async function askPasswordWithRetry(base, check) {
+  for (let wrong = 0; wrong < PASSPHRASE_MAX_ATTEMPTS; wrong += 1) {
+    let password
+    try {
+      password = await askPassword(passphraseRetryText(base, wrong))
+    } catch (_) {
+      return { canceled: true }
+    }
+    if (await check(password)) return { password }
+  }
+  return { exhausted: true }
 }
 
 /** 问两次口令（加密用），并强调不可找回 */
@@ -168,12 +194,16 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
   // 保存对话框不弹、也没有任何提示，看着像按钮坏了。
   // 这里退到浏览器下载那条路：用户至少能拿到文件，并且知道发生了什么。
   let ipcError = ''
+  // 「最后一厘米」5.2：落盘成功要给体积 + 一句"再存一份"的建议；文件体积按
+  // 实际写出内容算（加密备份的 outgoing 已是密文字符串，直接量它）。
+  const serialized = typeof outgoing === 'string' ? outgoing : JSON.stringify(outgoing, null, 2)
+  const sizeBytes = new TextEncoder().encode(serialized).length
   if (isElectron()) {
     try {
       const result = await exportBackupNative(outgoing, { filename })
       if (result?.canceled) return
       if (result?.ok) {
-        ElMessage.success(`备份已保存到：${result.path}`)
+        ElMessage.success(backupSavedText(result.path, sizeBytes))
         recordExport(store, { encrypted })
         return
       }
@@ -182,7 +212,7 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
     }
   }
 
-  download(filename, JSON.stringify(outgoing, null, 2))
+  download(filename, serialized)
   ElMessage.success(
     (encrypted ? '加密备份已导出' : '备份已导出') +
     (ipcError ? `（原生保存对话框不可用：${ipcError}，已改为浏览器下载）` : '')
@@ -385,6 +415,7 @@ export async function importArchiveFlow(store) {
     ElMessage.info('网页预览版不能导入完整材料归档，请在安装版里操作')
     return
   }
+  /** @type {any} 主进程返回的暂存包：encrypted/data/stagingId/missing 都在这里 */
   let picked
   try {
     picked = await importBackupArchiveNative()
@@ -402,29 +433,52 @@ export async function importArchiveFlow(store) {
   // 明文附件清掉，不留 userData/.backup-import 残留。
   // F1：加密备份先问口令解密（信封与渲染层 decryptBackup 同格式）。
   if (picked.encrypted) {
-    try {
-      const password = await askPassword('该完整备份是加密的，请输入导出时设置的口令。')
-      picked = { ...picked, data: await decryptBackup(picked.data, password) }
-    } catch (e) {
-      ElMessage.error('解密失败：' + ((e && e.message) || '口令错误或文件损坏'))
+    let data = null
+    const attempt = await askPasswordWithRetry(
+      '该完整备份是加密的，请输入导出时设置的口令。',
+      async (password) => {
+        try {
+          data = await decryptBackup(picked.data, password)
+          return true
+        } catch (_) {
+          return false
+        }
+      }
+    )
+    if (!attempt.password) {
+      if (!attempt.canceled) {
+        ElMessage.error('口令连续输错，已停止本次恢复：加密备份没有找回通道，请改用更早的明文备份，或确认口令后重试。')
+      }
       await discardBackupArchiveNative(stagingId).catch(() => {})
       return
     }
+    picked = { ...picked, data }
   }
   let applied = false
   // B-4（ADR-014 §4）：恢复预检——带 vault 的备份先试解数据口令，口令不对就在
   // 导入前拦住，绝不进入半导入状态。
   let vaultPassphrase = ''
   if (picked.data && picked.data.cryptoVault && isStaticVault(picked.data.cryptoVault)) {
-    try {
-      vaultPassphrase = await askPassword('这份备份包含加密数据。请输入当时设置的「数据口令」（与备份 ZIP 口令不同）以在恢复后继续加密。')
-      // unlockStaticVault 成功即返回 DEK；口令不对会抛错——预检到此为止，不进导入。
-      await unlockStaticVault(picked.data.cryptoVault, vaultPassphrase)
-    } catch (err) {
-      ElMessage.error('数据口令不对：请换回正确口令重试；若确实忘记，可在「设置 → 数据加密」里重置加密（会清空受保护数据），或改用更早的明文备份恢复。')
+    const attempt = await askPasswordWithRetry(
+      '这份备份包含加密数据。请输入当时设置的「数据口令」（与备份 ZIP 口令不同）以在恢复后继续加密。',
+      async (password) => {
+        try {
+          // unlockStaticVault 成功即返回 DEK；口令不对会抛错——预检到此为止，不进导入。
+          await unlockStaticVault(picked.data.cryptoVault, password)
+          return true
+        } catch (_) {
+          return false
+        }
+      }
+    )
+    if (!attempt.password) {
+      if (!attempt.canceled) {
+        ElMessage.error('数据口令连续输错，已停止本次恢复：请确认当时设置的「数据口令」后重试；若确实忘记，可在「设置 → 数据加密」里重置加密（会清空受保护数据），或改用更早的明文备份恢复。')
+      }
       await discardBackupArchiveNative(stagingId).catch(() => {})
       return
     }
+    vaultPassphrase = attempt.password
   }
   try {
     await ElMessageBox.confirm(buildImportReport(store, picked.data), '导入完整备份前请确认', {
