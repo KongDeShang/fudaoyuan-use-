@@ -27,6 +27,8 @@ npm run bench:ux
 npm run bench:data
 npm run check:ai-counselor
 npm run ai:eval
+npm run precheck:upgrade
+npm run precheck:sync
 npm audit --omit=dev --registry=https://registry.npmjs.org
 node scripts/check-license-keys.js
 npm run electron:build:unified
@@ -47,6 +49,10 @@ npm run smoke:cadre
 - 覆盖安装/自动更新保留数据；主动卸载默认彻底清理并显示二次确认；
 - 双机同步 E4（未完成则标预览）；
 - 视觉和核心任务人工走查。
+
+> 逐项留档用 `docs/operations/release-post-verification-checklist.md`
+> （可勾选模板）：自动化项 + 真机项合并成一张发布后补证检查单，
+> 完成即该版本的补证材料。
 
 ## 3. 软信号
 
