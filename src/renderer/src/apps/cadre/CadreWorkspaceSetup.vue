@@ -86,20 +86,35 @@
         </el-form>
       </section>
     </div>
+
+    <!-- N-1（选项 C）：退出旧班后本机若还留着旧班记录，明确告诉用户它们还在、且属于旧班。 -->
+    <el-alert
+      v-if="previousClass"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="cadre-setup__previous"
+      :title="`本机还保留着「${previousClass.name || '旧班级'}」的业务记录`"
+      :description="`这些记录（学生 ${previousClass.recordCounts?.students ?? '若干'} 条、考勤 ${previousClass.recordCounts?.attendance ?? '若干'} 条）不会随退出被删除，也不会自动归到新班级；如果你不需要它们，请先导出交接包再处理。`"
+    />
   </section>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowRight, Lock, School } from '@element-plus/icons-vue'
 import { CADRE_POSITIONS } from '../../utils/constants/status'
+import { useAppStore } from '../../stores/appStore'
 
 const emit = defineEmits(['created'])
 const props = defineProps({
   create: { type: Function, required: true }
 })
 
+const store = useAppStore()
+// N-1（选项 C）：上一班退出时留下的标记，提示「本机还有旧班记录」。
+const previousClass = computed(() => store.settings?.cadrePreviousClass || null)
 const name = ref('')
 const selfName = ref('')
 const studentNo = ref('')
@@ -466,6 +481,8 @@ function submit() {
     width: 100%;
   }
 }
+
+.cadre-setup__previous { margin-top: var(--sp-3); }
 
 @media (prefers-reduced-motion: reduce) {
   .cadre-setup__header,

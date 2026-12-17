@@ -1,4 +1,4 @@
-﻿/* ==================================================
+/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -282,8 +282,23 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
       runtime.forgetSessionKey(session.token)
       forgetSessionKey(session.token)
     }
-    logEvent({ operation: 'revoke', level: result.ok ? 'warn' : 'info', message: result.ok ? `设备 ${deviceId} 已撤销` : (result.reason || '撤销失败') })
-    return result
+    // M-8：返回影响范围（该设备后续请求会被以 DEVICE_REVOKED 拒绝；不会删除对方本机的业务数据）。
+    const affected = result.ok ? {
+      deviceId,
+      deviceName: String(session && session.name || ''),
+      affected: true,
+      sessionRevoked: true,
+      // 对方下一次 /pull /push 会收到 403/401 + code=device-revoked，之后停止重试。
+      nextSyncResult: 'device-revoked',
+      localDataUntouched: true,
+      remainingActiveSessions: runtime.store.listSessions().filter((/** @type {any} */ item) => item && !item.revokedAt).length
+    } : null
+    logEvent({
+      operation: 'revoke',
+      level: result.ok ? 'warn' : 'info',
+      message: result.ok ? `设备 ${deviceId} 已撤销（对方下一次同步将被拒绝）` : (result.reason || '撤销失败')
+    })
+    return affected ? { ...result, ...affected } : result
   })
 
   ipcMain.handle('cadre-sync:start', async (/** @type {any} */ event, /** @type {any} */ payload) => {

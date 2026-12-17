@@ -39,6 +39,19 @@
         class="collab__alert"
       />
 
+      <!-- M-8：被移出班级 / 会话过期后，先告诉用户怎么重新加入，而不是只显示「同步失败」。 -->
+      <el-alert
+        v-if="syncSignal.needsRejoin"
+        type="warning"
+        show-icon
+        :closable="false"
+        class="collab__alert"
+        :title="syncSignal.errorCode === 'SESSION_EXPIRED' ? '会话已过期，需要重新加入班级' : '你已被移出班级'"
+        :description="syncSignal.errorCode === 'SESSION_EXPIRED'
+          ? '请向班长要一个新的 6 位加入码，在「连接与诊断 → 手动连接主节点」里重新加入；本机已有数据不会被删除。'
+          : '请联系班长重新邀请。班长在主节点「邀请班委」生成新加入码后，在「连接与诊断 → 手动连接主节点」输入即可；本机已有数据不会被删除。'"
+      />
+
       <section class="collab__console" :class="syncTone" aria-live="polite">
         <div class="collab__console-status">
           <span class="collab__signal">
@@ -475,7 +488,8 @@ import CollabConflictLedger from './CollabConflictLedger.vue'
 import { useCadreIdentity } from './cadreIdentity'
 import { ensureSyncIncoming } from './syncIncomingService'
 import {
-  beginSyncAttempt, completeSync, failSync, recordDiscoveredPeers, recordMonitorHello, updateSyncSignal
+  beginSyncAttempt, completeSync, failSync, recordDiscoveredPeers, recordMonitorHello,
+  syncSignal, updateSyncSignal
 } from './syncStatusSignal'
 import { buildConflictResolution, buildWireOperations } from './cadreSync'
 import {
@@ -1237,6 +1251,22 @@ async function leaveClass() {
       ElMessage.error((unbound && unbound.reason) || '解除班级绑定失败，请稍后重试')
       return
     }
+    // N-1（选项 C）：退出时保留旧班业务数据，但打上「旧班」标记，避免与新班数据混在一起分不清。
+    const leftWorkspace = workspace.value || {}
+    store.settings = {
+      ...store.settings,
+      cadrePreviousClass: {
+        classId: String(leftWorkspace.classId || ''),
+        name: String(leftWorkspace.name || ''),
+        leftAt: new Date().toISOString(),
+        // 这些是当时留在本机的记录条数，给「归档提示」一个数量级参考。
+        recordCounts: {
+          students: Array.isArray(store.students) ? store.students.length : 0,
+          attendance: Array.isArray(store.attendance) ? store.attendance.length : 0
+        }
+      }
+    }
+    store.markDirty?.('settings')
     clearWorkspace()
     recordSyncTrace('leave-class', '退出班级，解除工作区绑定并清空同步流水')
     ElMessage.success('已退出班级，请重新创建工作区或加入新的班级')
@@ -1328,7 +1358,12 @@ async function revokeSession(session) {
   const result = await cadreSyncRevoke({ deviceId: session.deviceId })
   if (!result.ok) return ElMessage.warning(result.reason || '移除失败')
   recordSyncTrace('revoke', `移除设备 ${String(session.deviceId || '').slice(0, 8)}…`)
-  ElMessage.success('已移除这台设备，对方会立即失效')
+  // M-8：明确告诉操作人影响范围——对方下一次同步被拒、本班其他设备不受影响、对方本机数据不会被删。
+  const remaining = Number(result.remainingActiveSessions)
+  ElMessage.success(
+    '已移除这台设备：对方下一次同步会被拒绝并停止重试；对方本机已有的业务数据不会被删除'
+    + (Number.isFinite(remaining) ? `；本班当前仍有 ${remaining} 台在线会话` : '')
+  )
   await refreshStatus()
 }
 

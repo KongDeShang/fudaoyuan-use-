@@ -432,6 +432,8 @@ async function runCadreSyncCycleOnce({
         ok: false,
         reason: response.reason || response.body?.reason || '拉取记录失败',
         code: response.body?.code || '',
+        // L-3：暂时不可用（对方界面未就绪）不进入失败/死信，下一轮自动重试。
+        transient: response.body?.code === 'RENDERER_NOT_READY',
         monitorHead,
         monitorBusy
       }
@@ -473,7 +475,11 @@ async function runCadreSyncCycleOnce({
       peerDeviceId: selected.deviceId,
       operations: batch
     })
-    if (!response.ok && response.body?.code !== 'PAGE_REQUIRED') {
+    if (!response.ok
+        && response.body?.code !== 'PAGE_REQUIRED'
+        && response.body?.code !== 'RENDERER_NOT_READY'
+        && response.body?.code !== 'DEVICE_REVOKED'
+        && response.body?.code !== 'SESSION_EXPIRED') {
       response = await deps.push({
         host: selected.host,
         port: selected.port,
@@ -486,6 +492,8 @@ async function runCadreSyncCycleOnce({
         ok: false,
         reason: response.reason || response.body?.reason || '推送记录失败',
         code: response.body?.code || '',
+        // L-3：暂时不可用（对方界面未就绪）不进入失败/死信，下一轮自动重试。
+        transient: response.body?.code === 'RENDERER_NOT_READY',
         pulled,
         pushed,
         monitorHead,
