@@ -178,6 +178,25 @@
         @resolve="resolveConflict"
       />
 
+      <!-- S-3：未能同步清单——跳过不等于悄悄丢掉，必须看得见原因。 -->
+      <section v-if="deadLetters.length" class="collab__deadletter">
+        <header class="collab__section-head">
+          <div>
+            <span class="collab__section-kicker">未能同步</span>
+            <h3>{{ deadLetters.length }} 条记录被跳过</h3>
+            <p>这些记录没有写入其他电脑，原因如下；其余记录不受影响。</p>
+          </div>
+          <el-button size="small" @click="clearDeadLetters">已了解，清空</el-button>
+        </header>
+        <ul class="collab__deadletter-list">
+          <li v-for="item in deadLetters.slice(-5).reverse()" :key="item.operationId">
+            <strong>{{ collectionLabel(item.collection) }}</strong>
+            <span>{{ item.message }}</span>
+            <small>{{ item.recordId }}</small>
+          </li>
+        </ul>
+      </section>
+
       <div class="collab__workspace">
         <section class="collab__panel collab__devices">
           <header class="collab__section-head">
@@ -206,14 +225,20 @@
                   <el-tag v-if="device.isMonitor" type="primary" effect="plain" size="small">主节点</el-tag>
                 </span>
                 <small>
-                  {{ device.online ? (device.address ? `${device.address}:${device.port}` : '当前在线') : recentSyncText(device.deviceId) }}
+                  {{ device.online ? (device.address ? `${device.address}:${device.port}` : '当前在线')
+                    : (device.revoked ? '已被移出班级' : (device.lastSeenAt ? `上次在线 ${recentSyncTextByTime(device.lastSeenAt)}` : recentSyncText(device.deviceId))) }}
                 </small>
               </span>
-              <span class="collab__device-state" :class="{ 'is-online': device.online }">
-                {{ device.online ? '当前在线' : '等待上线' }}
+              <span class="collab__device-state" :class="{ 'is-online': device.online, 'is-revoked': device.revoked }">
+                {{ device.revoked ? '已撤销' : (device.online ? '当前在线' : '等待上线') }}
               </span>
               <el-button
-                v-if="device.paired && device.online"
+                v-if="device.revoked"
+                size="small"
+                disabled
+              >已移出</el-button>
+              <el-button
+                v-else-if="device.paired && device.online"
                 size="small"
                 type="primary"
                 plain
@@ -315,6 +340,33 @@
             </el-button>
             <el-button size="small" @click="exportTrace">
               <el-icon><Download /></el-icon>导出一份同步记录（{{ traceCount }} 条）
+            </el-button>
+          </section>
+          <section>
+            <h4>新设备补历史（基线）</h4>
+            <p>
+              局域网同步只传「改动」，不传存量：全新电脑加入后是空库。让班长在主节点「班级交接导出」一份，
+              在这里导入即可补齐全班历史（只接受与本机班级编号一致的包）。
+            </p>
+            <el-button :loading="importingBaseline" @click="importBaseline">
+              <el-icon><Upload /></el-icon>导入本班交接包作为基线
+            </el-button>
+          </section>
+          <section>
+            <h4>网络与隐私</h4>
+            <p>
+              班内同步只走局域网、不经过服务器；但同一 WiFi 下懂技术的人仍可能截获通信内容。
+              请只在班级自己的可信网络里使用，不要在公共 WiFi / 访客网络下同步。
+            </p>
+          </section>
+          <section>
+            <h4>退出班级 / 换班</h4>
+            <p>
+              先导出交接包，再退出：退出会解除班级绑定、停止协作，并清空同步流水与同步附件缓存；
+              本机已有记录与业务附件原文件不会被删除。
+            </p>
+            <el-button type="warning" plain :loading="leaving" @click="leaveClass">
+              退出当前班级
             </el-button>
           </section>
         </div>
@@ -425,28 +477,34 @@ import { ensureSyncIncoming } from './syncIncomingService'
 import {
   beginSyncAttempt, completeSync, failSync, recordDiscoveredPeers, recordMonitorHello, updateSyncSignal
 } from './syncStatusSignal'
-import { buildWireOperations } from './cadreSync'
+import { buildConflictResolution, buildWireOperations } from './cadreSync'
 import {
   cadreSyncDiagnostics, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncHello, cadreSyncInit, cadreSyncPair,
   cadreSyncResolveConflict, cadreSyncRevoke, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus,
+  cadreSyncUnbind,
   cadreSyncLocalAddress, onCadreBlobProgress,
   cadreSyncRequestNodeRole, cadreSyncNodeRoleState, cadreSyncListNodeRoleRequests, cadreSyncDecideNodeRole
 } from '../../utils/cadreSyncBridge'
 import { transferByteSummary } from './attachmentSync'
 import { DEFAULT_CADRE_SYNC_PORT, runCadreSyncCycle, transferTaskKey } from './cadreSyncCycle'
 import { recordSyncTrace, exportSyncTrace, syncTraceCount } from './syncTrace'
+import { openClassPackage } from '../../utils/ebridge'
+import { decryptBackup } from '../../utils/crypto'
+import { applyClassPackageImport, buildClassPackageImport } from '../../utils/cadre/classPackageImport'
 
 const store = useAppStore()
 const router = useRouter()
 const tier = useTierStore()
 const SYNC_PORT = DEFAULT_CADRE_SYNC_PORT
-const { workspace, hasWorkspace, setNodeRole } = useCadreWorkspace(store)
+const { workspace, hasWorkspace, setNodeRole, adoptClassId, clearWorkspace } = useCadreWorkspace(store)
 const identity = useCadreIdentity(store)
 
 const syncing = ref(false)
 const syncingDeviceId = ref('')
 const joining = ref(false)
+const leaving = ref(false)
+const importingBaseline = ref(false)
 const discovering = ref(false)
 const status = ref(null)
 const peers = ref([])
@@ -455,6 +513,8 @@ const manualHost = ref('')
 const localAddress = ref('')
 const localPort = ref('')
 const selfCheckResult = ref([])
+/** S-3：「未能同步」清单（跳过原因可见）。 */
+const deadLetters = ref([])
 const helpOpen = ref(false)
 const joinCodeOpen = ref(false)
 const diagnosticOpen = ref(false)
@@ -580,16 +640,36 @@ const sessionCount = computed(() => sessions.value.filter((/** @type {any} */ s)
 const conflictCount = computed(() => (status.value && Array.isArray(status.value.conflicts)) ? status.value.conflicts.filter((/** @type {any} */ c) => c.status === 'open').length : 0)
 const conflictsOpen = computed(() => (status.value && Array.isArray(status.value.conflicts)) ? status.value.conflicts.filter((/** @type {any} */ c) => c.status === 'open') : [])
 const activeSessions = computed(() => sessions.value.filter((/** @type {any} */ item) => !item.revokedAt))
+const revokedSessions = computed(() => sessions.value.filter((/** @type {any} */ item) => !!item.revokedAt))
 const deviceRows = computed(() => {
   /** @type {Map<string, any>} */
   const rows = new Map()
   for (const session of activeSessions.value) {
+    // M-8：每台设备的最近活动时间与有效期，供协作页判定「在线 / 离线 / 已撤销」。
     rows.set(String(session.deviceId), {
       ...session,
       paired: true,
       online: false,
       address: '',
-      port: 0
+      port: 0,
+      revoked: false,
+      lastSeenAt: session.lastSeenAt || '',
+      expiresAt: session.expiresAt || ''
+    })
+  }
+  // M-8：已撤销的设备保留一行（不可再同步），提示「已被移出班级」。
+  for (const session of revokedSessions.value) {
+    const id = String(session.deviceId || '')
+    if (!id || rows.has(id)) continue
+    rows.set(id, {
+      ...session,
+      paired: true,
+      online: false,
+      address: '',
+      port: 0,
+      revoked: true,
+      lastSeenAt: session.lastSeenAt || '',
+      expiresAt: session.expiresAt || ''
     })
   }
   for (const peer of peers.value) {
@@ -600,7 +680,9 @@ const deviceRows = computed(() => {
       ...(previous || {}),
       ...peer,
       paired: Boolean(previous),
-      online: true
+      // M-8：已撤销设备不应该因为被发现而显示成「在线」，否则用户会以为它还连着。
+      online: previous?.revoked ? false : true,
+      revoked: previous?.revoked === true
     })
   }
   return [...rows.values()]
@@ -668,7 +750,7 @@ function valueText(snapshot, field) {
   return title ? `整条记录（${title}）` : '整条记录'
 }
 
-/** R2-1：主节点定夺冲突（本机/对方/手动合并），全部留痕。 */
+/** R2-1：定夺冲突（本机/对方/手动合并），全部留痕。 */
 async function resolveConflict(conflict, resolution) {
   if (resolution === 'merge') {
     try {
@@ -681,35 +763,58 @@ async function resolveConflict(conflict, resolution) {
       return
     }
   }
-  if (resolution === 'remote' && conflict.remote && conflict.field) {
-    const current = (store[conflict.collection] || []).find((/** @type {any} */ r) => r && String(r.id) === String(conflict.recordId))
-    if (current) {
-      const patch = { [conflict.field]: conflict.remote[conflict.field] }
-      const result = await store.mutations?.updateRecord?.({
-        collection: conflict.collection,
-        id: current.id,
-        patch,
-        expectedRevision: current.revision,
-        reason: '冲突裁定：保留对方'
-      })
-      if (!result || !result.ok) {
+  // M-3 / M-4：按 fields 逐个字段写回；删除冲突单独走 delete，不再生产 `"name、phone"` 伪字段。
+  const plan = buildConflictResolution(store, conflict, resolution)
+  if (plan && plan.type === 'delete') {
+    const deleted = await store.mutations?.deleteRecord?.({
+      collection: plan.collection,
+      id: plan.id,
+      reason: '冲突裁定：接受对方删除'
+    })
+    // 记录已经被删掉也算达成目的，不挡着用户把冲突关掉。
+    if (deleted && deleted.ok === false && deleted.conflict?.code !== 'record-not-found') {
+      ElMessage.error(deleted.conflict?.message || '执行删除失败')
+      return
+    }
+  } else if (plan && plan.type === 'update') {
+    const result = await store.mutations?.updateRecord?.({
+      collection: plan.collection,
+      id: plan.id,
+      patch: plan.patch,
+      reason: '冲突裁定：保留对方'
+    })
+    if (!result || !result.ok) {
+      // L-11：失败要说清「记录变了」还是「记录没了」，让用户知道下一步。
+      const code = result?.conflict?.code || ''
+      if (code === 'record-not-found') {
+        ElMessage.warning('这条记录已被删除，请刷新后重新处理这条冲突')
+      } else if (code === 'revision-mismatch') {
+        ElMessage.warning('记录刚被改过，请重新看一下两边的值再裁定')
+      } else {
         ElMessage.error(result?.conflict?.message || '写入对方的值失败')
-        return
       }
+      return
     }
   }
   const done = await cadreSyncResolveConflict({ id: conflict.id, resolution })
   if (!done.ok) return ElMessage.warning(done.reason || '处理失败')
-  recordSyncTrace('conflict-resolved', `${conflict.collection || '?'}.${conflict.field || '整条'} → ${resolution}`)
-  ElMessage.success(resolution === 'merge' ? '已记录为手动合并' : resolution === 'local' ? '已保留本机' : '已保留对方')
+  const fieldText = Array.isArray(conflict.fields) && conflict.fields.length
+    ? conflict.fields.join('、')
+    : (conflict.field || '整条')
+  recordSyncTrace('conflict-resolved', `${conflict.collection || '?'}.${fieldText} → ${resolution}`)
+  ElMessage.success(resolution === 'merge'
+    ? '已记录为手动合并'
+    : resolution === 'local' ? '已保留本机' : (conflict.kind === 'delete' ? '已接受对方删除' : '已保留对方'))
   await refreshStatus()
 }
 
-/** C-12：每台已连接设备最近一次同步时间。 */
+/** C-12：每台已连接设备最近一次同步时间（S-2：拉取位点在 peers，推送在 cursors）。 */
 function recentSyncText(deviceIdValue) {
   const cur = status.value && status.value.cursors && status.value.cursors[deviceIdValue]
-  if (!cur || !cur.syncedAt) return '还没有同步过'
-  return recentSyncTextByTime(String(cur.syncedAt))
+  const peer = status.value && status.value.peers && status.value.peers[deviceIdValue]
+  const at = (cur && cur.syncedAt) || (peer && peer.lastServedAt)
+  if (!at) return '还没有同步过'
+  return recentSyncTextByTime(String(at))
 }
 
 /** @param {string} value */
@@ -750,6 +855,15 @@ async function refreshStatus() {
     localPort.value = Number(result.status.address?.port) || 0
     updateSyncSignal(result.status, pendingCount.value, { isMonitor: isMonitor.value })
   }
+  // S-3：未能同步清单随状态一起刷新（不是「静默跳过」，要看得见）。
+  deadLetters.value = store.mutations?.deadLetters?.() || []
+}
+
+/** S-3：清空未能同步清单（用户已知道原因、决定不再处理时）。 */
+function clearDeadLetters() {
+  const result = store.mutations?.clearDeadLetters?.()
+  deadLetters.value = store.mutations?.deadLetters?.() || []
+  if (result?.removed) ElMessage.success(`已清空 ${result.removed} 条未能同步记录`)
 }
 
 /** A-3b-2：主节点加载收到的接管申请。 */
@@ -988,6 +1102,41 @@ async function joinManual() {
     const hubClassId = String(greeted.body?.classId || '')
     recordMonitorHello(greeted.body)
     if (!hubClassId) return ElMessage.error('主节点还没有绑定班级')
+    const hubName = String(greeted.body?.peer?.className || greeted.body?.peer?.name || '该班级')
+    const hubDevice = String(greeted.body?.peer?.name || greeted.body?.peer?.deviceId || '主节点')
+
+    // S-1：先对齐班级编号，再配对。只配对不回写 classId 的话，加入会「成功」，
+    // 但随后每一次 /hello 与 /pull 都会被 authorize 判「班级不一致」。
+    if (String(classId.value || '') !== hubClassId) {
+      const studentCount = Array.isArray(store.students) ? store.students.length : 0
+      const detail = studentCount
+        ? `主节点：${hubDevice}。本机已有 ${studentCount} 条学生档案：加入后数据仍保留，但会与「${hubName}」的记录混在一起，事后无法自动区分。建议先「交接导出」一份再决定。`
+        : `主节点：${hubDevice}。本机还没有学生档案，可以安全加入「${hubName}」。`
+      try {
+        await ElMessageBox.confirm(detail, `加入「${hubName}」？`, {
+          type: studentCount ? 'warning' : 'info',
+          confirmButtonText: '确认加入',
+          cancelButtonText: '取消'
+        })
+      } catch (_) {
+        return
+      }
+      // 先让主进程接受新班级编号（单班不变式在那一侧判断，见 syncRuntime.init），
+      // 成功后再改本机工作区。顺序反过来会出现"界面已经显示新班、主进程仍绑着旧班"
+      // 的死结：之后每次 init 都被 class-rebind-blocked 挡住，用户看不出原因。
+      const reinitialized = await cadreSyncInit({
+        deviceId: deviceId.value,
+        classId: hubClassId,
+        name: deviceName.value,
+        isMonitor: false,
+        className: String(workspace.value?.name || hubName)
+      })
+      if (!reinitialized?.ok) return ElMessage.error(reinitialized?.reason || '同步服务重新初始化失败')
+      const adopted = adoptClassId(hubClassId, { force: true })
+      if (!adopted.ok) return ElMessage.error(adopted.reason || '对齐班级编号失败')
+      recordSyncTrace('join-class', `本机班级编号已对齐主节点 ${hubClassId.slice(0, 12)}…`)
+    }
+
     const paired = await cadreSyncPair({
       host, port: port || 41234, deviceId: deviceId.value, classId: hubClassId,
       name: deviceName.value, isMonitor: false, pairCode: code
@@ -996,18 +1145,104 @@ async function joinManual() {
       recordSyncTrace('join-error', String(paired.reason || paired.body?.reason || '加入码不对或已用过').slice(0, 120))
       return ElMessage.error('加入失败：' + (paired.reason || paired.body?.reason || '加入码不对或已用过'))
     }
-    // 记住主节点地址，并把本机班级绑到同一班级。
-    const hub = status.value?.hub || paired.body?.hub
-    const hubPort = port || 41234
-    if (hub) await cadreSyncStatus() // 触发主进程已存的 hub 地址刷新
-    void hubPort
     joinCode.value = ''
-    recordSyncTrace('join', '加入班级成功')
-    ElMessage.success('已加入班级，正在自动同步…')
+    recordSyncTrace('join', `加入「${hubName}」成功`)
+    ElMessage.success(`已加入「${hubName}」，正在自动同步…`)
     await refreshStatus()
+    await refreshOutbox()
     await syncNow()
   } finally {
     joining.value = false
+  }
+}
+
+/**
+ * M-5：新设备基线。同步通道只传增量，新电脑加入后是空库；用本班交接包补齐历史。
+ * 只接受 classId 与本机一致的包（M-2），加密模块要口令。
+ */
+async function importBaseline() {
+  if (importingBaseline.value) return
+  importingBaseline.value = true
+  try {
+    const opened = await openClassPackage()
+    if (!opened.ok) {
+      if (!opened.canceled) ElMessage.error(opened.error || '班级包读取失败')
+      return
+    }
+    const packageClassId = String(opened.manifest?.classId || '')
+    if (packageClassId && packageClassId !== String(classId.value || '')) {
+      ElMessage.error('这个包不是本班的（班级编号不一致），不能作为本机基线')
+      return
+    }
+    const modules = { ...opened.modules }
+    if (opened.manifest.encrypted && Array.isArray(opened.manifest.sensitiveModules)) {
+      try {
+        const { value } = await ElMessageBox.prompt(
+          '这个班级包包含加密的敏感模块，请输入导出时设置的口令。',
+          '输入口令',
+          { inputType: 'password', inputPlaceholder: '请输入口令', confirmButtonText: '解密', cancelButtonText: '取消' }
+        )
+        for (const key of opened.manifest.sensitiveModules) {
+          if (key in modules) modules[key] = await decryptBackup(modules[key], String(value || ''))
+        }
+      } catch (error) {
+        if (error === 'cancel' || error === 'close') return
+        ElMessage.error(error?.message || '口令错误或包已损坏')
+        return
+      }
+    }
+    const plan = buildClassPackageImport(store, opened.manifest, modules)
+    const applied = applyClassPackageImport(store, plan)
+    if (!applied.ok) {
+      ElMessage.error(applied.conflict?.message || '基线导入失败，现有数据没有改变')
+      return
+    }
+    recordSyncTrace('baseline-import', `导入基线 ${plan.operations.length} 条操作`)
+    ElMessage.success(`基线已导入：生效 ${plan.modules.reduce((sum, item) => sum + item.added + item.updated, 0)} 条`)
+    await refreshStatus()
+  } catch (error) {
+    ElMessage.error(error?.message || '基线导入失败')
+  } finally {
+    importingBaseline.value = false
+  }
+}
+
+/**
+ * L-8：退出班级 / 换班。没有这个出口时，一届用完只能「恢复出厂」把全部数据清掉。
+ *
+ * 5.3.1 起这里必须走 `unbind`（解除绑定 + 清同步流水），不能只 `stop` + 清工作区：
+ * 同步层的操作日志没有 classId，新班级第一次 /pull 会把上一个班的操作取走。
+ * 主进程已经从另一头堵住了这条路（`class-rebind-blocked`），这里是配套的钥匙。
+ */
+async function leaveClass() {
+  if (leaving.value) return
+  try {
+    await ElMessageBox.confirm(
+      '退出后会解除本机的班级绑定、停止协作服务，并清空本机的同步流水、设备配对与同步附件缓存。\n'
+      + '业务记录（学生、考勤等）和业务附件原文件不会被删除，仍留在本机；'
+      + '但它们属于当前这个班，加入新班级前请确认不再需要。\n'
+      + '换班前请先「班级交接导出」一份 .ewclass 留档。',
+      '退出当前班级？',
+      { type: 'warning', confirmButtonText: '我已导出，退出', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  leaving.value = true
+  try {
+    const unbound = await cadreSyncUnbind().catch(() => null)
+    if (!unbound || unbound.ok === false) {
+      // 绑定没解开就清工作区，界面会显示"未绑定"而主进程仍绑着旧班：
+      // 下一次 init 会被 class-rebind-blocked 挡住，用户看到的是一个查不出原因的死结。
+      ElMessage.error((unbound && unbound.reason) || '解除班级绑定失败，请稍后重试')
+      return
+    }
+    clearWorkspace()
+    recordSyncTrace('leave-class', '退出班级，解除工作区绑定并清空同步流水')
+    ElMessage.success('已退出班级，请重新创建工作区或加入新的班级')
+    router.push('/')
+  } finally {
+    leaving.value = false
   }
 }
 
@@ -1036,6 +1271,10 @@ async function selfCheck() {
     const st = await cadreSyncStatus()
     const running = !!(st.ok && st.status && st.status.running)
     lines.push(running ? '① 本机协作服务：已开启' : '① 本机协作服务没开启——请退出应用重开一次')
+    // L-1：同步配置损坏时已自动备份并重置，这里必须说清「要重新配对」。
+    if (st.ok && st.status?.loadIssue?.code === 'state-corrupt') {
+      lines.push(`①-1 同步配置曾损坏：原文件已备份为 ${st.status.loadIssue.backup || '（备份失败）'}，本机需要重新加入班级`)
+    }
     const addr = await cadreSyncLocalAddress()
     if (addr.ok && addr.address) {
       localAddress.value = String(addr.address)
@@ -1159,7 +1398,8 @@ onMounted(async () => {
     classId: classId.value,
     name: deviceName.value,
     isMonitor: isMonitor.value,
-    isDemo: isDemoWorkspace.value
+    isDemo: isDemoWorkspace.value,
+    className: String(workspace.value?.name || '')
   })
   if (!isDemoWorkspace.value) {
     ensureSyncIncoming({ store, isMonitor })
@@ -1667,6 +1907,8 @@ onBeforeUnmount(() => {
 .collab__device-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); }
 .collab__device-state.is-online { color: var(--success-ink); }
 .collab__device-state.is-online::before { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.collab__device-state.is-revoked { color: var(--danger-ink); }
+.collab__device-state.is-revoked::before { background: var(--danger); }
 
 .collab__mini-empty {
   display: flex;
@@ -1880,4 +2122,34 @@ onBeforeUnmount(() => {
     transition: none;
   }
 }
+
+/* S-3：未能同步清单 */
+.collab__deadletter {
+  padding: 16px 18px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--warn-soft) 40%, var(--card));
+}
+.collab__deadletter .collab__section-head { align-items: flex-start; }
+.collab__deadletter-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.collab__deadletter-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.collab__deadletter-list strong { color: var(--text-1); }
+.collab__deadletter-list small { color: var(--text-3); margin-left: auto; }
 </style>

@@ -38,6 +38,7 @@
 import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { getMenus } from '../domains/registry'
+import { canAccessDomain } from '../features/accessControl'
 import { visibleByTier } from '../features/useFeature'
 import { navigationShortcutItems } from '../utils/navigationPrefs'
 
@@ -49,7 +50,7 @@ defineEmits(['update:visible', 'closed'])
 const store = useAppStore()
 
 const navigationItems = computed(() =>
-  navigationShortcutItems(getMenus({ allow: visibleByTier }), store.settings)
+  navigationShortcutItems(getMenus({ allow: visibleByTier, access: canAccessDomain }), store.settings)
     .map((item, index) => ({
       keys: `Alt ${index + 1}`,
       desc: item.label

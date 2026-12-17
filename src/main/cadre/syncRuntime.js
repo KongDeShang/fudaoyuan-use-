@@ -26,6 +26,7 @@ function text(v) {
 /**
  * @param {{
  *   dir?: string,
+ *   fs?: { readFileSync:(p:string)=>string, writeFileSync:(p:string,d:string)=>void },
  *   deviceId: string,
  *   now?: ()=>string,
  *   secret?: string,
@@ -46,9 +47,9 @@ function text(v) {
  * }} options
  */
 function createSyncRuntime(options) {
-  const store = createSyncStore({ dir: options.dir, now: options.now, secret: options.secret })
+  const store = createSyncStore({ dir: options.dir, now: options.now, secret: options.secret, fs: options.fs })
   const blobTransferMode = resolveBlobTransferMode(options.blobTransferMode || process.env.EW_SYNC_BLOB_V2_MODE)
-  const identity = { deviceId: text(options.deviceId), name: '', isMonitor: false }
+  const identity = { deviceId: text(options.deviceId), name: '', isMonitor: false, className: '' }
 
   let pairCode = ''
   let pairExpiresAt = 0
@@ -97,12 +98,53 @@ function createSyncRuntime(options) {
     read: async () => ({ ok: false, reason: '无附件服务' })
   }
 
-  /** @param {{classId:string, name:string, isMonitor:boolean}} input */
-  function init({ classId, name, isMonitor }) {
-    store.bindClass(classId)
+  /**
+   * S-1：`className` 随 /hello 一起返回，让「加入班级」能显示
+   * 「你正在加入 XX 班（主节点：张三）」而不是只给一串编号。
+   * @param {{classId:string, name:string, isMonitor:boolean, className?:string}} input
+   */
+  function init({ classId, name, isMonitor, className }) {
+    const nextClassId = String(classId == null ? '' : classId).trim()
+    const currentClassId = store.snapshot().classId
+    // 单班不变式（AGENTS.md §5）：一个安装实例只绑定一个班级。
+    //
+    // 放主进程判断，是因为渲染层那份只是"约定"：`cadre-sync:init` 这个通道谁都能调，
+    // 而换班的代价是**上一个班的数据会流进下一个班** —— store 里的操作日志没有 classId
+    // 字段（协议里 classId 只在会话上），新班中枢第一次 /pull 会按游标把它们全取走。
+    //
+    // 只在"确实参与过上一个班"时拦：刚建的工作区、还没配对过（operations/sessions 全空）
+    // 是正常的加入流程，不能拦。真要换班走 `unbind`（会清空同步流水）。
+    if (currentClassId && nextClassId && currentClassId !== nextClassId && store.hasBoundClassData()) {
+      return {
+        ok: false,
+        code: 'class-rebind-blocked',
+        reason: `本机还有上一个班级（${currentClassId}）的同步记录，不能直接换成别的班级。请先在「班内协同」里导出交接包并退出班级，再加入新班级。`
+      }
+    }
+    store.bindClass(nextClassId)
     identity.name = text(name).slice(0, 64)
     identity.isMonitor = isMonitor === true
+    identity.className = text(className).slice(0, 64)
     return { ok: true, identity: { ...identity } }
+  }
+
+  /**
+   * 解除班级绑定：停服务、清同步状态（会话/游标/操作日志/冲突/墓碑/对端位点）。
+   *
+   * 只清同步层，不碰渲染层 IndexedDB 里的业务记录 —— 那是"退出班级"这个动作的
+   * 既定语义（见 CadreCollab.vue 的确认文案），主进程没有能力也不应该去删业务库。
+   */
+  async function unbind() {
+    await stop()
+    store.unbindClass()
+    pairCode = ''
+    pairExpiresAt = 0
+    pairFailures = 0
+    pairLockedUntil = 0
+    identity.name = ''
+    identity.isMonitor = false
+    identity.className = ''
+    return { ok: true }
   }
 
   function getIdentity() {
@@ -119,9 +161,9 @@ function createSyncRuntime(options) {
     return store.snapshot().classId
   }
 
-  /** D-8：同步流水上界——按各设备游标剪掉已被全部对端追平的历史。 */
+  /** D-8 + S-2：同步流水上界——只按「所有对端都已拉走」的位点裁剪。 */
   function pruneSyncLog(maxEntries = 2000) {
-    return store.pruneOperations({ minSeqPerDevice: store.snapshot().cursors, maxEntries })
+    return store.pruneOperations({ peerAck: store.peerAck(), maxEntries })
   }
 
   function generatePairCodeNow(ttlMs = 5 * 60 * 1000) {
@@ -192,37 +234,83 @@ function createSyncRuntime(options) {
   /** 中枢侧：校验每次数据请求的身份。 */
   /** @param {any} body */
   function auth(body) {
-    const session = store.getSession(text(body && body.deviceId))
+    const deviceId = text(body && body.deviceId)
+    const session = store.getSession(deviceId)
     const revoked = store.listSessions()
       .filter(item => item.revokedAt)
       .map(item => item.deviceId)
-    return authorize(
+    const result = authorize(
       {
         classId: text(body && body.classId),
-        deviceId: text(body && body.deviceId),
+        deviceId,
         token: text(body && body.token)
       },
       session,
       revoked
     )
+    // M-8：通过身份校验的请求刷新 lastSeenAt，并顺延临近过期的会话。
+    if (result && result.ok && deviceId && typeof store.touchSession === 'function') {
+      store.touchSession(deviceId)
+    }
+    return result
   }
 
-  /** `/push` 依赖：应用成功后进日志、再推进对端游标；失败不落日志不推游标（可重试）。 */
+  /**
+   * S-2 / M-9：入站操作先做身份与序号净化——来源设备只认这条连接认证过的
+   * deviceId（不信对端自报），序号越界或明显回退的整条拒收并回传原因。
+   * @param {any[]} operations
+   * @param {string} sourceDeviceId
+   */
+  function sanitizeOperations(operations, sourceDeviceId) {
+    const accepted = []
+    /** @type {any[]} */
+    const skipped = []
+    const seenMax = store.maxSeenSequence(sourceDeviceId)
+    for (const op of Array.isArray(operations) ? operations : []) {
+      const operationId = text(op && op.operationId)
+      if (!operationId) {
+        skipped.push({ operationId: '', code: 'operation-invalid', message: '缺少操作标识' })
+        continue
+      }
+      const sequence = Number(op && op.sequence) || 0
+      // M-9：极大序号会让其他设备的游标跳过真实操作（游标投毒），必须拦。
+      if (!Number.isFinite(sequence) || sequence <= 0 || sequence > 1_000_000) {
+        skipped.push({ operationId, code: 'sequence-invalid', message: '操作序号异常，已拒绝' })
+        continue
+      }
+      if (seenMax && sequence + 10_000 < seenMax) {
+        skipped.push({ operationId, code: 'sequence-regressed', message: '操作序号回退，已拒绝' })
+        continue
+      }
+      accepted.push({ ...op, deviceId: sourceDeviceId, sequence })
+    }
+    return { accepted, skipped }
+  }
+
+  /** `/push` 依赖：应用成功后进日志；不再用推送位点推进业务游标（S-2）。 */
   /** @param {any[]} operations @param {string} sourceDeviceId */
   async function applyAndAck(operations, sourceDeviceId) {
     activeSyncRequests += 1
     try {
-      const result = await applyOperations(operations, sourceDeviceId)
-      if (result && result.ok !== false) {
-        store.appendOperations(operations, sourceDeviceId)
-        let maxSeq = 0
-        for (const op of operations) {
-          const sequence = Number(op && op.sequence) || 0
-          if (sequence > maxSeq) maxSeq = sequence
-        }
-        if (maxSeq > 0) store.advanceCursor(sourceDeviceId, maxSeq)
+      const { accepted, skipped: rejected } = sanitizeOperations(operations, sourceDeviceId)
+      let result = /** @type {any} */ ({ ok: true, applied: 0, operationIds: [], conflicts: [] })
+      if (accepted.length) {
+        result = await applyOperations(accepted, sourceDeviceId)
       }
-      return result
+      if (result && result.ok !== false) {
+        if (accepted.length) {
+          store.appendOperations(accepted, sourceDeviceId)
+          for (const op of accepted) store.noteSequence(sourceDeviceId, Number(op.sequence) || 0)
+        }
+        // 只更新「最近活跃时间」，不推进任何拉取游标。
+        store.recordPeerServed(sourceDeviceId, {})
+      }
+      const skipped = [...(Array.isArray(result && result.skipped) ? result.skipped : []), ...rejected]
+      return {
+        ...(result || {}),
+        skipped,
+        rejected: rejected.length
+      }
     } finally {
       activeSyncRequests = Math.max(0, activeSyncRequests - 1)
     }
@@ -272,6 +360,9 @@ function createSyncRuntime(options) {
       applyOperations: applyAndAck,
       operationsSince,
       operationsSincePage: store.operationsSincePage,
+      // S-2：/pull 返回后由服务端记录「这个对端已经拉走到哪」，裁剪只认它。
+      recordServed: (/** @type {string} */ deviceId, /** @type {Record<string, number>} */ served) =>
+        store.recordPeerServed(deviceId, served),
       listAttachments: attachments.list,
       readAttachment: attachments.read,
       statAttachment: typeof attachments.stat === 'function' ? attachments.stat : undefined,
@@ -337,6 +428,10 @@ function createSyncRuntime(options) {
       conflicts: store.listConflicts(),
       nodeRoleRequests: store.listNodeRoleRequests(),
       cursors: store.snapshot().cursors,
+      // S-2 / M-8：对端拉取位点与最近活跃时间；会话过期时间一起给 UI 看。
+      peers: store.snapshot().peers || {},
+      peerAck: store.peerAck(),
+      loadIssue: store.getLoadIssue(),
       hub: store.getHub()
     }
   }
@@ -348,6 +443,7 @@ function createSyncRuntime(options) {
 
   return {
     init,
+    unbind,
     getIdentity,
     setDeviceId,
     getClassId,

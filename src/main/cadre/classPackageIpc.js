@@ -15,8 +15,10 @@ const { dialog } = require('electron')
 const { makeZip, readZip } = require('../zip')
 const { writeFileAtomicAsync } = require('../atomicWrite')
 const {
-  buildClassPackageEntries, validateClassPackageEntries
+  buildClassPackageEntries, validateClassPackageEntries, validateManifest,
+  signManifest, verifyManifestSignatureReason
 } = require('./classPackage')
+const { getOrCreateDeviceSigningKey } = require('./deviceSigningKey')
 
 const MAX_ENTRIES = 1000
 const MAX_TOTAL_BYTES = 200 * 1024 * 1024
@@ -31,11 +33,17 @@ function text(v) {
  *   ipcMain: any,
  *   assertTrusted: (event:any)=>void,
  *   getWindow: ()=>any,
- *   dialogApi?: any
+ *   dialogApi?: any,
+ *   userDataDir?: string,
+ *   signingKey?: any
  * }} deps
  */
-function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi }) {
+function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi, userDataDir, signingKey }) {
   const dlg = dialogApi || dialog
+  // M-2：设备签名密钥放用户数据目录；测试可注入实现。
+  const keyProvider = signingKey || {
+    getOrCreate: (/** @type {string} */ deviceId) => getOrCreateDeviceSigningKey(String(userDataDir || ''), { deviceId })
+  }
 
   ipcMain.handle('class-package:save', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
@@ -43,7 +51,18 @@ function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi 
       const fileName = path.basename(text(payload?.fileName || ''))
       if (!fileName.toLowerCase().endsWith('.ewclass')) return { ok: false, error: '文件名必须以 .ewclass 结尾' }
 
-      const built = buildClassPackageEntries(payload || {})
+      // M-2：导出前用本机设备私钥给 manifest 签名。私钥只在主进程内存/用户数据目录里。
+      const baseManifest = payload?.manifest
+      const checkedManifest = validateManifest(baseManifest)
+      if (!checkedManifest.ok) return { ok: false, error: checkedManifest.reason || '班级包内容不合法' }
+      const key = keyProvider.getOrCreate(text(baseManifest?.sourceDevice))
+      if (!key || !key.ok || !key.privateKey) {
+        return { ok: false, error: (key && key.reason) || '无法获取设备签名密钥' }
+      }
+      const signed = signManifest(baseManifest, key.privateKey)
+      if (!signed.ok || !signed.manifest) return { ok: false, error: signed.reason || '班级包签名失败' }
+
+      const built = buildClassPackageEntries({ ...payload, manifest: signed.manifest })
       if (!built.ok || !built.entries) return { ok: false, error: built.reason || '班级包内容不合法' }
       if (built.entries.length > MAX_ENTRIES) return { ok: false, error: '班级包条目过多' }
 
@@ -62,7 +81,7 @@ function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi 
 
       const zip = makeZip(built.entries)
       await writeFileAtomicAsync(result.filePath, zip)
-      return { ok: true, path: result.filePath }
+      return { ok: true, path: result.filePath, signed: true }
     } catch (error) {
       return { ok: false, error: (error && error.message) || String(error) }
     }
@@ -85,6 +104,13 @@ function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi 
       const checked = validateClassPackageEntries(entries)
       if (!checked.ok) return { ok: false, error: checked.reason || '班级包校验失败' }
 
+      // M-2（选项 A）：验签失败一律阻断，不提供绕过。
+      // 未签名（旧版本导出）→ 放行但标记；篡改 / 换了设备 → 阻断并给可读原因。
+      const signature = verifyManifestSignatureReason(checked.manifest)
+      if (!signature.ok && signature.code !== 'UNSIGNED') {
+        return { ok: false, error: signature.reason || '班级包签名校验失败', signatureCode: signature.code }
+      }
+
       const modules = /** @type {Record<string, any>} */ ({})
       /** X-1：附件按 sha256 取出字节（元数据在 manifest.attachments）。 */
       const attachments = /** @type {Record<string, {name:string, data:Buffer}>} */ ({})
@@ -102,7 +128,18 @@ function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi 
           attachments[sha] = { name: String(item && item.name || sha), data: entry.data }
         }
       }
-      return { ok: true, path: filePath, manifest: checked.manifest, modules, attachments }
+      return {
+        ok: true,
+        path: filePath,
+        manifest: checked.manifest,
+        modules,
+        attachments,
+        signature: {
+          valid: signature.ok,
+          code: signature.ok ? 'VALID' : 'UNSIGNED',
+          publicKey: signature.ok ? String(checked.manifest?.signature?.publicKey || '') : ''
+        }
+      }
     } catch (error) {
       return { ok: false, error: (error && error.message) || String(error) }
     }

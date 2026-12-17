@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  backfillParticipants, migrateBackup, SCHEMA_MIGRATIONS
+  backfillParticipants, migrateBackup, SCHEMA_MIGRATIONS, SCHEMA_VERSION
 } from '../src/renderer/src/utils/backup.js'
 
 describe('评议批次数据模型迁移（v8 → v9，§8.2）', () => {
@@ -32,7 +32,7 @@ describe('评议批次数据模型迁移（v8 → v9，§8.2）', () => {
       students: []
     }
     const migrated = migrateBackup(data)
-    expect(migrated.data.schemaVersion).toBe(9)
+    expect(migrated.data.schemaVersion).toBe(10)
     const round = migrated.data.reviewRounds[0]
     expect(round.reviewType).toBe('资助')
     expect(round.module).toBe('finance')
@@ -62,6 +62,6 @@ describe('评议批次数据模型迁移（v8 → v9，§8.2）', () => {
 
   it('SCHEMA_MIGRATIONS 键从 1 连续排到当前版本-1', () => {
     expect(Object.keys(SCHEMA_MIGRATIONS).map(Number).sort((a, b) => a - b))
-      .toEqual(Array.from({ length: 8 }, (_, i) => i + 1))
+      .toEqual(Array.from({ length: SCHEMA_VERSION - 1 }, (_, i) => i + 1))
   })
 })

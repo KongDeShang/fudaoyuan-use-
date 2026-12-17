@@ -72,7 +72,7 @@
               :status-tone="psychLevelVariant(record)"
               @open="openTimeline(record)"
             >
-              <template #detail>{{ record.date }} · {{ record.mood || '晴' }}<template v-if="record.assessment"> · {{ record.assessment }}</template></template>
+              <template #detail>{{ record.date }} · {{ record.mood || '晴' }}<template v-if="record.assessment"> · <SensitiveText :value="record.assessment" field="assessment" label="心理评估" module="psych" module-label="心理摸排" /></template></template>
             </StudentIdentityCard>
             <p v-if="!column.records.length" class="psych-risk-col__empty">暂无</p>
           </div>
@@ -94,7 +94,7 @@
           :status-tone="psychLevelVariant(item.record)"
           @open="openTimeline(item.record)"
         >
-          <template #detail>{{ item.record.date }} · {{ item.record.mood || '晴' }}<template v-if="item.record.assessment"> · {{ item.record.assessment }}</template></template>
+          <template #detail>{{ item.record.date }} · {{ item.record.mood || '晴' }}<template v-if="item.record.assessment"> · <SensitiveText :value="item.record.assessment" field="assessment" label="心理评估" module="psych" module-label="心理摸排" /></template></template>
         </StudentIdentityCard>
         <EmptyState v-if="!flatList.length" icon="Cherry" title="尚无摸排记录" description="新增一条心理摸排记录后会显示在这里" />
       </template>
@@ -122,7 +122,7 @@
             @open="openTimeline(record)"
           >
             <template #detail>
-              {{ record.date }} · {{ record.mood || '晴' }}<template v-if="record.assessment"> · {{ record.assessment }}</template>
+              {{ record.date }} · {{ record.mood || '晴' }}<template v-if="record.assessment"> · <SensitiveText :value="record.assessment" field="assessment" label="心理评估" module="psych" module-label="心理摸排" /></template>
             </template>
           </StudentIdentityCard>
           <p v-if="!column.records.length" class="psych-risk-col__empty">暂无</p>
@@ -221,6 +221,8 @@
           :records="studentList"
           :columns="tableColumns"
           :row-actions="rowActions"
+          module="psych"
+          module-label="心理摸排"
           :page-size="200"
           empty-text="该分组暂无学生摸排记录"
         >
@@ -252,8 +254,8 @@
           </div>
           <div v-if="r.scale" class="psych-tl-scale">{{ r.scale }} · 得分：{{ r.score ?? '-' }}</div>
           <div v-else class="psych-tl-scale">心情晴雨表周摸排</div>
-          <div v-if="r.assessment" class="psych-tl-notes">{{ r.assessment }}</div>
-          <div v-if="r.intervention" class="psych-tl-notes">{{ r.intervention }}</div>
+          <div v-if="r.assessment" class="psych-tl-notes"><SensitiveText :value="r.assessment" field="assessment" label="心理评估" module="psych" module-label="心理摸排" /></div>
+          <div v-if="r.intervention" class="psych-tl-notes"><SensitiveText :value="r.intervention" field="intervention" label="心理干预" module="psych" module-label="心理摸排" /></div>
           <div class="psych-tl-actions">
             <!-- 「这分数是学生自己填的、还是我记的」在复盘时是要紧的：
                  回收表上写着"高危"与谈完话记的"高危"，分量不一样 -->
@@ -299,6 +301,7 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
+import SensitiveText from '../components/common/SensitiveText.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'

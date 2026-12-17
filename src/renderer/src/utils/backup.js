@@ -45,8 +45,9 @@ export const BACKUP_VERSION = '1.0.0'
  * v7 → v8：荣誉记录区分个人/班级，旧荣誉补 subjectType=personal。
  * v8 → v9：评议批次补 reviewType/participants/decision 相关字段，并按其
  *          roundId 从荣誉/资助记录回填参与学生快照（无 studentId 标 identityPending）。
+ * v9 → v10：新增 materials 上传材料原样快照（字段名/列顺序/行内容不改，不走业务字段映射）。
  */
-export const SCHEMA_VERSION = 9
+export const SCHEMA_VERSION = 10
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -62,12 +63,15 @@ export const COLLECTION_LABELS = {
   honor: '评优榜样', comp: '科创竞赛', comp_awards: '竞赛获奖', comp_works: '科创成果',
   party: '党团发展', org: '班团组织', focus: '重点学生', psych: '心理摸排',
   meeting: '主题班会', safety: '安全事件', alumni: '往届毕业生', tasks: '工作任务',
+  announcements: '班级公告',
+  applications: '学生申请', applicationSteps: '申请审批时间线',
+  taskCollections: '任务收集', taskSubmissions: '任务提交',
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
   feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表',
   syncState: '本机变更流水', attachments: '记录材料',
-  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片', majorScores: '专业成绩', cryptoVault: '数据加密信封'
+  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片', majorScores: '专业成绩', materials: '上传材料', cryptoVault: '数据加密信封'
 }
 
 /** 取中文名，表里没有就退回键名
@@ -82,9 +86,10 @@ export const BACKUP_COLLECTIONS = [
   'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
   'warnhelp', 'courses', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
-  'tasks', 'talks', 'node',
+  'tasks', 'taskCollections', 'taskSubmissions', 'announcements', 'applications', 'applicationSteps',
+  'talks', 'node',
   'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments', 'reviewRounds', 'partyMeetings', 'majorScores'
+  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments', 'reviewRounds', 'partyMeetings', 'majorScores', 'materials'
 ]
 
 /** 对象型字段 */
@@ -321,6 +326,12 @@ export const SCHEMA_MIGRATIONS = {
         }
       })
     }
+    return next
+  },
+  9: (data) => {
+    // v10：上传材料原样快照。旧库只补空数组，不补模板/字段定义。
+    const next = { ...data }
+    if (!Array.isArray(next.materials)) next.materials = []
     return next
   }
 }

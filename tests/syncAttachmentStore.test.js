@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSyncAttachmentStore } from '../src/main/cadre/syncAttachmentStore.js'
@@ -18,6 +18,22 @@ describe('附件传输后端（S-1）', () => {
     const read = store.read('a'.repeat(64))
     expect(read.ok).toBe(true)
     expect(read.data).toBe(Buffer.from([1, 2, 3]).toString('base64'))
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('退出班级清空同步清单，但不动磁盘上的业务附件原文件（B-8）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-sync-att-'))
+    const file = join(dir, 'attachments', 'honor', 'h1', 'u.jpg')
+    mkdirSync(join(dir, 'attachments', 'honor', 'h1'), { recursive: true })
+    writeFileSync(file, Buffer.from([1, 2, 3]))
+    const store = createSyncAttachmentStore({ dir })
+    store.setManifest([
+      { sha256: 'e'.repeat(64), ownerType: 'honor', ownerId: 'h1', storedName: 'honor/h1/u.jpg', name: '证书.jpg' }
+    ])
+
+    expect(store.clearManifest()).toEqual({ ok: true })
+    expect(store.list()).toEqual([])
+    expect(existsSync(file)).toBe(true)
     rmSync(dir, { recursive: true, force: true })
   })
 

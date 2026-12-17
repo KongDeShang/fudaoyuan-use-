@@ -29,7 +29,9 @@
         <div v-for="record in filteredRecords" :key="record.id" class="stay-item" v-activate @click="openDetail(record)">
           <AvatarChip :name="record.studentName" :gender="store.genderOf(record.studentName)" size="small" />
           <div class="stay-item__info">
-            <div class="stay-item__address">住址：{{ record.address }}</div>
+            <div class="stay-item__address">
+              住址：<SensitiveText :value="record.address" field="address" label="住址" module="stay" module-label="校外住宿" />
+            </div>
             <div class="stay-item__range">{{ record.startDate }} ~ {{ record.endDate || '至今' }}</div>
           </div>
           <StatusBadge :label="stayStatusLabel(record)" :variant="stayStatusVariant(record)" />
@@ -65,10 +67,21 @@
                 <span class="stay-tl-item__range">{{ seg.startDate }} ~ {{ seg.endDate || '至今' }}</span>
                 <StatusBadge :label="stayStatusLabel(seg)" :variant="stayStatusVariant(seg)" />
               </div>
-              <div class="stay-tl-item__row">住址：{{ seg.address }}</div>
-              <div v-if="seg.reason" class="stay-tl-item__row">原因：{{ seg.reason }}</div>
-              <div v-if="seg.emergencyContact" class="stay-tl-item__row">紧急联系人：{{ seg.emergencyContact }} <template v-if="seg.emergencyPhone">{{ seg.emergencyPhone }}</template></div>
-              <div v-if="seg.notes" class="stay-tl-item__row">备注：{{ seg.notes }}</div>
+              <div class="stay-tl-item__row">
+                住址：<SensitiveText :value="seg.address" field="address" label="住址" module="stay" module-label="校外住宿" />
+              </div>
+              <div v-if="seg.reason" class="stay-tl-item__row">
+                原因：<SensitiveText :value="seg.reason" field="reason" label="原因" module="stay" module-label="校外住宿" sensitive />
+              </div>
+              <div v-if="seg.emergencyContact" class="stay-tl-item__row">
+                紧急联系人：<SensitiveText :value="seg.emergencyContact" field="emergencyContact" label="紧急联系人" module="stay" module-label="校外住宿" />
+                <template v-if="seg.emergencyPhone">
+                  <SensitiveText :value="seg.emergencyPhone" field="emergencyPhone" label="紧急联系电话" module="stay" module-label="校外住宿" />
+                </template>
+              </div>
+              <div v-if="seg.notes" class="stay-tl-item__row">
+                备注：<SensitiveText :value="seg.notes" field="notes" label="备注" module="stay" module-label="校外住宿" sensitive />
+              </div>
             </div>
           </div>
         </div>
@@ -93,6 +106,7 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import SensitiveText from '../components/common/SensitiveText.vue'
 
 const store = useAppStore()
 

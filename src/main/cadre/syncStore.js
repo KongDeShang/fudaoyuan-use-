@@ -16,8 +16,12 @@ const { writeFileAtomic } = require('../atomicWrite')
  * 测试可注入内存 fs 做往返断言。
  */
 
-const SCHEMA_VERSION = 1
+// S-2：v2 引入「对端已拉取位点」（peers[deviceId].served）与幂等窗口；
+// 旧文件按 v1 读入后补齐两个字段，会话/游标/操作日志一条不丢。
+const SCHEMA_VERSION = 2
 const DEFAULT_FILE = 'cadre-sync.json'
+/** 幂等窗口：记住最近 5 万个已落日志的 operationId，压过裁剪窗口后仍判重。 */
+const SEEN_OPERATION_LIMIT = 50000
 
 /**
  * @param {any} value
@@ -25,6 +29,9 @@ const DEFAULT_FILE = 'cadre-sync.json'
  */
 function normalizeState(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const peers = source.peers && typeof source.peers === 'object' && !Array.isArray(source.peers)
+    ? source.peers
+    : {}
   return {
     schemaVersion: SCHEMA_VERSION,
     classId: typeof source.classId === 'string' ? source.classId : null,
@@ -37,7 +44,17 @@ function normalizeState(value) {
     // D-3：手动/发现配对成功后记住中枢地址，后续 push/pull 不再拿 IP 当设备 ID。
     hub: source.hub && typeof source.hub === 'object' ? source.hub : null,
     // A-3b-2：主节点接管申请（申请 + 原主节点确认）。
-    nodeRoleRequests: Array.isArray(source.nodeRoleRequests) ? source.nodeRoleRequests : []
+    nodeRoleRequests: Array.isArray(source.nodeRoleRequests) ? source.nodeRoleRequests : [],
+    // S-2：每个对端「已经拉走到哪一条」（按操作来源设备分组），裁剪只看它。
+    peers,
+    // M-7：落日志过的 operationId（滚动窗口），裁剪后重放仍能判重。
+    seenOperationIds: Array.isArray(source.seenOperationIds)
+      ? source.seenOperationIds.slice(-SEEN_OPERATION_LIMIT)
+      : [],
+    // M-9：每个来源设备已见的最大 sequence，用于拒绝越界/回退的序号。
+    seenSequences: source.seenSequences && typeof source.seenSequences === 'object'
+      ? source.seenSequences
+      : {}
   }
 }
 
@@ -88,11 +105,34 @@ function createSyncStore(options = {}) {
   }
 
   let state = normalizeState(null)
+  /** L-1：最近一次加载是否因文件损坏而重置，供状态页提示「需要重新配对」。 */
+  let loadIssue = /** @type {null|{code:string, backup:string}} */ (null)
 
   function load() {
+    let raw
     try {
-      state = normalizeState(JSON.parse(String(fs.readFileSync(file))))
+      raw = String(fs.readFileSync(file))
     } catch (_) {
+      state = normalizeState(null)
+      return state
+    }
+    try {
+      state = normalizeState(JSON.parse(raw))
+      // v1 → v2：补字段后立即按新结构落盘，避免下次又按旧结构推断。
+      const storedVersion = Number((JSON.parse(raw) || {}).schemaVersion) || 1
+      if (storedVersion < SCHEMA_VERSION) save()
+    } catch (_) {
+      // L-1：损坏时先留证据再重置，别让「全部会话突然 401」变成无解之谜。
+      let backup = ''
+      if (useAtomicWrite && raw && raw.trim()) {
+        backup = `${file}.corrupt-${now().replace(/[:.]/g, '-')}`
+        try {
+          require('fs').writeFileSync(backup, raw, { mode: 0o600 })
+        } catch (_) {
+          backup = ''
+        }
+      }
+      loadIssue = { code: 'state-corrupt', backup }
       state = normalizeState(null)
     }
     return state
@@ -165,11 +205,33 @@ function createSyncStore(options = {}) {
       isMonitor: session.isMonitor === true,
       name: String(session.name || ''),
       createdAt: String(session.createdAt || now()),
+      // M-8：会话有效期与最近活动时间（过期后必须重新配对）。
+      expiresAt: session.expiresAt ? String(session.expiresAt) : null,
+      lastSeenAt: session.lastSeenAt ? String(session.lastSeenAt) : null,
       revokedAt: session.revokedAt ? String(session.revokedAt) : null
     }
     state.sessions[deviceId] = stored
     save()
     return { ok: true, session: { ...stored } }
+  }
+
+  /**
+   * M-8：记录一次成功请求（lastSeenAt），并在会话离过期不到一半时顺延有效期，
+   * 避免正在使用的设备被 30 天硬过期打断。
+   * @param {string} deviceId @param {{ttlMs?:number, nowMs?:number}} [options]
+   */
+  function touchSession(deviceId, options = {}) {
+    const session = state.sessions[String(deviceId || '')]
+    if (!session || session.revokedAt) return { ok: false, reason: '会话不存在或已撤销' }
+    const nowMs = Number(options.nowMs) > 0 ? Number(options.nowMs) : Date.now()
+    const ttl = Number(options.ttlMs) > 0 ? Number(options.ttlMs) : 30 * 24 * 60 * 60 * 1000
+    session.lastSeenAt = new Date(nowMs).toISOString()
+    const expiry = Date.parse(String(session.expiresAt || ''))
+    if (!Number.isFinite(expiry) || expiry - nowMs < ttl / 2) {
+      session.expiresAt = new Date(nowMs + ttl).toISOString()
+    }
+    save()
+    return { ok: true, expiresAt: session.expiresAt }
   }
 
   /** @param {string} deviceId */
@@ -286,11 +348,15 @@ function createSyncStore(options = {}) {
   /** @param {any[]} operations @param {string} sourceDeviceId */
   function appendOperations(operations, sourceDeviceId) {
     let added = 0
+    const seen = new Set(state.seenOperationIds.map(String))
     for (const op of Array.isArray(operations) ? operations : []) {
       if (!op || !op.operationId) continue
-      if (state.operations.some((/** @type {any} */ item) => item.operationId === String(op.operationId))) continue
+      const operationId = String(op.operationId)
+      // M-7：日志被裁剪后，靠滚动窗口继续判重，避免重放把同一变更再应用一次。
+      if (seen.has(operationId)) continue
+      seen.add(operationId)
       state.operations.push({
-        operationId: String(op.operationId),
+        operationId,
         deviceId: String(op.deviceId || sourceDeviceId),
         sequence: Number(op.sequence) || 0,
         collection: String(op.collection || ''),
@@ -300,7 +366,11 @@ function createSyncStore(options = {}) {
         appliedAt: now(),
         payload: enc(op)
       })
+      state.seenOperationIds.push(operationId)
       added += 1
+    }
+    if (state.seenOperationIds.length > SEEN_OPERATION_LIMIT) {
+      state.seenOperationIds = state.seenOperationIds.slice(-SEEN_OPERATION_LIMIT)
     }
     if (added) save()
     return { ok: true, added, total: state.operations.length }
@@ -367,14 +437,97 @@ function createSyncStore(options = {}) {
   }
 
   /**
-   * D-8：同步流水上界——每个来源设备只保留「游标之后」的操作（所有对端都
-   * 追平的历史可以安全丢弃），总条数再压到 maxEntries（保留最新）。
-   * @param {{minSeqPerDevice?:Record<string, number>, maxEntries?:number}} [input]
+   * S-2：记录某个对端「已经拉走」到哪一条（按操作来源设备分组）。
+   * 只有它才代表「对端真的拿到了」，和「谁推给我」是两件事。
+   * @param {string} peerDeviceId
+   * @param {Record<string, number>} served 形如 { [originDeviceId]: 最大已服务 sequence }
    */
-  function pruneOperations({ minSeqPerDevice = {}, maxEntries = 2000 } = {}) {
+  function recordPeerServed(peerDeviceId, served) {
+    const key = String(peerDeviceId || '').trim()
+    if (!key) return { ok: false, reason: '缺少对端设备标识' }
+    const previous = state.peers[key] && typeof state.peers[key] === 'object' ? state.peers[key] : {}
+    const servedMap = previous.served && typeof previous.served === 'object' ? { ...previous.served } : {}
+    let changed = false
+    for (const [origin, value] of Object.entries(served || {})) {
+      const sequence = Number(value) || 0
+      const originKey = String(origin || '').trim()
+      if (!originKey || sequence <= 0) continue
+      if (sequence > (Number(servedMap[originKey]) || 0)) {
+        servedMap[originKey] = sequence
+        changed = true
+      }
+    }
+    state.peers[key] = { ...previous, served: servedMap, lastServedAt: now() }
+    if (changed) save()
+    return { ok: true, peer: { ...state.peers[key] } }
+  }
+
+  /**
+   * S-2：所有在册（未撤销）对端都已拉走的位点。任一 origin 只要有对端没追平，
+   * 就取 0 —— 宁可不裁，也不能让别人的改动凭空消失。
+   * @returns {Record<string, number>}
+   */
+  function peerAck() {
+    const peers = Object.entries(state.sessions)
+      .filter(([, session]) => session && !session.revokedAt)
+      .map(([deviceId]) => deviceId)
+    /** @type {Record<string, number>} */
+    const out = {}
+    if (!peers.length) return out
+    const origins = new Set()
+    for (const peer of peers) {
+      const served = state.peers[peer] && state.peers[peer].served
+      for (const origin of Object.keys(served || {})) origins.add(origin)
+    }
+    for (const origin of origins) {
+      let min = Infinity
+      for (const peer of peers) {
+        const served = state.peers[peer] && state.peers[peer].served
+        min = Math.min(min, Number((served && served[origin]) || 0))
+      }
+      out[origin] = Number.isFinite(min) ? min : 0
+    }
+    return out
+  }
+
+  /** M-9：记录来源设备已见的最大 sequence，用于拒绝回退或越界序号。 */
+  /** @param {string} deviceId @param {number} sequence */
+  function noteSequence(deviceId, sequence) {
+    const key = String(deviceId || '').trim()
+    const value = Number(sequence) || 0
+    if (!key || value <= 0) return 0
+    const current = Number(state.seenSequences[key]) || 0
+    if (value > current) {
+      state.seenSequences[key] = value
+      save()
+      return value
+    }
+    return current
+  }
+
+  /** @param {string} deviceId */
+  function maxSeenSequence(deviceId) {
+    return Number(state.seenSequences[String(deviceId || '').trim()]) || 0
+  }
+
+  /**
+   * D-8 + S-2：同步流水上界。
+   * 传 peerAck（各对端已拉取位点）时按「所有对端都追平」裁剪；不传则用 store
+   * 自己记录的对端位点；两者都没有时只受 maxEntries 约束 —— 绝不再按推送位点裁。
+   *
+   * @param {{minSeqPerDevice?:Record<string, number>, peerAck?:Record<string, number>, maxEntries?:number}} [input]
+   */
+  function pruneOperations(input = {}) {
+    const maxEntries = Math.max(1, Number(input.maxEntries) || 2000)
+    const explicit = input.peerAck && typeof input.peerAck === 'object' ? input.peerAck : null
+    const legacy = input.minSeqPerDevice && typeof input.minSeqPerDevice === 'object'
+      && Object.keys(input.minSeqPerDevice).length
+      ? input.minSeqPerDevice
+      : null
+    const ack = explicit || legacy || peerAck()
     const before = state.operations.length
     const kept = state.operations.filter((/** @type {any} */ op) =>
-      Number(op.sequence) > Number((minSeqPerDevice && minSeqPerDevice[op.deviceId]) || 0))
+      Number(op.sequence) > Number((ack && ack[op.deviceId]) || 0))
     const trimmed = kept.length > maxEntries ? kept.slice(kept.length - maxEntries) : kept
     state.operations = trimmed
     if (trimmed.length !== before) save()
@@ -459,6 +612,53 @@ function createSyncStore(options = {}) {
     return latest ? { ...latest } : null
   }
 
+  /**
+   * 本机还留着"上一个班级的同步痕迹"吗？
+   *
+   * 用来在换班前判断风险：操作日志（会被新班级的 /pull 按游标取走）、会话、
+   * 游标、墓碑、冲突、对端位点，任何一样非空都说明这台机器**参与过上一个班**。
+   * 只绑定了班级但一条都没同步过（刚建工作区），不算 —— 那条路是正常的加入流程。
+   *
+   * 为什么不看业务记录：业务集合目前不带 classId（`AGENTS.md` §5 明确第一阶段
+   * 不批量补），主进程看不到也判断不了；能判断的只有它自己持有的这堆同步状态。
+   */
+  function hasBoundClassData() {
+    const sessionCount = Object.keys(state.sessions || {}).length
+    const cursorCount = Object.keys(state.cursors || {}).length
+    const peerCount = Object.keys(state.peers || {}).length
+    const tombstoneCount = Object.keys(state.tombstones || {}).length
+    return state.operations.length > 0
+      || sessionCount > 0
+      || cursorCount > 0
+      || peerCount > 0
+      || tombstoneCount > 0
+      || state.conflicts.length > 0
+      || state.nodeRoleRequests.length > 0
+  }
+
+  /**
+   * 解除班级绑定并清空同步状态（不动业务记录，业务数据在渲染层 IndexedDB）。
+   *
+   * 与 `bindClass('')` 的区别：那个只改 classId，操作日志/会话/游标全留着 ——
+   * 于是"退出班级 → 加入新班"之后，新班中枢第一次 /pull 就会把上个班的操作取走。
+   * 换班必须走这里。
+   */
+  function unbindClass() {
+    state.classId = null
+    state.sessions = {}
+    state.cursors = {}
+    state.conflicts = []
+    state.tombstones = {}
+    state.operations = []
+    state.hub = null
+    state.nodeRoleRequests = []
+    state.peers = {}
+    state.seenOperationIds = []
+    state.seenSequences = {}
+    save()
+    return { ok: true }
+  }
+
   load()
 
   return {
@@ -467,12 +667,15 @@ function createSyncStore(options = {}) {
     save,
     snapshot,
     bindClass,
+    hasBoundClassData,
+    unbindClass,
     getSession,
     listSessions,
     putSession,
     getHub,
     setHub,
     revokeSession,
+    touchSession,
     removeSession,
     getCursor,
     advanceCursor,
@@ -489,7 +692,12 @@ function createSyncStore(options = {}) {
     operationsSince,
     operationsSincePage,
     getHead,
-    pruneOperations
+    pruneOperations,
+    recordPeerServed,
+    peerAck,
+    noteSequence,
+    maxSeenSequence,
+    getLoadIssue: () => (loadIssue ? { ...loadIssue } : null)
   }
 }
 

@@ -22,6 +22,28 @@ function makeService(seed = {}) {
   return { collections, dirty, service }
 }
 
+describe('mutation contract · 设备写闸门（L-7）', () => {
+  it('有 deviceId 且设备不可写时拒绝；无 deviceId / 可写时放行', () => {
+    const students = []
+    const service = createMutationService({
+      getCollection: (name) => (name === 'students' ? students : undefined),
+      markDirty: () => {},
+      canDeviceWrite: (deviceId) => deviceId === 'dev-ok'
+    })
+    const denied = service.createRecord({
+      collection: 'students', record: { id: 's1', name: '张三' }, deviceId: 'dev-revoked'
+    })
+    expect(denied.ok).toBe(false)
+    expect(denied.conflict?.code).toBe('device-revoked')
+    expect(service.createRecord({
+      collection: 'students', record: { id: 's2', name: '李四' }, deviceId: 'dev-ok'
+    }).ok).toBe(true)
+    expect(service.createRecord({
+      collection: 'students', record: { id: 's3', name: '王五' }
+    }).ok).toBe(true)
+  })
+})
+
 describe('mutation contract · 创建', () => {
   it('返回稳定结果形状，并写入 revision、操作号和审计元数据', () => {
     const { collections, dirty, service } = makeService()

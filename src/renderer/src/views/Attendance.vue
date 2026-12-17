@@ -273,6 +273,8 @@
           :records="filteredRecords"
           :columns="tableColumns"
           :row-actions="rowActions"
+          module="attendance"
+          module-label="考勤与离校"
           :page-size="200"
           empty-text="没有符合条件的考勤异常记录"
         >
@@ -285,7 +287,9 @@
           <template #col:course="{ row }">{{ recCourse(row) || '（时间段请假）' }}</template>
           <template #col:dateRange="{ row }">{{ recDateRange(row) }}</template>
           <template #col:periodRange="{ row }">{{ recPeriodRange(row) }}</template>
-          <template #col:reason="{ row }">{{ recReason(row) || '—' }}</template>
+          <template #col:reason="{ row }">
+            <SensitiveText :value="recReason(row) || '—'" field="reason" label="说明" module="attendance" module-label="考勤与离校" />
+          </template>
         </RecordTable>
       </template>
       <EmptyState v-else icon="CircleCheck" title="暂无异常记录" description="默认全员正常上课，有请假 / 缺勤 / 迟到时才登记" />
@@ -335,6 +339,7 @@ import FilterPresets from '../components/common/FilterPresets.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import RecordTable from '../components/table/RecordTable.vue'
+import SensitiveText from '../components/common/SensitiveText.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'

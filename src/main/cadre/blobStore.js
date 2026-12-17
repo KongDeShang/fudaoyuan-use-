@@ -280,6 +280,16 @@ function createBlobStore({ dir }) {
     const ownerType = String(input?.ownerType || '')
     const ownerId = String(input?.ownerId || '')
     if (!fileId || !sha || !ownerType || !ownerId) return { ok: false, reason: '附件引用字段不完整' }
+    // L-6：同一 fileId 只能指向同一份内容。已配对设备不能把同编号附件换成别的 sha
+    // （那等于悄悄替换了别人已经看过的材料），内容不同一律拒绝并留痕。
+    const sameId = state.refs[fileId]
+    if (sameId && !sameId.deletedAt && sameId.sha256 !== sha) {
+      return {
+        ok: false,
+        reason: '同一附件编号已指向另一份内容，已拒绝替换',
+        conflict: { fileId, existingSha256: sameId.sha256, incomingSha256: sha }
+      }
+    }
     const existing = Object.values(state.refs).find((/** @type {any} */ ref) =>
       ref && ref.sha256 === sha
       && ref.ownerType === ownerType
@@ -399,10 +409,47 @@ function createBlobStore({ dir }) {
     return { totalBlobs: shas.length, orphanShas, reclaimBytes, cutoff: new Date(cutoff).toISOString() }
   }
 
+  /**
+   * 退出班级时清理同步专属的 blob 缓存（`_blobs` / `_staging` / 引用表）。
+   *
+   * 边界：`attachments/<ownerType>/<ownerId>/` 下的业务附件**不碰** —— 那是渲染层
+   * 业务库的文件，unbind 的既定语义是不动业务数据。内容寻址的 blob 是同步副本，
+   * 留着会让下一个班按相同 ownerId 读到旧班文件（B-8 跨班串数据）。
+   *
+   * 只删两个专用目录中的普通文件，不递归删子目录：将来若加分层，不会因为
+   * 这里的一次"顺手清干净"把新结构一起端掉。
+   *
+   * @returns {{ok:boolean, files:number, bytes:number}}
+   */
+  function clearClassBlobs() {
+    let files = 0
+    let bytes = 0
+    for (const root of [blobRoot, stagingRoot]) {
+      /** @type {string[]} */
+      let names
+      try { names = fs.readdirSync(root) } catch (_) { continue }
+      for (const name of names) {
+        const target = path.join(root, name)
+        try {
+          const info = fs.lstatSync(target)
+          if (!info.isFile()) continue
+          bytes += info.size
+          fs.rmSync(target, { force: true })
+          files += 1
+        } catch (_) {
+          // 单个文件删不掉不阻断退出班级；诊断事件里会带上清理数量供核对
+        }
+      }
+    }
+    try { saveRefs({ version: 1, refs: {} }) } catch (_) {}
+    return { ok: true, files, bytes }
+  }
+
   return {
     attachmentsRoot,
     blobRoot,
     stagingRoot,
+    clearClassBlobs,
     validSha,
     blobPath,
     stagingPath,

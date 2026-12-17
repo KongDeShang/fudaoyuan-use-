@@ -457,6 +457,7 @@ import { useWorkspaceContext } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed, isPassing } from '../utils/scoreStats'
 import { exportCSV, exportXLS } from '../utils/exportSheets'
+import { confirmExport } from '../utils/exportGuard'
 import { buildScoreIndex, scoreRecsOf, buildZongceIndex } from '../utils/scoreIndex'
 // 看板的取数（卡片 / 名次 / 明细分组）全部在 utils/scoreBoard.js，那里能被单测。
 // 本文件只做接线与排版：哪些数据跟着哪个筛选走、按钮点了干什么。
@@ -868,9 +869,16 @@ function downloadScoreTemplate() {
 }
 
 // P15：成绩导出（按当前学期筛选）
-function onExportScores () {
+async function onExportScores () {
   const sem = ui.filterSemester
   const recs = store.scores.filter(r => !sem || (r.examName || '').includes(sem))
+  const ok = await confirmExport({
+    scope: `学业成绩（${sem ? `学期：${sem}` : '全部学期'}）`,
+    count: recs.length,
+    sensitiveFields: ['成绩', '绩点'],
+    masked: false
+  })
+  if (!ok) return
   const headers = ['学号', '姓名', '班级', '考试', '科目', '成绩', '学分', '绩点', '是否及格', '状态']
   const rows = recs.map(r => {
     const s = store.studentByName(r.studentName)

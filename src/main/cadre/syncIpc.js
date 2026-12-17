@@ -151,14 +151,16 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pendingApplies.delete(requestId)
-        reject(new Error('渲染层应用同步操作超时'))
+        // L-3：超时也按「暂时不可用」处理，让对端退避重试并保留 pending。
+        resolve({ ok: false, code: 'renderer-not-ready', reason: '本机界面 15 秒内没有完成写入，请稍后重试' })
       }, APPLY_TIMEOUT_MS)
       pendingApplies.set(requestId, { resolve, reject, timer })
       const window = getWindow()
       if (!window || window.isDestroyed()) {
         clearTimeout(timer)
         pendingApplies.delete(requestId)
-        reject(new Error('没有可用的渲染窗口'))
+        // L-3：窗口正在关闭/重载时不能当成数据错误，回 503 让对端稍后再来。
+        resolve({ ok: false, code: 'renderer-not-ready', reason: '本机界面正在启动或关闭，请稍后重试' })
         return
       }
       window.webContents.send('cadre-sync:incoming', { requestId, operations, sourceDeviceId })
@@ -209,10 +211,44 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, 
     const result = runtime.init({
       classId: String((payload && payload.classId) || ''),
       name: String((payload && payload.name) || ''),
-      isMonitor: (payload && payload.isMonitor) === true
+      isMonitor: (payload && payload.isMonitor) === true,
+      className: String((payload && payload.className) || '')
     })
-    logEvent({ operation: 'init', level: 'info', message: `绑定班级 ${runtime.getClassId() || '(未绑定)'} · ${(result.identity && result.identity.name) || '未命名'}` })
+    logEvent({
+      operation: 'init',
+      level: result.ok === false ? 'warn' : 'info',
+      message: result.ok === false
+        ? `拒绝绑定：${result.reason || result.code || '未知原因'}`
+        : `绑定班级 ${runtime.getClassId() || '(未绑定)'} · ${(result.identity && result.identity.name) || '未命名'}`
+    })
     return { ...result, status: runtime.status() }
+  })
+
+  /**
+   * 解除班级绑定（"退出班级"的落点）。
+   *
+   * 为什么必须有这条通道：`init` 现在会拒绝"带着上一个班的数据换班"（见
+   * syncRuntime.init）。没有这个出口的话，用户一旦同步过就再也换不了班，
+   * 只能恢复出厂——那就把"防混数据"做成了"防用软件"。
+   *
+   * 只清同步层（会话/游标/操作日志/冲突/墓碑 + 同步附件缓存），业务记录仍在渲染层
+   * IndexedDB，业务附件原文件也留在 attachments/<ownerType>/<ownerId>/，
+   * 与界面上的确认文案一致（CadreCollab.vue 的 leaveClass）。
+   */
+  ipcMain.handle('cadre-sync:unbind', async (/** @type {any} */ event) => {
+    assertTrusted(event)
+    const before = runtime.getClassId() || '(未绑定)'
+    const result = await runtime.unbind()
+    // B-8：blob 是同步副本，不清会让下一个班按相同 ownerId 读到旧班文件。
+    // 顺序很关键——先停服务、清状态，再清缓存，避免清理过程中还有入站写入。
+    const blobs = blobStore.clearClassBlobs()
+    attachmentStore.clearManifest()
+    logEvent({
+      operation: 'unbind',
+      level: 'warn',
+      message: `已解除班级绑定（原班级 ${before}），同步状态与 ${blobs.files} 个同步附件缓存（${blobs.bytes} 字节）已清空`
+    })
+    return { ...result, clearedBlobs: blobs, status: runtime.status() }
   })
 
   ipcMain.handle('cadre-sync:status', (/** @type {any} */ event) => {

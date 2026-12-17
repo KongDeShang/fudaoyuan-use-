@@ -113,6 +113,8 @@
         :records="filteredRecords"
         :columns="tableColumns"
         :row-actions="rowActions"
+        module="leave"
+        module-label="假期动向"
         :page-size="200"
         empty-text="暂无假期动向记录"
       >

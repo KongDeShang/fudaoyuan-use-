@@ -25,8 +25,15 @@ let channels
 let subs
 let listeners
 
-/** 在沙箱里执行真实 preload 源码，返回它 exposeInMainWorld 的那个对象 */
-function runPreload() {
+/**
+ * 在沙箱里执行真实 preload 源码，返回它 exposeInMainWorld 的那个对象
+ *
+ * `edition` 对应主进程那条 `app:edition` 同步通道的返回值：preload 会先问一次
+ * 产品形态，再决定挂不挂 `cadreSync`（辅导员端没有这些通道，见
+ * main/permissionPolicy.js）。默认按班干部端跑 —— 下面绝大多数断言关心的是
+ * "白名单本身"，需要看到完整的那一棵树。
+ */
+function runPreload(edition = 'cadre') {
   exposed = null
   channels = new Set()
   subs = new Set()
@@ -36,6 +43,9 @@ function runPreload() {
     contextBridge: { exposeInMainWorld: (_name, api) => { exposed = api } },
     ipcRenderer: {
       invoke: (channel) => { channels.add(channel); return Promise.resolve({ channel }) },
+      // 同步问产品形态。刻意**不**记进 channels：它对应的是 ipcMain.handle 之外的
+      // 一次握手，混进"preload 调的通道主进程都注册过"那张表会互相误报。
+      sendSync: (channel) => (channel === 'app:edition' ? edition : undefined),
       // 订阅（主进程 webContents.send 推过来）单独记：它对应的是 send 通道，
       // 不是 ipcMain.handle 注册的通道，两者混在一个集合里会互相误报。
       on: (channel, fn) => { subs.add(channel); listeners.set(channel, fn) },
@@ -225,6 +235,28 @@ describe('app 分组', () => {
   })
 })
 
+describe('产品形态裁剪（5.3.1）', () => {
+  it('辅导员端不挂 cadreSync：三十个通道一个都不该出现在桥上', () => {
+    const api = runPreload('counselor')
+    expect(api.cadreSync).toBeUndefined()
+    // 两端共用的能力必须还在（AGENTS.md §10：两端功能一致）
+    expect(typeof api.backup.exportArchive).toBe('function')
+    expect(typeof api.app.factoryReset).toBe('function')
+  })
+
+  it('班干部端挂着 cadreSync，且 init/unbind 都在', () => {
+    const api = runPreload('cadre')
+    expect(typeof api.cadreSync.init).toBe('function')
+    expect(typeof api.cadreSync.unbind).toBe('function')
+  })
+
+  it('问不到产品形态时按辅导员处理（主进程那层才是真闸门，这里只是少挂一项）', () => {
+    const api = runPreload('')
+    expect(api.cadreSync).toBeUndefined()
+    expect(api.isElectron).toBe(true)
+  })
+})
+
 describe('源码扫描：不许有整体外露 ipcRenderer 的写法', () => {
   it('exposeInMainWorld 的第二个参数不是一个裸的 ipcRenderer', () => {
     expect(PRELOAD).not.toMatch(/exposeInMainWorld\(\s*['"][^'"]+['"]\s*,\s*ipcRenderer\s*\)/)
@@ -309,5 +341,24 @@ describe('渲染层用到的桥方法都在 preload 的白名单里（审计 D8�
       if (/window\s*\.\s*api\b/.test(src)) offenders.push(f.replace(/\\/g, '/').split('/src/renderer/src/')[1])
     }
     expect(offenders, 'window.api 不存在（preload 只暴露 electronAPI）').toEqual([])
+  })
+})
+
+describe('app:edition 握手协议（2026-12-03 P0 回归守卫）', () => {
+  // 2026-12-03：preload 用 sendSync('app:edition') 问产品形态，主进程却用
+  // ipcMain.handle 注册 —— Electron 协议要求 sendSync 由 ipcMain.on +
+  // event.returnValue 应答，handle 只响应 invoke。错配的结果是 sendSync 拿不到值，
+  // 班干部端 preload 恒回落 counselor、cadreSync 整组不挂（辅导员端因回退值恰好
+  // 等于预期而未暴露）。这组守卫钉住两端的协议必须成对出现。
+  const MAIN = readFileSync(new URL('../../src/main/index.js', import.meta.url), 'utf8')
+
+  it('preload 用 sendSync 提问，主进程必须用 ipcMain.on + returnValue 应答', () => {
+    expect(PRELOAD).toContain("sendSync('app:edition')")
+    expect(MAIN).toContain("ipcMain.on('app:edition'")
+    expect(MAIN).toContain('event.returnValue')
+  })
+
+  it('主进程不得再用 handle 注册 app:edition（协议回退即守卫报警）', () => {
+    expect(MAIN).not.toContain("ipcMain.handle('app:edition'")
   })
 })

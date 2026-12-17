@@ -160,7 +160,10 @@ describe('接线：三个菜单消费方都要把判定注进去', () => {
   for (const f of files) {
     it(f.split('/').pop() + ' 传 allow: visibleByTier，并导入了它', () => {
       const src = readFileSync(new URL('../' + f, import.meta.url), 'utf8')
-      expect(src).toContain('getMenus({ allow: visibleByTier })')
+      // 2026-12-03：getMenus 接入身份守卫后多传 access: canAccessDomain（班干部
+      // 权限矩阵）。这里守的是"档位判定必须注进去"这个契约本身，不再锁参数个数
+      // —— 参数清单继续演进时不该让守卫变红。
+      expect(src).toMatch(/getMenus\(\{\s*allow:\s*visibleByTier\b/)
       expect(src).toMatch(/import \{[^}]*visibleByTier[^}]*\} from ['"](?:\.\.\/)+features\/useFeature['"]/)
     })
   }

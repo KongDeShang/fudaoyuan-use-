@@ -118,6 +118,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
+import { canAccessDomain } from '../features/accessControl'
 import { getMenus } from '../domains/registry'
 import { useFeature, visibleByTier } from '../features/useFeature'
 import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
@@ -220,7 +221,7 @@ async function doExport() {
 // ===== 页面 =====
 const allPages = computed(() => {
   const out = []
-  const groups = getMenus({ allow: visibleByTier })
+  const groups = getMenus({ allow: visibleByTier, access: canAccessDomain })
   for (const item of flattenMenusByNavigationPreference(groups, store.settings)) {
     out.push({ ...item })
   }

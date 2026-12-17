@@ -20,10 +20,10 @@
         </el-select>
       </template>
       <template #actions>
-        <el-button size="small" @click="openImport">
+        <el-button v-if="canEdit" size="small" @click="openImport">
           <el-icon><Upload /></el-icon> 导入课表
         </el-button>
-        <el-button size="small" link type="primary" @click="downloadTemplate">下载模板</el-button>
+        <el-button v-if="canEdit" size="small" link type="primary" @click="downloadTemplate">下载模板</el-button>
       </template>
     </ListToolbar>
 
@@ -31,7 +31,7 @@
       <div class="schedule-bar">
         <span class="schedule-bar__class">{{ selectedStudent ? `${selectedStudent} · ` : '' }}{{ selectedClass }} · {{ semesterLabel }} · {{ currentWeekLabel }}</span>
         <span class="schedule-bar__count">共 {{ classSchedule.length }} 节课</span>
-        <span class="schedule-bar__hint">点击空格子新增、点已有课程的格子编辑；删课程用格子右上角的 ✕</span>
+        <span class="schedule-bar__hint">{{ canEdit ? '点击空格子新增、点已有课程的格子编辑；删课程用格子右上角的 ✕' : '当前为浏览模式，仅可查看课表' }}</span>
       </div>
 
       <el-card shadow="hover" class="schedule-card">
@@ -68,6 +68,7 @@
                      键盘 Tab 到它时靠 :focus-visible 显形。.stop 是必须的 ——
                      否则会连着触发格子的「编辑」。 -->
                 <button
+                  v-if="canEdit"
                   type="button"
                   class="lesson__del"
                   :title="`删除「${lesson(day.value, p.value).course}」（${slotLabel(day.value, p.value)}）`"
@@ -75,7 +76,7 @@
                   @click.stop="confirmDeleteLesson(lesson(day.value, p.value))"
                 >✕</button>
               </template>
-              <span v-else class="schedule-cell__empty">+</span>
+              <span v-else-if="canEdit" class="schedule-cell__empty">+</span>
             </div>
           </template>
         </div>
@@ -86,7 +87,7 @@
       v-else
       icon="Calendar"
       :title="canPickClass ? '选择班级查看课表' : '本班还没有课表'"
-      :description="canPickClass ? '课表按班级维护，学生的全息档案会同步展示本班课表' : '点右上角新增，给本班维护一份课表'"
+      :description="canPickClass ? '课表按班级维护，学生的全息档案会同步展示本班课表' : (canEdit ? '点右上角新增，给本班维护一份课表' : '当前为浏览模式，本班还没有课表')"
     />
 
     <!-- 课程编辑弹窗 -->
@@ -125,8 +126,11 @@ import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import { canWriteRecords } from '../features/accessControl'
 
 const store = useAppStore()
+// 普通学生浏览身份只读：课表格子只读，不显示新增/导入/删除入口
+const canEdit = computed(() => canWriteRecords({ collection: 'timetable' }))
 const mutation = getMutationService(store)
 const selectedClass = ref('')
 const { canPickClass } = useWorkspaceClassSync(selectedClass)
@@ -285,6 +289,7 @@ function hasLesson(day, period) {
 }
 
 function openCell(day, period) {
+  if (!canEdit.value) return
   const existing = lesson(day, period)
   if (existing) {
     openEdit(existing)

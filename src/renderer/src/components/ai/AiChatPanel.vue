@@ -99,12 +99,27 @@
     <!-- 输入区 -->
     <div class="chat-input">
       <div class="chat-composer" :class="{ 'is-busy': busy }">
+        <button
+          type="button"
+          class="chat-composer__upload"
+          :title="busy ? '当前正在处理，请稍候再上传' : '上传名单 / 表格文件，让 AI 整理并导入'"
+          aria-label="上传名单或表格文件"
+          :disabled="busy"
+          @click="chooseImportFile"
+        ><el-icon><Paperclip /></el-icon></button>
+        <input
+          ref="importFileInput"
+          class="chat-composer__file"
+          type="file"
+          accept=".csv,.xlsx,.xls,.json"
+          @change="onImportFileChange"
+        />
         <el-input
           ref="inputRef"
           v-model="inputText"
           type="textarea"
           :rows="compact ? 1 : 2"
-          placeholder="问点什么…"
+          placeholder="问点什么…（也可以点左下角上传名单文件，自动整理导入）"
           aria-label="给 AI 助手提问"
           @keydown="handleKeydown"
         />
@@ -156,6 +171,8 @@ import {
   waitPhase, busySince, llmState, liveThinking, liveAnswer, liveProgress,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
+  uploadImportFile, refineFileImport, confirmFileImport, cancelFileImport,
+  rollbackFileImport, importPending,
   stopGenerating, rollbackTo, continueMessage, openSession,
   setAiContext
 } from '../../utils/ai/chatSession'
@@ -780,6 +797,81 @@ function rollbackProposal(msg, wp) {
   return rollbackWriteProposal(msg, wp)
 }
 
+/* ── AI 文件上传与自动导入 ───────────────────────────────────── */
+const IMPORT_STATUS_TEXT = {
+  pending: '待确认',
+  done: '已导入',
+  cancelled: '已取消',
+  rolledback: '已撤销',
+  invalid: '未导入',
+  failed: '导入失败',
+  expired: '已失效'
+}
+function importStatusText(status) {
+  return IMPORT_STATUS_TEXT[status] || '待确认'
+}
+function importCardStatus(msg, prop) {
+  const p = prop || (msg && msg.fileImport)
+  if (!p) return 'expired'
+  if (p.status === 'pending' && !importPending(p.id)) return 'expired'
+  return p.status
+}
+const importFileInput = ref(null)
+function chooseImportFile() {
+  if (busy.value) {
+    ElMessage.info('上一条还在处理，请稍候再上传')
+    return
+  }
+  importFileInput.value?.click()
+}
+async function onImportFileChange(e) {
+  const file = e && e.target && e.target.files && e.target.files[0]
+  if (e && e.target) e.target.value = ''
+  if (!file) return
+  const note = String(inputText.value || '').trim()
+  const r = await uploadImportFile(file, { note, scrollToBottom })
+  if (r && !r.ok && r.reason) ElMessage.warning(r.reason)
+}
+function refineImport(msg, prop) {
+  const r = refineFileImport(msg, prop)
+  if (r && r.ok) ElMessage.success('已按确认信息整理好，请核对预览后再确认导入')
+  else if (r && r.reason) ElMessage.warning(r.reason)
+}
+async function confirmImport(msg, prop) {
+  const p = prop || (msg && msg.fileImport)
+  if (!p || p.status !== 'pending') return
+  if (Array.isArray(p.questions) && p.questions.length) {
+    ElMessage.warning('请先确认卡片里的关键信息并点击「按此整理」')
+    return
+  }
+  const r = await confirmFileImport(msg, p)
+  if (r && r.ok) {
+    ElMessage.success(`导入完成：新增 ${r.added || 0}、更新 ${r.updated || 0}`)
+    scrollToBottom()
+  } else if (r && r.reason) {
+    ElMessage.warning(r.reason)
+  }
+}
+function cancelImport(msg, prop) {
+  return cancelFileImport(msg, prop)
+}
+async function rollbackImport(msg, prop) {
+  const p = prop || (msg && msg.fileImport)
+  if (!p || !p.logId) return
+  try {
+    await ElMessageBox.confirm(
+      `将撤销这次「${p.label || '文件'}」导入：删除本批新增记录、还原被修改的记录。此操作可撤销。`,
+      '确认撤销导入',
+      { type: 'warning', confirmButtonText: '撤销导入', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  const r = rollbackFileImport(msg, p)
+  if (r && r.ok) ElMessage.success('已撤销这次导入')
+  else if (r && r.reason) ElMessage.warning(r.reason)
+}
+
 // 会话是单例，滚动容器是本面板的 —— 别的地方往会话里写了消息，这里也要跟上。
 // 用 watch 而不是把容器交给 chatSession 去记：滚动只在"看得见的那一个面板"上有意义，
 // 交给 session 会让两处界面互相把滚动位置抢来抢去。
@@ -917,6 +1009,8 @@ const messageListCtx = {
   hasDetail, showCardTitle, bubbleNote,
   writeCardStatus, writeStatusText, writePending,
   confirmProposal, cancelProposal, rollbackProposal,
+  importCardStatus, importStatusText, importPending,
+  refineImport, confirmImport, cancelImport, rollbackImport,
   nextStepsOf, followUpQuestion, runNextStep,
   hasAnswerMenu, rollbackable, copyAnswer, onToolCommand,
   retryMessage, draftRetry, scrollToBottom,
@@ -1052,6 +1146,26 @@ const messageListCtx = {
   box-shadow: 0 10px 32px rgba(24, 52, 110, .10), 0 0 0 3px var(--accent-soft);
 }
 .chat-composer.is-busy { opacity: .88; }
+.chat-composer__file { display: none; }
+.chat-composer__upload {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, opacity .16s ease;
+}
+.chat-composer__upload:hover:not(:disabled) { background: var(--line-2); color: var(--accent); }
+.chat-composer__upload:disabled { opacity: .4; cursor: default; }
 .chat-composer__actions {
   position: absolute;
   right: 9px;
@@ -1091,7 +1205,7 @@ const messageListCtx = {
 .chat-input :deep(.el-textarea__inner) {
   min-height: 54px;
   border-radius: 20px;
-  padding: 13px 84px 13px 16px;
+  padding: 13px 84px 13px 50px;
   background: transparent;
   box-shadow: none;
   border: 0;

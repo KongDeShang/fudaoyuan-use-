@@ -15,13 +15,26 @@ store」，并约定以真实规模数据作为重新评估的入场券。
 
 维持 IndexedDB v2 按集合存储，不迁移 SQLite / 记录级 store。
 
-十万级基准（10 万条成绩 + 300 名学生，`npm run bench:data -- --scale 100000`）：
+十万级基准（`npm run bench:data -- --scale 100000`）：
 
-- full save P50 ≈ 77ms
-- dirty save P50 ≈ 70.6ms
-- load P50 ≈ 79.1ms
+- **2026-12-03 口径修订（审查 P1-1）**：此前文档写的 77 / 70.6 / 79.1ms 与仓库基线
+  `tests/benchmarks/storage-100k.json`（81.9 / 70.3 / 78.6）对不上，且旧口径只造
+  students/scores/settings 3 个集合、只有 P50 没有 P95 —— 用 P50 论证"P95 远低于
+  阈值"是证据错位。基准脚本已升级为 **44 个集合全量口径 + P95**（清单抄自
+  backup.js，分布按真实使用量级：scores 吃满 SCALE，attendance/zongce 按比例），
+  并记录 Node 版本。新基线（Node 22.22.2，2026-12-03）：
 
-三项均无超线性拐点，远低于「启动/保存 P95 > 2s」的重新评估阈值。
+  | 用例 | P50 | P95 |
+  |---|---|---|
+  | full save（44 集合，14.6 万条总记录） | 176.7ms | 216.5ms |
+  | dirty save（scores 单集合 10 万条） | 126.1ms | 138.9ms |
+  | 堆占用 | — | 468.7MB |
+
+  三项仍远低于「启动/保存 P95 > 2s」的重新评估阈值（余量 ~10 倍）。
+  **必须如实说明**：本基准直调 `idb.js`，证明的是存储底层的容量；
+  应用层的批量写入路径（mutation/导入）在 2026-12-03 已单独改造（集合索引 +
+  判重 Set，见 `tests/mutationIndex.test.js`），两者的 10 万级结论合起来才完整。
+  旧基线（3 集合口径）已被新口径覆盖，历史数字见 git。
 
 ## 后果
 

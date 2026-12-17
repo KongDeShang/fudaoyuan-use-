@@ -6,6 +6,7 @@ import {
   filterSessions, sessionMeta, sessionTitle, MAX_MESSAGES
 } from '../../utils/ai/conversation'
 import { expireOrphanWrites } from '../../utils/ai/writeConfirm'
+import { expireOrphanImports } from '../import/queue'
 import { toDateStr } from '../../utils/dates'
 import { messages, inputText, busy, aiContext, setAiContext, lastTask } from './runtime'
 import { counters } from './counter'
@@ -106,6 +107,10 @@ export function ensureActiveSession() {
 export function syncWriteQueue() {
   const store = useAppStore()
   const convs = Array.isArray(store.conversations) ? store.conversations : []
+  expireOrphanImports((entry) => convs.some((s) => {
+    const list = s && Array.isArray(s.messages) ? s.messages : []
+    return list.some(m => m && m.fileImport && m.fileImport.id === entry.id)
+  }))
   return expireOrphanWrites((w) => {
     const s = convs.find(x => x && x.id === w.sessionId)
     if (!s) return false

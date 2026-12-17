@@ -1,7 +1,13 @@
 # 发布质量门禁矩阵
 
-- 更新日期：2026-10-30
+- 更新日期：2026-12-03
 - 适用范围：辅导员端、班干部端、统一包
+
+> 2026-12-03（P1-7）：本文档 §2 硬门禁清单已逐条接入 `scripts/release.js`（此前
+> smoke / smoke:cadre / check:docs / AI 门禁 / precheck 只在文档里，脚本不跑）。
+> `npm run verify` 现在也包含 `build:cadre`（双端构建）与 `npm audit --omit=dev`。
+> bench 基线含 Node 版本口径（.nvmrc = 24.16.0）：跨大版本 Node 跑出的回归必须
+> 先在基线同版本 `npm run bench:ux -- --write-baseline` 重锁再判定，不能直接记为代码退化。
 
 ## 1. 原则
 

@@ -92,7 +92,10 @@ const STORED_FIELDS = [
   // `Array.isArray(undefined) ? … : []` 把它悄悄变成空数组：
   // 一次落盘、重新打开会话，确认卡整片消失，而会话里那段"我帮你写了 3 条"
   // 的文字还在。这不是"少了张卡"，是界面在说一句磁盘对不上的话。
-  'writeProposals'
+  'writeProposals',
+  // AI 文件上传导入的提案卡（ai/import 链路）。必须存：确认/完成后的结果汇总、
+  // 失败条目与撤销入口都要在重开会话后仍看得见；只存净化后的展示形状。
+  'fileImport'
 ]
 
 /** 允许的视角取值。白名单而不是"任意字符串"：界面拿它和 shapeLenses 的 mode 比对 */
@@ -145,6 +148,82 @@ function sanitizeWriteProposal(raw) {
         new: typeof d.new === 'string' ? d.new : ''
       }))
       .slice(0, 20)
+  }
+}
+
+const FILE_IMPORT_STATUSES = ['pending', 'done', 'cancelled', 'rolledback', 'invalid', 'failed', 'expired']
+
+/** @param {any} v */
+function finiteCount(v) {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.max(0, Math.min(999999, Math.floor(n))) : 0
+}
+
+/** 文件导入卡片：磁盘上只留展示形状，不存原始表格、文件内容与待确认队列。 */
+/** @param {any} raw */
+function sanitizeFileImport(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const str = (/** @type {any} */ v) => (typeof v === 'string' ? v : '')
+  const rows = (/** @type {any} */ arr, /** @type {any} */ max) => (Array.isArray(arr) ? arr : []).slice(0, max)
+  const stats = raw.stats && typeof raw.stats === 'object'
+    ? {
+        totalRows: finiteCount(raw.stats.totalRows),
+        validRows: finiteCount(raw.stats.validRows),
+        added: finiteCount(raw.stats.added),
+        updated: finiteCount(raw.stats.updated),
+        skipped: finiteCount(raw.stats.skipped),
+        failed: finiteCount(raw.stats.failed),
+        duplicates: finiteCount(raw.stats.duplicates),
+        unchanged: finiteCount(raw.stats.unchanged),
+        warnings: finiteCount(raw.stats.warnings),
+        rooms: finiteCount(raw.stats.rooms),
+        students: finiteCount(raw.stats.students)
+      }
+    : null
+  const result = raw.result && typeof raw.result === 'object'
+    ? {
+        added: finiteCount(raw.result.added),
+        updated: finiteCount(raw.result.updated),
+        skipped: finiteCount(raw.result.skipped),
+        error: str(raw.result.error),
+        rolledBack: !!raw.result.rolledBack,
+        removed: finiteCount(raw.result.removed),
+        restored: finiteCount(raw.result.restored),
+        recovery: raw.result.recovery && typeof raw.result.recovery === 'object'
+          ? {
+              browser: !!raw.result.recovery.browser,
+              path: str(raw.result.recovery.path).slice(0, 260),
+              dir: str(raw.result.recovery.dir).slice(0, 260)
+            }
+          : null
+      }
+    : null
+  return {
+    id: str(raw.id),
+    title: str(raw.title).slice(0, 80),
+    fileName: str(raw.fileName).slice(0, 160),
+    collection: str(raw.collection).slice(0, 60),
+    label: str(raw.label).slice(0, 60),
+    status: FILE_IMPORT_STATUSES.includes(raw.status) ? raw.status : 'expired',
+    summary: str(raw.summary).slice(0, 1200),
+    stats,
+    // 待确认问题只在当下可操作；历史卡只保留已确认/失败的结果，不需要再回放表单。
+    questions: [],
+    changes: rows(raw.changes, 40).filter((c) => c && typeof c === 'object').map((c) => ({
+      label: str(c.label).slice(0, 120),
+      old: str(c.old).slice(0, 180),
+      new: str(c.new).slice(0, 180)
+    })),
+    skippedRows: rows(raw.skippedRows, 80).filter((r) => r && typeof r === 'object').map((r) => ({
+      line: finiteCount(r.line),
+      reason: str(r.reason).slice(0, 200)
+    })),
+    warnings: rows(raw.warnings, 30).filter((w) => w && typeof w === 'object').map((w) => ({
+      line: finiteCount(w.line),
+      message: str(w.message).slice(0, 200)
+    })),
+    logId: str(raw.logId).slice(0, 120),
+    result
   }
 }
 
@@ -406,7 +485,8 @@ export function toStoredMessages(messages) {
       writeProposals: (Array.isArray(out.writeProposals) ? out.writeProposals : [])
         .map(sanitizeWriteProposal)
         .filter(Boolean)
-        .slice(0, 12)
+        .slice(0, 12),
+      fileImport: sanitizeFileImport(out.fileImport)
     })
   })
   // 截断保留最近的：JSON 往返一次，确保交出去的是纯数据（没有 reactive 引用）
@@ -452,6 +532,7 @@ export function loadMessages(saved) {
         .map(sanitizeWriteProposal)
         .filter(Boolean)
         .slice(0, 12),
+      fileImport: sanitizeFileImport(m.fileImport),
       // 叙述层状态走同一条规矩：只认 'done'。写入口已经拦过 'running'，
       // 但读回来这条路（旧版本写的、手工改过的 JSON）从不经过 toStoredMessages ——
       // 磁盘上真躺着一个 'running'，读回来就是一个永远转不完的润色圈，

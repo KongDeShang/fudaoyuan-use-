@@ -43,6 +43,7 @@
       </el-breadcrumb>
       <WorkspaceScope />
       <CadreSyncChip />
+      <CadreIdentityChip />
       <!-- 批次七 7E：这一页的模块在政策库里有对应分类时，才出现这个入口 -->
       <PolicyRefLink />
     </div>
@@ -98,6 +99,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
+import { canAccessDomain } from '../../features/accessControl'
 import { visibleByTier } from '../../features/useFeature'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
 import { useAppStore } from '../../stores/appStore'
@@ -108,6 +110,7 @@ import BrandMark from '../startup/BrandMark.vue'
 import TrialBadge from './TrialBadge.vue'
 import WorkspaceScope from './WorkspaceScope.vue'
 import CadreSyncChip from './CadreSyncChip.vue'
+import CadreIdentityChip from '../../apps/cadre/CadreIdentityChip.vue'
 import { useResponsiveNav } from './useResponsiveNav'
 
 const route = useRoute()
@@ -137,7 +140,7 @@ function goDemoWorkspace() {
 }
 
 function pageLabelOf(path) {
-  for (const group of getMenus({ allow: visibleByTier })) {
+  for (const group of getMenus({ allow: visibleByTier, access: canAccessDomain })) {
     for (const item of group.items) {
       if (item.path === path) return item.label
     }

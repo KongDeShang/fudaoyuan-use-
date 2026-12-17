@@ -5,7 +5,7 @@ import {
 } from '../src/renderer/src/apps/cadre/cadreSync.js'
 
 describe('班内同步渲染层纯逻辑（ADR-011）', () => {
-  it('buildWireOperations：只取 pending 且有 sequence 的 outbox，create/update 带记录快照', () => {
+  it('buildWireOperations：只取 pending 且有 sequence 的 outbox，create 带快照、update 只带字段 diff', () => {
     const store = {
       students: [{ id: 's1', name: '张三', revision: 2 }],
       mutations: {
@@ -17,7 +17,7 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
         ],
         changeLog: () => [
           { operationId: 'op-1', actor: '张三（班长）', role: 'cadre' },
-          { operationId: 'op-2', actor: '张三（班长）', role: 'cadre' },
+          { operationId: 'op-2', actor: '张三（班长）', role: 'cadre', fields: [{ field: 'name', old: '张', new: '张三' }] },
           { operationId: 'op-3', actor: '张三（班长）', role: 'cadre' }
         ]
       }
@@ -25,7 +25,10 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     const wires = buildWireOperations(store, 'dev-a')
     expect(wires).toHaveLength(3)
     expect(wires[0]).toMatchObject({ operationId: 'op-1', action: 'create', record: { name: '张三' } })
-    expect(wires[1]).toMatchObject({ operationId: 'op-2', action: 'update', record: { name: '张三' } })
+    // S-5：update 只发字段 diff，不再整条快照覆盖对端其他字段。
+    expect(wires[1]).toMatchObject({ operationId: 'op-2', action: 'update', patch: { name: '张三' } })
+    expect(wires[1].record).toBeUndefined()
+    expect(wires[1].fields).toEqual(['name'])
     expect(wires[2]).toMatchObject({ operationId: 'op-3', action: 'delete' })
     expect(wires[2].record).toBeUndefined()
     expect(wires[0].actor).toBe('张三（班长）')
@@ -93,7 +96,7 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     expect(applyBatch).toHaveBeenCalledTimes(1)
     expect(applyBatch.mock.calls[0][1]).toMatchObject({ reason: '局域网同步', notifyAudit: false })
 
-    expect(applyIncomingOperations({}, [], 'dev-b')).toEqual({ ok: false, reason: 'no-mutation-service' })
+    expect(applyIncomingOperations({}, [], 'dev-b')).toEqual({ ok: false, reason: 'no-mutation-service', skipped: [] })
   })
 
   it('maxSequenceByDevice：按设备取最大 sequence', () => {
@@ -114,10 +117,10 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     }
     expect(buildConflictResolution({}, conflict, 'local')).toBeNull()
     expect(buildConflictResolution({}, conflict, 'remote')).toEqual({
-      collection: 'students', id: 's1', patch: { name: '张三三', phone: '138', note: '远程备注' }
+      type: 'update', collection: 'students', id: 's1', patch: { name: '张三三', phone: '138', note: '远程备注' }
     })
     expect(buildConflictResolution({}, conflict, 'merge')).toEqual({
-      collection: 'students', id: 's1', patch: { phone: '138', note: '远程备注' }
+      type: 'update', collection: 'students', id: 's1', patch: { phone: '138', note: '远程备注' }
     })
   })
 

@@ -96,7 +96,9 @@ describe('页面接线（源码级）', () => {
   })
 
   it('提示里带上全库条数（否则用户只能自己数文件）', () => {
-    expect(fn).toContain('talkExportSummary(list.length, store.talks.length)')
+    // 全库条数只取一次：确认框与成功提示引用同一个 allCount，不会两处各算一遍。
+    expect(fn).toContain('const allCount = store.talks.length')
+    expect(fn).toContain('talkExportSummary(list.length, allCount)')
   })
 
   it('按钮就写它将要做什么：有筛选时说"导出筛选结果"', () => {

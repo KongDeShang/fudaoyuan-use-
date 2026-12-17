@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -35,6 +35,37 @@ describe('内容寻址 Blob Store', () => {
     expect(store.has('not-sha')).toBe(false)
     expect(store.resolveStoredName('../secret')).toBeNull()
     expect(store.resolveStoredName('_blobs/not-sha')).toBeNull()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('退出班级清同步副本，但不碰业务附件原文件（B-8）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ew-blob-clear-'))
+    const bytes = Buffer.from('sync-copy')
+    const sha256 = shaOf(bytes)
+    const store = createBlobStore({ dir })
+    store.commitBuffer(sha256, bytes)
+    store.prepareStaging(sha256, bytes.length)
+    store.addReference({
+      fileId: 'f1', sha256, ownerType: 'honor', ownerId: 'h1', name: 'a.pdf', bytes: bytes.length
+    })
+
+    // 业务附件原文件：渲染层写的，同步只是读它，退出班级不能删
+    const bizDir = join(dir, 'attachments', 'honor', 'h1')
+    mkdirSync(bizDir, { recursive: true })
+    const bizFile = join(bizDir, 'original.pdf')
+    writeFileSync(bizFile, Buffer.from('business-original'))
+
+    expect(store.has(sha256)).toBe(true)
+    expect(existsSync(store.stagingPath(sha256))).toBe(true)
+    const cleared = store.clearClassBlobs()
+
+    expect(cleared.ok).toBe(true)
+    expect(cleared.files).toBeGreaterThanOrEqual(2) // blob + staging
+    expect(cleared.bytes).toBeGreaterThan(0)
+    expect(store.has(sha256)).toBe(false)
+    expect(existsSync(store.stagingPath(sha256))).toBe(false)
+    expect(store.findReference('f1')).toBeNull() // 引用表清空
+    expect(readFileSync(bizFile).toString()).toBe('business-original')
     rmSync(dir, { recursive: true, force: true })
   })
 

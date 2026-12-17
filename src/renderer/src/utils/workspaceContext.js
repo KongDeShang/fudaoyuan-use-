@@ -62,7 +62,9 @@ export function useWorkspaceCapabilities() {
     /** 是否显示“标准/紧凑”密度切换。 */
     showTableDensitySwitch: !cadre,
     /** 侧栏在缺少姓名时的产品化兜底文案。 */
-    identityFallback: cadre ? '示例同学' : '未设置姓名'
+    identityFallback: cadre ? '示例同学' : '未设置姓名',
+    /** 班干部账号维护（授权源）：只有导员端可以把任职/指定落成登录账号 */
+    canManageCadre: !cadre
   }
 }
 

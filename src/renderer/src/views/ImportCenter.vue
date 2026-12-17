@@ -10,7 +10,7 @@
       <div>
         <h2 class="page-title">批量导入中心</h2>
         <p class="page-sub">
-          从一份 CSV / Excel 批量录入记录。导入前会先预演，可对列、看提示并撤销；当前支持 {{ sheets.length }} 类数据。
+          上传材料按文件原样保存；也可以把 CSV / Excel 录入现有业务栏目。导入前会先预演，可看提示并撤销。
         </p>
       </div>
       <div class="header-actions">
@@ -18,6 +18,16 @@
         <el-button @click="router.push('/home')">返回工作台</el-button>
       </div>
     </div>
+
+    <section class="import-raw" aria-label="上传材料原样导入">
+      <div class="import-raw__copy">
+        <strong>材料原样导入</strong>
+        <span>上传文件里有什么就保存什么：不套用系统模板、不补默认字段、不把列改写成系统叫法。形象成绩、名单及其他材料都可直接上传。</span>
+      </div>
+      <el-button type="primary" @click="materialOpen = true">
+        <el-icon><Upload /></el-icon> 选择材料文件
+      </el-button>
+    </section>
 
     <section class="import-start" aria-label="第一次使用">
       <div class="import-start__copy">
@@ -53,6 +63,23 @@
         <span class="import-history__what">{{ batch.label || '数据导入' }} · {{ (batch.operationIds || []).length }} 项</span>
         <el-button v-if="!batch.restoredAt" size="small" link type="primary" @click="undoImportBatch(batch)">撤销</el-button>
         <span v-else class="import-history__done">已撤销</span>
+      </div>
+    </section>
+
+    <section v-if="importedMaterials.length" class="import-materials" aria-label="已导入材料">
+      <div class="import-materials__head">
+        <strong>已导入材料</strong>
+        <span>按上传文件原样保存，字段名、列顺序与内容均未改写；可查看、导出或删除本次快照。</span>
+      </div>
+      <div v-for="m in importedMaterials" :key="m.id" class="import-material-row">
+        <div class="import-material-main">
+          <strong>{{ m.title || m.fileName || '上传材料' }}</strong>
+          <span>{{ m.rowCount || 0 }} 行 · {{ m.columnCount || 0 }} 列 · {{ shortTime(m.importedAt) }}</span>
+        </div>
+        <div class="import-material-actions">
+          <el-button size="small" link type="primary" @click="viewMaterial(m)">查看</el-button>
+          <el-button size="small" link type="danger" @click="deleteMaterial(m)">删除</el-button>
+        </div>
       </div>
     </section>
 
@@ -116,6 +143,8 @@
       :collection="activeCollection"
     />
     <ClassPackageImportDialog ref="classPackageDialog" />
+    <MaterialImportDialog v-model="materialOpen" @done="onMaterialImported" />
+    <MaterialViewerDialog v-model="materialViewerOpen" :material="viewingMaterial" />
   </div>
 </template>
 
@@ -129,6 +158,8 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassPackageImportDialog from '../components/import/ClassPackageImportDialog.vue'
+import MaterialImportDialog from '../components/import/MaterialImportDialog.vue'
+import MaterialViewerDialog from '../components/import/MaterialViewerDialog.vue'
 
 defineOptions({ name: 'ImportCenter' })
 
@@ -184,10 +215,20 @@ const store = useAppStore()
 const router = useRouter()
 const importOpen = ref(false)
 const activeCollection = ref('')
+const materialOpen = ref(false)
+const materialViewerOpen = ref(false)
+const viewingMaterial = ref(null)
 const classPackageDialog = ref(null)
 const query = ref('')
 const category = ref('all')
 const showAll = ref(false)
+const importedMaterials = computed(() =>
+  (store.materials || [])
+    .filter(m => m && m.id)
+    .slice()
+    .sort((a, b) => String(b.importedAt || '').localeCompare(String(a.importedAt || '')))
+)
+
 const RECOMMENDED = ['students', 'scores', 'timetable']
 
 const descriptions = {
@@ -273,6 +314,35 @@ function openImport(collection) {
   importOpen.value = true
 }
 
+function onMaterialImported() {
+  ElMessage.success('材料已按上传内容原样保存')
+}
+
+function viewMaterial(material) {
+  viewingMaterial.value = material
+  materialViewerOpen.value = true
+}
+
+async function deleteMaterial(material) {
+  const ok = await confirmDanger(
+    `将删除材料快照「${material.title || material.fileName || '上传材料'}」。删除只影响本机这份导入快照，不会改动原文件；删除后会进入本机回收记录。`,
+    '确认删除上传材料',
+    { confirmButtonText: '删除材料' }
+  )
+  if (!ok) return
+  const result = store.mutations.deleteRecord({
+    collection: 'materials',
+    id: material.id,
+    expectedRevision: material.revision,
+    reason: 'material:delete'
+  })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '删除材料失败')
+    return
+  }
+  ElMessage.success('材料已删除')
+}
+
 function downloadTemplate(sheet) {
   if (downloadSheetTemplate(sheet)) ElMessage.success('模板已下载')
 }
@@ -321,6 +391,44 @@ function downloadTemplate(sheet) {
   font-size: 11px;
 }
 .import-start__step:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.import-raw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+}
+.import-raw__copy { display: flex; flex-direction: column; gap: 4px; min-width: 260px; flex: 1; }
+.import-raw__copy strong { font-size: 16px; color: var(--text-1); }
+.import-raw__copy span { font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
+.import-materials {
+  margin: 12px 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+.import-materials__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.import-materials__head strong { font-size: 13px; color: var(--text-1); }
+.import-materials__head span { font-size: 12px; color: var(--text-3); }
+.import-material-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-2);
+}
+.import-material-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.import-material-main strong { font-size: 12.5px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-material-main span { font-size: 11px; color: var(--text-3); }
+.import-material-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+
 .import-toolbar {
   display: flex;
   align-items: center;

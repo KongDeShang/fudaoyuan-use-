@@ -1,0 +1,205 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+vi.mock('../src/renderer/src/stores/appStore', () => ({
+  useAppStore: () => globalThis.__importStore
+}))
+vi.mock('../src/renderer/src/features/accessControl', () => ({
+  viewerRole: () => 'counselor',
+  canAccessDomain: () => true,
+  canWriteRecords: () => true,
+  COLLECTION_TO_MODULE: {}
+}))
+vi.mock('../src/renderer/src/utils/ebridge', () => ({
+  isElectron: () => true
+}))
+vi.mock('../src/renderer/src/utils/importRecovery', () => ({
+  createImportRecoveryPoint: vi.fn(async () => ({ ok: true, path: 'C:/backup/import-recovery.zip', dir: 'C:/backup' }))
+}))
+
+import {
+  createImportProposal, refineImportProposal, confirmImportProposal,
+  cancelImportProposal, isImportPending, resetImportQueue, tableFromObjects
+} from '../src/renderer/src/ai/import/service'
+import { createImportRecoveryPoint } from '../src/renderer/src/utils/importRecovery'
+
+function makeFakeStore() {
+  const store = {
+    dorm: [],
+    materials: [],
+    students: [{ name: '张伟' }, { name: '李娜' }, { name: '赵六' }],
+    settings: {},
+    logs: [],
+    lastBatch: null,
+    addLog(entry) {
+      const log = { id: `log-${store.logs.length + 1}`, timestamp: new Date().toISOString(), ...entry }
+      store.logs.push(log)
+      return log
+    },
+    markDirty() {},
+    restoreImport(logId) {
+      const log = store.logs.find((l) => l.id === logId)
+      if (!log || !log.undoImport) return { ok: false, reason: '没有台账' }
+      const journal = log.undoImport.journal
+      const target = log.undoImport.collection === 'materials' ? store.materials : store.dorm
+      for (const id of journal.addedIds || []) {
+        const idx = target.findIndex((r) => r.id === id)
+        if (idx >= 0) target.splice(idx, 1)
+      }
+      for (const u of journal.updated || []) {
+        const rec = target.find((r) => r.id === u.id)
+        if (rec) Object.assign(rec, u.before)
+      }
+      return { ok: true, removed: (journal.addedIds || []).length, restored: (journal.updated || []).length }
+    },
+    mutations: {
+      applyBatch(operations, options) {
+        store.lastBatch = { operations, options }
+        for (const op of operations) {
+          if (op.type === 'create') {
+            const target = op.collection === 'materials' ? store.materials : store.dorm
+            target.push({ ...op.record })
+          }
+          else if (op.type === 'update') {
+            const rec = store.dorm.find((r) => r.id === op.id)
+            if (rec) Object.assign(rec, op.patch)
+          } else if (op.type === 'delete') {
+            const idx = store.dorm.findIndex((r) => r.id === op.id)
+            if (idx >= 0) store.dorm.splice(idx, 1)
+          }
+        }
+        return { ok: true, operationIds: operations.map((o) => o.operationId) }
+      }
+    }
+  }
+  return store
+}
+
+function table(headers, rows) {
+  return { headers, rows, lines: rows.map((_, i) => i + 2) }
+}
+
+beforeEach(() => {
+  resetImportQueue()
+  globalThis.__importStore = makeFakeStore()
+  createImportRecoveryPoint.mockClear()
+})
+
+describe('AI 文件导入服务：确认前不写库，确认后走 mutation + 日志 + 可撤销', () => {
+  it('上传整理只生成提案；确认后先备份、批量写入、记导入日志，可整体撤销', async () => {
+    globalThis.__importStore.dorm.push({ id: 'd0', building: '9号楼', room: '101', members: '旧生', status: '正常' })
+    const { id, draft } = createImportProposal({
+      table: table(['楼栋', '宿舍号', '姓名'], [
+        ['1号楼', '302室', '张伟'],
+        ['1栋', '0302', '李娜'],
+        ['1号楼', '', '赵六']
+      ]),
+      fileName: '宿舍名单.xlsx',
+      userText: '这是宿舍名单'
+    })
+
+    expect(draft.kind).toBe('ready')
+    expect(draft.stats.added).toBe(1)
+    expect(draft.stats.students).toBe(2)
+    expect(draft.stats.failed).toBe(1)
+    expect(draft.skippedRows[0].reason).toContain('缺少宿舍号')
+    expect(draft.summary).toContain('确认后才会写入')
+    expect(globalThis.__importStore.dorm.length).toBe(1)
+    expect(globalThis.__importStore.mutations.applyBatch).toBeTypeOf('function')
+    expect(isImportPending(id)).toBe(true)
+
+    const r = await confirmImportProposal(id)
+    expect(r.ok).toBe(true)
+    expect(createImportRecoveryPoint).toHaveBeenCalledTimes(1)
+    const batch = globalThis.__importStore.lastBatch
+    expect(batch.options.reason).toBe('ai-import:dorm')
+    expect(batch.options.batchJournal.kind).toBe('import')
+    expect(batch.operations.some((op) => op.type === 'create' && op.collection === 'dorm')).toBe(true)
+    expect(batch.operations.every((op) => String(op.operationId).includes(batch.options.batchId))).toBe(true)
+
+    const created = globalThis.__importStore.dorm.find((r2) => r2.room === '302')
+    expect(created.building).toBe('1号楼')
+    expect(created.members).toBe('张伟、李娜')
+    expect(isImportPending(id)).toBe(false)
+
+    expect(globalThis.__importStore.logs.length).toBe(1)
+    const log = globalThis.__importStore.logs[0]
+    expect(log.action).toBe('导入')
+    expect(log.source).toBe('import')
+    expect(log.module).toBe('宿舍管理')
+    expect(log.detail).toContain('宿舍名单.xlsx')
+    expect(log.detail).toContain('新增 1 条')
+    expect(log.undoImport.collection).toBe('dorm')
+    expect(r.logId).toBe(log.id)
+
+    const undo = globalThis.__importStore.restoreImport(r.logId)
+    expect(undo.ok).toBe(true)
+    expect(undo.removed).toBe(1)
+    expect(globalThis.__importStore.dorm.some((r2) => r2.room === '302')).toBe(false)
+  })
+
+  it('缺少楼栋/成员列时先返回关键问题；补充后重新整理出可导入预览', async () => {
+    const { id, draft } = createImportProposal({
+      table: table(['宿舍号', '姓名'], [['302', '张伟']]),
+      fileName: '宿舍名单.xlsx'
+    })
+    expect(draft.kind).toBe('questions')
+    expect(draft.questions.map((q) => q.key)).toEqual(['column:building', 'defaultBuilding'])
+    expect(isImportPending(id)).toBe(true)
+
+    const refined = refineImportProposal(id, [{ key: 'defaultBuilding', value: '1号楼' }])
+    expect(refined.kind).toBe('ready')
+    expect(refined.stats.added).toBe(1)
+    expect(refined.preparedRows[0].building).toBe('1号楼')
+    expect(globalThis.__importStore.dorm.length).toBe(0)
+
+    const r = await confirmImportProposal(id)
+    expect(r.ok).toBe(true)
+    expect(globalThis.__importStore.dorm[0].building).toBe('1号楼')
+    expect(globalThis.__importStore.dorm[0].room).toBe('302')
+  })
+
+  it('取消提案不入库，提案随即失效', () => {
+    const { id } = createImportProposal({
+      table: table(['楼栋', '宿舍号', '姓名'], [['1号楼', '302', '张伟']]),
+      fileName: '宿舍名单.xlsx'
+    })
+    expect(cancelImportProposal(id).ok).toBe(true)
+    expect(isImportPending(id)).toBe(false)
+    expect(globalThis.__importStore.dorm.length).toBe(0)
+    expect(globalThis.__importStore.lastBatch).toBeNull()
+  })
+
+  it('没有对应业务模板时，材料按上传字段原样预览，确认后进入 materials 并可撤销', async () => {
+    const store = globalThis.__importStore
+    const first = createImportProposal({
+      table: table(['形象分', '附加说明'], [['95', '原值']]),
+      fileName: '形象成绩.xlsx',
+      userText: ''
+    })
+    const draft = first.draft
+    expect(draft.kind).toBe('ready')
+    expect(draft.collection).toBe('materials')
+    expect(draft.material).toBe(true)
+    expect(store.materials).toHaveLength(0)
+    expect(draft.plan.operations[0].record.content.columns).toEqual(['形象分', '附加说明'])
+    expect(draft.plan.operations[0].record.content.rows[0].values).toEqual(['95', '原值'])
+
+    const r = await confirmImportProposal(first.id)
+    expect(r.ok).toBe(true)
+    expect(store.materials).toHaveLength(1)
+    expect(store.materials[0].content.columns).toEqual(['形象分', '附加说明'])
+    expect(store.lastBatch.options.reason).toBe('ai-import:materials')
+    expect(store.lastBatch.operations[0].collection).toBe('materials')
+
+    const undo = store.restoreImport(r.logId)
+    expect(undo.ok).toBe(true)
+    expect(store.materials).toHaveLength(0)
+  })
+
+  it('JSON 记录数组可转成同构表格复用导入链路', () => {
+    const t = tableFromObjects([{ 楼栋: '1号楼', 宿舍号: '302', 姓名: '张伟' }])
+    expect(t.headers).toEqual(['楼栋', '宿舍号', '姓名'])
+    expect(t.rows[0]).toEqual(['1号楼', '302', '张伟'])
+    expect(t.lines[0]).toBe(2)
+  })
+})

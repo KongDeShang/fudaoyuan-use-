@@ -5,7 +5,8 @@
  * ================================================== */
 // @ts-check
 
-import { cadreSyncHello, cadreSyncInit, cadreSyncStart, cadreSyncStatus } from '../../utils/cadreSyncBridge'
+import { cadreSyncHello, cadreSyncInit, cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus } from '../../utils/cadreSyncBridge'
+import { buildWireOperations } from './cadreSync'
 import {
   DEFAULT_CADRE_SYNC_PORT, isCadreSyncCycleActive, runCadreSyncCycle
 } from './cadreSyncCycle'
@@ -18,6 +19,7 @@ const defaultDeps = {
   start: cadreSyncStart,
   status: cadreSyncStatus,
   hello: cadreSyncHello,
+  setOutbox: cadreSyncSetOutbox,
   runCycle: runCadreSyncCycle
 }
 
@@ -64,17 +66,34 @@ export function createCadreBackgroundSync({
       classId: String(current.classId || ''),
       name: String(store.settings?.userName || '本机'),
       isMonitor: current.isMonitor === true,
-      isDemo: current.source === 'demo'
+      isDemo: current.source === 'demo',
+      // S-1：班级名随握手返回，加入方能看清「加入的是哪个班」。
+      className: String(current.name || '')
     })
     if (!initialized?.ok) return { ok: false, reason: initialized?.reason || '同步运行环境初始化失败' }
     let started = await deps.start({ port: DEFAULT_CADRE_SYNC_PORT })
     if (!started?.ok) started = await deps.start({ port: 0 })
     if (!started?.ok) return { ok: false, reason: started?.reason || '同步服务启动失败' }
     const currentStatus = await deps.status()
-    if (!currentStatus?.ok || !currentStatus.status?.hub?.deviceId) {
+    if (!currentStatus?.ok || !currentStatus.status) {
+      return { ok: false, reason: currentStatus?.reason || '同步状态不可用' }
+    }
+    // S-4：主节点没有 hub，但它的改动同样要被别人拉到——不能因此整轮跳过。
+    if (current.isMonitor !== true && !currentStatus.status.hub?.deviceId) {
       return { ok: false, skipped: true, reason: '尚未加入主节点' }
     }
-    return { ok: true, current, status: currentStatus.status, hub: currentStatus.status.hub }
+    return { ok: true, current, status: currentStatus.status, hub: currentStatus.status.hub || null }
+  }
+
+  /**
+   * S-4：把本机 pending 改动发布进主进程同步日志。
+   * 主节点靠它让「自己不打开协作页也能被拉到」，副节点靠它保证每轮都带上最新改动。
+   */
+  async function publishOutbox() {
+    if (typeof deps.setOutbox !== 'function') return { ok: true, count: 0 }
+    const operations = buildWireOperations(store, String(deviceId() || ''))
+    const result = await deps.setOutbox(operations)
+    return { ok: !(result && result.ok === false), count: operations.length, reason: result?.reason }
   }
 
   /**
@@ -91,6 +110,8 @@ export function createCadreBackgroundSync({
       isMonitor: ready.current.isMonitor === true,
       monitorOnline: true
     })
+    // 主节点不需要向任何人打招呼；它的水位就是本机 head。
+    if (ready.current.isMonitor === true) return { ok: true, body: null, isMonitor: true }
     const greeted = await deps.hello({
       host: String(ready.hub.host || ''),
       port: Number(ready.hub.port) || 0,
@@ -126,6 +147,17 @@ export function createCadreBackgroundSync({
         isMonitor: ready.current.isMonitor === true,
         monitorOnline: true
       })
+      // S-4：每轮先把本机改动发布进同步日志——主节点不打开协作页也能被别人拉到。
+      const published = await publishOutbox()
+      if (!published.ok) {
+        failSync(published.reason || '本机改动发布失败')
+        return { ok: false, reason: published.reason || '本机改动发布失败' }
+      }
+      if (ready.current.isMonitor === true) {
+        // 主节点只负责发布与对外服务，不向自己 pull/push。
+        completeSync({ head: ready.status.head }, { isMonitor: true })
+        return { ok: true, isMonitor: true, published: published.count }
+      }
       if (isCadreSyncCycleActive(String(deviceId() || ''))) {
         const reason = '同步进行中'
         failSync(reason)
@@ -146,10 +178,15 @@ export function createCadreBackgroundSync({
       } else {
         const reason = String(result?.reason || '同步失败')
         failSync(reason, {
-          monitorOffline: !ready.current.isMonitor && /班长|主节点|连接|没回应|超时|offline/i.test(reason),
+          // M-8：被移出班级 / 会话过期是「不可重试」的状态，不能按「主节点离线」处理。
+          monitorOffline: !ready.current.isMonitor
+            && !(result?.code === 'DEVICE_REVOKED' || result?.code === 'SESSION_EXPIRED')
+            && /班长|主节点|连接|没回应|超时|offline/i.test(reason),
+          code: result?.code || '',
           remoteHead: result.monitorHead,
           remoteBusy: result.monitorBusy
         })
+        if (result?.code === 'DEVICE_REVOKED' || result?.code === 'SESSION_EXPIRED') stop()
       }
       return result
     } catch (error) {

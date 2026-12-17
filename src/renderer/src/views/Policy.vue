@@ -8,7 +8,7 @@
   <div class="policy-view">
     <div class="page-header">
       <h2 class="page-title">政策智库</h2>
-      <div class="header-actions">
+      <div v-if="canEdit" class="header-actions">
         <el-button type="primary" @click="importRef?.open()">
           <el-icon><UploadFilled /></el-icon> 导入文件
         </el-button>
@@ -134,8 +134,10 @@
             <div class="policy-item__date">{{ g.primary.date }}</div>
             <div class="policy-item__actions">
               <el-button link size="small" @click="openDetail(g.primary)">详情</el-button>
-              <el-button link size="small" @click="openEdit(g.primary)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(g.primary)">删除</el-button>
+              <template v-if="canEdit">
+                <el-button link size="small" @click="openEdit(g.primary)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="confirmDelete(g.primary)">删除</el-button>
+              </template>
             </div>
           </div>
 
@@ -146,8 +148,10 @@
               <span v-else class="policy-version__unmarked">未标注</span>
               <span class="policy-version__docno">{{ v.docNo || '无文号' }}</span>
               <el-button link size="small" @click="openDetail(v)">详情</el-button>
-              <el-button link size="small" @click="openEdit(v)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(v)">删除</el-button>
+              <template v-if="canEdit">
+                <el-button link size="small" @click="openEdit(v)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="confirmDelete(v)">删除</el-button>
+              </template>
             </div>
           </div>
         </div>
@@ -161,9 +165,9 @@
         v-if="!store.policy.length"
         icon="Document"
         title="暂无政策文件"
-        description="把政策文件拖进来，自动提取正文并存进本机"
+        :description="canEdit ? '把政策文件拖进来，自动提取正文并存进本机' : '当前为浏览模式，暂无公开的政策文件'"
       >
-        <template #action><el-button type="primary" @click="importRef?.open()">导入政策文件</el-button></template>
+        <template v-if="canEdit" #action><el-button type="primary" @click="importRef?.open()">导入政策文件</el-button></template>
       </EmptyState>
       <EmptyState
         v-else
@@ -189,6 +193,7 @@
       :file-present="detailFilePresent"
       :focus-page="detailFocus.page"
       :focus-clause="detailFocus.clause"
+      :readonly="!canEdit"
       @replaced="refreshFiles"
     />
   </div>
@@ -207,6 +212,7 @@ import PolicyImportDialog from '../components/policy/PolicyImportDialog.vue'
 import PolicyDetailDrawer from '../components/policy/PolicyDetailDrawer.vue'
 import { readableIpcError } from '../utils/ipcError'
 import { openPolicyFile, deletePolicyFile, listPolicyFiles } from '../utils/ebridge'
+import { canWriteRecords } from '../features/accessControl'
 import {
   POLICY_CATEGORIES, POLICY_STATUSES, DEFAULT_POLICY_STATUS,
   CATEGORY_ANY, STATUS_UNMARKED,
@@ -216,6 +222,8 @@ import {
 } from '../utils/policy'
 
 const store = useAppStore()
+// 普通学生浏览身份只读：除综测本人材料外不显示任何新增/导入/编辑/删除入口
+const canEdit = computed(() => canWriteRecords({ collection: 'policy' }))
 const importRef = ref(null)
 
 const categories = POLICY_CATEGORIES

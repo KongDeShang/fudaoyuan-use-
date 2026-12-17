@@ -290,6 +290,7 @@ import { useGroupDrill } from '../utils/useGroupDrill'
 import { rangeShortcuts } from '../utils/dateShortcuts'
 import { TALK_WAYS } from '../utils/constants/status'
 import { exportCSV } from '../utils/exportSheets'
+import { confirmExport } from '../utils/exportGuard'
 import { buildTalkExport, talkExportSummary } from '../utils/talksExport'
 import { pinyinMatch } from '../utils/pinyin'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
@@ -556,11 +557,20 @@ function markFollowUpDone(talk) {
 // P15：谈话记录导出（CSV）。导的是**当前筛选结果**（=屏幕上这份）——
 // 原先这里读写的是 store.talks（全库），页面筛到一个班、导出的却是全部，
 // 且没有任何提示（审查 D6）。范围、装配、提示三件事都收进 utils/talksExport.js。
-function onExportTalks () {
+async function onExportTalks () {
   const list = filteredTalks.value
+  // 全库条数只在这里取一次：确认框与成功提示说的是同一个数。
+  const allCount = store.talks.length
+  const ok = await confirmExport({
+    scope: `谈心谈话（当前筛选：${talkExportSummary(list.length, allCount)}）`,
+    count: list.length,
+    sensitiveFields: ['谈话内容', '研判', '措施'],
+    masked: false
+  })
+  if (!ok) return
   const { headers, rows } = buildTalkExport(store, list)
   exportCSV('谈心谈话', headers, rows)
-  ElMessage.success(`谈话记录已导出：${talkExportSummary(list.length, store.talks.length)}`)
+  ElMessage.success(`谈话记录已导出：${talkExportSummary(list.length, allCount)}`)
 }
 
 function openAdd() {

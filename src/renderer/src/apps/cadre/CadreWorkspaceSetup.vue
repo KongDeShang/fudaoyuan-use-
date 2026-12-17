@@ -10,6 +10,10 @@
         </div>
         <h2 id="cadre-setup-title">创建单班工作区</h2>
         <p>填写班级与本机身份即可开始。这台设备将始终在这个班级内工作。</p>
+        <p class="cadre-setup__join-hint">
+          第二台及之后的电脑不要在这里新建：创建后进入「班内协作 → 加入班级」，输入主节点地址和 6 位加入码，
+          系统会把本机班级编号对齐主节点（S-1）。
+        </p>
       </div>
       <div class="cadre-setup__privacy">
         <span class="cadre-setup__privacy-icon"><el-icon><Lock /></el-icon></span>
@@ -65,7 +69,8 @@
 
           <footer class="cadre-setup__actions">
             <p class="cadre-setup__binding-note">
-              绑定后不可更换班级；如需换班，只能恢复出厂设置（会清空本机数据），请先备份。
+              班级编号创建后不会自动改变。要加入别的班，走「班内协作 → 加入班级」并确认（本机已有学生档案时会先提示）；
+              要彻底换班请先导出交接包，再退出班级。
             </p>
             <el-button
               type="primary"

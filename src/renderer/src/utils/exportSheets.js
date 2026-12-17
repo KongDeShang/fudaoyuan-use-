@@ -16,6 +16,8 @@
  * · exportHTML  —— 打印友好 HTML（Electron 里可另存为 PDF）
  */
 import { toDateStr } from './dates'
+import { exportWatermark, recordExport } from './exportGuard'
+import { formatBeijingStamp } from '@shared/beijingTime.mjs'
 
 /**
  * @param {any} content
@@ -68,8 +70,11 @@ export function csvEscape (v) {
 export function exportCSV (filename, headers, rows) {
   const lines = [headers.map(csvEscape).join(',')]
   for (const r of rows) lines.push(r.map(csvEscape).join(','))
-  const content = '\uFEFF' + lines.join('\r\n')
+  const wm = exportWatermark()
+  const head = wm ? `\uFEFF${csvEscape(`水印：${wm}`)}\r\n` : '\uFEFF'
+  const content = head + lines.join('\r\n')
   blobDownload(content, `${filename}-${toDateStr()}.csv`, 'text/csv;charset=utf-8')
+  recordExport(filename, (rows || []).length)
 }
 
 /** JSON 导出。
@@ -77,7 +82,12 @@ export function exportCSV (filename, headers, rows) {
  * @param {any} data
  */
 export function exportJSON (filename, data) {
-  blobDownload(JSON.stringify(data, null, 2), `${filename}-${toDateStr()}.json`, 'application/json')
+  const wm = exportWatermark()
+  const payload = wm && data && typeof data === 'object' && !Array.isArray(data)
+    ? { _watermark: wm, ...data }
+    : data
+  blobDownload(JSON.stringify(payload, null, 2), `${filename}-${toDateStr()}.json`, 'application/json')
+  recordExport(filename, Array.isArray(data) ? data.length : 1)
 }
 
 /** .xls 导出（HTML 表格，Excel 可直接打开）。
@@ -93,11 +103,15 @@ export function exportXLS (filename, title, headers, rows, footers) {
   const footHtml = footers && footers.length
     ? `<tr>${footers.map((/** @type {any} */ f) => `<td colspan="${headers.length}" style="border:1px solid #ddd;padding:5px 10px;color:#555;">${esc(f)}</td>`).join('</tr><tr>')}</tr>`
     : ''
+  const wm = exportWatermark()
+  const wmHtml = wm ? `<div style="color:#888;font-size:12px;margin-bottom:8px;">水印：${esc(wm)}</div>` : ''
   const html = `<html><head><meta charset="utf-8"></head><body>
-    <h3 style="margin:8px 0 12px;">${esc(title)}（${toDateStr()}）</h3>
+    <h3 style="margin:8px 0 4px;">${esc(title)}（${toDateStr()}）</h3>
+    <div style="color:#888;font-size:12px;margin-bottom:8px;">生成时间：${esc(formatBeijingStamp(new Date()))}</div>${wmHtml}
     <table style="border-collapse:collapse;font-size:13px;">${headHtml ? '<tr>' + headHtml + '</tr>' : ''}${bodyHtml}${footHtml}</table>
   </body></html>`
   blobDownload(html, `${filename}-${toDateStr()}.xls`, 'application/vnd.ms-excel')
+  recordExport(filename, (rows || []).length)
 }
 
 /**
@@ -114,11 +128,13 @@ export function buildPrintHtml (title, sections) {
       ${s.rows.map((/** @type {any} */ r) => `<tr>${r.map((/** @type {any} */ c) => `<td style="border:1px solid #ddd;padding:5px 8px;">${esc(c)}</td>`).join('')}</tr>`).join('')}
     </table>` : (s.html || '')}
   `).join('')
+  const wm = exportWatermark()
+  const wmHtml = wm ? ` 水印：${esc(wm)}` : ''
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
     <style>body{font-family:'PingFang SC','Microsoft YaHei',sans-serif;margin:24px;color:#1a1a1a;}
     h1{font-size:20px;border-bottom:2px solid #9bbbf4;padding-bottom:8px;}
     .meta{color:#666;font-size:12px;margin-bottom:16px;}</style></head>
-    <body><h1>${esc(title)}</h1><div class="meta">生成时间：${new Date().toLocaleString('zh-CN')}</div>${sectionsHtml}
+    <body><h1>${esc(title)}</h1><div class="meta">生成时间：${esc(formatBeijingStamp(new Date()))}${wmHtml}</div>${sectionsHtml}
     </body></html>`
   return html
 }
@@ -131,6 +147,7 @@ export function buildPrintHtml (title, sections) {
 export function exportPrintHTML (filename, title, sections) {
   const html = buildPrintHtml(title, sections)
   blobDownload(html, `${filename}-${toDateStr()}.html`, 'text/html;charset=utf-8')
+  recordExport(filename, (sections || []).length)
 }
 
 /**
@@ -146,7 +163,9 @@ export async function exportPrintPDF (filename, title, sections) {
   const html = buildPrintHtml(title, sections)
   const api = /** @type {any} */ (window.electronAPI)
   if (api && api.print && typeof api.print.exportPdf === 'function') {
-    return api.print.exportPdf({ html, fileName: filename })
+    const r = await api.print.exportPdf({ html, fileName: filename })
+    if (r && r.ok) recordExport(filename, (sections || []).length)
+    return r
   }
   exportPrintHTML(filename, title, sections)
   return { ok: false, canceled: true }

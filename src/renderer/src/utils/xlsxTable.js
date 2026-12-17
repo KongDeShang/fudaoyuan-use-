@@ -27,6 +27,44 @@ export function xlsxCellValue(v) {
 }
 
 /**
+ * Excel 文件 → 每个工作表的原始矩阵（材料原样导入用）。
+ *
+ * 与 `xlsxBufferToTable` 的区别：这里不预设"第一行就是表头"，也不把
+ * 第一张表当成整份文件。材料导入要保留上传文件里实际存在的全部工作表；
+ * 表头由用户在原文件内容上确认（见 utils/materialImport.js）。
+ *
+ * @param {any} XLSX SheetJS 模块
+ * @param {ArrayBuffer} buffer 文件内容
+ * @returns {Array<{sheetName: string, matrix: any[][], lines: number[]}>}
+ */
+export function xlsxBufferToMatrices(XLSX, buffer) {
+  const workbook = XLSX.read(buffer, { type: 'array', cellDates: true })
+  const out = []
+  for (const sheetName of workbook.SheetNames || []) {
+    const sheet = workbook.Sheets[sheetName]
+    if (!sheet) continue
+    const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1')
+    const data = XLSX.utils.sheet_to_json(sheet, {
+      header: 1,
+      raw: true,
+      defval: '',
+      blankrows: true
+    })
+    /** @type {any[][]} */
+    const matrix = data.map(/** @param {any} row */ row =>
+      (Array.isArray(row) ? row : []).map(xlsxCellValue)
+    )
+    // 空 sheet（没有 !ref 或只有空单元格）也要作为一个 0 列表返回吗？不：
+    // 它没有任何字段或内容，调用方会把"没有工作表内容"的情况如实说明，
+    // 而不是伪造一张只有表头的空材料。
+    if (!matrix.some((/** @type {any[]} */ row) => row.some((/** @type {any} */ v) => String(v ?? '').trim() !== ''))) continue
+    const lines = matrix.map((/** @type {any} */ _, /** @type {number} */ i) => range.s.r + i + 1)
+    out.push({ sheetName: String(sheetName), matrix, lines })
+  }
+  return out
+}
+
+/**
  * Excel 文件 → 原始表格（第一个工作表）。
  *
  * @param {any} XLSX SheetJS 模块（命名空间，带 read / utils / SheetNames）

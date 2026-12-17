@@ -212,7 +212,18 @@ function createSyncAttachmentStore({ dir, blobStore: injectedBlobStore }) {
     }
   }
 
-  return { setManifest, upsert, list, read, stat, readChunk, readChunkAsync }
+  /**
+   * 退出班级时清空本机同步附件清单。
+   * 清单里的 storedName 可能指向业务附件原文件，所以这里只清索引，
+   * 真正的同步 blob 副本由 blobStore.clearClassBlobs() 清理。
+   */
+  function clearManifest() {
+    manifest = []
+    saveManifest()
+    return { ok: true }
+  }
+
+  return { setManifest, upsert, list, read, stat, readChunk, readChunkAsync, clearManifest }
 }
 
 module.exports = { createSyncAttachmentStore }

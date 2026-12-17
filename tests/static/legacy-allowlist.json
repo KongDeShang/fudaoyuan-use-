@@ -1,6 +1,6 @@
 {
   "note": "存量豁免清单（T1-A2）。只减不增；迁移/删除后跑 --update 缩小预算。",
-  "updatedAt": "2026-10-21T04:38:44.177Z",
+  "updatedAt": "2026-12-17T12:34:02.340Z",
   "maxFiles": 30,
   "files": [
     "tests/a11y.test.js",

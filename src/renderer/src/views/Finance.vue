@@ -75,6 +75,8 @@
             :records="activeRecords"
             :columns="tableColumns"
             :row-actions="rowActions"
+            module="finance"
+            module-label="家庭困难"
             :page-size="200"
             empty-text="没有符合条件的奖助记录"
             @row-click="openDetail"
@@ -83,7 +85,17 @@
               <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
             </template>
             <template #col:level="{ row }">{{ levelLabel(row) || '—' }}</template>
-            <template #col:basis="{ row }">{{ row.type === '贫困认定' && row.basis ? row.basis : '—' }}</template>
+            <template #col:basis="{ row }">
+              <SensitiveText
+                v-if="row.type === '贫困认定' && row.basis"
+                :value="row.basis"
+                field="basis"
+                label="认定依据"
+                module="finance"
+                module-label="家庭困难"
+              />
+              <template v-else>—</template>
+            </template>
             <template #col:amount="{ row }">{{ row.amount ? `¥${Number(row.amount).toLocaleString()}` : '—' }}</template>
             <template #col:status="{ row }">
               <StatusBadge :label="row.status || '已认定'" :variant="row.status === '已认定' ? 'success' : 'info'" />
@@ -130,11 +142,17 @@
               <StatusBadge :label="r.status || '已认定'" :variant="r.status === '已认定' ? 'success' : 'info'" />
               <AttachmentCountButton owner-type="finance" :owner-id="r.id" @open="openFinanceMaterials(r)" />
             </div>
-            <div v-if="r.type === '贫困认定' && r.basis" class="finance-tl-line">认定依据：{{ r.basis }}</div>
+            <div v-if="r.type === '贫困认定' && r.basis" class="finance-tl-line">
+              认定依据：<SensitiveText :value="r.basis" field="basis" label="认定依据" module="finance" module-label="家庭困难" />
+            </div>
             <div v-if="r.roundId" class="finance-tl-line">评议：{{ roundLabel(store, r.roundId) || '已删除的评议批次' }}</div>
             <div v-if="r.amount" class="finance-tl-line">金额：¥{{ r.amount.toLocaleString() }}</div>
-            <div v-if="r.reason" class="finance-tl-reason">{{ r.reason }}</div>
-            <div v-if="r.notes" class="finance-tl-notes">{{ r.notes }}</div>
+            <div v-if="r.reason" class="finance-tl-reason">
+              <SensitiveText :value="r.reason" field="reason" label="申请理由" module="finance" module-label="家庭困难" sensitive />
+            </div>
+            <div v-if="r.notes" class="finance-tl-notes">
+              <SensitiveText :value="r.notes" field="notes" label="备注" module="finance" module-label="家庭困难" sensitive />
+            </div>
           </div>
         </el-timeline-item>
       </el-timeline>
@@ -178,6 +196,7 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
+import SensitiveText from '../components/common/SensitiveText.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
@@ -431,11 +450,11 @@ const detailRecord = ref(null)
 const detailFields = [
   { key: 'type', label: '类型' },
   { key: 'level', label: '等级' },
-  { key: 'basis', label: '认定依据' },
+  { key: 'basis', label: '认定依据', sensitive: true },
   { key: 'amount', label: '金额' },
   { key: 'status', label: '状态' },
   { key: 'date', label: '日期' },
-  { key: 'notes', label: '备注' }
+  { key: 'notes', label: '备注', sensitive: true }
 ]
 function openDetail(record) {
   detailRecord.value = record

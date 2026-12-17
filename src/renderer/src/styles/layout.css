@@ -463,3 +463,6 @@
   .u-lift { transition: none; }
   .u-lift:hover { box-shadow: none; }
 }
+
+/* 导出确认框：正文是多行清单（范围/条数/敏感字段/脱敏级别），保留换行 */
+.export-confirm-box .el-message-box__message { white-space: pre-line; line-height: 1.7; }

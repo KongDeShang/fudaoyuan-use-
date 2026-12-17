@@ -72,6 +72,8 @@
         :records="allRecords"
         :columns="tableColumns"
         :row-actions="rowActions"
+        module="discipline"
+        module-label="处分解除"
         :page-size="200"
         empty-text="没有符合条件的处分记录"
       >
@@ -266,7 +268,7 @@ const tableColumns = computed(() => [
   { key: 'type', label: '处分类型', width: 120, sortable: true },
   { key: 'date', label: '处分日期', width: 120, sortable: true },
   { key: 'status', label: '状态', width: 110 },
-  { key: 'reason', label: '原因', minWidth: 180 }
+  { key: 'reason', label: '原因', minWidth: 180, sensitive: true }
 ])
 const rowActions = [
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },

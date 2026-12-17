@@ -10,6 +10,7 @@ import {
   STARTUP_DELAY_MS,
   AUTO_CHECK_INTERVAL_MS
 } from '../src/main/autoUpdater.js'
+import preUpd from '../src/main/preUpdateBackup.js'
 
 /**
  * 批次五 · 7d：自动更新的状态机与三档策略。
@@ -220,7 +221,8 @@ describe('auto 档：发现新版本就自动下好，用户只需点重启', ()
   it('没有更新前备份就不放行安装（放行了，界面那句话就成了假的）', async () => {
     const updater = fakeUpdater()
     const guard = { ready: () => false, mark: () => {} }
-    const { controller } = setup({ updater, preUpdateBackup: guard })
+    const userData = tmpDir('preup')
+    const { controller } = setup({ updater, preUpdateBackup: guard, userData })
 
     await controller.check({ manual: true })
     updater.fire('update-available', { version: '1.2.0' })
@@ -233,10 +235,46 @@ describe('auto 档：发现新版本就自动下好，用户只需点重启', ()
     expect(blocked.error).toMatch(/备份/)
     expect(updater.installedWith).toBeNull()   // 一个字节都没换
 
-    // 备份做完了（渲染层写盘成功 → guard.mark）：照旧放行
+    // 备份做完了（渲染层写盘成功 → guard.mark）：放行。
+    // 2026-12-03 P1-6：install 还会**读回**磁盘上那份备份 —— 内存标记回答不了
+    // "那份文件还在不在"，装下去之后新版起不来就全指望它。这里写一份真实文件。
     guard.ready = () => true
+    const written = preUpd.writePreUpdateBackup({
+      userDataDir: userData,
+      payload: { students: [], exportedAt: '2026-12-03T00:00:00.000Z' },
+      version: '1.2.0'
+    })
+    expect(written.ok).toBe(true)
     expect(controller.install().ok).toBe(true)
     expect(updater.installedWith).toEqual([false, true])
+  })
+
+  it('内存标记说备份过，但磁盘上的备份读不出来：拒绝安装（backup-unreadable）', async () => {
+    // 2026-12-03 P1-6：ready() 只看内存，坏文件会让"重启安装"变成裸奔 ——
+    // 新版起不来时回滚就全指望这份文件。读不出来就别装，宁可不更新。
+    const updater = fakeUpdater()
+    const guard = { ready: () => true, mark: () => {} }
+    const userData = tmpDir('preup-bad')
+    const { controller } = setup({ updater, preUpdateBackup: guard, userData })
+
+    // 先写一份合法命名的备份，再把内容改坏（模拟写盘中断 / 磁盘损坏）
+    const written = preUpd.writePreUpdateBackup({
+      userDataDir: userData,
+      payload: { students: [] },
+      version: '1.2.0'
+    })
+    expect(written.ok).toBe(true)
+    fs.writeFileSync(written.path, '{"students": [oops', 'utf8')
+
+    await controller.check({ manual: true })
+    updater.fire('update-available', { version: '1.2.0' })
+    updater.fire('update-downloaded', { version: '1.2.0' })
+
+    const blocked = controller.install()
+    expect(blocked.ok).toBe(false)
+    expect(blocked.reason).toBe('backup-unreadable')
+    expect(blocked.error).toMatch(/备份/)
+    expect(updater.installedWith).toBeNull()
   })
 })
 
@@ -417,6 +455,34 @@ describe('失败路径：断网不崩、手动查如实报', () => {
     expect(s.status).toBe('error')
     expect(s.error).toMatch(/连接被对端关闭/)
     expect(s.progress).toBeNull()
+  })
+
+  it('下载中断的 error：errorPhase=download，渲染层不再说成"检查更新失败"', async () => {
+    // 2026-12-03 P1-6：error 事件任何阶段都可能来，此前文案一律"检查更新失败"，
+    // 下载断网的用户会反复点检查而不是重试下载。按到达前的 status 判定阶段。
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater })
+    updater.fire('update-available', { version: '1.2.0' })
+    updater.fire('download-progress', { percent: 30, transferred: 30, total: 100, bytesPerSecond: 10 })
+    updater.fire('error', new Error('ECONNRESET'))
+    expect(controller.getState().errorPhase).toBe('download')
+
+    // 检查阶段出错：errorPhase 回到 check
+    const second = fakeUpdater()
+    const { controller: c2 } = setup({ updater: second })
+    second.fire('error', new Error('404'))
+    expect(c2.getState().errorPhase).toBe('check')
+  })
+
+  it('更新失败写入 history（此前 error 分支不 remember，"更新没反应"无从排查）', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, userData: tmpDir('hist') })
+    await controller.check({ manual: true })
+    updater.fire('update-available', { version: '1.2.0' })
+    updater.fire('download-progress', { percent: 10, transferred: 1, total: 10, bytesPerSecond: 1 })
+    updater.fire('error', new Error('下载失败'))
+    const s = controller.getState()
+    expect(s.history.some((/** @type {any} */ h) => String(h.action).includes('更新失败'))).toBe(true)
   })
 })
 

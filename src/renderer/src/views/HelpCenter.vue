@@ -16,6 +16,29 @@
       </div>
     </div>
 
+    <!-- B3-4：系统负责人 / 班级联系人 / 故障降级步骤（联系人在「系统管理」里维护） -->
+    <section class="help-support" aria-label="故障降级与联系人">
+      <div class="help-support__item">
+        <span class="help-support__label">系统负责人</span>
+        <strong>{{ contacts.systemOwner || '未填写（辅导员可在「系统管理」补充）' }}</strong>
+      </div>
+      <div class="help-support__item">
+        <span class="help-support__label">班级联系人</span>
+        <strong>{{ contacts.classContact || '未填写（辅导员可在「系统管理」补充）' }}</strong>
+      </div>
+      <div class="help-support__item help-support__item--wide">
+        <span class="help-support__label">故障降级步骤</span>
+        <p class="help-support__steps">
+          ① 先从各业务页导出 Excel（自动带脱敏与水印）；② 在「班干部管理 → 学期归档」或学生页生成花名册档案包；
+          ③ 按下方联系人报告故障，期间以导出件线下办公，恢复后再补录。
+          <template v-if="contacts.downgradeNote"> 补充说明：{{ contacts.downgradeNote }}</template>
+        </p>
+        <p class="help-support__hint">
+          附件命名规范：<code>学号-姓名-材料名称</code>（例：2024001-张三-请假证明.pdf），避免同名覆盖。
+        </p>
+      </div>
+    </section>
+
     <div class="help-layout">
       <aside class="help-nav" aria-label="指南目录">
         <el-input
@@ -96,11 +119,22 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { HELP_SCENARIOS } from '../content/help/scenarios'
+import { useAppStore } from '../stores/appStore'
 
 defineOptions({ name: 'HelpCenter' })
 
 const route = useRoute()
 const router = useRouter()
+const store = useAppStore()
+
+const contacts = computed(() => {
+  const saved = store.settings?.supportContacts || {}
+  return {
+    systemOwner: String(saved.systemOwner || '').trim(),
+    classContact: String(saved.classContact || '').trim(),
+    downgradeNote: String(saved.downgradeNote || '').trim()
+  }
+})
 
 const fromQuery = typeof route.query.scenario === 'string' ? route.query.scenario : ''
 const query = ref('')
@@ -156,6 +190,27 @@ watch(filtered, (list) => {
 
 <style scoped>
 .help-view { max-width: var(--content-max-reading); margin: 0 auto; }
+.help-support {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.help-support__item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.help-support__item--wide { grid-column: 1 / -1; }
+.help-support__label { font-size: 12px; color: var(--text-3); }
+.help-support__steps { margin: 0; line-height: 1.75; color: var(--text-2); font-size: 13px; }
+.help-support__hint { margin: 0; line-height: 1.6; color: var(--text-mute); font-size: 12px; }
+.help-support__hint code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--card-2);
+  font-family: var(--font-mono);
+}
 .help-layout {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);

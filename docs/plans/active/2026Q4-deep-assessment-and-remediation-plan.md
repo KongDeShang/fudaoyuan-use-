@@ -1661,7 +1661,7 @@ commit
 | 能力 | 主要源码 | 现有测试 | 仍需补充的证据 |
 |---|---|---|---|
 | 产品身份/单安装包角色 | `src/main/edition.js`、`src/shared/product-editions.json`、`scripts/lib/edition-build.mjs` | `tests/edition.test.js`、`tests/static/productEditionBuilds.test.js`、`tests/static/dualProductBoundary.test.js` | 干净机选角色安装、升级后角色保持 |
-| 路由/菜单/域边界 | `domains/registry.js`、`src/app/bootstrap.*` | `tests/static/scaffold.test.js`、`tests/static/singleRootViews.test.js`、`tests/domainUsage.test.js` | 双端菜单截图、命令面板和快捷键实测 |
+| 路由/菜单/域边界 | `domains/registry.js`、`src/app/bootstrap.*` | `tests/static/scaffold.test.js`、`tests/static/singleRootViews.test.js` | 双端菜单截图、命令面板和快捷键实测 |
 | 统一写入/审计 | `stores/mutation.js`、`utils/useCrud.js`、`stores/actions.js` | `mutationContract.test.js`、`mutation.property.test.js`、`mutationUseCrud.test.js`、`restoreDeleted.test.js` | 真实页面写入后台账与同步 outbox 对照 |
 | 批量操作 | `utils/batchEntry.js`、`utils/batchUpdate.js`、`utils/importRows.js` | `batchUpdate.test.js`、`importUndo.test.js`、`importPlan.test.js` | 真实 5,000 行导入、撤销后数据库核对 |
 | 学生档案 | `views/Students.vue`、`StudentProfileDrawer.vue`、`student*` 工具 | `studentFilter.test.js`、`studentProfile.test.js`、`studentSort.property.test.js`、组件测试 | 真实照片、长档案、跨模块时间线 |

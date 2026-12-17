@@ -106,9 +106,15 @@
                   <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
                 </div>
               </div>
-              <div v-if="r.content" class="tl-card__content">{{ r.content }}</div>
-              <div v-if="r.feedback" class="tl-card__feedback">家长反馈：{{ r.feedback }}</div>
-              <div v-if="r.notes" class="tl-card__notes">备注：{{ r.notes }}</div>
+              <div v-if="r.content" class="tl-card__content">
+                <SensitiveText :value="r.content" field="content" label="联系内容" module="pcontact" module-label="家长联系" sensitive />
+              </div>
+              <div v-if="r.feedback" class="tl-card__feedback">
+                家长反馈：<SensitiveText :value="r.feedback" field="feedback" label="家长反馈" module="pcontact" module-label="家长联系" sensitive />
+              </div>
+              <div v-if="r.notes" class="tl-card__notes">
+                备注：<SensitiveText :value="r.notes" field="notes" label="联系备注" module="pcontact" module-label="家长联系" sensitive />
+              </div>
             </div>
           </el-timeline-item>
         </el-timeline>
@@ -141,6 +147,7 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import { uid } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import EditorModal from '../components/modal/EditorModal.vue'
+import SensitiveText from '../components/common/SensitiveText.vue'
 
 const store = useAppStore()
 

@@ -236,6 +236,144 @@
             </div>
           </div>
 
+          <!-- AI 文件上传 / 自动导入卡片：
+               用户上传名单类文件后，智能体先解析、清洗、识别字段并给出预览；
+               字段无法确定时只问关键项（目标模块/对应列/统一楼栋），确认后才批量写入。
+               结果里同时列出成功数量与失败/跳过条目及原因；完成后可整体撤销。 -->
+          <div
+            v-if="msg.fileImport"
+            class="write-card file-import-card"
+            :class="`write-card--${importCardStatus(msg)}`"
+          >
+            <div class="write-card__head">
+              <el-icon><UploadFilled /></el-icon>
+              <span>{{ msg.fileImport.title || '文件导入' }}</span>
+              <span class="write-card__badge">{{ importStatusText(importCardStatus(msg)) }}</span>
+            </div>
+            <div class="write-card__meta">
+              <span>文件：{{ msg.fileImport.fileName || '—' }}</span>
+              <span v-if="msg.fileImport.label">目标：{{ msg.fileImport.label }}</span>
+              <span v-if="msg.fileImport.stats && (msg.fileImport.stats.added || msg.fileImport.stats.updated)">
+                影响：新增 {{ msg.fileImport.stats.added || 0 }} · 更新 {{ msg.fileImport.stats.updated || 0 }}
+              </span>
+            </div>
+
+            <!-- 只确认关键信息，不让用户逐行补录 -->
+            <div
+              v-if="importCardStatus(msg) === 'pending' && msg.fileImport.questions && msg.fileImport.questions.length"
+              class="file-import__questions"
+            >
+              <div v-for="(q, qi) in msg.fileImport.questions" :key="q.key || qi" class="file-import__question">
+                <label>{{ q.label }}</label>
+                <el-select
+                  v-if="q.type === 'select'"
+                  v-model="q.value"
+                  size="small"
+                  :placeholder="q.placeholder || '请选择'"
+                >
+                  <el-option
+                    v-for="opt in q.options"
+                    :key="opt.value"
+                    :label="opt.label"
+                    :value="opt.value"
+                  />
+                </el-select>
+                <el-input
+                  v-else
+                  v-model="q.value"
+                  size="small"
+                  :placeholder="q.placeholder || ''"
+                />
+              </div>
+              <div class="write-card__actions">
+                <el-button type="primary" size="small" :disabled="busy" @click="refineImport(msg)">按此整理并预览</el-button>
+                <el-button size="small" :disabled="busy" @click="cancelImport(msg)">取消</el-button>
+              </div>
+            </div>
+
+            <template v-else>
+              <div v-if="msg.fileImport.stats" class="file-import__stats">
+                <span class="file-import__stat">读取 {{ msg.fileImport.stats.totalRows || 0 }} 行</span>
+                <span class="file-import__stat file-import__stat--ok">新增 {{ msg.fileImport.stats.added || 0 }}</span>
+                <span class="file-import__stat file-import__stat--ok">更新 {{ msg.fileImport.stats.updated || 0 }}</span>
+                <span v-if="msg.fileImport.stats.skipped" class="file-import__stat file-import__stat--warn">
+                  跳过 / 失败 {{ msg.fileImport.stats.skipped }} 行
+                </span>
+                <span v-if="msg.fileImport.stats.warnings" class="file-import__stat file-import__stat--warn">
+                  提示 {{ msg.fileImport.stats.warnings }} 条
+                </span>
+              </div>
+
+              <div v-if="msg.fileImport.changes && msg.fileImport.changes.length" class="write-card__rows file-import__changes">
+                <div v-for="(d, di) in msg.fileImport.changes.slice(0, 8)" :key="di" class="write-card__row">
+                  <span class="write-card__field">{{ d.label }}</span>
+                  <span v-if="d.old" class="write-card__old">{{ d.old }}</span>
+                  <span v-if="d.old" class="write-card__arrow">→</span>
+                  <span class="write-card__new">{{ d.new }}</span>
+                </div>
+                <div v-if="msg.fileImport.changes.length > 8" class="file-import__more">
+                  还有 {{ msg.fileImport.changes.length - 8 }} 条变更未展开
+                </div>
+              </div>
+
+              <div v-if="msg.fileImport.skippedRows && msg.fileImport.skippedRows.length" class="file-import__failures">
+                <div class="file-import__section-title">未导入条目（{{ msg.fileImport.skippedRows.length }}）</div>
+                <ul>
+                  <li v-for="(r, ri) in msg.fileImport.skippedRows.slice(0, 6)" :key="ri">
+                    <span v-if="r.line">第 {{ r.line }} 行：</span>{{ r.reason }}
+                  </li>
+                </ul>
+                <details v-if="msg.fileImport.skippedRows.length > 6" class="file-import__more-details">
+                  <summary>展开其余 {{ msg.fileImport.skippedRows.length - 6 }} 条</summary>
+                  <ul>
+                    <li v-for="(r, ri) in msg.fileImport.skippedRows.slice(6)" :key="`more-${ri}`">
+                      <span v-if="r.line">第 {{ r.line }} 行：</span>{{ r.reason }}
+                    </li>
+                  </ul>
+                </details>
+              </div>
+
+              <div v-if="msg.fileImport.warnings && msg.fileImport.warnings.length" class="file-import__warnings">
+                <div class="file-import__section-title">提示（{{ msg.fileImport.warnings.length }}）</div>
+                <ul>
+                  <li v-for="(w, wi) in msg.fileImport.warnings.slice(0, 4)" :key="wi">
+                    <span v-if="w.line">第 {{ w.line }} 行：</span>{{ w.message }}
+                  </li>
+                </ul>
+                <details v-if="msg.fileImport.warnings.length > 4" class="file-import__more-details">
+                  <summary>展开其余 {{ msg.fileImport.warnings.length - 4 }} 条</summary>
+                  <ul>
+                    <li v-for="(w, wi) in msg.fileImport.warnings.slice(4)" :key="`more-w-${wi}`">
+                      <span v-if="w.line">第 {{ w.line }} 行：</span>{{ w.message }}
+                    </li>
+                  </ul>
+                </details>
+              </div>
+
+              <div
+                v-if="importCardStatus(msg) === 'failed' && msg.fileImport.result && msg.fileImport.result.error"
+                class="file-import__error"
+              >失败原因：{{ msg.fileImport.result.error }}</div>
+
+              <div v-if="importCardStatus(msg) === 'pending'" class="write-card__actions">
+                <el-button
+                  type="primary"
+                  size="small"
+                  :disabled="busy || !importPending(msg.fileImport.id)"
+                  @click="confirmImport(msg)"
+                >确认导入 {{ msg.fileImport.stats ? ((msg.fileImport.stats.added || 0) + (msg.fileImport.stats.updated || 0)) : '' }} {{ msg.fileImport.collection === 'dorm' ? '间宿舍' : '条记录' }}</el-button>
+                <el-button
+                  size="small"
+                  :disabled="busy || !importPending(msg.fileImport.id)"
+                  @click="cancelImport(msg)"
+                >取消</el-button>
+              </div>
+              <div v-else-if="importCardStatus(msg) === 'done' && msg.fileImport.logId" class="write-card__actions">
+                <el-button size="small" :disabled="busy" @click="rollbackImport(msg)">撤销这次导入</el-button>
+              </div>
+            </template>
+          </div>
+
           <!-- 只留一个自然追问，不做推荐块。 -->
           <div
             v-if="nextStepsOf(msg).length && !msg.failure && !msg.partial && !msg.tierGap && !msg.isEmpty"
@@ -436,6 +574,8 @@ const {
   hasDetail, showCardTitle, bubbleNote,
   writeCardStatus, writeStatusText, writePending,
   confirmProposal, cancelProposal, rollbackProposal,
+  importCardStatus, importStatusText, importPending,
+  refineImport, confirmImport, cancelImport, rollbackImport,
   nextStepsOf, followUpQuestion, runNextStep,
   hasAnswerMenu, rollbackable, copyAnswer, onToolCommand,
   retryMessage, draftRetry, scrollToBottom,
@@ -790,6 +930,7 @@ const {
 }
 .write-card--done,
 .write-card--cancelled,
+.write-card--rolledback,
 .write-card--invalid,
 .write-card--failed,
 .write-card--expired {
@@ -821,6 +962,33 @@ const {
 .write-card__arrow { color: var(--text-mute); }
 .write-card__new { color: var(--text-1); font-weight: 600; word-break: break-all; }
 .write-card__actions { display: flex; gap: 8px; }
+/* AI 文件导入卡：关键信息确认、预览统计、失败条目与原因 */
+.file-import-card .write-card__field { flex: 0 0 84px; }
+.file-import__stats {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px;
+}
+.file-import__stat {
+  font-size: 12px; padding: 1px 7px; border-radius: 999px;
+  background: var(--card-2, #fafafa); color: var(--text-3);
+}
+.file-import__stat--ok { color: var(--success-ink, #2f7d32); background: var(--ok-soft, #f6ffed); }
+.file-import__stat--warn { color: var(--warn-ink, #ad6800); background: var(--warn-soft, #fff7e6); }
+.file-import__questions { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.file-import__question { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.file-import__question label { font-weight: 500; }
+.file-import__question .el-select,
+.file-import__question .el-input { width: 100%; }
+.file-import__section-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 6px 0 4px; }
+.file-import__failures ul,
+.file-import__warnings ul {
+  margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px;
+  font-size: 12px; color: var(--text-3); line-height: 1.5;
+}
+.file-import__failures li,
+.file-import__warnings li { word-break: break-all; }
+.file-import__more { font-size: 12px; color: var(--text-mute); }
+.file-import__more-details summary { font-size: 12px; color: var(--accent-ink); cursor: pointer; margin-top: 2px; }
+.file-import__error { font-size: 12px; color: var(--danger, #c45656); margin: 6px 0; }
 /* 自然追问：只留一行淡字，像人在问，不像系统在推荐。 */
 .ans-followup { margin-top: 10px; padding-right: 52px; }
 .ans-followup__link {

@@ -29,7 +29,7 @@ export function createSnapshot({ refs, flushNow, markRestored }) {
       'courses', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'party', 'org',
       'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node', 'graduate', 'policy',
       'feedSources', 'feedItems', 'logs', 'conversations', 'drafts', 'workSummaries', 'attachments',
-      'reviewRounds', 'partyMeetings', 'majorScores']) {
+      'reviewRounds', 'partyMeetings', 'majorScores', 'materials']) {
       if (refs[key]) refs[key].value = ensureArray(data[key])
     }
     if (refs.comp_awards) refs.comp_awards.value = ensureArray(data.comp_awards)

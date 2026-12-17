@@ -196,6 +196,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     refs.reviewRounds.value = data.reviewRounds || []
     refs.partyMeetings.value = data.partyMeetings || []
     refs.majorScores.value = data.majorScores || []
+    refs.materials.value = data.materials || []
   }
 
   /**

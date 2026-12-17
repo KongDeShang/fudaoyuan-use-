@@ -37,7 +37,7 @@ describe('班内同步运行时（ADR-011）', () => {
     expect(runtime.auth({ deviceId: 'dev-a', classId: 'cls_1', token: paired.token }).ok).toBe(false)
   })
 
-  it('默认内存 apply/operationsSince：操作幂等、按游标增量、推进对端游标', async () => {
+  it('默认内存 apply/operationsSince：操作幂等、按游标增量、推送不再改写拉取游标', async () => {
     const runtime = createSyncRuntime({ dir: 'C:/tmp', deviceId: 'hub' })
     runtime.init({ classId: 'cls_1', name: '班长机', isMonitor: true })
 
@@ -47,7 +47,9 @@ describe('班内同步运行时（ADR-011）', () => {
     ]
     const applied = await runtime.serverDeps().applyOperations(ops, 'dev-a')
     expect(applied).toMatchObject({ applied: 2, operationIds: ['op-1', 'op-2'] })
-    expect(runtime.store.getCursor('dev-a').sequence).toBe(2)
+    // S-2：推送位点 ≠ 拉取位点。枢轴不能再拿「谁推给我」当「谁拉走了」。
+    expect(runtime.store.getCursor('dev-a').sequence).toBe(0)
+    expect(runtime.store.maxSeenSequence('dev-a')).toBe(2)
 
     const since = await runtime.serverDeps().operationsSince({ 'dev-a': 1 })
     expect(since).toHaveLength(1)

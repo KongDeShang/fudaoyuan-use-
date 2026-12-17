@@ -18,13 +18,13 @@
         </el-radio-group>
       </template>
       <template #actions>
-        <el-button size="small" @click="importOpen = true">
+        <el-button v-if="canEdit" size="small" @click="importOpen = true">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
-        <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
+        <el-button v-if="canEdit" link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
         <el-button size="small" @click="classHonorOpen = true">班级荣誉 {{ classHonorCount ? `(${classHonorCount})` : '' }}</el-button>
-        <el-button size="small" @click="typeManageOpen = true">管理类型</el-button>
-        <el-button type="primary" @click="openAdd">
+        <el-button v-if="canEdit" size="small" @click="typeManageOpen = true">管理类型</el-button>
+        <el-button v-if="canEdit" type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增荣誉
         </el-button>
       </template>
@@ -38,6 +38,7 @@
 
     <!-- C5：批量登记荣誉（多选学生 → 同一批奖项） -->
     <BatchBar
+      v-if="canEdit"
       :student-options="batchStudents"
       :fields="batchFields"
       title="批量登记荣誉"
@@ -53,8 +54,8 @@
         v-bind="cardProps(g, effectiveViewMode === 'class')"
         @click="openGroup(g.key)"
       />
-      <EmptyState v-if="!groups.length" icon="Trophy" title="暂无荣誉记录" description="点击右上角按钮新增荣誉">
-        <template #action><el-button type="primary" @click="openAdd">新增荣誉</el-button></template>
+      <EmptyState v-if="!groups.length" icon="Trophy" title="暂无荣誉记录" :description="canEdit ? '点击右上角按钮新增荣誉' : '当前为浏览模式，暂无公开的荣誉记录'">
+        <template v-if="canEdit" #action><el-button type="primary" @click="openAdd">新增荣誉</el-button></template>
       </EmptyState>
     </ClassGrid>
 
@@ -98,13 +99,15 @@
               <AttachmentCountButton owner-type="honor" :owner-id="record.id" hide-when-empty @open="openHonorMaterials(record)" />
               <el-button link size="small" @click="openDetail(record)">详情</el-button>
               <el-button link size="small" @click="openTimeline(record.studentName)">时间线</el-button>
-              <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+              <template v-if="canEdit">
+                <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+              </template>
             </div>
           </div>
         </div>
-        <EmptyState v-else icon="Trophy" title="暂无记录" description="点击上方按钮新增荣誉">
-          <template #action><el-button type="primary" @click="openAdd">新增荣誉</el-button></template>
+        <EmptyState v-else icon="Trophy" title="暂无记录" :description="canEdit ? '点击上方按钮新增荣誉' : '当前为浏览模式，暂无公开的荣誉记录'">
+          <template v-if="canEdit" #action><el-button type="primary" @click="openAdd">新增荣誉</el-button></template>
         </EmptyState>
       </el-card>
     </template>
@@ -123,6 +126,7 @@
       :fields="detailFields"
       :round-text="detailRecord?.roundId ? (roundLabel(store, detailRecord.roundId) || '所属评议已删除') : '未归入评议'"
       :can-jump="!!detailRecord?.roundId"
+      :readonly="!canEdit"
       @open-review="openReviewOf(detailRecord)"
       @open-timeline="detailRecord && openTimeline(detailRecord.studentName)"
       @edit="detailRecord && openEdit(detailRecord)"
@@ -242,8 +246,11 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 import { useRouter } from 'vue-router'
+import { canWriteRecords } from '../features/accessControl'
 
 const store = useAppStore()
+// 普通学生浏览身份只读：除综测本人材料外不显示任何新增/编辑/删除入口
+const canEdit = computed(() => canWriteRecords({ collection: 'honor' }))
 const router = useRouter()
 // S-4：班委端单班口径——不渲染「按班级」，默认按荣誉奖项。
 const { singleClass, className: workspaceClass } = useWorkspaceContext()

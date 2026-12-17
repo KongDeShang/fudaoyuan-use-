@@ -93,7 +93,16 @@
         <template #default="scope">
           <!-- 需要自定义画法的列由页面给一个 `col:<key>` 插槽；
                不给自己用 formatter 或原值，免得每个页面都要写一遍模板。 -->
-          <slot :name="`col:${c.key}`" v-bind="scope">{{ cellText(c, scope.row) }}</slot>
+          <slot :name="`col:${c.key}`" v-bind="scope">
+            <SensitiveText
+              :value="cellText(c, scope.row)"
+              :field="String(c.key || '')"
+              :label="String(c.label || '')"
+              :module="module"
+              :module-label="moduleLabel"
+              :sensitive="!!c.sensitive"
+            />
+          </slot>
         </template>
       </el-table-column>
 
@@ -174,6 +183,7 @@ import { ref, watch, computed, nextTick, reactive } from 'vue'
 import { useViewState } from '../../utils/useViewState'
 import { uniqueBatchIds as uniqueIds } from '../../utils/batchSelection'
 import { useWorkspaceCapabilities } from '../../utils/workspaceContext'
+import SensitiveText from '../common/SensitiveText.vue'
 
 const TABLE_STATE_DEFAULTS = {
   density: 'standard',
@@ -198,6 +208,9 @@ const props = defineProps({
   selected: { type: Array, default: () => [] },
   maxHeight: { type: [Number, String], default: 560 },
   emptyText: { type: String, default: '没有记录' },
+  /** 敏感列查看权限判定的模块 id 与日志显示名（B1-1） */
+  module: { type: String, default: '' },
+  moduleLabel: { type: String, default: '' },
   /** 每页行数；0 = 不分页（老行为：整表渲染） */
   pageSize: { type: Number, default: 0 },
   /** C5：给表格体验偏好一个持久化落点；不传则只在当前实例内生效。 */

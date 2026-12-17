@@ -107,7 +107,7 @@
     @closed="shortcutHelpMounted = false"
   />
   <!-- 全局 AI 助手（Ctrl+J / Alt+K）：悬浮球 + 右侧抽屉，与 /ai 页共用同一场会话 -->
-  <AiDock v-if="aiChatOk" />
+  <AiDock v-if="aiChatOk && canAccessDomain('ai')" />
   <!--
     批次二 · 2C：划中一段字 → 浮层 → 问 AI。
     挂在最外层、整页只此一份：它要在**任何**页面上都能用（学生列表里的名字、
@@ -163,6 +163,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide, defineAsyncComponent, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
+import { setExportMetaProvider } from './utils/exportGuard'
 import { useTierStore } from './features/tierStore'
 import { APP_VERSION } from './utils/version'
 import { installDiagnostics } from './utils/diagnostics/client'
@@ -205,6 +206,7 @@ const StudentProfileDrawer = defineAsyncComponent({
 })
 const CadreBackgroundSync = defineAsyncComponent(() => import('./apps/cadre/CadreBackgroundSync.vue'))
 import AiDock from './components/ai/AiDock.vue'
+import { canAccessDomain } from './features/accessControl'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
 import UpdateDialog from './components/update/UpdateDialog.vue'
@@ -471,7 +473,7 @@ function onGlobalEdit(student) {
 const mainRef = ref(null)
 
 function rememberNavigationPath(path = route.path) {
-  const visiblePaths = menuPathSet(getMenus({ allow: visibleByTier }))
+  const visiblePaths = menuPathSet(getMenus({ allow: visibleByTier, access: canAccessDomain }))
   recordNavigationVisit(store, path, visiblePaths)
   recordPageNavigation(path, visiblePaths)
 }
@@ -559,6 +561,14 @@ function stopTrialWatch() {
 }
 
 onMounted(async () => {
+  // 导出水印（B1-2）：只取班级名称 + 辅导员名称，跟着当前 settings 实时变化。
+  setExportMetaProvider(() => {
+    const s = store.settings || {}
+    return {
+      className: s.workspaceClass || s.workspace?.className || s.className || '',
+      counselorName: s.counselorName || s.counselor || s.userName || ''
+    }
+  })
   // 诊断事件只做转发；脱敏和落盘都在主进程。浏览器模式下客户端自己退化为内存环。
   stopDiagnostics = installDiagnostics({
     getRoute: () => route.fullPath,
@@ -732,7 +742,7 @@ function onGlobalKeydown (e) {
   }
   // Alt + 1..9：跳转当前导航前 9 项（置顶 / 最近访问优先，与 ShortcutHelp 动态展示一致）
   if (e.altKey && e.key >= '1' && e.key <= '9') {
-    const target = navigationShortcutItems(getMenus({ allow: visibleByTier }), store.settings)[Number(e.key) - 1]?.path
+    const target = navigationShortcutItems(getMenus({ allow: visibleByTier, access: canAccessDomain }), store.settings)[Number(e.key) - 1]?.path
     if (target && router.currentRoute.value.path !== target) {
       e.preventDefault()
       router.push(target)
