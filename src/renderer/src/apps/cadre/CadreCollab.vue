@@ -1230,15 +1230,36 @@ async function importBaseline() {
  */
 async function leaveClass() {
   if (leaving.value) return
+  // S2-3（P1-8）：退出 = 解除绑定 + 清同步层，业务记录按 N-1 选项 C「保留本机但
+  // 打旧班标记」。第一道确认先把「会清理什么 / 保留什么」说清，避免用户以为退出
+  // 就等于归档或销毁。
+  const studentCount = Array.isArray(store.students) ? store.students.length : 0
   try {
     await ElMessageBox.confirm(
-      '退出后会解除本机的班级绑定、停止协作服务，并清空本机的同步流水、设备配对与同步附件缓存。\n'
-      + '业务记录（学生、考勤等）和业务附件原文件不会被删除，仍留在本机；'
-      + '但它们属于当前这个班，加入新班级前请确认不再需要。\n'
-      + '换班前请先「班级交接导出」一份 .ewclass 留档。',
+      '退出后会：\n'
+      + '· 解除本机班级绑定、停止班内协作服务；\n'
+      + '· 清空本机的同步流水、设备配对与同步附件缓存；\n'
+      + `· 本机当前仍保留 ${studentCount} 名学生及考勤/谈话等业务记录，这些记录<b>不会删除</b>，`
+      + '也不会自动归入新班级，加入新班前请自行确认处理方式。\n\n'
+      + '换班前强烈建议先「班级交接导出」一份 .ewclass 留档，再把数据交给辅导员。',
       '退出当前班级？',
-      { type: 'warning', confirmButtonText: '我已导出，退出', cancelButtonText: '取消' }
+      {
+        type: 'warning',
+        confirmButtonText: '我已知晓，继续退出',
+        cancelButtonText: '取消',
+        dangerouslyUseHTMLString: true
+      }
     )
+    // 第二道门槛：业务记录保留本机、且未验证用户是否已导出交接包，再确认一次。
+    if (studentCount > 0) {
+      await ElMessageBox.confirm(
+        `本机还保留着 ${studentCount} 名学生的业务记录（谈话、考勤、心理等）。`
+        + '退出后这些记录不会归档到新班，也不会随交接自动上交。\n\n'
+        + '若尚未「班级交接导出」，请先取消后去导出；确认已处理完毕再退出。',
+        '业务记录尚未随退出清除',
+        { type: 'warning', confirmButtonText: '我已经处理，仍要退出', cancelButtonText: '取消' }
+      )
+    }
   } catch (_) {
     return
   }
