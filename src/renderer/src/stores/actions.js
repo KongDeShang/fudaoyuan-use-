@@ -47,8 +47,9 @@ export function createActions({
         markDirty('logs')
         return { ok: true }
       }
-      // 应用重启后内存中的 mutation 回收站已消失；日志里的快照仍然可恢复，
-      // 所以只有“回收站找不到”才回退旧路径，其它冲突必须如实返回。
+      // S1-2 后回收站墓碑已持久化，restoreRecord 重启后仍能命中；
+      // 触发到这里的只剩「旧日志无 versionId」的兼容恢复，走下方旧快照 splice
+      // 路径（有 restoreDeleted.test.js 守护其行为）。
       if (!result.conflict || result.conflict.code !== 'recycle-record-not-found') {
         return { ok: false, reason: result.conflict?.message || '恢复失败' }
       }
@@ -70,8 +71,6 @@ export function createActions({
     target.value.splice(at, 0, restored)
     markDirty(canonicalPart(u.collection))
     // 在这条删除日志上盖个戳：日志页据此把「撤销删除」换成「已撤销」。
-    // 不盖的话按钮会一直在，再点一次只会得到一句"这条记录已经在列表里了" ——
-    // 明明成功了却看起来像没成功。
     log.restoredAt = new Date().toISOString()
     markDirty('logs')
     addLog({

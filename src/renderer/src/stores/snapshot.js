@@ -1,4 +1,4 @@
-﻿import { toRaw } from 'vue'
+import { toRaw } from 'vue'
 import { normalizeStudent } from '../utils/normalize'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { importPhotoBucket } from '../utils/photoStore'
@@ -41,6 +41,7 @@ export function createSnapshot({ refs, flushNow, markRestored }) {
     if (!Array.isArray(refs.syncState.value.changes)) refs.syncState.value.changes = []
     if (!Array.isArray(refs.syncState.value.outbox)) refs.syncState.value.outbox = []
     if (!Array.isArray(refs.syncState.value.batches)) refs.syncState.value.batches = []
+    if (!Array.isArray(refs.syncState.value.recycleBin)) refs.syncState.value.recycleBin = []
     refs.syncState.value.schemaVersion = 1
     refs.seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object')
       ? data.seatPlan

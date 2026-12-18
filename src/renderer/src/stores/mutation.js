@@ -262,8 +262,6 @@ export function createMutationService(options) {
 
   /** @type {AuditEntry[]} */
   const audit = []
-  /** @type {Tombstone[]} */
-  const recycleBin = []
   const memorySyncState = {
     schemaVersion: 1, changes: [], outbox: [], batches: [], deadLetters: [], seenOperationIds: [], seq: 0
   }
@@ -282,10 +280,18 @@ export function createMutationService(options) {
     if (!Array.isArray(state.batches)) state.batches = []
     // S-3：被跳过的操作单独留档，界面上必须能说清「哪条没同步、为什么」。
     if (!Array.isArray(state.deadLetters)) state.deadLetters = []
+    // S1-2：回收站墓碑随同步状态对象持久化（与 deadLetters 同一通道），
+    // 删除/恢复后 notifySyncDirty 落盘，应用重启后仍可恢复。
+    if (!Array.isArray(state.recycleBin)) state.recycleBin = []
     // M-7：已见 operationId 滚动窗口——changes 被裁剪后仍能判重。
     if (!Array.isArray(state.seenOperationIds)) state.seenOperationIds = []
     if (typeof state.seq !== 'number' || !Number.isFinite(state.seq)) state.seq = 0
     return state
+  }
+
+  /** S1-2：回收站墓碑的持久化通道——只读引用 syncState().recycleBin。 */
+  function recycleBin() {
+    return /** @type {Tombstone[]} */ (syncState().recycleBin)
   }
 
   function nowIso() {
@@ -763,7 +769,8 @@ export function createMutationService(options) {
       deletedAt: nowIso(),
       operationId
     }
-    recycleBin.push(tombstone)
+    recycleBin().push(tombstone)
+    notifySyncDirty()
     const auditExtra = input.auditExtra && typeof input.auditExtra === 'object'
       ? clone(input.auditExtra)
       : {}
@@ -801,8 +808,8 @@ export function createMutationService(options) {
       touched: collection,
       rollback: () => {
         insertRecordAt(hit.list, hit.record, hit.index)
-        const at = recycleBin.findIndex(item => item.versionId === versionId)
-        if (at >= 0) recycleBin.splice(at, 1)
+        const at = recycleBin().findIndex(item => item.versionId === versionId)
+        if (at >= 0) recycleBin().splice(at, 1)
       }
     }
   }
@@ -817,7 +824,7 @@ export function createMutationService(options) {
     if (indexOfId(list, input.id) >= 0) {
       return { failure: failure('record-already-active', '这条记录已经在列表中，无需恢复') }
     }
-    const at = recycleBin.findIndex(item =>
+    const at = recycleBin().findIndex(item =>
       item.collection === collection &&
       item.id === String(input.id) &&
       (!input.versionId || item.versionId === String(input.versionId))
@@ -825,12 +832,13 @@ export function createMutationService(options) {
     if (at < 0) return { failure: failure('recycle-record-not-found', '回收站里找不到这条记录') }
 
     const operationId = operationIdOf(input)
-    const tombstone = recycleBin[at]
+    const tombstone = recycleBin()[at]
     const restored = clone(tombstone.record)
     restored.revision = revisionOf(tombstone.record) + 1
     const insertAt = Math.min(Math.max(Number(tombstone.index) || 0, 0), list.length)
     insertRecordAt(list, restored, insertAt)
-    recycleBin.splice(at, 1)
+    recycleBin().splice(at, 1)
+    notifySyncDirty()
     const auditEntry = buildAudit({
       operationId,
       collection,
@@ -863,7 +871,7 @@ export function createMutationService(options) {
           const byRef = list.findIndex(item => item === restored)
           if (byRef >= 0) removeRecordAt(list, byRef)
         }
-        recycleBin.splice(at, 0, tombstone)
+        recycleBin().splice(at, 0, tombstone)
       }
     }
   }
@@ -1327,7 +1335,7 @@ export function createMutationService(options) {
     restoreRecord,
     applyBatch,
     auditEntries: () => audit.map(item => clone(item)),
-    recycleBin: () => recycleBin.map(item => clone(item)),
+    recycleBin: () => recycleBin().map(item => clone(item)),
     changeLog: () => clone(syncState().changes || []),
     outbox: () => clone(syncState().outbox || []),
     syncState: () => clone(syncState()),
