@@ -17,10 +17,14 @@
       </p>
       <div v-if="plan.signature" class="cp-sign" :class="plan.signature.valid ? 'cp-sign--ok' : (plan.signature.unsigned ? 'cp-sign--warn' : 'cp-sign--bad')">
         签名：{{ plan.signatureLabel }}
-        <span v-if="plan.signature.valid">（来源可信）</span>
+        <span v-if="plan.signature.valid">（核对通过：文件内容未被改动）</span>
         <span v-else-if="plan.signature.unsigned">（旧版本导出的包仍可导入，但无法证明来源）</span>
         <span v-else>（这个包可能被人改过，请勿导入）</span>
       </div>
+      <p class="cp-sign__note">
+        签名为本机离线校验，只证明「内容与导出时一致、没被改动」，不证明这份包一定由该班导出。
+        请核对来源班级与导出人是否是你认识的人；跨设备信任锚将在后续版本补齐。
+      </p>
       <div v-if="pkg.manifest.classId && store.settings?.cadreWorkspace?.classId && String(pkg.manifest.classId) !== String(store.settings.cadreWorkspace.classId)" class="cp-warn">
         班级不一致：包内「{{ pkg.manifest.className || pkg.manifest.classId }}」≠ 当前「{{ store.settings.cadreWorkspace.name || store.settings.cadreWorkspace.classId }}」。
         继续导入需要二次确认。
@@ -297,6 +301,7 @@ defineExpose({ open })
 .cp-sign--ok { background: var(--ok-soft); color: var(--success-ink); }
 .cp-sign--warn { background: var(--warn-soft); color: var(--warn-ink); }
 .cp-sign--bad { background: var(--danger-soft); color: var(--danger-ink); }
+.cp-sign__note { margin: var(--sp-1) 0 var(--sp-2); color: var(--text-mute, #667085); font-size: var(--fs-xs); line-height: 1.6; }
 .cp-row {
   display: flex; justify-content: space-between; gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line);
