@@ -180,8 +180,9 @@ export function createCadreBackgroundSync({
         failSync(reason, {
           // M-8：被移出班级 / 会话过期是「不可重试」的状态，不能按「主节点离线」处理。
           // L-3：RENDERER_NOT_READY 是可重试的暂时状态（对方界面正在启动/关闭），不写死信、不判离线。
+          // S3-1：CLASS_MISMATCH 是「班级不一致」，与网络无关，不判离线。
           monitorOffline: !ready.current.isMonitor
-            && !(result?.code === 'DEVICE_REVOKED' || result?.code === 'SESSION_EXPIRED' || result?.code === 'RENDERER_NOT_READY')
+            && !(result?.code === 'DEVICE_REVOKED' || result?.code === 'SESSION_EXPIRED' || result?.code === 'RENDERER_NOT_READY' || result?.code === 'CLASS_MISMATCH')
             && /班长|主节点|连接|没回应|超时|offline/i.test(reason),
           code: result?.code || '',
           remoteHead: result.monitorHead,

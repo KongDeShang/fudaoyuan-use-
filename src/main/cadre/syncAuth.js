@@ -79,7 +79,7 @@ function authorize(request, session, revoked = []) {
   if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) {
     return { ok: false, reason: '会话 token 无效' }
   }
-  if (session.classId !== request.classId) return { ok: false, reason: '班级不一致，拒绝握手' }
+  if (session.classId !== request.classId) return { ok: false, code: 'CLASS_MISMATCH', reason: '班级不一致，拒绝握手' }
   // M-8：撤销状态以会话自身为准（撤销名单只是兼容旧调用），并检查有效期。
   if (session.revokedAt) return { ok: false, code: 'DEVICE_REVOKED', reason: '设备已被移出班级，请重新加入' }
   if (session.expiresAt && Date.parse(String(session.expiresAt)) <= Date.now()) {

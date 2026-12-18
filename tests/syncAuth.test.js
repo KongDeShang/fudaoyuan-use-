@@ -89,7 +89,7 @@ describe('局域网同步设备认证（ADR-011）', () => {
       { classId: 'cls_2', deviceId: 'dev-a', token: 'tok-1' },
       session,
       []
-    )).toEqual({ ok: false, reason: '班级不一致，拒绝握手' })
+    )).toEqual({ ok: false, code: 'CLASS_MISMATCH', reason: '班级不一致，拒绝握手' })
 
     // M-8：错误码稳定，UI 按 code 判断（文案可改）。
     expect(authorize(

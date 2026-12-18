@@ -67,5 +67,15 @@ describe('班委同步状态（ADR-0015）', () => {
     expect(syncSignal.needsRejoin).toBe(false)
     expect(syncSignal.errorCode).toBe('')
   })
+
+  it('S3-1：班级不一致是独立状态，不误判为主节点离线', () => {
+    updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
+    syncSignal.lastSuccessAt = '2026-10-30T00:00:00.000Z'
+    failSync('班级不一致，拒绝握手', { code: 'CLASS_MISMATCH' })
+    expect(syncStatusKind()).toBe('class_mismatch')
+    expect(syncStatusLabel()).toContain('班级不一致')
+    expect(syncStatusLabel()).not.toContain('主节点离线')
+    expect(syncStatusLabel()).not.toContain('已是最新')
+  })
 })
 
