@@ -232,7 +232,7 @@ export function shortSyncTime(value) {
 export function syncStatusLabel(signal = syncSignal) {
   const kind = syncStatusKind(signal)
   if (kind === 'device_revoked') return '已被移出班级，请联系班长重新加入'
-  if (kind === 'session_expired') return '会话已过期，请重新输入加入码'
+  if (kind === 'session_expired') return '加入有效期已过，请重新输入加入码'
   if (kind === 'not_joined') return '尚未绑定班级'
   if (kind === 'syncing') return '正在与主节点同步'
   if (kind === 'conflict_waiting') return `${signal.conflicts} 处待主节点确认`

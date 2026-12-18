@@ -18,6 +18,9 @@
 import {
   isCryptoAvailable,
   MIN_PASSWORD_LENGTH,
+  MIN_ITERATIONS,
+  MAX_ITERATIONS,
+  MAX_SALT_BYTES,
   randomBytes,
   toBase64,
   fromBase64,
@@ -124,7 +127,24 @@ export async function unlockStaticVault(vault, passphrase) {
   if (!isStaticVault(vault) || !vault.wrap || !vault.kdf?.salt || !vault.kdf?.iterations) {
     throw new Error('数据加密凭据结构不完整')
   }
-  const kek = await deriveKey(String(passphrase ?? ''), fromBase64(vault.kdf.salt), Number(vault.kdf.iterations))
+  // KDF 参数闸门（与 crypto.validateEnvelope 同源常量）：vault 也可来自导入的
+  // 备份/迁移文件，iterations 是解密端从文件里读出来的。不设上界时，一份把
+  // iterations 写成 1e12 的畸形 vault 会让解锁卡死在不可中断的 PBKDF2 里，
+  // 应用等同于被一个文件打死。盐长同样卡上界，防 base64 解出内存炸弹。
+  const iterations = Number(vault.kdf.iterations)
+  if (!Number.isInteger(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
+    throw new Error(`加密数据的迭代次数不在可接受范围（${MIN_ITERATIONS}–${MAX_ITERATIONS}）：${vault.kdf.iterations}`)
+  }
+  let salt
+  try {
+    salt = fromBase64(vault.kdf.salt)
+  } catch (err) {
+    throw new Error('加密数据的盐不是有效的 base64', { cause: err })
+  }
+  if (salt.length > MAX_SALT_BYTES) {
+    throw new Error(`加密数据的盐长度异常（${salt.length} 字节）`)
+  }
+  const kek = await deriveKey(String(passphrase ?? ''), salt, iterations)
   let dek
   try {
     dek = await unwrapDek(vault, kek)

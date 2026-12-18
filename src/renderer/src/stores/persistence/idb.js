@@ -174,6 +174,11 @@ export async function idbRollbackToBlob() {
   const deletes = parts.map((/** @type {any} */ part) => reqValue(store.delete(COL_PREFIX + part)))
   deletes.push(reqValue(store.delete(META_KEY)))
   await Promise.all(deletes)
+  // G-2 同口径：request 成功不等于事务提交，配额/连接失效/显式中止都可能
+  // 让整条事务在之后回滚。此前这里返回 true，但删除其实没落库 ——
+  // 调用方以为回滚完成，实际仍是 v2 元数据吃到下一轮。以 complete 为
+  // 唯一成功信号，abort/error 一律拒绝。
+  await waitForTx(tx)
   return true
 }
 

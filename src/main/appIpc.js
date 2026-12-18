@@ -26,6 +26,7 @@ const { isInsideDir } = require('./trust')
 const { buildDiagnosticsReport, summarizeDir, diagnosticsFileName, tailLines } = require('./diagnostics')
 const { listCrashReports, summarizeCrashReport, crashReportsDir } = require('./crashGuard')
 const { buildDiagnosticPackage, buildReadme, scrubErrors } = require('./diagnosticPackage')
+const { redactText } = require('./diag/redact')
 const { gitHead } = require('./gitHead')
 
 /**
@@ -246,7 +247,10 @@ function collectMainInfo({ app, fs, path, userDataDir, now }) {
     let summary = null
     try {
       const text = fs.readFileSync(path.join(reportsDir, c.file), 'utf8')
-      tail = tailLines(text, 12)
+      // 崩溃报告的尾部是自由文本（错误 message/stack 的末尾 12 行），
+      // 可能把学生姓名、手机号、本地路径等带进诊断包。与 rendererInfo.errors
+      // 同一口径过 redactText，保证"报告不含学生数据"由代码兜住，不靠调用点自觉。
+      tail = redactText(tailLines(text, 12), 1200)
       summary = summarizeCrashReport(text)
     } catch (_) {}
     return { ...c, tail, summary }

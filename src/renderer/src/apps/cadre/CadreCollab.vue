@@ -39,14 +39,14 @@
         class="collab__alert"
       />
 
-      <!-- M-8：被移出班级 / 会话过期后，先告诉用户怎么重新加入，而不是只显示「同步失败」。 -->
+      <!-- M-8：被移出班级 / 加入过期后，先告诉用户怎么重新加入，而不是只显示「同步失败」。 -->
       <el-alert
         v-if="syncSignal.needsRejoin"
         type="warning"
         show-icon
         :closable="false"
         class="collab__alert"
-        :title="syncSignal.errorCode === 'SESSION_EXPIRED' ? '会话已过期，需要重新加入班级' : '你已被移出班级'"
+        :title="syncSignal.errorCode === 'SESSION_EXPIRED' ? '加入有效期已过，需要重新加入班级' : '你已被移出班级'"
         :description="syncSignal.errorCode === 'SESSION_EXPIRED'
           ? '请向班长要一个新的 6 位加入码，在「连接与诊断 → 手动连接主节点」里重新加入；本机已有数据不会被删除。'
           : '请联系班长重新邀请。班长在主节点「邀请班委」生成新加入码后，在「连接与诊断 → 手动连接主节点」输入即可；本机已有数据不会被删除。'"

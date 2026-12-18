@@ -642,6 +642,21 @@ describe('app:diagnostics：写出一份报告，只含计数不含学生数据�
     expect(text).toContain('2026-10-04T07-00-00-000Z.log')
   })
 
+  it('崩溃报告尾部里的手机号/本地路径会被脱敏', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    const dir = crashReportsDir(userData)
+    fs.mkdirSync(dir, { recursive: true })
+    // 尾部是错误 message/stack 的自由文本，可能混进学生手机号与本地路径
+    fs.writeFileSync(path.join(dir, '2026-10-04T07-00-00-000Z.log'),
+      '时间：…\n类型：uncaughtException\n读取学号 2024010001 手机 13812345678 失败\nC:\\Users\\kou\\学生名单.xlsx')
+    const r = await c.call('app:diagnostics', {})
+    const text = fs.readFileSync(r.path, 'utf8')
+    expect(text).not.toContain('13812345678')
+    expect(text).not.toContain('C:\\Users\\kou')
+    expect(text).toContain('2026-10-04T07-00-00-000Z.log')
+  })
+
   it('文件名带时间戳，两次导出不互相覆盖', async () => {
     const userData = tmpDir()
     let t = 0

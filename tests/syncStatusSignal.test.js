@@ -60,7 +60,7 @@ describe('班委同步状态（ADR-0015）', () => {
     updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
     failSync('会话已过期，请重新输入加入码', { code: 'SESSION_EXPIRED' })
     expect(syncStatusKind()).toBe('session_expired')
-    expect(syncStatusLabel()).toContain('会话已过期')
+    expect(syncStatusLabel()).toContain('加入有效期已过')
 
     // 成功同步后清除「需要重新加入」标记（重新配对加入后的恢复路径）。
     completeSync({ pulled: 1 }, { remoteHead: { count: 1, updatedAt: new Date().toISOString() } })

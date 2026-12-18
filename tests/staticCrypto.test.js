@@ -69,3 +69,18 @@ describe('静态加密（B4-1 · ADR-013）', () => {
     await expect(createStaticVault('short')).rejects.toThrow(new RegExp(`至少 ${MIN_PASSWORD_LENGTH} 位`))
   })
 })
+
+  it('畸形 vault 的迭代次数超大时，在派生密钥前拒绝（防 PBKDF2 卡死）', async () => {
+    const { vault } = await createStaticVault(PASSWORD)
+    const malicious = JSON.parse(JSON.stringify(vault))
+    malicious.kdf.iterations = Math.pow(10, 12)
+    await expect(unlockStaticVault(malicious, PASSWORD)).rejects.toThrow(/迭代次数不在可接受范围/)
+  })
+
+  it('畸形 vault 的盐是超大 base64 时，同样在派生前拒绝', async () => {
+    const { vault } = await createStaticVault(PASSWORD)
+    const malicious = JSON.parse(JSON.stringify(vault))
+    // 数百字节的盐（上限 64 字节），先解 base64 再卡长度
+    malicious.kdf.salt = 'A'.repeat(200)
+    await expect(unlockStaticVault(malicious, PASSWORD)).rejects.toThrow(/盐长度异常/)
+  })
