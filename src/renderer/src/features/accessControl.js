@@ -212,5 +212,30 @@ export const COLLECTION_TO_MODULE = Object.freeze({
   leave: 'leave',
   stay: 'stay',
   pcontact: 'pcontact',
-  focus: 'focus'
+  focus: 'focus',
+  // 命令面板内容检索（S1-1）：读侧也要按「集合 → 模块」换算，同一张表复用，
+  // 不让检索入口绕过访问矩阵。补齐检索涉及的剩余集合，避免 fallback 到
+  // `|| sourceKey` 时因同名巧合误判放行。
+  node: 'tasks',
+  scores: 'scores',
+  dorm: 'dorm',
+  warnhelp: 'warnhelp',
+  comp: 'comp',
+  comp_awards: 'comp',
+  comp_works: 'comp',
+  party: 'party',
+  org: 'org',
+  psych: 'psych',
+  meeting: 'meeting',
+  safety: 'safety',
+  timetable: 'timetable',
+  graduate: 'graduate',
+  alumni: 'alumni',
+  policy: 'policy',
+  feedItems: 'feeds',
+  logs: 'logs',
+  reviewRounds: 'reviews',
+  workSummaries: 'docs',
+  attachments: 'docs',
+  majorScores: 'scores'
 })

@@ -118,7 +118,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
-import { canAccessDomain } from '../features/accessControl'
+import { canAccessDomain, viewerRole, COLLECTION_TO_MODULE } from '../features/accessControl'
 import { getMenus } from '../domains/registry'
 import { useFeature, visibleByTier } from '../features/useFeature'
 import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
@@ -152,20 +152,32 @@ const CONTENT_RESULT_LIMIT = 18
 const CONTENT_SOURCE_LIMIT = 3
 
 // ===== 操作命令（零输入也可用） =====
+// S1-1：写入口（批量导入/生成演示/清除演示/导出备份）只对辅导端与班干部开放，
+// 普通学生（student）与未登录（anonymous）一律不显示——菜单层已挡，命令面板不能
+// 成为绕过入口。读入口（记谈话等）按模块访问矩阵过滤。
 const BASE_COMMAND_ITEMS = [
-  { label: '新建任务', hint: '打开工作任务', icon: 'Plus', action: () => router.push('/tasks') },
-  { label: '记一次谈话', hint: '打开谈心谈话', icon: 'ChatDotRound', action: () => router.push('/talks') },
-  { label: '批量导入', hint: '学生 / 成绩 / 日常记录', icon: 'Upload', action: () => router.push('/import-center') },
-  { label: '生成演示数据', hint: '400 名学生 · 10 个班', icon: 'MagicStick', action: genDemo },
-  { label: '清除演示数据', hint: '只删除演示数据', icon: 'Delete', action: clearDemo },
-  { label: '导出备份', hint: '全部数据到本地文件', icon: 'Download', action: doExport },
-  { label: '打开 AI 助手', hint: '智能问答 / 查询 / 写入', icon: 'ChatLineSquare', action: () => router.push('/ai') },
+  { label: '新建任务', hint: '打开工作任务', icon: 'Plus', module: 'tasks', action: () => router.push('/tasks') },
+  { label: '记一次谈话', hint: '打开谈心谈话', icon: 'ChatDotRound', module: 'talks', action: () => router.push('/talks') },
+  { label: '批量导入', hint: '学生 / 成绩 / 日常记录', icon: 'Upload', module: 'import-center', action: () => router.push('/import-center') },
+  { label: '生成演示数据', hint: '400 名学生 · 10 个班', icon: 'MagicStick', counselorOnly: true, action: genDemo },
+  { label: '清除演示数据', hint: '只删除演示数据', icon: 'Delete', counselorOnly: true, action: clearDemo },
+  { label: '导出备份', hint: '全部数据到本地文件', icon: 'Download', counselorOnly: true, action: doExport },
+  { label: '打开 AI 助手', hint: '智能问答 / 查询 / 写入', icon: 'ChatLineSquare', module: 'ai', action: () => router.push('/ai') },
   { label: '快捷键帮助', hint: '全局快捷键一览', icon: 'HelpFilled', action: () => emit('help') }
 ]
 const { ok: aiChatOk } = useFeature('ai.chat')
-const commandItems = computed(() => BASE_COMMAND_ITEMS.filter(item =>
-  item.label !== '打开 AI 助手' || aiChatOk.value
-))
+/** 命令面板可见的命令：按角色 + 模块访问矩阵过滤（S1-1）。 */
+function commandVisible(item) {
+  // 辅导端专用写入口：仅 counselor 可见。
+  if (item.counselorOnly) return viewerRole() === 'counselor'
+  // 无模块声明（如「快捷键帮助」）对所有人可见。
+  if (!item.module) return true
+  if (!canAccessDomain(item.module)) return false
+  // 打开 AI 助手额外受档位开关控制。
+  if (item.module === 'ai') return aiChatOk.value
+  return true
+}
+const commandItems = computed(() => BASE_COMMAND_ITEMS.filter(commandVisible))
 
 function recentCommandLabels() {
   const raw = store.settings?.[COMMAND_RECENT_KEY]
@@ -321,11 +333,15 @@ const CONTENT_SEARCH_SOURCES = [
 ]
 
 // ===== 内容搜索（谈话 / 任务 / 考勤 / 宿舍 / 心理 / 政策等） =====
+// S1-1：内容检索按「集合 → 模块」换算后走访问矩阵过滤，student / 无对应职务的
+// 班干部看不到本不该看到的模块摘要（谈话、成绩、心理、家庭困难、家长联系等）。
 const contentResults = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []
   const out = []
   for (const source of CONTENT_SEARCH_SOURCES) {
+    const moduleId = COLLECTION_TO_MODULE[source.key] || source.key
+    if (!canAccessDomain(moduleId)) continue
     const records = Array.isArray(store[source.key]) ? store[source.key] : []
     let sourceCount = 0
     for (const record of records) {
@@ -362,7 +378,10 @@ const pageResults = computed(() => {
   )
 })
 
+// S1-1：学生检索——学生档案是「仅导员」模块，student / 无对应职务的班干部
+// 不应通过命令面板反查到学生姓名与学号。counselor 与有权看档案的角色才产生结果。
 const studentResults = computed(() => {
+  if (!canAccessDomain('students')) return []
   const q = query.value.trim()
   if (!q) return []
   return (store.students || []).filter(s =>
@@ -381,6 +400,9 @@ const classResults = computed(() => {
 })
 
 const actionResults = computed(() => {
+  // S1-1：快捷动作（给 xx 新增谈话 / 看考勤 / 新建待办 / 看某班学生言）都是
+  // 业务读写入口，student / anonymous 不应看到「点了却进不去」的假入口。
+  if (!canAccessDomain('students')) return []
   const out = []
   for (const s of studentResults.value.slice(0, 2)) {
     const hint = [s.studentNo, s.class].filter(Boolean).join(' · ') || s.id
