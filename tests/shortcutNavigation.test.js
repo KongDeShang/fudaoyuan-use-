@@ -9,7 +9,9 @@ const HELP = read('src/renderer/src/components/ShortcutHelp.vue')
 
 describe('N3 · 快捷键体系升级', () => {
   it('Alt+数字走导航偏好前九项，不再维护硬编码 routes 数组', () => {
-    expect(APP).toContain('navigationShortcutItems(getMenus({ allow: visibleByTier }), store.settings)')
+    // 2026-12-03：getMenus 接入身份守卫后多传 access: canAccessDomain；
+    // 守"走同一份导航偏好清单"的契约，不锁参数个数。
+    expect(APP).toMatch(/navigationShortcutItems\(getMenus\(\{\s*allow:\s*visibleByTier\b/)
     expect(APP).not.toContain("const routes = ['/home'")
     expect(APP).not.toContain("'/students', '/tasks', '/talks'")
   })
@@ -24,7 +26,7 @@ describe('N3 · 快捷键体系升级', () => {
   })
 
   it('快捷键帮助面板动态读取同一份导航清单，并说明本页快捷键', () => {
-    expect(HELP).toContain('navigationShortcutItems(getMenus({ allow: visibleByTier }), store.settings)')
+    expect(HELP).toMatch(/navigationShortcutItems\(getMenus\(\{\s*allow:\s*visibleByTier\b/)
     expect(HELP).toContain("keys: '/'")
     expect(HELP).toContain("keys: 'N'")
     expect(HELP).toContain('页面导航（Alt + 数字，按侧栏顺序）')

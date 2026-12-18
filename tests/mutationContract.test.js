@@ -22,6 +22,28 @@ function makeService(seed = {}) {
   return { collections, dirty, service }
 }
 
+describe('mutation contract · 设备写闸门（L-7）', () => {
+  it('有 deviceId 且设备不可写时拒绝；无 deviceId / 可写时放行', () => {
+    const students = []
+    const service = createMutationService({
+      getCollection: (name) => (name === 'students' ? students : undefined),
+      markDirty: () => {},
+      canDeviceWrite: (deviceId) => deviceId === 'dev-ok'
+    })
+    const denied = service.createRecord({
+      collection: 'students', record: { id: 's1', name: '张三' }, deviceId: 'dev-revoked'
+    })
+    expect(denied.ok).toBe(false)
+    expect(denied.conflict?.code).toBe('device-revoked')
+    expect(service.createRecord({
+      collection: 'students', record: { id: 's2', name: '李四' }, deviceId: 'dev-ok'
+    }).ok).toBe(true)
+    expect(service.createRecord({
+      collection: 'students', record: { id: 's3', name: '王五' }
+    }).ok).toBe(true)
+  })
+})
+
 describe('mutation contract · 创建', () => {
   it('返回稳定结果形状，并写入 revision、操作号和审计元数据', () => {
     const { collections, dirty, service } = makeService()
@@ -308,5 +330,57 @@ describe('mutation contract · 失败路径', () => {
     const result = service.createRecord({ collection: 'focus', record: { studentName: '张伟' } })
     expect(result.ok).toBe(false)
     expect(result.conflict.code).toBe('record-id-required')
+  })
+})
+
+describe('mutation contract · 回收站持久化（S1-2）', () => {
+  function makePersistentService(syncState, collections) {
+    let n = 0
+    const service = createMutationService({
+      getCollection: name => collections[name],
+      getSyncState: () => syncState,
+      markDirty: () => {},
+      now: () => new Date('2026-10-25T08:00:00.000Z'),
+      createOperationId: () => `op-${++n}`,
+      createVersionId: () => `ver-${n}`,
+      actor: '张老师',
+      role: 'counselor',
+      deviceId: 'device-1'
+    })
+    return service
+  }
+
+  it('墓碑随 getSyncState 对象持久化，服务重建（模拟重启）后仍可 restoreRecord', () => {
+    // 共享同一个 syncState 对象 = 模拟 IndexedDB 持久化的那份状态。
+    const syncState = { schemaVersion: 1, changes: [], outbox: [], batches: [] }
+    const collections = { focus: [{ id: 'f1', studentName: '张伟', revision: 1 }] }
+
+    const before = makePersistentService(syncState, collections)
+    const deleted = before.deleteRecord({ collection: 'focus', id: 'f1', expectedRevision: 1 })
+    expect(deleted.ok).toBe(true)
+    // 墓碑已写入持久化 syncState，而不是挂在实例内存里。
+    expect(Array.isArray(syncState.recycleBin)).toBe(true)
+    expect(syncState.recycleBin).toHaveLength(1)
+
+    // 重建服务（新实例）= 模拟重启后内存态丢失、仅剩持久化状态。
+    const after = makePersistentService(syncState, collections)
+    const restored = after.restoreRecord({
+      collection: 'focus',
+      id: 'f1',
+      versionId: deleted.versionId
+    })
+    expect(restored.ok).toBe(true)
+    expect(restored.revision).toBe(3)
+    expect(collections.focus.map(item => item.id)).toEqual(['f1'])
+    expect(syncState.recycleBin).toEqual([])
+  })
+
+  it('损坏/缺省 recycleBin 时 syncState 归一化兜底，不抛错', () => {
+    const syncState = { schemaVersion: 1, changes: [], outbox: [], batches: [] }
+    const collections = { focus: [] }
+    const service = makePersistentService(syncState, collections)
+    // syncState() 首次调用即把 recycleBin 归一化为数组。
+    expect(service.recycleBin()).toEqual([])
+    expect(Array.isArray(syncState.recycleBin)).toBe(true)
   })
 })

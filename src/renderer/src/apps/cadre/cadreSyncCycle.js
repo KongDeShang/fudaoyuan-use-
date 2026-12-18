@@ -11,15 +11,15 @@
  */
 
 import {
-  applyIncomingOperations, buildWireOperations, detectLocalConflicts, maxSequenceByDevice
+  applyIncomingOperations, buildWireOperationsDetailed, detectLocalConflicts, maxSequenceByDevice
 } from './cadreSync'
 import { attachmentTransferPlan } from './attachmentSync'
 import { manifestOf, primaryOwner } from './syncAttachments'
 import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDownloadBlob, cadreSyncListAttachments,
   cadreSyncDownloadSmallBlobs, cadreSyncPrune, cadreSyncPull, cadreSyncPush,
-  cadreSyncHello, cadreSyncResolveConflict, cadreSyncSetAttachments, cadreSyncStatus, cadreSyncUploadBlob,
-  cadreSyncUploadSmallBlobs
+  cadreSyncHello, cadreSyncResolveConflict, cadreSyncSetAttachments, cadreSyncSetOutbox, cadreSyncStatus,
+  cadreSyncUploadBlob, cadreSyncUploadSmallBlobs
 } from '../../utils/cadreSyncBridge'
 
 export const DEFAULT_CADRE_SYNC_PORT = 41234
@@ -30,6 +30,7 @@ const defaultDeps = {
   setAttachments: cadreSyncSetAttachments,
   pull: cadreSyncPull,
   push: cadreSyncPush,
+  setOutbox: cadreSyncSetOutbox,
   prune: cadreSyncPrune,
   conflict: cadreSyncConflict,
   resolveConflict: cadreSyncResolveConflict,
@@ -55,12 +56,12 @@ export function transferTaskKey(type, sha256) {
  */
 export async function receiveIncomingOperations({ store, operations, sourceDeviceId, isMonitor, deps = defaultDeps }) {
   const { toApply, conflicts } = detectLocalConflicts(store, operations, sourceDeviceId)
+  // S-6：主节点不再「替用户决定」把冲突裁成本机 —— 那只等于静默丢弃对方修改。
+  // 冲突一律留在台账里等人工处理，并在返回结果里带出去，让界面说得清。
   for (const conflict of conflicts) {
-    const enqueued = await deps.conflict(conflict)
-    if (isMonitor && enqueued.ok && enqueued.conflict) {
-      await deps.resolveConflict({ id: enqueued.conflict.id, resolution: 'local' })
-    }
+    await deps.conflict(conflict)
   }
+  void isMonitor
   const applied = await applyIncomingOperations(store, toApply, sourceDeviceId)
   if (applied.ok) {
     // P0-2：冲突已入台账（两端值都在账里），这些操作同样视为"已消费"——
@@ -69,9 +70,13 @@ export async function receiveIncomingOperations({ store, operations, sourceDevic
     for (const [deviceId, sequence] of Object.entries(byDevice)) {
       await deps.advanceCursor({ remoteDeviceId: deviceId, sequence })
     }
+    // S-3：被跳过的入站操作进「未能同步」清单，不再静默吞掉。
+    if (Array.isArray(applied.skipped) && applied.skipped.length) {
+      store.mutations?.recordDeadLetters?.(applied.skipped, { direction: 'pull' })
+    }
     await deps.prune({})
   }
-  return applied
+  return { ...applied, conflicts }
 }
 
 /** @param {any} target @param {any} deps */
@@ -423,7 +428,15 @@ async function runCadreSyncCycleOnce({
       maxBytes: 512 * 1024
     })
     if (!response.ok || !Array.isArray(response.body?.operations)) {
-      return { ok: false, reason: response.reason || response.body?.reason || '拉取记录失败', monitorHead, monitorBusy }
+      return {
+        ok: false,
+        reason: response.reason || response.body?.reason || '拉取记录失败',
+        code: response.body?.code || '',
+        // L-3：暂时不可用（对方界面未就绪）不进入失败/死信，下一轮自动重试。
+        transient: response.body?.code === 'RENDERER_NOT_READY',
+        monitorHead,
+        monitorBusy
+      }
     }
     if (response.body.operations.length) {
       const applied = await receiveIncomingOperations({
@@ -441,8 +454,19 @@ async function runCadreSyncCycleOnce({
     cursors = refreshed.ok ? (refreshed.status?.cursors || cursors) : cursors
   }
 
-  const wireOperations = buildWireOperations(store, deviceId)
+  // S-4：先把本机改动发布进主进程日志——主节点自己的改动也要能被别人拉到，
+  // 不能只在「打开协作页」时才发布。
+  const { operations: wireOperations, dropped } = buildWireOperationsDetailed(store, deviceId)
+  if (dropped.length) {
+    store.mutations?.recordDeadLetters?.(dropped, { direction: 'push' })
+    // 无法重建的操作不再重发：标成已处理（原因留在未能同步清单里）。
+    store.mutations?.markOutboxSynced?.(dropped.map((/** @type {any} */ item) => item.operationId))
+  }
+  if (typeof deps.setOutbox === 'function') {
+    await deps.setOutbox(wireOperations)
+  }
   let pushed = 0
+  let skipped = 0
   for (let start = 0; start < wireOperations.length; start += 200) {
     const batch = wireOperations.slice(start, start + 200)
     let response = await deps.push({
@@ -451,7 +475,11 @@ async function runCadreSyncCycleOnce({
       peerDeviceId: selected.deviceId,
       operations: batch
     })
-    if (!response.ok || !Array.isArray(response.body?.ack)) {
+    if (!response.ok
+        && response.body?.code !== 'PAGE_REQUIRED'
+        && response.body?.code !== 'RENDERER_NOT_READY'
+        && response.body?.code !== 'DEVICE_REVOKED'
+        && response.body?.code !== 'SESSION_EXPIRED') {
       response = await deps.push({
         host: selected.host,
         port: selected.port,
@@ -460,10 +488,27 @@ async function runCadreSyncCycleOnce({
       })
     }
     if (!response.ok || !Array.isArray(response.body?.ack)) {
-      return { ok: false, reason: response.reason || response.body?.reason || '推送记录失败', pulled, pushed, monitorHead, monitorBusy }
+      return {
+        ok: false,
+        reason: response.reason || response.body?.reason || '推送记录失败',
+        code: response.body?.code || '',
+        // L-3：暂时不可用（对方界面未就绪）不进入失败/死信，下一轮自动重试。
+        transient: response.body?.code === 'RENDERER_NOT_READY',
+        pulled,
+        pushed,
+        monitorHead,
+        monitorBusy
+      }
     }
     store.mutations?.markOutboxSynced?.(response.body.ack)
     pushed += response.body.ack.length
+    // S-3：对方明确没收的操作标为已处理并留档，否则 outbox 永远 pending。
+    const rejected = Array.isArray(response.body.skipped) ? response.body.skipped : []
+    if (rejected.length) {
+      store.mutations?.recordDeadLetters?.(rejected, { direction: 'push' })
+      store.mutations?.markOutboxSynced?.(rejected.map((/** @type {any} */ item) => item.operationId))
+      skipped += rejected.length
+    }
   }
   await deps.prune({})
 
@@ -482,7 +527,8 @@ async function runCadreSyncCycleOnce({
     monitorHead,
     monitorBusy,
     pulled,
-    pushed
+    pushed,
+    skipped
   }
 }
 

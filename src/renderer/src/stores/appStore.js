@@ -16,7 +16,11 @@ import { createSnapshot } from './snapshot'
 import { createLifecycle } from './lifecycle'
 import { createActions } from './actions'
 import { createMutationService } from './mutation'
+import { PRODUCT_CAPABILITIES } from '../features/productContext'
 import { useTierStore } from '../features/tierStore'
+import { viewerRole } from '../features/accessControl'
+import { cadreSession } from '../apps/cadre/cadreSession'
+import { useCadreIdentity } from '../apps/cadre/cadreIdentity'
 
 /** @type {any} */
 let persistenceRef = null
@@ -29,9 +33,10 @@ export const useAppStore = defineStore('app', () => {
   const {
     students, attendance, dorm, leave, pcontact, stay, discipline,
     warnhelp, courses, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
-    party, org, focus, psych, meeting, safety, tasks, talks, node,
+    party, org, focus, psych, meeting, safety, tasks, taskCollections, taskSubmissions,
+    announcements, applications, applicationSteps, talks, node,
     graduate, alumni, policy, feedSources, feedItems, workSummaries, attachments,
-    reviewRounds, partyMeetings, majorScores
+    reviewRounds, partyMeetings, majorScores, materials
   } = createRecordSlices()
 
   const {
@@ -49,10 +54,11 @@ export const useAppStore = defineStore('app', () => {
     students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
     courses, scores, zongce, timetable, finance, honor, comp,
     comp_awards: compAwards, comp_works: compWorks,
-    party, org, focus, psych, meeting, safety, tasks, talks, node,
+    party, org, focus, psych, meeting, safety, tasks, taskCollections, taskSubmissions,
+    announcements, applications, applicationSteps, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
     settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts, workSummaries, attachments,
-    reviewRounds, partyMeetings, majorScores
+    reviewRounds, partyMeetings, majorScores, materials
   }
 
   /** @type {any} */
@@ -100,6 +106,9 @@ export const useAppStore = defineStore('app', () => {
     getSyncState: () => syncState.value
   })
   const tierStore = useTierStore()
+  // L-7：设备可写判定——只对班委成员设备生效（cadreIdentity 的 devices/members）。
+  // 单机 / 辅导员端没有这份台账，返回 true 不影响既有行为。
+  const cadreIdentity = useCadreIdentity({ settings, markDirty: () => markDirty('settings') })
   mutations = createMutationService({
     getCollection(name) {
       const target = DATA_REFS[canonicalPart(name)]
@@ -107,11 +116,45 @@ export const useAppStore = defineStore('app', () => {
     },
     markDirty,
     actor: () => settings.value?.userName || settings.value?.counselor || '本机用户',
-    role: () => (typeof __APP_EDITION__ === 'string' ? __APP_EDITION__ : 'counselor'),
+    role: () => PRODUCT_CAPABILITIES.edition,
     deviceId: () => tierStore.trialInfo?.deviceId || 'local-browser',
     onAudit: entry => addLog(entry),
     getSyncState: () => syncState.value,
-    onSyncDirty: () => markDirty('syncState')
+    onSyncDirty: () => markDirty('syncState'),
+    // L-7：被撤销/离任的设备写入时被拒；无 deviceId 的本地操作不受影响。
+    canDeviceWrite: (deviceId) => {
+      const devices = cadreIdentity.devices.value || []
+      if (!devices.some((/** @type {any} */ d) => d && d.id === deviceId)) return true
+      return cadreIdentity.canWrite(deviceId)
+    },
+    // 写权限闸门：普通浏览身份（学号进入）整站只读；这些例外都必须**归属本人**：
+    //   · 综测「本人材料」—— 按 studentName 反查学生档案比对学号；
+    //   · 任务收集提交（B2-2）—— 记录上的 studentNo 必须等于登录学号；
+    //   · 申请审批（B2-3）—— 只能提交/撤回本人的申请；时间线节点只允许本人写「撤回」，
+    //     否则学生就能伪造一条「初审通过」的记录。
+    canWrite: (input) => {
+      const role = viewerRole()
+      if (role !== 'student') return true
+      const collection = String(input?.collection || '')
+      const selfNo = String(cadreSession.value?.studentNo || '')
+      if (collection === 'taskSubmissions') {
+        const no = String(input?.record?.studentNo || input?.patch?.studentNo || '')
+        return !!no && no === selfNo
+      }
+      if (collection === 'applications' || collection === 'applicationSteps') {
+        const no = String(input?.record?.studentNo || input?.patch?.studentNo || '')
+        if (!no || no !== selfNo) return false
+        if (collection === 'applicationSteps') {
+          return String(input?.record?.action || '') === 'withdraw'
+        }
+        return true
+      }
+      if (collection !== 'zongce') return false
+      const name = String(input?.record?.studentName || input?.patch?.studentName || '')
+      const student = studentSlice.studentByName(name)
+      return !!student &&
+        String(student.studentNo || '') === selfNo
+    }
   })
 
   return {
@@ -119,10 +162,10 @@ export const useAppStore = defineStore('app', () => {
     students, attendance, dorm, leave, pcontact, stay, discipline,
     warnhelp, courses, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
-    tasks, talks, node,
+    tasks, taskCollections, taskSubmissions, announcements, applications, applicationSteps, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
     settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts, workSummaries,
-    attachments, reviewRounds, partyMeetings, majorScores,
+    attachments, reviewRounds, partyMeetings, majorScores, materials,
     // 别名
     comp_awards: compAwards,
     comp_works: compWorks,

@@ -73,5 +73,6 @@ describe('public 大文件必须被真实入口引用', () => {
     }
 
     expect(missing, missing.join('\n')).toEqual([])
-  })
+    // 整棵渲染层源码扫描在满载全量并发时可能超过 5s（单独跑约 0.4s）；放宽超时避免误报。
+  }, 30_000)
 })

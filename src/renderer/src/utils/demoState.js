@@ -39,8 +39,12 @@ export const DEMO_GENERATED_COLLECTIONS = [
 ]
 export const DEMO_CLEARED_COLLECTIONS = [
   'logs', 'conversations', 'drafts',
+  // 班务公开与任务收集属于“用户自己往里写”的内容，生成示例数据时只清空、不造样例。
+  'announcements', 'taskCollections', 'taskSubmissions', 'applications', 'applicationSteps',
   // Q-5：专业成绩池是导入数据，生成演示时一并清掉（演示班只体验本班）。
-  'majorScores'
+  'majorScores',
+  // 上传材料是用户文件的原样快照，演示数据不伪造、也不保留旧材料。
+  'materials'
 ]
 export const DEMO_GENERATED_OBJECTS = ['settings', 'seatPlan']
 export const DEMO_CLEARED_OBJECTS = ['custom', 'syncState', 'cryptoVault'] // cryptoVault：演示工作区不带数据加密信封

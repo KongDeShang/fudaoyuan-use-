@@ -30,6 +30,11 @@ export function createRecordSlices() {
     meeting: ref([]),
     safety: ref([]),
     tasks: ref([]),
+    taskCollections: ref([]),
+    taskSubmissions: ref([]),
+    announcements: ref([]),
+    applications: ref([]),
+    applicationSteps: ref([]),
     talks: ref([]),
     node: ref([]),
     graduate: ref([]),
@@ -41,6 +46,7 @@ export function createRecordSlices() {
     majorScores: ref([]),
     attachments: ref([]),
     reviewRounds: ref([]),
-    partyMeetings: ref([])
+    partyMeetings: ref([]),
+    materials: ref([])
   }
 }

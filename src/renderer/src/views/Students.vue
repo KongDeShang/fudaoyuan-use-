@@ -341,6 +341,7 @@ import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
 import { exportCSV, exportJSON, exportXLS, exportPrintHTML, exportPrintPDF } from '../utils/exportSheets'
+import { confirmExport } from '../utils/exportGuard'
 import { withBusy } from '../utils/busyFeedback'
 import { demoModeOn, maskDeepForDemo, maskTableForDemo } from '../ai-core/demoMask'
 import { getStudentPhoto, recentDynamicsForAll } from '../utils/studentProfile'
@@ -1083,6 +1084,13 @@ async function onExport (cmd) {
   // 演示模式脱敏：离开这台机器的导出物必须与界面/报告同一套打码（见 demoMask.js）。
   const demo = demoModeOn(store.settings)
   const exportStudents = scopedStudents.value
+  const ok = await confirmExport({
+    scope: `学生档案（${demo ? '演示模式' : '当前筛选结果'}）`,
+    count: exportStudents.length,
+    sensitiveFields: ['联系电话', '紧急联系人', '家庭住址'],
+    masked: demo
+  })
+  if (!ok) return
   if (cmd === 'json') {
     exportJSON('学生档案', demo ? maskDeepForDemo(exportStudents) : exportStudents)
     ElMessage.success('JSON 已导出')

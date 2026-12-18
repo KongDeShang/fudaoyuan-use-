@@ -716,10 +716,18 @@ export function applyDataQualityFix(store, issue) {
   }
 }
 
-/** @param {any} value */
+/**
+ * CSV 单元格转义（RFC4180 + 公式注入防护）。
+ *
+ * 与 exportSheets.csvEscape 同一口径：以 = + - @ 开头的值前置单引号，
+ * 防止学生姓名等字段被写成公式、在 Excel 打开时被执行。
+ * @param {any} value
+ */
 function csvCell(value) {
   const text = String(value ?? '')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  const dangerous = /^[=+\-@]/.test(text.trimStart())
+  const body = dangerous ? "'" + text : text
+  return /[",\n]/.test(text) || dangerous ? `"${body.replace(/"/g, '""')}"` : body
 }
 
 /** 问题清单 CSV（带 BOM，Excel 直接打开不乱码）。 */

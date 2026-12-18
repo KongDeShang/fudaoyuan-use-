@@ -25,7 +25,15 @@
       <div class="rd__fields">
         <div v-for="f in fields" :key="f.key" class="rd__row">
           <span class="rd__k">{{ f.label }}</span>
-          <span class="rd__v">{{ textOf(f.key, record) }}</span>
+          <span class="rd__v">
+            <SensitiveText
+              :value="textOf(f.key, record)"
+              :field="String(f.key || '')"
+              :label="String(f.label || '')"
+              :module="f.module || collection"
+              :sensitive="!!f.sensitive"
+            />
+          </span>
         </div>
       </div>
 
@@ -37,14 +45,16 @@
 
       <div class="rd__section">
         <div class="rd__section-title">材料</div>
-        <AttachmentPanel :owner-type="resolvedOwner" :owner-id="recordId" compact />
+        <AttachmentPanel :owner-type="resolvedOwner" :owner-id="recordId" :readonly="!canEdit" compact />
       </div>
 
       <div class="rd__footer">
         <el-button v-if="studentName" link size="small" @click="$emit('open-timeline')">查看学生时间线</el-button>
         <span class="rd__spacer" />
-        <el-button link size="small" @click="$emit('edit')">编辑</el-button>
-        <el-button v-if="deletable" link size="small" type="danger" @click="$emit('delete')">删除</el-button>
+        <template v-if="canEdit">
+          <el-button link size="small" @click="$emit('edit')">编辑</el-button>
+          <el-button v-if="deletable" link size="small" type="danger" @click="$emit('delete')">删除</el-button>
+        </template>
       </div>
     </div>
     <el-empty v-else description="记录不存在或已被删除" />
@@ -53,8 +63,11 @@
 
 <script setup>
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
+import SensitiveText from '../common/SensitiveText.vue'
 import { useAppStore } from '../../stores/appStore'
 import { computed } from 'vue'
+import { formatBeijingShort } from '@shared/beijingTime.mjs'
+import { canWriteRecords } from '../../features/accessControl'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -71,12 +84,16 @@ const props = defineProps({
   roundText: { type: String, default: '' },
   canJump: { type: Boolean, default: false },
   deletable: { type: Boolean, default: true },
-  ownerType: { type: String, default: '' }
+  ownerType: { type: String, default: '' },
+  /** 只读模式（普通学生浏览）：隐藏编辑、删除与材料增删入口 */
+  readonly: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['update:modelValue', 'open-review', 'open-timeline', 'edit', 'delete'])
 
 const resolvedOwner = props.ownerType || props.collection
+// 浏览身份（学号进入）整站只读；辅导员 / 班干部按矩阵可写
+const canEdit = computed(() => !props.readonly && canWriteRecords({ collection: props.collection }))
 
 // C-12：最后修改人与时间（同步来的改动优先显示原作者 originActor）。
 const store = useAppStore()
@@ -89,14 +106,10 @@ const lastChange = computed(() => {
   if (!hit) return null
   const actor = String(hit.originActor || hit.actor || '未记录')
   const at = String(hit.timestamp || '')
-  const d = at ? new Date(at) : null
-  const pad = (/** @type {number} */ n) => String(n).padStart(2, '0')
   return {
     actor,
     originNote: hit.originDeviceId ? '由对方修改' : '',
-    atText: d && !Number.isNaN(d.getTime())
-      ? `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-      : ''
+    atText: formatBeijingShort(at)
   }
 })
 

@@ -44,10 +44,10 @@ export const MIN_PASSWORD_LENGTH = 8
  * 而再往上就不是"更安全的备份"，是构造出来的负载。
  * 下界 10000 不是安全边界（弱化的只有那份文件自己的强度），只是把明显畸形的值挡掉。
  */
-const MIN_ITERATIONS = 10000
-const MAX_ITERATIONS = 5000000
+export const MIN_ITERATIONS = 10000
+export const MAX_ITERATIONS = 5000000
 /** 盐与 IV 的长度也要卡：base64 解出一个几百 MB 的"盐"同样是内存炸弹。 */
-const MAX_SALT_BYTES = 64
+export const MAX_SALT_BYTES = 64
 
 /** @param {any} bytes */
 function toBase64(bytes) {

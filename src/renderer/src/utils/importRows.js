@@ -147,6 +147,18 @@ function prepareRow(raw, sheet, students, settings) {
     return { error: `学生名单里找不到「${nm}」` }
   }
 
+  // B3-2 拦截规则 ①：已毕业学生不再导入新记录（历史记录仍可查看/导出）。
+  if (text(hit.status) === '毕业') {
+    return { error: `${hit.name}（${no || nm}）学籍状态为「毕业」，已拦截，不再导入新记录` }
+  }
+  // B3-2 拦截规则 ②：错班拦截 —— 文件里写了班级却与名单中该生所在班级不一致，
+  // 宁可拦下让用户核对，也不把 A 班的记录挂到 B 班口径里。
+  const rowClass = text(record.class || record.className || raw?.class || raw?.className)
+  const hitClass = text(hit.class)
+  if (rowClass && hitClass && rowClass !== hitClass) {
+    return { error: `班级「${rowClass}」与名单中 ${hit.name} 所在班级「${hitClass}」不一致（错班），已拦截` }
+  }
+
   record.studentName = hit.name
   if (hit.id) record.studentId = hit.id
   // 学号列只用来认人，不写进记录：成绩记录的"谁"是姓名 + studentId，
@@ -210,6 +222,9 @@ export function mergeRows(target, rows, options = {}) {
     const sig = signature(rec, sheet)
     if (sig && !index.has(sig)) index.set(sig, rec)
   }
+  // work 里已有 id 的集合（惰性构建：只有走到"新增"分支才会用到，P1-1）
+  /** @type {Set<string>|null} */
+  let workIdSet = null
 
   rows.forEach((raw, i) => {
     const line = lines[i] ?? i + 2
@@ -274,8 +289,16 @@ export function mergeRows(target, rows, options = {}) {
       // 新增前先确认 incoming.id 没被占用。典型来路是「导出 → 改了主键 → 再导入」：
       // 还是同一条记录，主键变了、认不出来，于是走到这一支 —— 两条记录共用一个 id。
       // 之后所有按 id 的编辑/删除都只命中第一条，第二条变成改不动也删不掉的幽灵。
-      if (work.some(s => s && s.id === incoming.id)) incoming.id = uid(sheet.idPrefix || 'row')
+      // id 索引（P1-1）：work.some 每行 O(n)，10 万行导入是 5×10⁹ 次比较。
+      if (!workIdSet) {
+        workIdSet = new Set()
+        for (const s of work) {
+          if (s && s.id != null) workIdSet.add(String(s.id))
+        }
+      }
+      if (workIdSet.has(String(incoming.id))) incoming.id = uid(sheet.idPrefix || 'row')
       work.push(incoming)
+      if (workIdSet) workIdSet.add(String(incoming.id))
       if (undo) undo.addedIds.push(incoming.id)
       stat.added++
       // 新加的这条本身也要能被同一份文件里的后一行认出来（文件内部重复的两行，
@@ -315,11 +338,11 @@ function samePlannedValue(before, after) {
 export function planRows(target, rows, options = {}) {
   /** @type {any[]} */
   let work
-  try {
-    work = JSON.parse(JSON.stringify(Array.isArray(target) ? target : []))
-  } catch (_) {
-    work = (Array.isArray(target) ? target : []).map(record => ({ ...record }))
-  }
+  // 顶层浅拷贝（P1-1）：此前 JSON.parse(JSON.stringify(...)) 对 10 万条是秒级的
+  // 深拷贝。mergeRows 对已有记录只做**顶层** Object.assign（customFields 也是
+  // 组新对象再赋值，见 :263 一带），从不嵌套突变，浅拷贝足以隔离 target ——
+  // 正式集合在 applyBatch 前一个字节都不动的契约不变。
+  work = (Array.isArray(target) ? target : []).map(record => ({ ...record }))
   const stat = mergeRows(work, rows, { ...options, dryRun: false, journal: true })
   const beforeById = new Map(
     (Array.isArray(target) ? target : [])

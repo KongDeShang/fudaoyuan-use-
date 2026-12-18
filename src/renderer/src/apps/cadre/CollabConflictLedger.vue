@@ -15,6 +15,14 @@ defineProps({
 })
 const emit = defineEmits(['resolve'])
 function onResolve(conflict, mode) { emit('resolve', conflict, mode) }
+/** M-3：冲突按字段数组展示，不再依赖拼接出来的伪字段名。 */
+function conflictFields(conflict) {
+  return Array.isArray(conflict && conflict.fields) ? conflict.fields : []
+}
+function fieldLabel(conflict) {
+  const fields = conflictFields(conflict)
+  return fields.length ? fields.join('、') : ''
+}
 </script>
 
 <template>
@@ -30,19 +38,34 @@ function onResolve(conflict, mode) { emit('resolve', conflict, mode) }
     <div v-for="conflict in conflicts" :key="conflict.id" class="collab__conflict">
       <div class="collab__conflict-head">
         <span class="collab__row-name">{{ collectionLabel(conflict.collection) }} · {{ conflict.recordId }}</span>
-        <el-tag size="small" effect="plain" type="warning">{{ conflict.field || '整条记录' }}</el-tag>
+        <el-tag size="small" effect="plain" type="warning">
+          {{ conflict.kind === 'delete' ? '对方删除了这条' : (fieldLabel(conflict) || '整条记录') }}
+        </el-tag>
       </div>
       <div class="collab__conflict-vals">
         <span class="collab__conflict-side"><small>本机</small><b>{{ valueText(conflict.local, conflict.field) }}</b></span>
-        <span class="collab__conflict-side"><small>对方</small><b>{{ valueText(conflict.remote, conflict.field) }}</b></span>
+        <span class="collab__conflict-side">
+          <small>对方</small>
+          <b>{{ conflict.kind === 'delete' ? '已删除这条记录' : valueText(conflict.remote, conflict.field) }}</b>
+        </span>
+      </div>
+      <div v-if="conflictFields(conflict).length > 1" class="collab__conflict-fields">
+        <span v-for="field in conflictFields(conflict)" :key="field">
+          {{ field }}：{{ valueText(conflict.remote, field) }}
+        </span>
       </div>
       <div class="collab__conflict-actions">
         <el-button size="small" type="primary" plain @click="onResolve(conflict, 'local')">保留本机</el-button>
-        <el-button size="small" type="primary" plain @click="onResolve(conflict, 'remote')">保留对方</el-button>
+        <el-button size="small" type="primary" plain @click="onResolve(conflict, 'remote')">
+          {{ conflict.kind === 'delete' ? '接受删除' : '保留对方' }}
+        </el-button>
         <el-button size="small" @click="onResolve(conflict, 'merge')">手动合并</el-button>
       </div>
     </div>
-    <p class="collab__manual-hint">保留对方会把这台电脑上的该字段改成对方的值并留痕；手动合并请先在对应页面改好，再回来点「手动合并」记录处理。</p>
+    <p class="collab__manual-hint">
+      保留对方只会改这条记录里真正撞车的那几个字段，不会覆盖其他字段；删除冲突选「接受删除」才会真的删除。
+      手动合并请先在对应页面改好，再回来点「手动合并」记录处理。
+    </p>
   </section>
 </template>
 
@@ -89,5 +112,7 @@ function onResolve(conflict, mode) { emit('resolve', conflict, mode) }
 .collab__conflict-side small { color: var(--text-3); font-size: var(--fs-2xs); }
 .collab__conflict-side b { overflow-wrap: anywhere; color: var(--text-1); }
 .collab__conflict-actions { margin-top: 10px; }
+.collab__conflict-fields { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--text-2); font-size: var(--fs-xs); }
+.collab__conflict-fields span { overflow-wrap: anywhere; }
 .collab__manual-hint { margin: 10px 0 0; color: var(--text-3); font-size: var(--fs-xs); }
 </style>

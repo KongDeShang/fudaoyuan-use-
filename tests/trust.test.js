@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { createAssertTrusted, isTrustedUrl, isInsideDir, DEV_ORIGIN } from '../src/main/trust.js'
 
 /**
@@ -12,6 +13,10 @@ import { createAssertTrusted, isTrustedUrl, isInsideDir, DEV_ORIGIN } from '../s
  */
 
 const eventFrom = (url) => ({ senderFrame: { url } })
+
+/** 本产品打包后的渲染目录（与 index.js 的 rendererDirPath 同形）。 */
+const DIST_DIR = path.resolve('C:/app/dist')
+const DIST_URL = pathToFileURL(path.join(DIST_DIR, 'index.html')).href
 
 describe('isTrustedUrl：不信任前缀，只信任 origin', () => {
   it('开发模式：vite 的 origin 可信', () => {
@@ -30,12 +35,26 @@ describe('isTrustedUrl：不信任前缀，只信任 origin', () => {
     expect(isTrustedUrl('https://localhost:5173/', { isPackaged: false })).toBe(false)
   })
 
-  it('打包后只认 file:（别的协议一律拒）', () => {
-    const opt = { isPackaged: true }
-    expect(isTrustedUrl('file:///C:/app/dist/index.html', opt)).toBe(true)
+  it('打包后只认 file:，且必须落在本产品渲染目录内（别的协议一律拒）', () => {
+    const opt = { isPackaged: true, rendererDir: DIST_DIR }
+    expect(isTrustedUrl(DIST_URL, opt)).toBe(true)
+    expect(isTrustedUrl(`${DIST_URL}#/students`, opt)).toBe(true)
     expect(isTrustedUrl(`${DEV_ORIGIN}/#/`, opt)).toBe(false)
     expect(isTrustedUrl('https://example.com/', opt)).toBe(false)
     expect(isTrustedUrl('data:text/html,<script>1</script>', opt)).toBe(false)
+  })
+
+  it('打包后：别的本地 HTML 不算自己人（只判协议等于信任整块硬盘）', () => {
+    const opt = { isPackaged: true, rendererDir: DIST_DIR }
+    expect(isTrustedUrl(pathToFileURL(path.resolve('C:/Windows/evil.html')).href, opt)).toBe(false)
+    // 同前缀兄弟目录：`dist-evil` 与 `dist` 只差几个字符
+    expect(isTrustedUrl(pathToFileURL(path.resolve('C:/app/dist-evil/index.html')).href, opt)).toBe(false)
+    expect(isTrustedUrl(pathToFileURL(path.resolve('C:/app/dist2/index.html')).href, opt)).toBe(false)
+    expect(isTrustedUrl(pathToFileURL(path.resolve('C:/app/index.html')).href, opt)).toBe(false)
+  })
+
+  it('打包后没给渲染目录：一律拒绝（宁可开不了，也不放行来历不明的页面）', () => {
+    expect(isTrustedUrl(DIST_URL, { isPackaged: true })).toBe(false)
   })
 
   it('空值与非 URL 不炸，直接判不可信', () => {
@@ -58,11 +77,11 @@ describe('createAssertTrusted：不可信来源抛错，而不是静默返回', 
   })
 
   it('event 本身残缺（没有 senderFrame / sender）也判不可信', () => {
-    const assert = createAssertTrusted({ isPackaged: true })
+    const assert = createAssertTrusted({ isPackaged: true, rendererDir: DIST_DIR })
     expect(() => assert({}, 'app:version')).toThrow()
     expect(() => assert(undefined, 'app:version')).toThrow()
     // senderFrame 缺失时回落到 sender.getURL()
-    expect(() => assert({ sender: { getURL: () => 'file:///C:/app/dist/index.html' } })).not.toThrow()
+    expect(() => assert({ sender: { getURL: () => DIST_URL } })).not.toThrow()
     expect(() => assert({ sender: { getURL: () => 'http://evil.com/' } })).toThrow()
   })
 

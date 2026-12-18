@@ -25,8 +25,14 @@
     <template #footer>
       <el-button @click="onContinue">继续使用</el-button>
       <el-button v-if="hasBackup" @click="onExport">导出留底</el-button>
-      <el-button v-if="hasBackup" type="primary" @click="onRestore">恢复备份</el-button>
-      <el-button v-else type="primary" :loading="busy" @click="onDiagnostics">导出诊断包</el-button>
+      <el-button v-if="hasBackup" @click="onRestore">恢复备份</el-button>
+      <!-- 一键回滚（2026-12-03 P1-6）：如果异常退出发生在"重启安装更新"之后，
+           最近一份更新前备份就是回到上一版本的唯一通道。以前这个入口只在设置页
+           —— 新版本起不来时设置页恰恰进不去，等于把钥匙锁在了门里。 -->
+      <el-button v-if="hasBackup && hasPreUpdateBackup" type="warning" plain :loading="busy" @click="onRollbackUpdate">
+        回滚到更新前
+      </el-button>
+      <el-button v-else-if="!hasBackup" type="primary" :loading="busy" @click="onDiagnostics">导出诊断包</el-button>
       <el-button v-if="hasBackup" :loading="busy" @click="onDiagnostics">导出诊断包</el-button>
     </template>
   </el-dialog>
@@ -41,10 +47,13 @@ import { exportDiagnostics, getAppVersion, openPath } from '../utils/ebridge'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { dataStatsOf } from '../utils/diagnosticsExport'
 import { withBusy } from '../utils/busyFeedback'
+import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 
 const visible = ref(false)
 const hasBackup = ref(false)
 const busy = ref(false)
+/** 本机是否有「更新前备份」（区别于普通完整备份）：有才显示一键回滚 */
+const hasPreUpdateBackup = ref(false)
 const router = useRouter()
 const store = useAppStore()
 
@@ -56,6 +65,13 @@ onMounted(async () => {
       hasBackup.value = !!h.hasBackup
     }
   } catch (_) { /* 取不到就静默跳过 */ }
+  // 更新前备份名单：列不出来（非桌面端/目录为空）就隐藏回滚按钮，不报错打扰
+  try {
+    const list = await listPreUpdateBackups()
+    hasPreUpdateBackup.value = Array.isArray(list) && list.length > 0
+  } catch (_) {
+    hasPreUpdateBackup.value = false
+  }
 })
 
 function openDataPane() {
@@ -75,6 +91,27 @@ function onExport() {
 function onRestore() {
   openDataPane()
   ElMessage.info('已打开「数据与备份」，请在这里从完整备份恢复')
+}
+
+/** 一键回滚到更新前：把最新一份更新前备份整库恢复（数据层面回到装新版之前）。 */
+async function onRollbackUpdate() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const list = await listPreUpdateBackups()
+    const latest = Array.isArray(list) && list.length ? list[0] : null
+    if (!latest) {
+      ElMessage.error('没有找到更新前备份')
+      return
+    }
+    await rollbackFromPreUpdate(store, latest.name)
+    visible.value = false
+    ElMessage.success('已回滚到更新前的数据')
+  } catch (e) {
+    ElMessage.error(`回滚失败：${e?.message || e}。可到「设置 → 数据与备份」手动恢复`)
+  } finally {
+    busy.value = false
+  }
 }
 
 /** 一键导出诊断包（崩溃报告口径）：只带计数与错误摘要，不带学生数据正文。 */

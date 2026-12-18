@@ -58,6 +58,7 @@ describe('T-7 axe 页面扫描（16 个核心页，R2-7 扩面）', () => {
       expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([])
       wrapper.unmount()
       document.body.innerHTML = ''
-    }, 30000)
+      // 设置页动态挂载 + axe 扫描在满载全量并发时可能超过 30s（单独跑约 3s）；放宽超时避免误报。
+    }, 120_000)
   }
 })

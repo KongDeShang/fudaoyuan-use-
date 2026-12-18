@@ -36,6 +36,7 @@
           最近删除 {{ deletedItems.length }}
         </el-button>
         <el-button
+          v-if="!readonly"
           type="primary"
           size="small"
           :loading="uploading"
@@ -46,6 +47,7 @@
           上传材料
         </el-button>
         <input
+          v-if="!readonly"
           ref="fileInput"
           class="att-hidden-input"
           type="file"
@@ -123,10 +125,12 @@
           <div class="att-card__actions">
             <el-button link size="small" @click="open(it)">打开</el-button>
             <el-button v-if="isPresent(it)" link size="small" @click="reveal(it)">定位</el-button>
-            <el-button link size="small" @click="toggleSensitive(it)">
-              {{ it.sensitive ? '取消隐私' : '标为隐私' }}
-            </el-button>
-            <el-button link size="small" type="danger" @click="askRemove(it)">删除</el-button>
+            <template v-if="!readonly">
+              <el-button link size="small" @click="toggleSensitive(it)">
+                {{ it.sensitive ? '取消隐私' : '标为隐私' }}
+              </el-button>
+              <el-button link size="small" type="danger" @click="askRemove(it)">删除</el-button>
+            </template>
           </div>
         </div>
       </article>
@@ -140,7 +144,7 @@
       <div v-for="it in deletedItems" :key="it.id" class="att-deleted__row">
         <span class="att-name" :title="it.name">{{ it.name }}</span>
         <span class="att-meta">{{ formatBytes(it.bytes) }}</span>
-        <el-button link size="small" type="primary" @click="restoreItem(it)">恢复</el-button>
+        <el-button v-if="!readonly" link size="small" type="primary" @click="restoreItem(it)">恢复</el-button>
       </div>
     </div>
 
@@ -169,12 +173,17 @@ import { useAttachments } from '../../utils/attachments/useAttachments'
 import { categoryLabel, extLabel, isImageExt } from '../../utils/attachments/policy'
 import { formatBytes } from '../../utils/formatBytes'
 import { confirmDanger } from '../../utils/confirmDanger'
+import { canWriteRecords } from '../../features/accessControl'
 
 const props = defineProps({
   ownerType: { type: String, required: true },
   ownerId: { type: String, default: '' },
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  readonly: { type: Boolean, default: false }
 })
+
+// 普通学生浏览身份整站只读：材料只可查看/打开，不能上传、删除或恢复
+const readonly = computed(() => props.readonly || !canWriteRecords({ collection: props.ownerType }))
 
 const store = useAppStore()
 const {
@@ -219,16 +228,18 @@ async function onFilesPicked(e) {
 
 async function onDrop(e) {
   dragging.value = false
+  if (readonly.value) return
   await upload(Array.from(e.dataTransfer?.files || []))
 }
 
 async function onPaste(e) {
+  if (readonly.value) return
   const files = Array.from(e.clipboardData?.files || [])
   if (files.length) await upload(files)
 }
 
 async function upload(files) {
-  if (!files.length) return
+  if (readonly.value || !files.length) return
   const r = await uploadFiles(files, selectedCategory.value)
   if (r.failed.length) {
     ElMessage.warning(`有 ${r.failed.length} 个材料没有上传成功，详情见下方`)

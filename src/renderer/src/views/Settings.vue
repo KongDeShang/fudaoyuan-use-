@@ -38,6 +38,11 @@
 
     <SettingsTabs :tabs="SETTINGS_TABS" :active="activeSettingsTab" @select="selectSettingsTab" />
 
+    <!-- B3-3：系统管理入口仅辅导员端可见 -->
+    <div v-if="!isCadreEdition" class="settings-admin-entry">
+      <el-button size="small" @click="router.push('/system-admin')">系统管理</el-button>
+    </div>
+
     <button v-if="latestSettingsLog" type="button" class="settings-recent" @click="openSettingsLog">
       <el-icon aria-hidden="true"><Clock /></el-icon>
       <span>最近修改</span>
@@ -87,6 +92,7 @@ import { isElectron, getAppVersion, getUserDataPath, cleanupStorageCategory, fac
 import { demoModeOn } from '../utils/demoMask'
 import { cadreWorkspaceClassName } from '../utils/workspaceContext'
 import { useCadreWorkspace } from '../apps/cadre/cadreWorkspace'
+import { hasProvisionedCadreAccounts } from '../utils/cadreAccountStore'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -1183,6 +1189,8 @@ const profilePaneCtx = reactive({
   isCadre: isCadreEdition,
   cadreClassName,
   cadreProfile: computed(() => cadreWorkspace.workspace.value?.profile || { name: '', studentNo: '', position: '' }),
+  // 已导入辅导员下发的班干部账号后，身份只读：唯一来源在辅导员端。
+  cadreIdentityLocked: computed(() => hasProvisionedCadreAccounts(store)),
   setCadreProfile: (/** @type {any} */ profile) => cadreWorkspace.setProfile(profile),
   settingsForm,
   profileFormOpen,

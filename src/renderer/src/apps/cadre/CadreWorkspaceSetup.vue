@@ -10,6 +10,10 @@
         </div>
         <h2 id="cadre-setup-title">创建单班工作区</h2>
         <p>填写班级与本机身份即可开始。这台设备将始终在这个班级内工作。</p>
+        <p class="cadre-setup__join-hint">
+          第二台及之后的电脑不要在这里新建：创建后进入「班内协作 → 加入班级」，输入主节点地址和 6 位加入码，
+          系统会把本机班级编号对齐主节点（S-1）。
+        </p>
       </div>
       <div class="cadre-setup__privacy">
         <span class="cadre-setup__privacy-icon"><el-icon><Lock /></el-icon></span>
@@ -65,7 +69,8 @@
 
           <footer class="cadre-setup__actions">
             <p class="cadre-setup__binding-note">
-              绑定后不可更换班级；如需换班，只能恢复出厂设置（会清空本机数据），请先备份。
+              班级编号创建后不会自动改变。要加入别的班，走「班内协作 → 加入班级」并确认（本机已有学生档案时会先提示）；
+              要彻底换班请先导出交接包，再退出班级。
             </p>
             <el-button
               type="primary"
@@ -81,20 +86,35 @@
         </el-form>
       </section>
     </div>
+
+    <!-- N-1（选项 C）：退出旧班后本机若还留着旧班记录，明确告诉用户它们还在、且属于旧班。 -->
+    <el-alert
+      v-if="previousClass"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="cadre-setup__previous"
+      :title="`本机还保留着「${previousClass.name || '旧班级'}」的业务记录`"
+      :description="`这些记录（学生 ${previousClass.recordCounts?.students ?? '若干'} 条、考勤 ${previousClass.recordCounts?.attendance ?? '若干'} 条）不会随退出被删除，也不会自动归到新班级；如果你不需要它们，请先导出交接包再处理。`"
+    />
   </section>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowRight, Lock, School } from '@element-plus/icons-vue'
 import { CADRE_POSITIONS } from '../../utils/constants/status'
+import { useAppStore } from '../../stores/appStore'
 
 const emit = defineEmits(['created'])
 const props = defineProps({
   create: { type: Function, required: true }
 })
 
+const store = useAppStore()
+// N-1（选项 C）：上一班退出时留下的标记，提示「本机还有旧班记录」。
+const previousClass = computed(() => store.settings?.cadrePreviousClass || null)
 const name = ref('')
 const selfName = ref('')
 const studentNo = ref('')
@@ -461,6 +481,8 @@ function submit() {
     width: 100%;
   }
 }
+
+.cadre-setup__previous { margin-top: var(--sp-3); }
 
 @media (prefers-reduced-motion: reduce) {
   .cadre-setup__header,

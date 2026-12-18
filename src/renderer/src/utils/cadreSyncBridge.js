@@ -36,6 +36,17 @@ export async function cadreSyncStop() {
   return await api().stop()
 }
 
+/**
+ * 解除班级绑定并清空同步流水（"退出班级"用）。
+ *
+ * 与 `stop()` 的区别：stop 只是关服务，班级绑定与操作日志还在 —— 换班必须走这条，
+ * 否则主进程会拒绝下一次 `init`（见 main/cadre/syncRuntime.js 的 class-rebind-blocked）。
+ */
+export async function cadreSyncUnbind() {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().unbind()
+}
+
 /** @param {{ttlMs?:number}} [payload] */
 export async function cadreSyncGeneratePairCode(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }

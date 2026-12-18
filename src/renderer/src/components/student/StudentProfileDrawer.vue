@@ -169,7 +169,7 @@
               <div v-if="profile.basics.length" class="pf-grid">
                 <div v-for="p in profile.basics" :key="p.label" class="pf-row">
                   <span class="pf-label">{{ p.label }}</span>
-                  <span class="pf-value" :class="pfValueClass(p)">{{ p.value || '未填写' }}</span>
+                  <span class="pf-value" :class="pfValueClass(p)"><SensitiveText :value="p.value || '未填写'" :label="p.label" module="students" module-label="学生档案" /></span>
                   <span v-if="isIdField(p) && p.value" class="pf-sub">{{ ageFromId(p.value) }}</span>
                 </div>
               </div>
@@ -184,7 +184,7 @@
               <div v-if="profile.household.length" class="pf-grid">
                 <div v-for="p in profile.household" :key="p.label" class="pf-row">
                   <span class="pf-label">{{ p.label }}</span>
-                  <span class="pf-value" :class="pfValueClass(p)">{{ p.value || '未填写' }}</span>
+                  <span class="pf-value" :class="pfValueClass(p)"><SensitiveText :value="p.value || '未填写'" :label="p.label" module="students" module-label="学生档案" /></span>
                 </div>
               </div>
               <EmptyState v-else icon="Location" title="暂无户籍信息" description="可在「编辑资料」里补充户口所在地与户口性质" />
@@ -198,7 +198,7 @@
               <div v-if="profile.contact.length" class="pf-grid">
                 <div v-for="p in profile.contact" :key="p.label" class="pf-row">
                   <span class="pf-label">{{ p.label }}</span>
-                  <span class="pf-value pf-value--tnum">{{ p.value || '未填写' }}</span>
+                  <span class="pf-value pf-value--tnum"><SensitiveText :value="p.value || '未填写'" :label="p.label" module="students" module-label="学生档案" /></span>
                 </div>
               </div>
               <EmptyState v-else icon="Phone" title="暂无联系方式" />
@@ -213,12 +213,12 @@
               <div class="pf-family">
                 <div v-for="(m, i) in profile.family.members" :key="i" class="pf-family__member">
                   <span class="pf-family__role">{{ m.role }}</span>
-                  <span class="pf-family__name">{{ m.name || '未登记' }}</span>
+                  <span class="pf-family__name"><SensitiveText :value="m.name || '未登记'" field="family" label="家庭成员" module="students" module-label="学生档案" /></span>
                   <span class="pf-family__cells">
-                    <span v-if="m.phone" class="pf-cell pf-cell--tnum">{{ m.phone }}</span>
-                    <span v-if="m.health" class="pf-cell"><em>身体</em>{{ m.health }}</span>
-                    <span v-if="m.job" class="pf-cell"><em>工作</em>{{ m.job }}</span>
-                    <span v-if="m.note && m.note !== '无'" class="pf-cell pf-cell--note"><em>备注</em>{{ m.note }}</span>
+                    <span v-if="m.phone" class="pf-cell pf-cell--tnum"><SensitiveText :value="m.phone" field="phone" label="家庭成员电话" module="students" module-label="学生档案" /></span>
+                    <span v-if="m.health" class="pf-cell"><em>身体</em><SensitiveText :value="m.health" field="family" label="家庭成员身体情况" module="students" module-label="学生档案" /></span>
+                    <span v-if="m.job" class="pf-cell"><em>工作</em><SensitiveText :value="m.job" field="family" label="家庭成员工作" module="students" module-label="学生档案" /></span>
+                    <span v-if="m.note && m.note !== '无'" class="pf-cell pf-cell--note"><em>备注</em><SensitiveText :value="m.note" field="family" label="家庭成员备注" module="students" module-label="学生档案" /></span>
                   </span>
                 </div>
               </div>
@@ -546,6 +546,7 @@ import { studentTags } from '../../utils/studentTags'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
+import SensitiveText from '../common/SensitiveText.vue'
 import EditorModal from '../modal/EditorModal.vue'
 import MiniSchedule from './MiniSchedule.vue'
 import ScoreSubjectDrawer from './ScoreSubjectDrawer.vue'

@@ -82,8 +82,11 @@ describe('班内同步多设备集成（真实 HTTP 传输）', () => {
     expect(pushed.body.applied).toBe(2)
     expect(pushed.body.ack).toEqual(['op-1', 'op-2'])
 
-    // 班长游标已推进到 node-a 的 sequence=2
-    expect(hub.store.getCursor('node-a').sequence).toBe(2)
+    // S-2 起「推送」不再推进游标：`cursors[deviceId]` 是**本机拉取**某个对端的位点，
+    // 与"对端把操作推给我"是两件事（推进了反而会让本机拉取时跳过真实增量）。
+    // 这里要验的是"班长确实收下了这两条"，判据是操作日志，不是游标。
+    expect(hub.store.getCursor('node-a').sequence).toBe(0)
+    expect(hub.store.operationsSince({})).toHaveLength(2)
 
     // B 按「尚未收到任何 node-a 的操作」游标向班长拉取，应拿到 A 的两条
     const pulled = await pullFrom({
@@ -256,12 +259,12 @@ describe('班内同步多设备集成（真实 HTTP 传输）', () => {
     expect(hub.store.operationsSince({})).toHaveLength(0)
     expect(hub.store.getCursor('node-flaky').sequence).toBe(0)
 
-    // 重试成功：日志与游标都到位，拉取能拿到。
+    // 重试成功：日志到位、拉取能拿到；游标仍由**拉取方**推进（S-2），不因推送而变。
     const second = await pushTo({ host: '127.0.0.1', port, payload: { deviceId: 'node-flaky', classId: 'cls_flaky', token: paired.body.token, operations: ops } })
     expect(second.ok).toBe(true)
     expect(second.body.applied).toBe(1)
     expect(hub.store.operationsSince({})).toHaveLength(1)
-    expect(hub.store.getCursor('node-flaky').sequence).toBe(1)
+    expect(hub.store.getCursor('node-flaky').sequence).toBe(0)
   })
 
   it('主节点接管：副节点申请 → 主节点确认 → 申请方会话转主节点', async () => {

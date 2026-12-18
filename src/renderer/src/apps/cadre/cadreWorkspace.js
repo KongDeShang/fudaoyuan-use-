@@ -91,6 +91,41 @@ export function useCadreWorkspace(store) {
     return write({ ...current, classId: newClassId() })
   }
 
+  /**
+   * S-1：加入已有班级时，把本机工作区的 classId 改成中枢的 classId。
+   *
+   * 为什么必须显式确认：本机已经录过数据时改编号，等于把「另一班的数据」并进
+   * 这个班，事后无法区分。所以默认拒绝，只有调用方确认「本机没有正式数据」或
+   * 用户看过提示仍然同意（force）才执行。
+   *
+   * @param {string} classId 中枢返回的班级编号
+   * @param {{force?:boolean}} [options]
+   */
+  function adoptClassId(classId, options = {}) {
+    const value = String(classId || '').trim()
+    if (!value) return { ok: false, reason: '主节点没有返回班级编号' }
+    const current = workspace.value
+    if (!current) return { ok: false, reason: '尚未创建班级工作区' }
+    if (String(current.classId || '') === value) {
+      return { ok: true, changed: false, workspace: current }
+    }
+    if (options.force !== true) {
+      return {
+        ok: false,
+        requiresConfirm: true,
+        reason: '本机已有自己的班级编号，加入别的班需要确认',
+        currentClassId: String(current.classId || ''),
+        nextClassId: value
+      }
+    }
+    const next = write({
+      ...current,
+      classId: value,
+      joinedAt: new Date().toISOString()
+    })
+    return { ok: true, changed: true, workspace: next }
+  }
+
   /** 旧工作区补 nodeRole：isMonitor=true → main，否则 secondary；只补一次。 */
   function ensureNodeRole() {
     const current = workspace.value
@@ -104,6 +139,19 @@ export function useCadreWorkspace(store) {
     delete next[KEY]
     store.settings = next
     store.markDirty?.('settings')
+    return { ok: true }
+  }
+
+  /**
+   * 首登确认的学院（班干部端本机信息，授权包里没有这项）。
+   * @param {string} name
+   */
+  function setCollege(name) {
+    const current = workspace.value
+    if (!current) return { ok: false, reason: '尚未创建班级工作区' }
+    const value = String(name || '').trim().slice(0, 40)
+    if (!value) return { ok: false, reason: '请选择学院' }
+    write({ ...current, college: value })
     return { ok: true }
   }
 
@@ -123,11 +171,23 @@ export function useCadreWorkspace(store) {
     return setNodeRole(on === true ? 'main' : 'secondary')
   }
 
-  /** 完善/修改本机身份（姓名、学号、班级职务），与班内同步的来源留痕对齐。 */
-  /** @param {any} profile */
-  function setProfile(profile) {
+  /**
+   * 完善/修改本机身份（姓名、学号、班级职务），与班内同步的来源留痕对齐。
+   *
+   * `fromAccount` 只允许登录流程写入：一旦本机导入了辅导员下发的班干部账号，
+   * 姓名/学号/职务的唯一来源就是那份账号，本机界面不能再改 —— 否则「身份只能
+   * 由导员端维护」就只剩一句提示语。
+   * @param {any} profile
+   * @param {{fromAccount?:boolean}} [options]
+   */
+  function setProfile(profile, options = {}) {
     const current = workspace.value
     if (!current) return { ok: false, reason: '尚未创建班级工作区' }
+    const provisioned = Array.isArray(store.settings?.cadreAccounts?.accounts)
+      && store.settings.cadreAccounts.accounts.length > 0
+    if (provisioned && options.fromAccount !== true) {
+      return { ok: false, reason: '班干部身份由辅导员在「班干部管理」中维护，本机不能修改' }
+    }
     const profileValue = {
       name: String(profile && profile.name || '').trim(),
       studentNo: String(profile && profile.studentNo || '').trim(),
@@ -149,11 +209,13 @@ export function useCadreWorkspace(store) {
     hasWorkspace,
     canExport,
     createWorkspace,
+    adoptClassId,
     ensureClassId,
     ensureNodeRole,
     clearWorkspace,
     setNodeRole,
     setMonitor,
-    setProfile
+    setProfile,
+    setCollege
   }
 }

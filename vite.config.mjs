@@ -97,6 +97,9 @@ export default defineConfig({
     environment: 'node',
     // T-6：偶发失败自动重试一次（瞬时抖动不打断流水线；根因必须修）。
     retry: 1,
+    // 高核机器上默认并行会同时跑大量测试文件，重型扫描类用例（全仓 .vue 导入检查、axe 页面扫描）
+    // 会在 5s 默认超时内被饿死并误报；限制并发让全量门禁稳定（2026-12-17 验证）。
+    maxWorkers: 8,
     coverage: {
       provider: 'v8',
       // vitest 的 root 是 src/renderer；报告统一落到仓库根 coverage/，

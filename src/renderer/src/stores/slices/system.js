@@ -12,7 +12,7 @@ export function createSystemSlice() {
     // 静态加密凭据（ADR-013）：包裹后的 DEK + 校验文，无明文口令/密钥。默认空对象 = 未开启。
     cryptoVault: ref({}),
     logs: ref([]),
-    syncState: ref({ schemaVersion: 1, changes: [], outbox: [], batches: [] }),
+    syncState: ref({ schemaVersion: 1, changes: [], outbox: [], batches: [], recycleBin: [] }),
     conversations: ref([]),
     drafts: ref([]),
     profileRequest: ref(null),

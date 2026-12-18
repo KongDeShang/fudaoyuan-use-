@@ -122,5 +122,28 @@ export const HELP_SCENARIOS = [
       { path: '/ai', label: 'AI 助手' },
       { path: '/students', label: '学生档案' }
     ]
+  },
+  {
+    id: 'degrade-contacts',
+    category: '数据安全',
+    title: '系统故障时怎么降级办公与联系谁',
+    when: '程序打不开 / 同步失败 / 需要找人处理',
+    intro: '故障期间先保住数据可用：导出 Excel 与花名册档案包线下办公，再联系系统负责人处理。',
+    steps: [
+      { text: '先导出需要的业务表为 Excel（各页「导出」按钮，导出件自动打码并带班级与辅导员水印）。' },
+      { text: '需要整班资料时到「班干部管理 → 学期归档」生成班级花名册档案包（含花名册、照片与记录表）。', route: '/cadre-appointments', routeLabel: '打开' },
+      { text: '附件与材料统一按「学号-姓名-材料名称」命名（例：2024001-张三-请假证明.pdf），避免同名覆盖。' },
+      { text: '联系信息维护在「系统管理」（系统负责人、班级联系人、故障降级说明），顶部卡片会同步显示。', route: '/system-admin', routeLabel: '打开' }
+    ],
+    result: '页面顶部能看到当前系统负责人与班级联系人；故障期间用导出件线下办公，恢复后再补录。',
+    troubleshooting: [
+      { symptom: '联系人一栏显示“未填写”', action: '由辅导员打开「系统管理」填写系统负责人与班级联系人后保存。' },
+      { symptom: '导出件没有水印', action: '在「设置 → 班级概览」补全班级名称与辅导员姓名后重新导出。' },
+      { symptom: '桌面端无法保存档案包', action: '档案包只能在桌面版导出；网页预览模式仅用于查看界面。' }
+    ],
+    relatedRoutes: [
+      { path: '/help', label: '使用指南' },
+      { path: '/settings', label: '设置' }
+    ]
   }
 ]

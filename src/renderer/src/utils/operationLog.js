@@ -63,7 +63,7 @@ export const DIFF_VALUE_MAX = 300
  * 这是**筛选项**，不是白名单 —— 列不全只会让用户按别的类型筛不出来，
  * 不会让日志写不进去。新增一类要跟着补这里，否则筛选框里没有它。
  */
-export const LOG_ACTIONS = ['添加', '编辑', '删除', '配置', '导入', '导出', '登录', '备份', '恢复', '批量删除',
+export const LOG_ACTIONS = ['添加', '编辑', '删除', '配置', '导入', '导出', '查看', '登录', '备份', '恢复', '批量删除',
   // 政策智库附件上的两个动作（批次七 · 7C）。它们**不是**「编辑」：改的是
   // 一份以万字计的正文 / 一个对象字段，走「编辑」的话字段差异只会是一团被截断的
   // JSON，人读不出来；这两个词本身就说清了发生了什么。
@@ -120,7 +120,13 @@ const EXTRA_MODULE_LABELS = {
   drafts: '写入草稿',
   attachments: '记录材料',
   reviewRounds: '班级评议批次',
-  partyMeetings: '党团会议记录'
+  partyMeetings: '党团会议记录',
+  announcements: '班级公告',
+  applications: '学生申请',
+  applicationSteps: '申请审批时间线',
+  taskCollections: '任务收集',
+  taskSubmissions: '任务提交',
+  materials: '上传材料'
 }
 
 const DOMAIN_LABELS = (() => {

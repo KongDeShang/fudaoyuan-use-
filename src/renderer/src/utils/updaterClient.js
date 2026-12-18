@@ -175,7 +175,11 @@ export function updateStatusText(/** @type {any} */ s) {
     case 'available': return `发现新版本 v${(s.available && s.available.version) || ''}`
     case 'downloading': return '正在下载更新…'
     case 'downloaded': return '更新已下载，点「重启安装」后生效'
-    case 'error': return '检查更新失败'
+    // errorPhase（2026-12-03 P1-6）：下载中断说"检查更新失败"，用户会反复点检查
+    // 而不是重试下载。主进程在 error 事件里按到达前的 status 判定阶段。
+    case 'error': return s.errorPhase === 'download'
+      ? '更新包下载失败，请检查网络后重试下载'
+      : (s.errorPhase === 'install' ? '安装更新失败' : '检查更新失败')
     default: return '尚未检查过更新'
   }
 }

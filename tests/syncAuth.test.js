@@ -89,12 +89,25 @@ describe('局域网同步设备认证（ADR-011）', () => {
       { classId: 'cls_2', deviceId: 'dev-a', token: 'tok-1' },
       session,
       []
-    )).toEqual({ ok: false, reason: '班级不一致，拒绝握手' })
+    )).toEqual({ ok: false, code: 'CLASS_MISMATCH', reason: '班级不一致，拒绝握手' })
 
+    // M-8：错误码稳定，UI 按 code 判断（文案可改）。
     expect(authorize(
       { classId: 'cls_1', deviceId: 'dev-a', token: 'tok-1' },
       session,
       ['dev-a']
-    )).toEqual({ ok: false, reason: '设备已被撤销' })
+    )).toEqual({ ok: false, code: 'DEVICE_REVOKED', reason: '设备已被撤销' })
+
+    expect(authorize(
+      { classId: 'cls_1', deviceId: 'dev-a', token: 'tok-1' },
+      { ...session, expiresAt: new Date(Date.now() - 1000).toISOString() },
+      []
+    )).toEqual({ ok: false, code: 'SESSION_EXPIRED', reason: '会话已过期，请重新输入加入码' })
+
+    expect(authorize(
+      { classId: 'cls_1', deviceId: 'dev-a', token: 'tok-1' },
+      { ...session, revokedAt: new Date().toISOString() },
+      []
+    )).toMatchObject({ ok: false, code: 'DEVICE_REVOKED' })
   })
 })

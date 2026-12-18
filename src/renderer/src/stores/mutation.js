@@ -18,6 +18,7 @@ import { buildLogEntry } from '../utils/operationLog'
  *   originDeviceId?: string,
  *   originActor?: string,
  *   originRole?: string,
+ *   deviceId?: string,
  *   auditExtra?: Record<string, any>
  * }} MutationInput
  * @typedef {{
@@ -226,7 +227,9 @@ function sameScalar(a, b) {
  *   sensitiveFieldPattern?: RegExp,
  *   onAudit?: (entry:AuditEntry) => void,
  *   getSyncState?: () => Record<string, any>|null|undefined,
- *   onSyncDirty?: () => void
+ *   onSyncDirty?: () => void,
+ *   canWrite?: (input: MutationInput) => boolean,
+ *   canDeviceWrite?: (deviceId: string) => boolean
  * }} options
  */
 export function createMutationService(options) {
@@ -259,9 +262,9 @@ export function createMutationService(options) {
 
   /** @type {AuditEntry[]} */
   const audit = []
-  /** @type {Tombstone[]} */
-  const recycleBin = []
-  const memorySyncState = { schemaVersion: 1, changes: [], outbox: [], batches: [], seq: 0 }
+  const memorySyncState = {
+    schemaVersion: 1, changes: [], outbox: [], batches: [], deadLetters: [], recycleBin: [], seenOperationIds: [], seq: 0
+  }
 
   function syncState() {
     let state
@@ -275,8 +278,20 @@ export function createMutationService(options) {
     if (!Array.isArray(state.changes)) state.changes = []
     if (!Array.isArray(state.outbox)) state.outbox = []
     if (!Array.isArray(state.batches)) state.batches = []
+    // S-3：被跳过的操作单独留档，界面上必须能说清「哪条没同步、为什么」。
+    if (!Array.isArray(state.deadLetters)) state.deadLetters = []
+    // S1-2：回收站墓碑随同步状态对象持久化（与 deadLetters 同一通道），
+    // 删除/恢复后 notifySyncDirty 落盘，应用重启后仍可恢复。
+    if (!Array.isArray(state.recycleBin)) state.recycleBin = []
+    // M-7：已见 operationId 滚动窗口——changes 被裁剪后仍能判重。
+    if (!Array.isArray(state.seenOperationIds)) state.seenOperationIds = []
     if (typeof state.seq !== 'number' || !Number.isFinite(state.seq)) state.seq = 0
     return state
+  }
+
+  /** S1-2：回收站墓碑的持久化通道——只读引用 syncState().recycleBin。 */
+  function recycleBin() {
+    return /** @type {Tombstone[]} */ (syncState().recycleBin)
   }
 
   function nowIso() {
@@ -357,6 +372,32 @@ export function createMutationService(options) {
     list.push(value)
   }
 
+  /* appendJournal 的判重索引（2026-12-03 P1-1）：原先 changes.some 与
+   * seen.includes 每条 O(n)，批量导入合起来是 O(n²)。用旁路 Set + 双哨兵
+   * （changes 数组引用 + 长度）——外部裁剪/替换 syncState 时重建一次自愈；
+   * 自身 push 后同步维护 changesLen，避免每条都触发重建。
+   */
+  /** @type {{changes:any[], changesLen:number, set:Set<string>}|null} */
+  let journalIdIndex = null
+
+  /** @returns {Set<string>} 已见过的 operationId 全集（changes ∪ seenOperationIds） */
+  function journalIdSet() {
+    const state = syncState()
+    const cached = journalIdIndex
+    if (cached && cached.changes === state.changes && cached.changesLen === state.changes.length) {
+      return cached.set
+    }
+    const set = new Set()
+    for (const change of state.changes) {
+      if (change && change.operationId) set.add(String(change.operationId))
+    }
+    for (const seenId of state.seenOperationIds) {
+      if (seenId) set.add(String(seenId))
+    }
+    journalIdIndex = { changes: state.changes, changesLen: state.changes.length, set }
+    return set
+  }
+
   /**
    * 单独维护同步流水，不从用户可见、可裁剪的 store.logs 反推。
    * fields 直接取已经脱敏的审计 diff，不保存整条 before/after。
@@ -366,8 +407,8 @@ export function createMutationService(options) {
    */
   function appendJournal(entry, batchId = '') {
     const state = syncState()
-    const changes = /** @type {any[]} */ (state.changes)
-    if (changes.some(change => change && change.operationId === entry.operationId)) return
+    const seenIds = journalIdSet()
+    if (seenIds.has(entry.operationId)) return
     const action = journalAction(entry.action)
     const previousRevision = action === 'create'
       ? 0
@@ -415,13 +456,20 @@ export function createMutationService(options) {
       enqueuedAt: change.timestamp,
       attempts: 0
     })
+    const changes = /** @type {any[]} */ (state.changes)
     appendValue(changes, change)
     appendValue(/** @type {OutboxEntry[]} */ (state.outbox), outbox)
+    seenIds.add(entry.operationId)
+    if (journalIdIndex && journalIdIndex.changes === changes) journalIdIndex.changesLen += 1
+    const seen = /** @type {string[]} */ (state.seenOperationIds)
+    // seen 的 includes 判重已由 seenIds（含 seen 全集）承担，这里只负责追加
+    seen.push(change.operationId)
+    if (seen.length > 50000) state.seenOperationIds = seen.slice(-50000)
   }
 
   /**
    * @param {{batchId:string, kind?:string, label?:string, operationIds:string[],
-   *   journals?:Record<string, any>, timestamp?:string}} input
+   *   journals?:Record<string, any>, meta?:Record<string, any>, timestamp?:string}} input
    */
   function appendBatch(input) {
     const state = syncState()
@@ -434,6 +482,7 @@ export function createMutationService(options) {
       label: String(input.label || ''),
       operationIds: [...input.operationIds],
       journals: clone(input.journals || {}),
+      ...(input.meta && typeof input.meta === 'object' ? { meta: clone(input.meta) } : {}),
       actor: actorOf(),
       timestamp: String(input.timestamp || nowIso())
     }))
@@ -462,8 +511,93 @@ export function createMutationService(options) {
   function find(collection, id) {
     const list = getCollection(collection)
     if (!Array.isArray(list)) return null
-    const index = list.findIndex(record => record && String(record.id) === String(id))
+    const index = indexOfId(list, id)
     return index < 0 ? null : { list, index, record: list[index] }
+  }
+
+  /* ── 集合 id → 下标索引（2026-12-03 P1-1）───────────────────────────
+   *
+   * 此前 create 的查重（list.some）、update/delete 的定位（findIndex）、
+   * restore 的查重每条都全表扫，10000 条批量导入 ≈ 5×10⁷ 次比较、10 万级直接卡死。
+   *
+   * 设计：
+   *   · 索引挂在**数组引用**上（WeakMap）——快照恢复整体换数组时旧索引自动作废，无泄漏；
+   *   · len 哨兵检测"绕过 mutation 的外部改动"（AGENTS.md 禁止但必须防御）：
+   *     长度与记账不符时 O(n) 重建一次，自愈，不会持续错位；
+   *   · 尾部追加（批量导入的主路径）O(1)；中间插删 O(位移段)，与原 findIndex 同阶；
+   *   · **所有结构性变化必须走下面三个 helper**——execute 与 rollback 都不裸写
+   *     push/splice，否则回滚路径漏记账，索引错位比没有索引更危险。
+   */
+  /** @type {WeakMap<any[], {map: Map<string, number>, len: number}>} */
+  const indexCache = new WeakMap()
+
+  /** @param {any[]} list @returns {{map: Map<string, number>, len: number}} */
+  function rebuildIndex(list) {
+    const map = new Map()
+    for (let i = 0; i < list.length; i += 1) {
+      const record = list[i]
+      if (record && record.id != null) map.set(String(record.id), i)
+    }
+    const meta = { map, len: list.length }
+    indexCache.set(list, meta)
+    return meta
+  }
+
+  /** @param {any[]} list @returns {{map: Map<string, number>, len: number}} 当前元数据；不符即重建自愈 */
+  function indexMeta(list) {
+    let meta = indexCache.get(list)
+    if (!meta || meta.len !== list.length) meta = rebuildIndex(list)
+    return meta
+  }
+
+  /** 按 id 找下标，找不到返回 -1。find() 的底座。 */
+  /** @param {any[]} list @param {any} id @returns {number} */
+  function indexOfId(list, id) {
+    if (!Array.isArray(list)) return -1
+    if (id == null || id === '') return -1
+    const hit = indexMeta(list).map.get(String(id))
+    return hit === undefined ? -1 : hit
+  }
+
+  /** 尾部追加：O(1)。批量导入的主路径。 */
+  /** @param {any[]} list @param {any} record */
+  function appendRecord(list, record) {
+    const meta = indexMeta(list)
+    list.push(record)
+    if (record && record.id != null) meta.map.set(String(record.id), list.length - 1)
+    meta.len = list.length
+  }
+
+  /** 指定位置插入：O(该位置之后的条数)。restore 与回滚这类低频路径用。 */
+  /** @param {any[]} list @param {any} record @param {number} index */
+  function insertRecordAt(list, record, index) {
+    const meta = indexMeta(list)
+    const at = Math.min(Math.max(Number(index) || 0, 0), list.length)
+    if (at === list.length) return appendRecord(list, record)
+    list.splice(at, 0, record)
+    const map = meta.map
+    for (const [key, value] of map) {
+      if (value >= at) map.set(key, value + 1)
+    }
+    if (record && record.id != null) map.set(String(record.id), at)
+    meta.len = list.length
+  }
+
+  /** 指定位置移除：O(其后条数)。删除与回滚用。 */
+  /** @param {any[]} list @param {number} index */
+  function removeRecordAt(list, index) {
+    const meta = indexMeta(list)
+    const at = Number(index)
+    if (!Number.isInteger(at) || at < 0 || at >= list.length) return null
+    const removed = list[at]
+    list.splice(at, 1)
+    const map = meta.map
+    for (const [key, value] of map) {
+      if (value === at) map.delete(key)
+      else if (value > at) map.set(key, value - 1)
+    }
+    meta.len = list.length
+    return removed
   }
 
   /** @param {MutationInput} input @returns {string} */
@@ -483,14 +617,14 @@ export function createMutationService(options) {
     }
     const id = String(input.record.id || '').trim()
     if (!id) return { failure: failure('record-id-required', '新增记录必须有稳定 id') }
-    if (list.some(record => record && String(record.id) === id)) {
+    if (indexOfId(list, id) >= 0) {
       return { failure: failure('duplicate-record-id', '记录 id 已存在', null, null, { id }) }
     }
 
     const operationId = operationIdOf(input)
     const record = { ...clone(input.record), revision: 1 }
     const index = list.length
-    list.push(record)
+    appendRecord(list, record)
     const auditEntry = buildAudit({
       operationId,
       collection,
@@ -509,9 +643,16 @@ export function createMutationService(options) {
       audit: auditEntry,
       touched: collection,
       rollback: () => {
-        const at = list.findIndex(item => item === record)
-        if (at >= 0) list.splice(at, 1)
-        else if (index < list.length) list.splice(index, 1)
+        // 索引优先（O(1)），按引用找与原 index 兜底——三条路都走 removeRecordAt，
+        // 保证回滚不漏记账（P1-1 的铁律：结构性变化只许走 helper）。
+        const at = indexOfId(list, id)
+        if (at >= 0) {
+          removeRecordAt(list, at)
+        } else {
+          const byRef = list.findIndex(item => item === record)
+          if (byRef >= 0) removeRecordAt(list, byRef)
+          else if (index < list.length) removeRecordAt(list, index)
+        }
       }
     }
   }
@@ -618,7 +759,7 @@ export function createMutationService(options) {
     const versionId = String(createVersionId(operationId))
     const snapshot = clone(hit.record)
     const nextRevision = currentRevision + 1
-    hit.list.splice(hit.index, 1)
+    removeRecordAt(hit.list, hit.index)
     const tombstone = {
       versionId,
       collection,
@@ -628,7 +769,8 @@ export function createMutationService(options) {
       deletedAt: nowIso(),
       operationId
     }
-    recycleBin.push(tombstone)
+    recycleBin().push(tombstone)
+    notifySyncDirty()
     const auditExtra = input.auditExtra && typeof input.auditExtra === 'object'
       ? clone(input.auditExtra)
       : {}
@@ -665,9 +807,9 @@ export function createMutationService(options) {
       audit: auditEntry,
       touched: collection,
       rollback: () => {
-        hit.list.splice(hit.index, 0, hit.record)
-        const at = recycleBin.findIndex(item => item.versionId === versionId)
-        if (at >= 0) recycleBin.splice(at, 1)
+        insertRecordAt(hit.list, hit.record, hit.index)
+        const at = recycleBin().findIndex(item => item.versionId === versionId)
+        if (at >= 0) recycleBin().splice(at, 1)
       }
     }
   }
@@ -679,10 +821,10 @@ export function createMutationService(options) {
     if (!Array.isArray(list)) {
       return { failure: failure('collection-not-found', `数据集合不存在：${collection || '（空）'}`) }
     }
-    if (list.some(record => record && String(record.id) === String(input.id))) {
+    if (indexOfId(list, input.id) >= 0) {
       return { failure: failure('record-already-active', '这条记录已经在列表中，无需恢复') }
     }
-    const at = recycleBin.findIndex(item =>
+    const at = recycleBin().findIndex(item =>
       item.collection === collection &&
       item.id === String(input.id) &&
       (!input.versionId || item.versionId === String(input.versionId))
@@ -690,12 +832,13 @@ export function createMutationService(options) {
     if (at < 0) return { failure: failure('recycle-record-not-found', '回收站里找不到这条记录') }
 
     const operationId = operationIdOf(input)
-    const tombstone = recycleBin[at]
+    const tombstone = recycleBin()[at]
     const restored = clone(tombstone.record)
     restored.revision = revisionOf(tombstone.record) + 1
     const insertAt = Math.min(Math.max(Number(tombstone.index) || 0, 0), list.length)
-    list.splice(insertAt, 0, restored)
-    recycleBin.splice(at, 1)
+    insertRecordAt(list, restored, insertAt)
+    recycleBin().splice(at, 1)
+    notifySyncDirty()
     const auditEntry = buildAudit({
       operationId,
       collection,
@@ -722,9 +865,13 @@ export function createMutationService(options) {
       audit: auditEntry,
       touched: collection,
       rollback: () => {
-        const activeAt = list.findIndex(item => item === restored)
-        if (activeAt >= 0) list.splice(activeAt, 1)
-        recycleBin.splice(at, 0, tombstone)
+        const activeAt = indexOfId(list, String(restored.id))
+        if (activeAt >= 0) removeRecordAt(list, activeAt)
+        else {
+          const byRef = list.findIndex(item => item === restored)
+          if (byRef >= 0) removeRecordAt(list, byRef)
+        }
+        recycleBin().splice(at, 0, tombstone)
       }
     }
   }
@@ -753,6 +900,25 @@ export function createMutationService(options) {
           }
         }
         return { result: duplicateResult(change), audit: null, touched: '', rollback: null }
+      }
+      // M-7：change-log 已按窗口裁剪，但滚动窗口里见过这个 operationId —— 仍然判重，
+      // 不能让重装/恢复备份后重放的操作把同一条变更再应用一次。
+      const state = syncState()
+      if (/** @type {string[]} */ (state.seenOperationIds).includes(explicitOperationId)) {
+        return {
+          result: {
+            ok: true,
+            record: null,
+            operationId: explicitOperationId,
+            revision: null,
+            changed: false,
+            conflict: null,
+            duplicate: true
+          },
+          audit: null,
+          touched: '',
+          rollback: null
+        }
       }
     }
     const type = String(input && input.type || '')
@@ -794,45 +960,109 @@ export function createMutationService(options) {
     }
   }
 
+  /**
+   * 写权限闸门（2026-12-03）：普通浏览身份（学号进入）整站只读。
+   * appStore 注入 canWrite；单记录方法与 applyBatch 都走这道闸。
+   * 唯一例外是班内同步入站的 applyBatch——调用方显式传 skipWriteGate
+   * （设备级协作属于班干部登录后的行为，且浏览身份下协作服务本就未启动）。
+   * @param {MutationInput} input
+   * @returns {MutationResult|null} 拒绝时返回失败结果，放行返回 null
+   */
+  function writeGate(input) {
+    if (typeof options.canWrite !== 'function') return null
+    if (options.canWrite(input || {})) return null
+    return failure('read-only', '当前身份为浏览模式，只能查看公开信息，不能修改数据')
+  }
+
+  /**
+   * 设备写闸门（L-7）：班委端里，被撤销或成员已离任的设备不允许再写入。
+   * 渲染层写入时如果带了设备上下文「deviceId」则查一遍；没有 deviceId 的
+   * 单机操作 / 无身份测试一律放行（避免把单机用户堵死）。
+   *
+   * ⚠️ 已知缺口（P2-12，2026-12-18 核实）：渲染层业务页写入时几乎不传
+   * input.deviceId，且渲染层本机设备 id（tierStore 的 trialInfo.deviceId 指纹）
+   * 与 cadreIdentity.devices 台账 id（device-1 这类）以及主进程同步会话
+   * deviceId 是三套不同体系，导致 canDeviceWrite 的「设备在台账里才查」兜底
+   * 恒放行。真正让「撤销即拒写」生效，需先统一设备身份模型并把撤销状态经
+   * syncStatusSignal 暴露给渲染层——属独立专项，非本处一行可修。
+   * @param {MutationInput} input
+   */
+  function deviceGate(input) {
+    const deviceId = String((input && input.deviceId) || '')
+    if (!deviceId) return null
+    if (typeof options.canDeviceWrite !== 'function') return null
+    if (options.canDeviceWrite(deviceId)) return null
+    return failure('device-revoked', '这台设备已被移出班级或使用人已离任，不能再修改数据。')
+  }
+
   /** @param {MutationInput} input @returns {MutationResult} */
   function createRecord(input) {
+    const denied = writeGate(input) || deviceGate(input)
+    if (denied) return denied
     return commit(execute({ ...input, type: 'create' }), input.batchId || '')
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
   function updateRecord(input) {
+    const denied = writeGate(input) || deviceGate(input)
+    if (denied) return denied
     return commit(execute({ ...input, type: 'update' }), input.batchId || '')
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
   function deleteRecord(input) {
+    const denied = writeGate(input) || deviceGate(input)
+    if (denied) return denied
     return commit(execute({ ...input, type: 'delete' }), input.batchId || '')
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
   function restoreRecord(input) {
+    const denied = writeGate(input) || deviceGate(input)
+    if (denied) return denied
     return commit(execute({ ...input, type: 'restore' }), input.batchId || '')
   }
 
   /**
    * @param {MutationInput[]} operations
    * @param {{reason?:string, notifyAudit?:boolean, batchId?:string,
-   *   batchJournal?:{kind?:string,label?:string,journals?:Record<string, any>}}} [options]
+   *   continueOnError?:boolean, skipWriteGate?:boolean,
+   *   batchJournal?:{kind?:string,label?:string,journals?:Record<string, any>,meta?:Record<string, any>}}} [options]
    */
   function applyBatch(operations, options = {}) {
     if (!Array.isArray(operations)) {
       return failure('operations-required', '批量写入需要操作数组')
     }
+    // S-3：同步入站必须「一条坏数据只影响它自己」。默认仍是整批回滚（本地批量操作
+    // 需要原子性），只有调用方显式 continueOnError 才逐条跳过并回传原因。
+    const continueOnError = options.continueOnError === true
     /** @type {ExecutionStep[]} */
     const completed = []
     /** @type {Array<()=>void>} */
     const rollbacks = []
+    /** @type {Array<{operationId:string, code:string, message:string, collection:string, recordId:string}>} */
+    const skipped = []
     const touched = new Set()
     const batchId = String(options.batchId || '')
     const pendingIds = new Set()
+    /** 跳过一条：记录原因，不中断整批。 */
+    const recordSkip = (/** @type {any} */ operation, /** @type {any} */ conflictInfo) => {
+      const info = conflictInfo && typeof conflictInfo === 'object' ? conflictInfo : {}
+      skipped.push({
+        operationId: String((operation && operation.operationId) || ''),
+        collection: String((operation && operation.collection) || ''),
+        recordId: String((operation && (operation.id || (operation.record && operation.record.id))) || ''),
+        code: String(info.code || 'mutation-failed'),
+        message: String(info.message || '写入失败')
+      })
+    }
     for (const operation of operations) {
       const explicitId = String(operation && operation.operationId || '')
       if (explicitId && pendingIds.has(explicitId)) {
+        if (continueOnError) {
+          recordSkip(operation, { code: 'operation-id-conflict', message: '同一批写入里重复使用 operationId' })
+          continue
+        }
         for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
         return {
           ...failure('operation-id-conflict', '同一批写入里不能重复使用 operationId', null, null, {
@@ -842,10 +1072,39 @@ export function createMutationService(options) {
           rollback: { rolledBackOperations: rollbacks.length }
         }
       }
+      // 写权限闸门（2026-12-03 P0）：批量入口与单记录走同一套判定。
+      // 此前 applyBatch 直接 execute，AI 写（writeOps）、导入、班级包都能绕过
+      // 浏览身份的只读闸门。唯一例外是班内同步入站——调用方显式传
+      // skipWriteGate（设备级协作，且浏览身份下协作服务本就未启动，见 cadreSync.js）。
+      if (!options.skipWriteGate) {
+        const denied = writeGate(operation) || deviceGate(operation)
+        if (denied) {
+          if (continueOnError) {
+            recordSkip(operation, {
+              code: denied.conflict?.code || 'read-only',
+              message: denied.conflict?.message || '当前身份不能修改数据'
+            })
+            continue
+          }
+          for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
+          return {
+            ...denied,
+            results: completed.map(item => item.result),
+            rollback: { rolledBackOperations: rollbacks.length }
+          }
+        }
+      }
       let step
       try {
         step = execute(operation)
       } catch (error) {
+        if (continueOnError) {
+          recordSkip(operation, {
+            code: 'mutation-failed',
+            message: error && error.message ? error.message : '批量写入失败'
+          })
+          continue
+        }
         for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
         return {
           ...failure('mutation-failed', error && error.message ? error.message : '批量写入失败'),
@@ -854,6 +1113,10 @@ export function createMutationService(options) {
         }
       }
       if (step.failure) {
+        if (continueOnError) {
+          recordSkip(operation, step.failure.conflict || {})
+          continue
+        }
         for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
         return {
           ...step.failure,
@@ -882,6 +1145,9 @@ export function createMutationService(options) {
         kind: options.batchJournal.kind,
         label: options.batchJournal.label,
         journals: options.batchJournal.journals,
+        // M-13：调用方可以带一份「这次导入的报告摘要」（来源、签名状态、模块计数），
+        // 日志页撤销入口与报告导出都用它，不必再依赖 settings 里的报告副本。
+        ...(options.batchJournal.meta && typeof options.batchJournal.meta === 'object' ? { meta: options.batchJournal.meta } : {}),
         operationIds: results
           .map(result => result.operationId)
           .filter((operationId) => typeof operationId === 'string')
@@ -896,8 +1162,55 @@ export function createMutationService(options) {
       operationIds: results.map(result => result.operationId).filter(Boolean),
       revisions: results.map(result => ({ revision: result.revision, recordId: result.record && result.record.id })),
       changed: results.some(result => result.changed),
+      skipped,
+      applied: results.filter(result => result.changed).length,
       conflict: null
     }
+  }
+
+  /**
+   * S-3：把「对方明确拒收」或「本机无法重建」的操作记进未能同步清单。
+   * 不是丢弃——界面要能看到条数与原因，并且可导出。
+   * @param {Array<Record<string, any>>} items
+   * @param {{direction?:string}} [meta]
+   */
+  function recordDeadLetters(items, meta = {}) {
+    const state = syncState()
+    const list = /** @type {any[]} */ (state.deadLetters)
+    let added = 0
+    for (const item of Array.isArray(items) ? items : []) {
+      const operationId = String((item && item.operationId) || '')
+      if (!operationId) continue
+      if (list.some(existing => String(existing && existing.operationId) === operationId)) continue
+      list.push({
+        operationId,
+        collection: String((item && item.collection) || ''),
+        recordId: String((item && item.recordId) || ''),
+        action: String((item && item.action) || ''),
+        code: String((item && item.code) || 'skipped'),
+        message: String((item && item.message) || '未能同步'),
+        direction: String(meta.direction || 'push'),
+        recordedAt: nowIso()
+      })
+      added += 1
+    }
+    if (list.length > 200) state.deadLetters = list.slice(-200)
+    if (added) notifySyncDirty()
+    return { ok: added > 0, added, total: /** @type {any[]} */ (state.deadLetters).length }
+  }
+
+  /** @returns {any[]} */
+  function deadLetters() {
+    return clone(syncState().deadLetters || [])
+  }
+
+  /** 清空未能同步清单（用户处理后手动清理）。 */
+  function clearDeadLetters() {
+    const state = syncState()
+    const removed = /** @type {any[]} */ (state.deadLetters).length
+    state.deadLetters = []
+    if (removed) notifySyncDirty()
+    return { ok: true, removed }
   }
 
   /**
@@ -1029,11 +1342,14 @@ export function createMutationService(options) {
     restoreRecord,
     applyBatch,
     auditEntries: () => audit.map(item => clone(item)),
-    recycleBin: () => recycleBin.map(item => clone(item)),
+    recycleBin: () => recycleBin().map(item => clone(item)),
     changeLog: () => clone(syncState().changes || []),
     outbox: () => clone(syncState().outbox || []),
     syncState: () => clone(syncState()),
     batches: () => clone(syncState().batches || []),
+    deadLetters,
+    recordDeadLetters,
+    clearDeadLetters,
     markOutboxSynced,
     pruneSyncState
   }

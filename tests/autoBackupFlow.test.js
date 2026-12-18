@@ -213,3 +213,38 @@ describe('buildImportReport —— 锁定态旧备份的导入前提醒（G-1）
     expect(html).not.toContain('锁定态')
   })
 })
+
+describe('buildImportReport —— S2-2 整体替换差异与恢复点提示', () => {
+  const makeData = (overrides = {}) => {
+    const data = {}
+    for (const key of BACKUP_COLLECTIONS) data[key] = []
+    data.students = [{ id: 's1' }]
+    data.talks = [{ id: 't1' }]
+    return { ...data, ...overrides }
+  }
+
+  it('hasRecovery=true 时说明已建恢复点可撤销，不再说「无法撤销」', () => {
+    const html = buildImportReport(
+      { students: [{ id: 'cur1' }], talks: [] },
+      makeData(),
+      { hasRecovery: true }
+    )
+    expect(html).toContain('恢复点')
+    expect(html).toContain('整体撤销')
+    expect(html).not.toContain('无法撤销')
+  })
+
+  it('hasRecovery=false 时提示自行备份', () => {
+    const html = buildImportReport({ students: [], talks: [] }, makeData())
+    expect(html).toContain('不会自动创建恢复点')
+  })
+
+  it('会列出当前库将被替换的记录量（学生数量）', () => {
+    const html = buildImportReport(
+      { students: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], talks: [] },
+      makeData()
+    )
+    expect(html).toContain('整体替换')
+    expect(html).toContain('学生')
+  })
+})

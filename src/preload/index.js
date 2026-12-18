@@ -11,7 +11,29 @@ const { contextBridge, ipcRenderer } = require('electron')
 /**
  * 渲染进程唯一可用的原生能力入口。
  * 只暴露白名单方法，不透传 ipcRenderer，保持 contextIsolation 的安全边界。
+ *
+ * ## 为什么要先问一次产品形态
+ *
+ * 两端共用这一份 preload。辅导员端主进程**没有**注册 `cadre-sync:*`（见
+ * main/index.js 的 edition 分支），但在此之前这里照样把 30 个 cadreSync 方法挂上去，
+ * 结果是"界面上不存在的功能，控制台里全都在"，调用了还得吃一句
+ * "No handler registered for 'cadre-sync:init'"。暴露面应当与真实能力一致。
+ *
+ * 用 `sendSync` 而不是 `process.env`：沙箱 preload 拿到的是"reduced process object"
+ * （Electron sandbox 文档原话），`env` 是否在里面没有文档保证；同步 IPC 是文档
+ * 保证可用的路径，一次调用、发生在首屏脚本之前，成本可以忽略。
+ * 主进程那条 `app:edition` 刻意不做来源校验（preload 执行时还没有页面 URL），
+ * 返回值只有两个枚举，界面标题本来就写着产品名。
  */
+const edition = (() => {
+  try {
+    return ipcRenderer.sendSync('app:edition') === 'cadre' ? 'cadre' : 'counselor'
+  } catch (_) {
+    // 拿不到就按辅导员处理：主进程那层才是真闸门（未声明的通道默认两端可用），
+    // 这里少挂一项的收益远小于"因为一次同步调用失败让界面整片报错"。
+    return 'counselor'
+  }
+})()
 
 /**
  * 订阅主进程推送，返回退订函数。
@@ -157,11 +179,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 班内局域网增量同步（ADR-011）。网络/密钥/游标在主进程，这里只有白名单方法；
   // 入站操作由主进程推给渲染层（onIncoming），渲染层经 mutation 落地后回执 applyResult。
-  cadreSync: {
+  //
+  // **班委端专属**：辅导员端连这个键都不挂（主进程也没注册对应通道，见
+  // main/permissionPolicy.js 的 CHANNEL_EDITIONS）。用条件展开而不是挂一个空对象，
+  // 是为了让"不存在"在渲染层表现为 `undefined`，调用方用 `?.` 一眼看得出来。
+  ...(edition === 'cadre' ? { cadreSync: {
     init: (payload) => ipcRenderer.invoke('cadre-sync:init', payload),
     status: () => ipcRenderer.invoke('cadre-sync:status'),
     start: (payload) => ipcRenderer.invoke('cadre-sync:start', payload),
     stop: () => ipcRenderer.invoke('cadre-sync:stop'),
+    // 退出班级：解除绑定并清空同步流水（业务记录仍在 IndexedDB）。
+    unbind: () => ipcRenderer.invoke('cadre-sync:unbind'),
     generatePairCode: (payload) => ipcRenderer.invoke('cadre-sync:generate-pair-code', payload),
     pair: (payload) => ipcRenderer.invoke('cadre-sync:pair', payload),
     hello: (payload) => ipcRenderer.invoke('cadre-sync:hello', payload),
@@ -194,7 +222,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onIncoming: (cb) => subscribe('cadre-sync:incoming', cb),
     onBlobProgress: (cb) => subscribe('cadre-sync:blob-progress', cb),
     onBlobReceived: (cb) => subscribe('cadre-sync:blob-received', cb)
-  },
+  } } : {}),
 
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。
   // 打包后 blob: 被 setWindowOpenHandler 拦掉，渲染层没有别的路能打开窗外页面。

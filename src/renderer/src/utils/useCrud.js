@@ -48,6 +48,7 @@ import { getMutationService } from '../stores/mutation'
  *   默认按日志那套 describeTarget 推，推不出来就不带名字。
  * @param {Function} [options.confirmText] (record) => 删除确认文案（整句覆盖）
  * @param {object} [options.confirmOptions] 追加给 ElMessageBox.confirm 的选项
+ * @param {Function} [options.onAfterCreate] (record) => 新增落库后回调（可返回 Promise）
  * @param {Function} [options.onAfterUpdate] (record, prev) => 更新落库后回调（用于改名级联等）
  * @param {Function} [options.onAfterDelete] (record) => 删除落库后回调（用于关联记录级联等）
  */
@@ -64,6 +65,7 @@ export function useCrud(store, {
   describe,
   confirmText,
   confirmOptions = {},
+  onAfterCreate,
   onAfterUpdate,
   onAfterDelete
 }) {
@@ -194,6 +196,7 @@ export function useCrud(store, {
         ElMessage.error(result.conflict?.message || '添加失败')
         return
       }
+      onAfterCreate?.(result.record)
       ElMessage.success(messages.added || '已添加')
     }
   }

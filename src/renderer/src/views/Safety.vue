@@ -38,6 +38,8 @@
           :records="filteredRecords"
           :columns="tableColumns"
           :row-actions="rowActions"
+          module="safety"
+          module-label="安全事件"
           :page-size="200"
           empty-text="没有符合条件的安全事件"
         >
@@ -117,7 +119,7 @@ const tableColumns = [
   { key: 'status', label: '状态', width: 110 },
   { key: 'date', label: '发生日期', width: 120, sortable: true },
   { key: 'studentName', label: '相关学生', width: 120 },
-  { key: 'handling', label: '处理措施', minWidth: 180 }
+  { key: 'handling', label: '处理措施', minWidth: 180, sensitive: true }
 ]
 const rowActions = [
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },

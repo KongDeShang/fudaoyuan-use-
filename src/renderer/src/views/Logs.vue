@@ -184,6 +184,7 @@
                       被这份名单覆盖过的字段还原成导入前的样子。
                     </span>
                     <el-button size="small" type="primary" plain @click.stop="undoImport(log)">撤销导入</el-button>
+                    <el-button v-if="log.undoImport.kind === 'class-package'" size="small" plain @click.stop="exportClassReport(log)">导出导入报告</el-button>
                   </template>
                 </div>
               </div>
@@ -226,8 +227,11 @@ import VirtualList from '../components/data-display/VirtualList.vue'
 import { AI_WRITE_ACTION } from '../utils/ai/writeOps'
 import { rollbackAiWrites } from '../utils/ai/writeConfirm'
 import { LOG_ACTIONS, LOG_RETENTION_DEFAULT } from '../utils/operationLog'
+import { formatClassPackageReportText, undoClassPackageImport } from '../utils/cadre/classPackageImport'
+import { exportJSON } from '../utils/exportSheets'
 import { useFeature } from '../features/useFeature'
 import { confirmDanger } from '../utils/confirmDanger'
+import { formatBeijingShort, formatBeijingDateTime } from '@shared/beijingTime.mjs'
 
 const store = useAppStore()
 const route = useRoute()
@@ -413,6 +417,20 @@ function undoMerge(log) {
 }
 
 function undoImport(log) {
+  // M-13：班级交接包走自己的整批撤销（带「导入后被改过」的未回滚清单）；
+  // 找不到导入报告时退回现有台账回退（幂等）。
+  if (log && log.undoImport && log.undoImport.kind === 'class-package') {
+    const done = undoClassPackageImport(store, log.importBatchId || log.undoImport.batchId || '')
+    if (done && done.ok) {
+      if (done.unrestored?.length) {
+        ElMessage.warning(`部分记录导入后被修改过，未自动回滚 ${done.unrestored.length} 条`)
+      } else {
+        ElMessage.success('已撤销这次班级包导入')
+      }
+      return
+    }
+    // 没有报告可查时，退回旧台账路径，保持「日志页可撤销」可用。
+  }
   const r = store.restoreImport(log.id)
   if (!r || !r.ok) {
     ElMessage.warning((r && r.reason) || '撤销失败')
@@ -427,6 +445,31 @@ function undoImport(log) {
       + (r.customFieldsKept ? `，${r.customFieldsKept} 个字段仍有数据已保留` : ''))
 }
 
+/** M-13：导出这次班级包导入的报告（JSON，复用现有 exportJSON）。 */
+function exportClassReport(log) {
+  // 先确认这次导入报告还能在历史里找到；找不到就导出日志里能拿到的摘要。
+  const history = Array.isArray(store.settings?.classPackageImports) ? store.settings.classPackageImports : []
+  const batchId = String(log.importBatchId || log.undoImport?.batchId || '')
+  const report = [...history].reverse().find(item => item && item.batchId === batchId)
+  if (report) {
+    exportJSON(`班级交接包导入报告-${report.className || report.packageId || '班级'}`, report)
+    return
+  }
+  const summary = {
+    batchId,
+    label: log.undoImport?.label || '',
+    detail: log.detail || '',
+    text: formatClassPackageReportText({
+      batchId,
+      importedAt: log.timestamp || '',
+      exportedBy: log.undoImport?.label || '',
+      modules: [],
+      counts: {}
+    })
+  }
+  exportJSON(`班级交接包导入报告-${batchId || '班级'}`, summary)
+}
+
 /** 这条台账是"批量修改"留下的，还是"导入"留下的 */
 function isBatchUndo(log) {
   return !!(log && log.undoImport && ['batch', 'multi'].includes(log.undoImport.kind))
@@ -439,19 +482,15 @@ function actionVariant(action) {
   return 'info'
 }
 
-/** 列表里只要日期 + 时分；年份在跨年场景才有意义，而日志默认只留半年 */
+/** 列表里只要日期 + 时分；年份在跨年场景才有意义，而日志默认只留半年（一律北京时间） */
 function formatTime(ts) {
-  const d = new Date(ts)
-  if (Number.isNaN(d.getTime())) return String(ts || '')
-  const p = n => String(n).padStart(2, '0')
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+  const text = formatBeijingShort(ts)
+  return text || String(ts || '')
 }
 
 function formatFullTime(ts) {
-  const d = new Date(ts)
-  if (Number.isNaN(d.getTime())) return String(ts || '')
-  const p = n => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  const text = formatBeijingDateTime(ts, { seconds: true })
+  return text || String(ts || '')
 }
 
 /** 空值显示成「（空）」：留白会让人以为是漏了一行 */

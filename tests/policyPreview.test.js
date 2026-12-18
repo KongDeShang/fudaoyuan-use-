@@ -335,9 +335,9 @@ describe('抽屉接线：会静默坏掉的那几条', () => {
     expect(tail).toMatch(/saved\.storedName/)
   })
 
-  it('「现在提取」只在真的提得出来时才出现（一个必然失败的按钮比没有更糟）', () => {
+  it('「现在提取」只在真的提得出来、且当前不是只读时出现（一个必然失败的按钮比没有更糟）', () => {
     expect(src).toMatch(/parseableExt/)
-    expect(src).toMatch(/v-if="canExtract"/)
+    expect(src).toMatch(/v-if="canExtract && !readonly"/)
   })
 
   /**

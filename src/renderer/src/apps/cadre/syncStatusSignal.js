@@ -69,8 +69,14 @@ export const syncSignal = reactive({
   monitorHeadAt: String(persisted.monitorHeadAt || ''),
   /** 最近一次观察到的主节点正式水位条数（持久化）。 */
   monitorHeadCount: Number(persisted.monitorHeadCount) || 0,
+  /** 最近一次成功同步时看到的主节点水位条数（持久化，L-2：用计数而不是时间比较）。 */
+  lastSuccessHeadCount: Number(persisted.lastSuccessHeadCount) || 0,
   /** 最近一次同步/连接错误。 */
-  error: ''
+  error: '',
+  /** M-8：最近一次失败的错误码（DEVICE_REVOKED / SESSION_EXPIRED 等，稳定值供 UI 判断）。 */
+  errorCode: '',
+  /** M-8：已被移出班级 / 会话过期，需要重新加入主节点；状态页据此给出口。 */
+  needsRejoin: false
 })
 
 function savePersisted() {
@@ -78,7 +84,8 @@ function savePersisted() {
     storage()?.setItem(STORAGE_KEY, JSON.stringify({
       lastSuccessAt: syncSignal.lastSuccessAt,
       monitorHeadAt: syncSignal.monitorHeadAt,
-      monitorHeadCount: syncSignal.monitorHeadCount
+      monitorHeadCount: syncSignal.monitorHeadCount,
+      lastSuccessHeadCount: syncSignal.lastSuccessHeadCount
     }))
   } catch (_) {
     // 状态持久化失败不影响同步本身。
@@ -114,7 +121,11 @@ export function updateSyncSignal(status, pending, meta = {}) {
   }
   if (meta.monitorOnline !== undefined) syncSignal.monitorOnline = meta.monitorOnline === true
   if (meta.monitorBusy !== undefined) syncSignal.monitorBusy = meta.monitorBusy === true
-  if (meta.clearError) syncSignal.error = ''
+  if (meta.clearError) {
+    syncSignal.error = ''
+    syncSignal.errorCode = ''
+    syncSignal.needsRejoin = false
+  }
 }
 
 /** 发起一次同步尝试。 */
@@ -146,18 +157,22 @@ export function completeSync(result, meta = {}) {
   syncSignal.monitorOnline = true
   syncSignal.monitorBusy = meta.remoteBusy === true
   syncSignal.error = ''
+  syncSignal.errorCode = ''
+  syncSignal.needsRejoin = false
   if (meta.isMonitor || syncSignal.isMonitor) {
     if (result?.head) applyHead(result.head)
   } else if (meta.remoteHead) {
     applyHead(meta.remoteHead)
   }
+  // L-2：成功那一刻看到的条数就是「本机已追平到哪」，之后只比条数，不猜时钟。
+  syncSignal.lastSuccessHeadCount = Number(syncSignal.monitorHeadCount) || 0
   savePersisted()
 }
 
 /**
  * 同步失败。
  * @param {any} reason
- * @param {{monitorOffline?:boolean, remoteHead?:any, remoteBusy?:boolean}} [meta]
+ * @param {{monitorOffline?:boolean, remoteHead?:any, remoteBusy?:boolean, code?:string}} [meta]
  */
 export function failSync(reason, meta = {}) {
   syncSignal.inFlight = false
@@ -165,6 +180,10 @@ export function failSync(reason, meta = {}) {
   if (meta.monitorOffline) syncSignal.monitorOnline = false
   if (meta.remoteBusy !== undefined) syncSignal.monitorBusy = meta.remoteBusy === true
   if (meta.remoteHead) applyHead(meta.remoteHead)
+  // M-8：被移出班级 / 会话过期 → 记住原因码，状态页与标题给出可操作提示；
+  // 同时停掉任何标记为 needsRejoin 的自动重试（避免每 60 秒打一次必败请求）。
+  if (meta.code) syncSignal.errorCode = String(meta.code)
+  if (meta.code === 'DEVICE_REVOKED' || meta.code === 'SESSION_EXPIRED') syncSignal.needsRejoin = true
 }
 
 /** @param {any[]} peers */
@@ -179,12 +198,22 @@ export function recordDiscoveredPeers(peers) {
 /** @param {any} signal */
 export function syncStatusKind(signal = syncSignal) {
   if (!signal.bound) return 'not_joined'
+  // M-8：被移出班级 / 会话过期后不再显示「已是最新」或「主节点离线」，给明确状态。
+  if (signal.errorCode === 'SESSION_EXPIRED') return 'session_expired'
+  if (signal.errorCode === 'DEVICE_REVOKED' || signal.needsRejoin) return 'device_revoked'
+  // S3-1：班级不一致是「本机与主节点绑定的是不同班级」，不是网络问题，单独给状态。
+  if (signal.errorCode === 'CLASS_MISMATCH') return 'class_mismatch'
   if (signal.inFlight) return 'syncing'
   if (signal.conflicts) return 'conflict_waiting'
   if (!signal.monitorOnline && signal.lastAttemptAt && !signal.isMonitor) return 'monitor_offline'
   if (signal.monitorBusy && !signal.isMonitor) return 'syncing_other'
-  if (signal.lastSuccessAt && signal.monitorHeadAt
+  // L-2：以「操作条数」判断落后，不再拿两台电脑的墙上时钟相减。
+  if (!signal.isMonitor && signal.monitorHeadCount > 0) {
+    const seen = Number(signal.lastSuccessHeadCount) || 0
+    if (signal.monitorHeadCount > seen) return 'behind'
+  } else if (signal.lastSuccessAt && signal.monitorHeadAt
     && Date.parse(signal.monitorHeadAt) > Date.parse(signal.lastSuccessAt) + 1500) {
+    // 兼容旧持久化数据：没有条数时才退回时间比较。
     return 'behind'
   }
   if (signal.pending) return 'waiting_confirm'
@@ -204,6 +233,9 @@ export function shortSyncTime(value) {
 /** @param {any} signal */
 export function syncStatusLabel(signal = syncSignal) {
   const kind = syncStatusKind(signal)
+  if (kind === 'device_revoked') return '已被移出班级，请联系班长重新加入'
+  if (kind === 'session_expired') return '加入有效期已过，请重新输入加入码'
+  if (kind === 'class_mismatch') return '本机与主节点绑定的班级不一致，请先退出并加入正确班级'
   if (kind === 'not_joined') return '尚未绑定班级'
   if (kind === 'syncing') return '正在与主节点同步'
   if (kind === 'conflict_waiting') return `${signal.conflicts} 处待主节点确认`
@@ -213,7 +245,12 @@ export function syncStatusLabel(signal = syncSignal) {
   }
   if (kind === 'syncing_other') return '主节点正在与其他成员同步 · 本机尚未参与'
   if (kind === 'behind') return '主节点有新数据 · 本机尚未同步'
-  if (kind === 'waiting_confirm') return `${signal.pending} 条修改待主节点确认`
+  if (kind === 'waiting_confirm') {
+    // S-4 附带：主节点的 pending 是「已发布、等别人来拉」，不是「等主节点确认」。
+    return signal.isMonitor
+      ? `${signal.pending} 条本机修改已发布 · 等成员同步`
+      : `${signal.pending} 条修改待主节点确认`
+  }
   if (kind === 'up_to_date') {
     const last = shortSyncTime(signal.lastSuccessAt)
     return last ? `与主节点同步 ${last} · 已是最新` : '已是最新'
@@ -239,6 +276,9 @@ export function _resetSyncSignalForTest() {
     lastSuccessAt: '',
     monitorHeadAt: '',
     monitorHeadCount: 0,
-    error: ''
+    lastSuccessHeadCount: 0,
+    error: '',
+    errorCode: '',
+    needsRejoin: false
   })
 }

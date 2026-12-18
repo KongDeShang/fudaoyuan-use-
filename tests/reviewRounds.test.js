@@ -37,7 +37,7 @@ describe('reviewRounds', () => {
   })
 
   it('v6→v7 只补两个空集合，不动已有数据', () => {
-    expect(SCHEMA_VERSION).toBe(9)
+    expect(SCHEMA_VERSION).toBe(10)
     expect(typeof SCHEMA_MIGRATIONS[6]).toBe('function')
     const out = SCHEMA_MIGRATIONS[6]({ students: [{ id: 's1' }] })
     expect(out.reviewRounds).toEqual([])

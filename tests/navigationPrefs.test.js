@@ -165,6 +165,8 @@ describe('导航偏好：置顶与最近访问', () => {
     expect(sidebar).toContain('nav-pin-btn')
     expect(palette).toContain('flattenMenusByNavigationPreference')
     expect(app).toContain('recordNavigationVisit')
-    expect(app).toContain('menuPathSet(getMenus({ allow: visibleByTier }))')
+    // 2026-12-03：getMenus 接入身份守卫后多传 access: canAccessDomain；守"调了
+    // 同一份 getMenus({ allow: visibleByTier, ... })"这个契约，不锁参数个数。
+    expect(app).toMatch(/menuPathSet\(getMenus\(\{\s*allow:\s*visibleByTier\b/)
   })
 })

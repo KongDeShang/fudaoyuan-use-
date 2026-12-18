@@ -1,4 +1,4 @@
-﻿/* ==================================================
+/* ==================================================
  * 班干部工作平台 class-cadre-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
@@ -26,6 +26,8 @@ const { createBlobChunkHandler, createBlobUploadHandlers } = require('./syncBlob
 const MAX_BINARY_UPLOAD_BYTES = 4 * 1024 * 1024 + 4096
 const MAX_SMALL_BLOB_BYTES = 256 * 1024
 const MAX_SMALL_BLOB_ITEMS = 200
+/** L-4：单次推送条数上限（渲染层一次 applyBatch 的合理规模）。 */
+const MAX_PUSH_OPERATIONS = 500
 const CORE_PROTOCOL_VERSION = 1
 
 /** @param {any} v @returns {string} */
@@ -56,6 +58,7 @@ function protocolMajor(value) {
  *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
  *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any,
  *   operationsSincePage?: (cursors:Record<string, number>, options?:any)=> Promise<any>|any,
+ *   recordServed?: (deviceId:string, served:Record<string, number>)=>any,
  *   listAttachments: ()=> Promise<any>|any,
  *   readAttachment: (sha256:string)=> Promise<any>|any,
  *   statAttachment?: (sha256:string)=> Promise<any>|any,
@@ -87,7 +90,16 @@ async function routeRequest(deps, req) {
   if (method === 'POST' && pathname === '/hello') {
     const classId = deps.getClassId()
     if (body.classId && classId && body.classId !== classId) {
-      return { status: 409, body: { ok: false, reason: '不同班级，拒绝连接' } }
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: 'CLASS_MISMATCH',
+          reason: '不同班级，拒绝连接：这台电脑的班级编号与对方不一致，请在本机「班内协作」里重新加入本班',
+          classId,
+          requestedClassId: text(body.classId)
+        }
+      }
     }
     // 缺省视作 v1，兼容旧客户端；明确带主版本时只接受相同主版本。
     const requestedProtocol = body.protocolVersion == null ? 1 : body.protocolVersion
@@ -129,15 +141,33 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/push') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     const operations = Array.isArray(body.operations) ? body.operations : []
+    // L-4：单批上限 500 条，超出让发送方分批——否则渲染层 15s 超时会把整批判失败。
+    if (operations.length > MAX_PUSH_OPERATIONS) {
+      return {
+        status: 413,
+        body: {
+          ok: false,
+          code: 'PAGE_REQUIRED',
+          reason: `单次最多推送 ${MAX_PUSH_OPERATIONS} 条，请分批推送`
+        }
+      }
+    }
     const applied = await deps.applyOperations(operations, text(body.deviceId))
+    // L-3：渲染层还没就绪时不要把「暂时不能应用」当成「数据有问题」，
+    // 回 503 让对端退避重试，而不是 400 永久失败。
+    if (applied && applied.ok === false && applied.code === 'renderer-not-ready') {
+      return { status: 503, body: { ok: false, code: 'RENDERER_NOT_READY', reason: applied.reason || '对方界面还没准备好，请稍后重试' } }
+    }
     return {
       status: 200,
       body: {
         ok: true,
         applied: applied.applied,
-        ack: applied.operationIds,
+        ack: applied.operationIds || [],
+        // S-3：被跳过的操作必须回给发送方，让它标已处理并进「未能同步」清单。
+        skipped: Array.isArray(applied.skipped) ? applied.skipped : [],
         conflicts: applied.conflicts
       }
     }
@@ -145,17 +175,32 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/pull') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     const cursors = body.cursors && typeof body.cursors === 'object' ? body.cursors : {}
     const limit = Math.max(1, Math.min(500, Number(body.limit) || 300))
     const maxBytes = Math.max(16 * 1024, Number(body.maxBytes) || 512 * 1024)
+    /** S-2：本页服务出去的最大序号按来源设备记账，供裁剪判定。 */
+    const noteServed = (/** @type {any[]} */ operations) => {
+      if (typeof deps.recordServed !== 'function') return
+      /** @type {Record<string, number>} */
+      const served = {}
+      for (const operation of operations) {
+        const origin = text(operation && operation.deviceId)
+        const sequence = Number(operation && operation.sequence) || 0
+        if (!origin || !sequence) continue
+        served[origin] = Math.max(served[origin] || 0, sequence)
+      }
+      if (Object.keys(served).length) deps.recordServed(text(body.deviceId), served)
+    }
     if (typeof deps.operationsSincePage === 'function') {
       const result = await deps.operationsSincePage(cursors, { limit, maxBytes })
+      const operations = Array.isArray(result?.operations) ? result.operations : []
+      noteServed(operations)
       return {
         status: 200,
         body: {
           ok: true,
-          operations: Array.isArray(result?.operations) ? result.operations : [],
+          operations,
           hasMore: result?.hasMore === true,
           pageBytes: Number(result?.pageBytes) || 0
         }
@@ -171,6 +216,7 @@ async function routeRequest(deps, req) {
       bytes += nextBytes
       if (page.length >= limit) break
     }
+    noteServed(page)
     return {
       status: 200,
       body: { ok: true, operations: page, hasMore: page.length < operations.length, pageBytes: bytes }
@@ -179,7 +225,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/node-role/request') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     if (typeof deps.requestNodeRole !== 'function') {
       return { status: 501, body: { ok: false, reason: '本端不支持主节点接管' } }
     }
@@ -195,7 +241,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/node-role/state') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     if (typeof deps.nodeRoleState !== 'function') {
       return { status: 501, body: { ok: false, reason: '本端不支持主节点接管' } }
     }
@@ -205,7 +251,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/v2/blobs/batch-download') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_SMALL_BLOB_ITEMS) : []
     const files = []
     const failed = []
@@ -239,7 +285,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/v2/blobs/batch-upload') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     const items = Array.isArray(body.items) ? body.items.slice(0, MAX_SMALL_BLOB_ITEMS) : []
     const uploaded = []
     const failed = []
@@ -303,7 +349,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/attachments/list') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     const manifest = await deps.listAttachments()
     const page = pageManifest(manifest, {
       cursor: Number(body.cursor) || 0,
@@ -325,7 +371,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/attachments/get') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     const item = await deps.readAttachment(text(body.sha256))
     if (!item || item.ok !== true) {
       return { status: 404, body: { ok: false, reason: (item && item.reason) || '附件不存在' } }
@@ -335,7 +381,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/attachments/stat') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     if (typeof deps.statAttachment !== 'function') {
       return { status: 404, body: { ok: false, reason: '本端不支持附件 stat' } }
     }
@@ -348,7 +394,7 @@ async function routeRequest(deps, req) {
 
   if (method === 'POST' && pathname === '/attachments/chunk') {
     const auth = await deps.authorize(body)
-    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason, code: auth.code || '' } }
     if (typeof deps.readAttachmentChunk !== 'function') {
       return { status: 404, body: { ok: false, reason: '本端不支持附件分块' } }
     }

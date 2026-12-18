@@ -171,8 +171,9 @@ function splitCsvRows(text) {
 /**
  * 解析 CSV 行（处理引号）
  */
-/** @param {any} line */
-function parseCsvLine(line) {
+/** @param {any} line @param {{ trim?: boolean }} [options] */
+function parseCsvLine(line, options = {}) {
+  const trim = options.trim !== false
   const result = []
   let current = ''
   let inQuotes = false
@@ -192,7 +193,7 @@ function parseCsvLine(line) {
         inQuotes = false // 收尾引号
       }
     } else if (ch === ',' && !inQuotes) {
-      result.push(current.trim())
+      result.push(trim ? current.trim() : current)
       current = ''
       atFieldStart = true
     } else {
@@ -203,7 +204,7 @@ function parseCsvLine(line) {
       atFieldStart = false
     }
   }
-  result.push(current.trim())
+  result.push(trim ? current.trim() : current)
   return result
 }
 
@@ -217,20 +218,22 @@ function parseCsvLine(line) {
  * 所以行号不能按数组下标算 —— 而"第 3 行那个学号错了"正是用户要照着回文件改的
  * 那句话，报一个错位的行号比不报还糟。
  */
-/** @param {any} text */
-export function parseCsvTable(text) {
+/** @param {any} text @param {{ trim?: boolean, allowHeaderOnly?: boolean }} [options] */
+export function parseCsvTable(text, options = {}) {
   /** @type {any[]} */
   const kept = []
   splitCsvRows(String(text ?? '')).forEach((line, i) => {
     if (line.trim()) kept.push({ text: line, no: i + 1 })
   })
-  if (kept.length < 2) return { headers: [], rows: [], lines: [] }
+  if (kept.length < 2 && !(options.allowHeaderOnly && kept.length === 1)) {
+    return { headers: [], rows: [], lines: [] }
+  }
 
-  const headers = parseCsvLine(kept[0].text)
+  const headers = parseCsvLine(kept[0].text, options)
   const rows = []
   const lines = []
   for (let i = 1; i < kept.length; i++) {
-    rows.push(parseCsvLine(kept[i].text))
+    rows.push(parseCsvLine(kept[i].text, options))
     lines.push(kept[i].no)
   }
   return { headers, rows, lines }

@@ -70,21 +70,27 @@
             <span class="form-readonly">{{ cadreClassName || '未绑定班级' }}</span>
           </el-form-item>
           <el-form-item label="姓名">
+            <span v-if="cadreIdentityLocked" class="form-readonly">{{ cadreProfile.name || '未填写姓名' }}</span>
             <el-input
+              v-else
               :model-value="cadreProfile.name"
               placeholder="你的姓名"
               @update:model-value="v => setCadreProfile({ ...cadreProfile, name: v })"
             />
           </el-form-item>
           <el-form-item label="学号">
+            <span v-if="cadreIdentityLocked" class="form-readonly">{{ cadreProfile.studentNo || '未填写学号' }}</span>
             <el-input
+              v-else
               :model-value="cadreProfile.studentNo"
               placeholder="你的学号"
               @update:model-value="v => setCadreProfile({ ...cadreProfile, studentNo: v })"
             />
           </el-form-item>
           <el-form-item label="班级职务">
+            <span v-if="cadreIdentityLocked" class="form-readonly">{{ cadreProfile.position || '未设置职务' }}</span>
             <el-select
+              v-else
               :model-value="cadreProfile.position"
               placeholder="选择职务"
               style="width: 100%"
@@ -93,6 +99,10 @@
               <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
             </el-select>
           </el-form-item>
+          <p v-if="cadreIdentityLocked" class="form-tip">
+            班干部身份（姓名 / 学号 / 职务）由辅导员在「班干部管理」中指定，本机不能修改。
+            如需调整，请联系辅导员在班级名单中修改。登录密码可在顶栏头像处自行修改。
+          </p>
         </el-form>
       </el-collapse-item>
     </el-collapse>
@@ -371,6 +381,7 @@ const {
   isCadre,
   cadreClassName,
   cadreProfile,
+  cadreIdentityLocked,
   setCadreProfile,
   settingsForm,
   profileFormOpen,

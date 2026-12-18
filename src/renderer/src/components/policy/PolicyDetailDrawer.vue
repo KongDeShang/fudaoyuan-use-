@@ -66,7 +66,7 @@
             <span class="pd-file__size">{{ sizeText(record.file.size) }}</span>
             <el-button v-if="filePresent" link size="small" @click="openExternally">用系统程序打开</el-button>
             <el-button v-if="filePresent" link size="small" @click="reveal">打开所在文件夹</el-button>
-            <el-button link size="small" :loading="replacing" @click="pickReplace">替换文件</el-button>
+            <el-button v-if="!readonly" link size="small" :loading="replacing" @click="pickReplace">替换文件</el-button>
           </div>
           <!-- 这段**绝不能提「用系统程序打开」**：上面那两个按钮是 v-if="filePresent"，
                附件不在本机时屏幕上根本没有它们。让人去点一个不存在的按钮，
@@ -142,7 +142,7 @@
             </template>
             <div v-else class="pd-none">
               <div>{{ noTextReason }}</div>
-              <el-button v-if="canExtract" link size="small" :loading="extracting" @click="extractNow">现在提取</el-button>
+              <el-button v-if="canExtract && !readonly" link size="small" :loading="extracting" @click="extractNow">现在提取</el-button>
             </div>
           </div>
 
@@ -197,7 +197,9 @@ const props = defineProps({
   filePresent: { type: Boolean, default: false },
   /** AI 答案的出处点进来时要说清"引的是第几页、第几条"（批次七 · 7D） */
   focusPage: { type: Number, default: null },
-  focusClause: { type: String, default: '' }
+  focusClause: { type: String, default: '' },
+  /** 只读模式（普通学生浏览）：隐藏替换文件、提取正文等写入口 */
+  readonly: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'replaced'])
 

@@ -15,7 +15,7 @@
 import { applyIncomingOperations, detectLocalConflicts, maxSequenceByDevice } from './cadreSync'
 import {
   cadreSyncAdvanceCursor, cadreSyncApplyResult, cadreSyncConflict, cadreSyncPrune,
-  cadreSyncReceivedAttachments, cadreSyncResolveConflict, onCadreBlobReceived,
+  cadreSyncReceivedAttachments, onCadreBlobReceived,
   onCadreSyncIncoming
 } from '../../utils/cadreSyncBridge'
 
@@ -24,6 +24,23 @@ let blobWired = false
 let blobHydrated = false
 /** @type {{ store: any, isMonitor: any } | null} */
 let state = null
+
+/**
+ * L-7：设备写权限。`cadreIdentity.canWrite()` 原来没人调用，等于「设备被撤销 /
+ * 成员离任」只影响展示。这里把它接到真正会写数据的入站路径上：
+ * 只按「显式绑定过这台设备、且已离任」判定，未绑定的设备不受影响（老数据兼容）。
+ *
+ * @param {any} store
+ * @param {string} sourceDeviceId
+ */
+export function incomingWriteBlockReason(store, sourceDeviceId) {
+  const members = store?.settings?.cadreIdentity?.members
+  if (!Array.isArray(members) || !sourceDeviceId) return ''
+  const bound = members.find((/** @type {any} */ member) =>
+    member && member.deviceId && String(member.deviceId) === String(sourceDeviceId))
+  if (!bound) return ''
+  return bound.status === 'active' ? '' : `设备绑定的成员「${bound.name || '未知'}」已离任，拒绝写入`
+}
 
 /**
  * 主进程完成附件落档后，把附件元数据经统一 mutation 写入业务库。
@@ -47,6 +64,10 @@ export function applyReceivedBlobMetadata(store, payload) {
       item && String(item.sha256 || '').toLowerCase() === sha256
       && item.ownerType === ownerType && item.ownerId === ownerId && !item.deletedAt)
     if (exists) return
+    // L-12：不盲信对端声明的归属——归属记录不存在时挂「待归属」，不丢附件。
+    const ownerList = Array.isArray(store[ownerType]) ? store[ownerType] : []
+    const ownerExists = ownerList.some((/** @type {any} */ record) =>
+      record && String(record.id) === ownerId)
     const record = {
       id: String(ownerRefs.length === 1
         ? payload?.id || `att-sync-${sha256.slice(0, 12)}`
@@ -58,7 +79,8 @@ export function applyReceivedBlobMetadata(store, payload) {
       sha256,
       bytes: Number(payload?.bytes) || 0,
       ext: String(payload?.ext || ''),
-      source: 'sync'
+      source: 'sync',
+      ...(ownerExists ? {} : { pendingOwner: true, pendingOwnerNote: '对端声明的归属记录在本机不存在，待人工归属' })
     }
     const result = store.mutations?.applyBatch?.([{
       collection: 'attachments',
@@ -88,23 +110,41 @@ export function ensureSyncIncoming({ store, isMonitor }) {
       /** @type {any} */
       let result
       try {
-        const { toApply, conflicts } = detectLocalConflicts(deps.store, operations, sourceDeviceId)
-        for (const conflict of conflicts) {
-          const enqueued = await cadreSyncConflict(conflict)
-          // 主节点权威（ADR-011）：主节点上的冲突以本机为准，直接裁定为 local。
-          if (deps.isMonitor.value && enqueued.ok && enqueued.conflict) {
-            await cadreSyncResolveConflict({ id: enqueued.conflict.id, resolution: 'local' })
+        // L-7：离任成员绑定的设备不再能往本机写数据（逐条拒收并留痕）。
+        const blocked = incomingWriteBlockReason(deps.store, sourceDeviceId)
+        if (blocked) {
+          result = {
+            ok: true,
+            skipped: operations.map((/** @type {any} */ op) => ({
+              operationId: String(op?.operationId || ''),
+              collection: String(op?.collection || ''),
+              recordId: String(op?.recordId || ''),
+              action: String(op?.action || ''),
+              code: 'device-revoked',
+              message: blocked
+            }))
           }
-        }
-        result = applyIncomingOperations(deps.store, toApply, sourceDeviceId)
-        // D-2：只有 applyBatch 真的成功才推进游标，且只推已应用的操作。
-        if (result.ok) {
-          const byDevice = maxSequenceByDevice(toApply)
-          for (const [dev, sequence] of Object.entries(byDevice)) {
-            await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
+          deps.store.mutations?.recordDeadLetters?.(result.skipped, { direction: 'pull' })
+        } else {
+          const { toApply, conflicts } = detectLocalConflicts(deps.store, operations, sourceDeviceId)
+          // S-6：主节点也不能替用户把冲突裁成本机——一律入台账等人工处理。
+          for (const conflict of conflicts) {
+            await cadreSyncConflict(conflict)
           }
-          // D-8：收完一批就顺手裁一次流水，历史不会无限增长。
-          await cadreSyncPrune({})
+          result = applyIncomingOperations(deps.store, toApply, sourceDeviceId)
+          // D-2：只有 applyBatch 真的成功才推进游标，且只推已应用/已入台账的操作。
+          if (result.ok) {
+            const byDevice = maxSequenceByDevice([...toApply, ...conflicts])
+            for (const [dev, sequence] of Object.entries(byDevice)) {
+              await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
+            }
+            // S-3：单条坏操作进「未能同步」清单，而不是让整批回滚。
+            if (Array.isArray(result.skipped) && result.skipped.length) {
+              deps.store.mutations?.recordDeadLetters?.(result.skipped, { direction: 'pull' })
+            }
+            // D-8：收完一批就顺手裁一次流水，历史不会无限增长。
+            await cadreSyncPrune({})
+          }
         }
       } catch (error) {
         result = { ok: false, reason: (error && error.message) || String(error) }

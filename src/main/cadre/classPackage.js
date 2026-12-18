@@ -284,11 +284,135 @@ function validateClassPackageEntries(entries) {
   return { ok: true, manifest }
 }
 
+/** 稳定序列化：键排序后 JSON（签名与验签必须对同一串字节比对）。 @param {any} value @returns {string} */
+function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value === undefined ? null : value)
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  const keys = Object.keys(value)
+    .filter(key => value[key] !== undefined)
+    .sort()
+  return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`
+}
+
+/**
+ * 参与签名的 manifest 本体：去掉 signature 字段后规范化（signature 本身不能参与签名）。
+ * @param {any} manifest @returns {string}
+ */
+function manifestSigningPayload(manifest) {
+  /** @type {Record<string, any>} */
+  const body = {}
+  /** @type {Array<[string, any]>} */
+  const entries = isObject(manifest) ? Object.entries(manifest) : []
+  for (const [key, value] of entries) {
+    if (key === 'signature') continue
+    body[key] = value
+  }
+  return canonicalJson(body)
+}
+
+/**
+ * M-2：给 manifest 签名（ed25519）。返回新的 manifest 对象，不修改入参。
+ * @param {any} manifest @param {string|Buffer} privateKeyPem
+ * @returns {{ok:boolean, reason?:string, manifest?:any}}
+ */
+function signManifest(manifest, privateKeyPem) {
+  if (!isObject(manifest)) return { ok: false, reason: 'manifest 必须是对象' }
+  if (!privateKeyPem) return { ok: false, reason: '缺少设备签名私钥' }
+  try {
+    const key = crypto.createPrivateKey(privateKeyPem)
+    const publicKey = crypto.createPublicKey(key).export({ type: 'spki', format: 'pem' }).toString()
+    const value = crypto
+      .sign(null, Buffer.from(manifestSigningPayload(manifest), 'utf8'), key)
+      .toString('base64')
+    return {
+      ok: true,
+      manifest: {
+        ...manifest,
+        signature: {
+          alg: 'ed25519',
+          publicKey,
+          value,
+          deviceId: text(manifest.sourceDevice)
+        }
+      }
+    }
+  } catch (error) {
+    return { ok: false, reason: `签名失败：${(error && error.message) || error}` }
+  }
+}
+
+/**
+ * M-2：验签。只认包内 manifest.signature.publicKey（包内公钥与签名是自洽的）；
+ * 返回 ok=false 时调用方必须阻断。返回稳定原因码，便于 UI 与导入报告使用。
+ *
+ * @param {any} manifest
+ * @returns {{ok:boolean, code?:'TAMPERED'|'PUBLIC_KEY_MISMATCH'|'UNSIGNED'|'BAD_SIGNATURE', reason?:string}}
+ */
+function verifyManifestSignature(manifest) {
+  if (!isObject(manifest)) return { ok: false, code: 'BAD_SIGNATURE', reason: 'manifest 必须是对象' }
+  const signature = manifest.signature
+  if (!isObject(signature) || !text(signature.publicKey) || !text(signature.value)) {
+    return { ok: false, code: 'UNSIGNED', reason: '这个班级包没有签名（旧版本导出）' }
+  }
+  if (text(signature.alg) !== 'ed25519') {
+    return { ok: false, code: 'BAD_SIGNATURE', reason: `不支持的签名算法：${text(signature.alg) || '（空）'}` }
+  }
+  let key
+  try {
+    key = crypto.createPublicKey(String(signature.publicKey))
+  } catch (_) {
+    return { ok: false, code: 'BAD_SIGNATURE', reason: '签名公钥无法解析' }
+  }
+  let valid
+  try {
+    valid = crypto.verify(
+      null,
+      Buffer.from(manifestSigningPayload(manifest), 'utf8'),
+      key,
+      Buffer.from(String(signature.value), 'base64')
+    )
+  } catch (_) {
+    valid = false
+  }
+  if (valid) return { ok: true }
+  // 公钥可读、签名不匹配：包被改过，或者改成了另一把钥匙的签名。
+  // 选项 A：验签失败一律阻断，不给绕过出口。
+  return { ok: false, code: 'TAMPERED', reason: '证书/签名无效：班级包已被修改或损坏' }
+}
+
+/**
+ * 选项 A 的可读原因：区块内是「被篡改」还是「换了设备/重装」。
+ * 两者都阻断，只是文案不同——重装设备的旧包要告诉用户去班委端重新导出。
+ * @param {any} manifest
+ */
+function verifyManifestSignatureReason(manifest) {
+  const result = verifyManifestSignature(manifest)
+  if (result.ok) return result
+  if (result.code === 'UNSIGNED') {
+    return { ...result, reason: '这个班级包没有签名（旧版本导出），无法证明来源，已阻断导入。' }
+  }
+  const signature = isObject(manifest) ? manifest.signature : null
+  const deviceId = text(signature && signature.deviceId) || text(manifest && manifest.sourceDevice) || '未知设备'
+  // 签名无效：要么包被改过，要么是换了设备/重装后旧包。两种都说清楚（选项 A：都阻断）。
+  return {
+    ...result,
+    code: 'UNTRUSTED_DEVICE',
+    reason: result.code === 'TAMPERED'
+      ? `签名无效：这个包可能被人修改过，也可能由已重装/换机的设备导出（设备：${deviceId}）。请核对来源；如确认是旧设备留下的包，请到班委端重新导出新的班级包后再导入。`
+      : (result.reason || '班级包签名校验失败')
+  }
+}
+
 module.exports = {
   SCHEMA_VERSION,
   ALLOWED_MODULES,
   safePackageEntryName,
   validateManifest,
   buildClassPackageEntries,
-  validateClassPackageEntries
+  validateClassPackageEntries,
+  canonicalJson,
+  manifestSigningPayload,
+  signManifest,
+  verifyManifestSignature,
+  verifyManifestSignatureReason
 }

@@ -24,3 +24,4 @@ npm audit --registry=https://registry.npmjs.org             # 除上表外无新
 | 2026-10-30 | 5.3.0 发版准备：生产依赖审计 0 漏洞；非破坏性 `npm audit fix` 已更新 concurrently / shell-quote / undici / follow-redirects / fast-uri / glob / 内嵌 vite。剩余仅 vitest 3.x 测试链 4 项，强制修复需跨到 vitest 5，留待独立升级回归 |
 | 2026-11-01 | 5.4.0 发版准备：生产依赖审计 0 漏洞；`joi` 已升级到 18.3.1，消除高危告警。完整审计剩余 29 项均为开发/构建工具链传递依赖，其中 2 项 critical、27 项 moderate；强制修复需要 Vitest 5 及构建工具大版本迁移，留待独立回归 |
 | 2026-11-02 | 5.5.0 发版准备：生产依赖审计 0 漏洞；完整审计仍为 29 项开发/构建工具链传递依赖（2 critical / 27 moderate），无新增运行时风险，Vitest 5 升级继续留待独立回归 |
+| 2026-12-03 | 生产依赖出现 2 项告警（2026-11-20 后新增公告）：`cross-spawn@7.0.6` critical（GHSA-ghv9-86vm-4v8m / CVE-2026-137199，修复版本 7.1.0）与 `tar@7.5.22` high × 15+（多项 GHSA，全部公告修复于 8.0.2），引入链均为 `node-llama-cpp → cmake-js`。处置：package.json overrides 固定 `cross-spawn ^7.1.0` / `tar ^8.0.2`，实测生效版本 7.1.2 / 8.1.0；`npm audit --omit=dev` 回到 0；node-llama-cpp（89 exports）与 cmake-js 在 tar 8 下加载冒烟通过。该命令已加入 `npm run verify`（真门禁，不再只是文档口径） |

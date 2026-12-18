@@ -134,7 +134,8 @@
     StrCpy $R8 "0"
     ${VersionCompare} "${VERSION}" "$R9" $R8
     ${If} $R8 == 1
-      MessageBox MB_OK|MB_ICONSTOP "本机已安装 $R9，比这个安装包（${VERSION}）更新。要回到旧版本请先卸载当前版本。" /SD IDOK
+      ; S1-3 / P1-6：回退旧版必须保留数据——主动卸载默认清数据，先备份再卸。
+      MessageBox MB_OK|MB_ICONSTOP "本机已安装 $R9，比这个安装包（${VERSION}）更新。要回到旧版本：请先在本机做一次完整备份，再卸载当前版本（卸载时若提示清理数据，请先确认已备份），最后安装旧版安装包；业务数据存在 $APPDATA\${APP_FILENAME}，不在安装目录。" /SD IDOK
       Abort
     ${EndIf}
   ${EndIf}

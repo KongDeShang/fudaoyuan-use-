@@ -14,7 +14,7 @@
                     <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
                   </el-radio-group>
       </template>
-      <template #actions>
+      <template v-if="canEdit" #actions>
           <el-button type="primary" @click="openAdd">
                     <el-icon><Plus /></el-icon> 新增班会
                   </el-button>
@@ -36,15 +36,17 @@
               <div v-if="record.attend" class="honor-tl-notes">出勤：{{ record.attend }}</div>
               <div class="meet-item__actions" style="margin-top: 8px">
                 <el-button link size="small" @click="openDetail(record)">详情</el-button>
-                <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-                <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+                <template v-if="canEdit">
+                  <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+                </template>
               </div>
             </div>
           </el-timeline-item>
         </el-timeline>
       </div>
-      <EmptyState v-else icon="Notebook" title="暂无班会记录" description="点击右上角按钮新增班会记录">
-        <template #action><el-button type="primary" @click="openAdd">新增班会</el-button></template>
+      <EmptyState v-else icon="Notebook" title="暂无班会记录" :description="canEdit ? '点击右上角按钮新增班会记录' : '当前为浏览模式，暂无公开的班会记录'">
+        <template v-if="canEdit" #action><el-button type="primary" @click="openAdd">新增班会</el-button></template>
       </EmptyState>
     </el-card>
     <RecordMaterialsDrawer
@@ -63,6 +65,7 @@
       :headline="detailRecord?.title || '班会'"
       :badge="detailRecord?.type || ''"
       :fields="detailFields"
+      :readonly="!canEdit"
       @edit="detailRecord && openEdit(detailRecord)"
       @delete="detailRecord && confirmDelete(detailRecord)"
     />
@@ -86,8 +89,11 @@ import AttachmentCountButton from '../components/attachments/AttachmentCountButt
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { canWriteRecords } from '../features/accessControl'
 
 const store = useAppStore()
+// 普通学生浏览身份只读：除综测本人材料外不显示任何新增/编辑/删除入口
+const canEdit = computed(() => canWriteRecords({ collection: 'meeting' }))
 
 // 记录详情（C0）
 const detailOpen = ref(false)

@@ -201,6 +201,15 @@ describe('数据质量中心：问题识别', () => {
     expect(csv).toContain('无主记录,集合,记录ID,姓名')
     expect(csv).toContain('talks,t1,查无此人')
   })
+
+  it('CSV 公式注入防护：以 = 开头的示例名前置单引号', () => {
+    const csv = buildQualityCsv([{
+      severity: 'high', category: '重复与串档', label: '重复学生',
+      count: 1, unit: '人', impact: '统计重复', detail: '需合并',
+      examples: [{ label: '=WEBSERVICE("http://evil")' }]
+    }])
+    expect(csv).toContain("'=WEBSERVICE")
+  })
 })
 
 describe('数据质量中心页面接线', () => {

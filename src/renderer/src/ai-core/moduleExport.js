@@ -50,12 +50,20 @@ export const MODULE_EXPORT_SPECS = {
   alumni: { title: '往届毕业生', collection: 'alumni' }
 }
 
-/** CSV 单元格转义（RFC4180）
+/** CSV 单元格转义（RFC4180 + 公式注入防护）
+ *
+ * 除 RFC4180 的引号包裹外，与 exportSheets.csvEscape 同一口径地对
+ * 以 = + - @ 开头的值前置单引号：学生姓名/备注若被恶意写成
+ * `=WEBSERVICE(...)`、`+cmd|...` 这类内容，导出后用 Excel 打开会
+ * 把单元格当公式执行（数据外泄 / 代码执行）。前置 `'` 让表格软件
+ * 把它当纯文本。
  * @param {any} v
  */
 function escCell (v) {
   const s = v === null || v === undefined ? '' : String(v)
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  const dangerous = /^[=+\-@]/.test(s.trimStart())
+  const body = dangerous ? "'" + s : s
+  return /[",\n\r]/.test(s) || dangerous ? `"${body.replace(/"/g, '""')}"` : body
 }
 
 /** 模块别名词表：用户口语 → 模块 id（按词长降序匹配） */

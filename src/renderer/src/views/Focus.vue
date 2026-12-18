@@ -62,6 +62,8 @@
           :records="filteredRecords"
           :columns="tableColumns"
           :row-actions="rowActions"
+          module="focus"
+          module-label="重点学生"
           :page-size="200"
           empty-text="没有符合条件的重点关注记录"
         >
@@ -140,8 +142,8 @@ const tableColumns = computed(() => [
   { key: 'date', label: '关注日期', width: 120, sortable: true },
   { key: 'category', label: '关注类别', width: 120 },
   { key: 'level', label: '关注级别', width: 120, sortable: true },
-  { key: 'reason', label: '原因', minWidth: 180 },
-  { key: 'measures', label: '干预措施', minWidth: 180 }
+  { key: 'reason', label: '原因', minWidth: 180, sensitive: true },
+  { key: 'measures', label: '干预措施', minWidth: 180, sensitive: true }
 ])
 const rowActions = [
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },

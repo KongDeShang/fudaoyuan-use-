@@ -69,6 +69,9 @@ function compareVersions(a, b) {
 
 const defaultFs = require('fs')
 const defaultPath = require('path')
+// 更新前备份目录的读取（2026-12-03 P1-6：install 读回校验用）。与 writeCrashReport
+// 一样是纯 fs 逻辑，注入 fs 只在测试里需要——这里直接用模块级实现 + 调用方注入的 fs。
+const { listPreUpdateBackups } = require('./preUpdateBackup')
 // 自建更新源（第 6 期 · 修正 6）：默认什么都不做，只有部署的人显式写下地址才生效
 const { readUpdateSourceOverride } = require('./updateSource')
 
@@ -313,6 +316,9 @@ function createUpdateController({
     available: null,   // { version, notes, releaseDate }
     progress: null,    // { percent, transferred, total, bytesPerSecond }
     error: '',
+    // error 事件发生在哪个阶段（check / download / install）——渲染层文案按它区分
+    // "检查更新失败"与"下载失败"（2026-12-03 P1-6）
+    errorPhase: '',
     checkedAt: '',
     lastAutoCheckAt,
     // 更新源这件事照实说：能更新就是 app-update.yml 的路径，不能就是原因。
@@ -477,11 +483,22 @@ function createUpdateController({
       publish()
     })
     updater.on('error', (/** @type {any} */ err) => {
+      // errorPhase（2026-12-03 P1-6）：error 事件在任何阶段都可能来（检查 / 下载 /
+      // 安装），此前渲染层一律显示"检查更新失败"——下载中途断网的用户会反复点
+      // "检查更新"而不是重试下载。按 error 事件**到达前**的 status 判定阶段。
+      const previous = state.status
+      state.errorPhase = previous === 'downloading'
+        ? 'download'
+        : (previous === 'installing' || previous === 'downloaded' ? 'install' : 'check')
       state.status = 'error'
       // 原样带着（去掉可能很长/带堆栈的部分）：断网是 ECONNRESET、源上没有
       // 对应平台的包是 404，用户拿这句去问人或者自己判断都够用。
       state.error = String((err && err.message) || err || '未知错误')
       state.progress = null
+      // 失败必须可观测（2026-12-03 P1-6）：此前 log 默认空函数、error 分支也不进
+      // history —— 用户反馈"更新没反应"时，update-pref.json 与诊断日志里都查无此事。
+      log('[更新] 出错（阶段：' + state.errorPhase + '）：', state.error)
+      remember('更新失败', state.available && state.available.version)
       publish()
     })
   }
@@ -662,6 +679,31 @@ function createUpdateController({
         reason: 'no-backup',
         error: '更新前备份还没有成功，已取消安装。请先重试一次，或先用「导出全部数据」手动留一份',
         state: snapshot()
+      }
+    }
+    // 备份读回校验（2026-12-03 P1-6）：ready() 只说明"这次运行里写过备份"（内存
+    // 标记），不说明**那份文件现在还读得出来**。装下去之后如果新版起不来，回滚
+    // 就全指望这份文件 —— 读不出来就别装，宁可不更新。
+    if (preUpdateBackup && preUpdateBackup.ready()) {
+      const latest = listPreUpdateBackups(userDataDir, { fs }).slice(0, 1)[0]
+      if (!latest) {
+        return {
+          ok: false,
+          reason: 'backup-unreadable',
+          error: '更新前备份读不出来（备份目录为空），已取消安装。请先用「导出全部数据」手动留一份',
+          state: snapshot()
+        }
+      }
+      try {
+        // latest.path 就是备份文件的完整路径（listPreUpdateBackups 的产物），直接读
+        JSON.parse(fs.readFileSync(latest.path, 'utf8'))
+      } catch (_) {
+        return {
+          ok: false,
+          reason: 'backup-unreadable',
+          error: `更新前备份「${latest.name}」无法解析，已取消安装。请先用「导出全部数据」手动留一份`,
+          state: snapshot()
+        }
       }
     }
     try {

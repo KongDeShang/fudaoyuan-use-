@@ -78,13 +78,9 @@ describe('large workspace fixture', () => {
     expect(target).toHaveLength(300)
   })
 
-  it('long-list views keep incremental rendering rather than mounting every row', () => {
+  it('long-list views keep paged or virtual rendering rather than mounting every row', () => {
     const students = readFileSync(
       new URL('../src/renderer/src/views/Students.vue', import.meta.url),
-      'utf8'
-    )
-    const incremental = readFileSync(
-      new URL('../src/renderer/src/utils/useIncrementalList.js', import.meta.url),
       'utf8'
     )
     const logs = readFileSync(
@@ -95,8 +91,6 @@ describe('large workspace fixture', () => {
     expect(students).toContain('const LIST_PAGE_SIZE = 50')
     expect(students).toContain(':page-size="LIST_PAGE_SIZE"')
     expect(students).not.toContain('CARD_PAGE_SIZE')
-    expect(students).not.toContain('useIncrementalList')
-    expect(incremental).toContain('IntersectionObserver')
     expect(logs).toContain('<VirtualList')
   })
 })

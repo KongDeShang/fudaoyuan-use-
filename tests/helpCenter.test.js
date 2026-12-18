@@ -5,7 +5,7 @@ import { getRoutes } from '../src/renderer/src/domains/registry'
 
 const KNOWN_PATHS = new Set([
   '/home', '/students', '/tasks', '/talks', '/ai', '/import-center',
-  '/settings', '/help'
+  '/settings', '/help', '/cadre-appointments', '/system-admin'
 ])
 
 describe('应用内使用指南', () => {

@@ -31,6 +31,7 @@ import { normalizeTalk } from '../utils/normalize/talk'
 import { normalizeTask } from '../utils/normalize/task'
 import { WRITE_TOOLS, WRITE_FIELD_WHITELIST, collectionWritable } from './writeTools'
 import { resolveStudent } from '../utils/studentRelation'
+import { canAccessDomain, canWriteRecords, COLLECTION_TO_MODULE } from '../features/accessControl'
 
 /* ────────────────────────── ① 校验 ────────────────────────── */
 
@@ -48,6 +49,17 @@ export function validateWrite(store, plan) {
   if (!tool) return { ok: false, reason: `不认识的写操作「${plan.tool}」` }
   if (!collectionWritable(tool.collection)) {
     return { ok: false, reason: `「${tool.title}」要写入的集合没有登记，已拒绝` }
+  }
+  // 角色闸门（2026-12-03 P0）：集合可写 ≠ 当前身份可写。处分/资助/家长联系等
+  // 集合按 2026-12-03 矩阵仅辅导员可用；界面菜单挡住了入口，但 AI 是自然语言
+  // 入口，必须在这里按「集合 → 模块」映射查访问矩阵，否则班干部可经 AI 写入
+  // 仅导员的敏感记录。双查：模块可见性（含登录态）+ 写权限（浏览身份只读）。
+  const moduleId = COLLECTION_TO_MODULE[String(tool.collection || '')] || ''
+  if (!canAccessDomain(moduleId)) {
+    return { ok: false, reason: `当前身份不能使用「${tool.title}」（该模块对当前角色不开放），已拒绝` }
+  }
+  if (!canWriteRecords({ collection: tool.collection })) {
+    return { ok: false, reason: `当前身份为浏览模式，不能通过 AI 写入「${tool.title}」` }
   }
   const params = plan.params || {}
 

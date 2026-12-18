@@ -1,14 +1,15 @@
 # 活跃计划执行索引
 
-- 更新日期：2026-11-19
-- 当前版本基线：6.1.1 已发布 / `master`
-- 当前唯一执行队列：`2026Q4-deep-assessment-and-remediation-plan.md`
+- 更新日期：2026-12-18
+- 当前版本基线：6.2.0 已发布 / `master`
+- 当前唯一执行队列：`2026-12-17-pc-app-gap-implementation-plan.md`
 
 ## 1. 当前执行
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
-| [全面深度测评与问题优化闭环](2026Q4-deep-assessment-and-remediation-plan.md) | 执行中 | 负责本轮测评、整改、复测、评分和发布结论 |
+| [PC 端班级事务差距补齐（2026-12）](2026-12-17-pc-app-gap-implementation-plan.md) | 执行中 | B0 口径已确认（2026-12-17），按 B1 → B2 → B3 推进；手机端/服务端挂起 |
+| [全面深度测评与问题优化闭环](2026Q4-deep-assessment-and-remediation-plan.md) | blocked-external | 负责本轮测评、整改、复测、评分和发布结论（等待真机/模型外部条件，作为输入） |
 
 执行规则：
 

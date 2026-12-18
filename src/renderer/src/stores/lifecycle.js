@@ -184,7 +184,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     refs.settings.value = data.settings || {}
     refs.custom.value = data.custom || {}
     refs.cryptoVault.value = (data.cryptoVault && typeof data.cryptoVault === 'object') ? data.cryptoVault : {}
-    refs.syncState.value = data.syncState || { schemaVersion: 1, changes: [], outbox: [], batches: [] }
+    refs.syncState.value = data.syncState || { schemaVersion: 1, changes: [], outbox: [], batches: [], recycleBin: [] }
     refs.seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
     refs.logs.value = pruneLogs(data.logs || [], {
       retentionDays: (data.settings || {}).logsRetentionDays
@@ -196,6 +196,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
     refs.reviewRounds.value = data.reviewRounds || []
     refs.partyMeetings.value = data.partyMeetings || []
     refs.majorScores.value = data.majorScores || []
+    refs.materials.value = data.materials || []
   }
 
   /**

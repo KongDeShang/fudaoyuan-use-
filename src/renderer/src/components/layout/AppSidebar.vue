@@ -172,6 +172,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
+import { canAccessDomain } from '../../features/accessControl'
 import { visibleByTier } from '../../features/useFeature'
 import { getAppVersion } from '../../utils/ebridge'
 import { APP_VERSION } from '../../utils/version'
@@ -293,7 +294,7 @@ const contextSummary = computed(() => {
 // 档位不够的入口不出现在导航里（评审 0.8）：守卫会拦路由，但「点了又被弹回来」更困惑。
 // 判定注入进来，registry 保持不认识档位 store。
 const allGroups = computed(() =>
-  groupMenusForSidebar(getMenus({ allow: visibleByTier }), store.settings)
+  groupMenusForSidebar(getMenus({ allow: visibleByTier, access: canAccessDomain }), store.settings)
 )
 const visibleGroupNames = computed(() => allGroups.value.map(group => group.name))
 const collapsedGroups = computed(() =>

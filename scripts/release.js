@@ -97,19 +97,30 @@ function latestYmlFor(files, dir) {
 if (notesOnly) {
   console.log('══ 只重出发布说明（--notes-only）：跳过门禁、构建与产物校验 ══')
 } else {
-  console.log('══ 1/3 质量门禁（eslint + typecheck + 全量单测 + 授权密钥配对）══')
+  console.log('══ 1/3 质量门禁（eslint + typecheck + 全量单测 + 文档 + 静态策略 + 授权密钥配对）══')
   run('npx', ['eslint', '.'])
   // typecheck 只要一秒多（254/258 个 JS 文件挂了 @ts-check），覆盖面大、成本低，
   // 之前一直漏在门禁之外（P0-2）。
   run('npx', ['tsc', '-p', 'tsconfig.json'])
   run('npm', ['run', 'typecheck:strict'])
   run('npx', ['vitest', 'run'])
+  // 2026-12-03（P1-7）：以下四条在 docs/operations/release-quality-gates.md §2 里
+  // 列为硬门禁，但此前 release.js 没有调用——"文档说硬、脚本不跑"的假象在这里消除。
+  run('npm', ['run', 'check:docs'])
+  run('npm', ['run', 'check:static-policy'])
+  // AI 辅导员评测硬门禁（只读路由/文案评测，不需要本地模型，exit 1 硬判）。
+  run('npm', ['run', 'check:ai-counselor'])
+  // 升级/同步两条自动化预检（真实覆盖安装与双机演练仍是人工项，见 runbook）。
+  run('npm', ['run', 'precheck:upgrade'])
+  run('npm', ['run', 'precheck:sync'])
   // E2E 硬门禁（B6-2）：本机可启动 Electron，发布前必须全量绿。
   // 自托管 CI runner 的沙箱无法启动 Electron，所以这条门禁放在**本地发布**这一环，
   // 不在 CI 里装死（CI 的 E2E 只作回归信号、continue-on-error）。
   run('npm', ['run', 'test:e2e'])
   // T-5：性能预算硬门禁——关键路径比基线慢 10% 以上直接中止发布
   // （bench:ux 与 bench:data 都自带基线文件与 exit 1 判据）。
+  // 注意：基线含 Node 版本口径（.nvmrc=24.16.0 生成），跨大版本跑出的回归要先
+  // 同版本重锁再判定，不能直接当代码退化（2026-12-03 审查 P1-7）。
   run('npm', ['run', 'bench:ux'])
   run('npm', ['run', 'bench:data'])
   // 放在构建**之前**：密钥不配对属于"包发出去就是废的"那类错
@@ -131,6 +142,18 @@ if (notesOnly) {
   run('node', ['scripts/verify-package.mjs', 'release-unified', '--edition=counselor', '--config=electron-builder.yml'])
   if (releaseCounselor) run('npm', ['run', 'electron:build:win'])
   if (releaseCadre) run('npm', ['run', 'electron:build:cadre'])
+
+  // 2026-12-03（P1-7）：打包产物冒烟（release-quality-gates.md §4 执行顺序里的
+  // smoke / smoke:cadre）。--strict-package 保证验的是**装出来的包**——产物缺失
+  // 直接失败退出，不会静默降级成开发模式冒烟（上一轮 app:edition 协议错配就是
+  // 被 dev 模式冒烟掩盖的）。
+  console.log('══ 2.5 打包产物冒烟（真实开窗 + 重启数据在）══')
+  if (releaseCounselor) {
+    run('node', ['scripts/smoke-electron.mjs', 'release', '--stage-temp', '--strict-package'])
+  }
+  if (releaseCadre) {
+    run('npm', ['run', 'smoke:cadre'])
+  }
 }
 
 // ── 3. latest.yml + 校验和 ─────────────────────────────

@@ -6,6 +6,8 @@
 
 <template>
   <div class="home-view">
+    <StudentHome v-if="isStudent" />
+    <template v-else>
     <section class="home-brief">
       <div class="home-brief__head">
         <span class="home-brief__date">{{ todayDateStr }}</span>
@@ -283,6 +285,7 @@
     </section>
 
     <WorkSummaryPanel v-model="workSummaryVisible" />
+    </template>
   </div>
 </template>
 
@@ -306,6 +309,8 @@ import { quoteOf } from '../utils/quotes'
 import { tickDependency } from '../utils/nowTick'
 import { managedClasses } from '../utils/classList'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
+import StudentHome from '../components/home/StudentHome.vue'
+import { viewerRole } from '../features/accessControl'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import SetupProgress from '../components/home/SetupProgress.vue'
@@ -316,6 +321,8 @@ import { hasDemoData } from '../utils/demoState'
 import { requestAiDock } from '../utils/ai/dockBus'
 
 const store = useAppStore()
+// 普通学生（学号进入）只看到学生首页：仅浏览公开信息 + 本人综测材料可写
+const isStudent = computed(() => viewerRole() === 'student')
 // 单班能力：班委端只展示当前班工作台，隐藏跨班卡片与多班统计（R8）。
 const { singleClass, showClassSummary } = useWorkspaceContext()
 const workspaceName = computed(() => (store.settings?.cadreWorkspace?.name || ''))

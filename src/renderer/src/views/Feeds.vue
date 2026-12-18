@@ -8,7 +8,7 @@
   <div class="feeds-view">
     <div class="page-header">
       <h2 class="page-title">信息采集</h2>
-      <div class="header-actions">
+      <div v-if="canEdit" class="header-actions">
         <!-- 「立即检查」（批次八 · 10b）：不看档位、不等定时，点了就现在跑一轮。
              它出现的理由与 10a 的「测试抓取」一样 —— 一个只在后台悄悄跑的
              功能，用户没有任何办法确认它还活着。 -->
@@ -58,7 +58,7 @@
                留两个按钮，用户会以为自己没点成功。
                归档走的是「分类留空 + 一条直达未分类那一格的链接」，所以处理完的行
                给的是「在政策库」。 -->
-          <template v-if="!isActioned(it)">
+          <template v-if="canEdit && !isActioned(it)">
             <el-button link size="small" @click="ignoreItem(it)">忽略</el-button>
             <!-- 归档不挂条件：「没有标题的条目不能归档」这件事，采集侧根本产生
                  不出来（extract 的兜底链是 标题 → 行里第一个链接 → 整行的文字，
@@ -127,7 +127,7 @@
               >{{ schedText(record) }}</span>
             </div>
           </div>
-          <div class="feeds-item__actions">
+          <div v-if="canEdit" class="feeds-item__actions">
             <el-button link size="small" @click="testSource(record)">测试抓取</el-button>
             <el-button link size="small" @click="openEdit(record)">编辑规则</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
@@ -140,7 +140,7 @@
         title="还没有配置采集源"
         description="采集不等同于「自动就有」：要先告诉它去哪个页面、按什么规则取。配好一条，点「测试抓取」当场就能看到抓到什么。"
       >
-        <template #action><el-button type="primary" @click="openAdd">新增采集源</el-button></template>
+        <template v-if="canEdit" #action><el-button type="primary" @click="openAdd">新增采集源</el-button></template>
       </EmptyState>
     </el-card>
 
@@ -171,6 +171,7 @@ import { hasAutoSources } from '../utils/feeds/autoCheck'
 import { netEnabled } from '../utils/netAccess'
 import { archiveFeedItem, ignoreFeedItem, archivedPolicyOf, POLICY_UNCLASSIFIED_TO } from '../utils/feeds/archive'
 import { enrichPolicyRecord, enrichSummary } from '../utils/feeds/enrich'
+import { canWriteRecords } from '../features/accessControl'
 
 /**
  * 信息采集。
@@ -183,6 +184,8 @@ import { enrichPolicyRecord, enrichSummary } from '../utils/feeds/enrich'
  * 是空数组，列表首屏是空状态而不是一份示例源。理由见空状态的说明文案。
  */
 const store = useAppStore()
+// 普通学生浏览身份只读：不显示新增源、立即检查、测试抓取、编辑、删除等写入口
+const canEdit = computed(() => canWriteRecords({ collection: 'feedSources' }))
 
 /**
  * 心跳的持有者在 App.vue（批次八 · 10b）—— 它必须在**别的页也开着**的时候走，

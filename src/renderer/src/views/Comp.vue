@@ -338,6 +338,7 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { exportCSV } from '../utils/exportSheets'
+import { confirmExport } from '../utils/exportGuard'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 import { useWorkspaceCapabilities } from '../utils/workspaceContext'
@@ -361,12 +362,19 @@ function downloadImportTemplate() {
 }
 
 /** 当前页签导出：获奖/成果额外带上队友备注。 */
-function exportCurrentCsv() {
+async function exportCurrentCsv() {
   const sheet = importSheet.value
   if (!sheet) return
   const records = viewTab.value === 'competitions'
     ? store.comp
     : viewTab.value === 'awards' ? scopedAwards.value : scopedWorks.value
+  const ok = await confirmExport({
+    scope: `${sheet.label}（当前页签）`,
+    count: (records || []).length,
+    sensitiveFields: [],
+    masked: false
+  })
+  if (!ok) return
   const extra = viewTab.value === 'awards' || viewTab.value === 'works'
     ? [{ key: 'teammates', label: '队友备注' }]
     : []

@@ -150,3 +150,35 @@ describe('answerQuestion 端到端：导出', () => {
     expect(a.plain).toContain('共 ')
   })
 })
+
+describe('moduleExport：CSV 公式注入防护', () => {
+  it('以 = 开头的字段值前置单引号，导出到 Excel 不会被当公式执行', () => {
+    const store = makeStore({
+      scores: [{ id: 'inj1', studentName: '张伟', subject: '=WEBSERVICE("http://evil")', score: 90, fullScore: 100 }]
+    })
+    const r = buildModuleCsv(store, 'scores')
+    expect(r.ok).toBe(true)
+    expect(r.csv).toContain("'=WEBSERVICE") // 前置 ' 使其成为纯文本
+    expect(r.csv.split('\n')[1]).not.toMatch(/^[^,'"]*=WEBSERVICE/) // 单元格首字符不是裸 =
+  })
+
+  it('以 + / @ 开头的值同样前置单引号', () => {
+    const store = makeStore({
+      scores: [
+        { id: 'inj2', studentName: '丁一', subject: '+cmd|/c calc', score: 80, fullScore: 100 }
+      ]
+    })
+    const r = buildModuleCsv(store, 'scores')
+    // 无逗号/引号的值不套引号，只前置 ' 使其成为纯文本
+    expect(r.csv).toContain("'+cmd")
+  })
+
+  it('普通值不被误加单引号（不破坏正常导出）', () => {
+    const store = makeStore({
+      scores: [{ id: 'ok1', studentName: '李四', subject: '高等数学', score: 88, fullScore: 100 }]
+    })
+    const r = buildModuleCsv(store, 'scores')
+    expect(r.csv).toContain('高等数学')
+    expect(r.csv).not.toContain("'高等数学")
+  })
+})

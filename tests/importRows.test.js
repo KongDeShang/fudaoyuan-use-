@@ -102,6 +102,27 @@ describe('成绩导入：认人', () => {
     expect(stat.skipped).toBe(1)
     expect(stat.skippedRows[0].reason).toContain('认不出是谁')
   })
+
+  it('B3-2：已毕业学生的记录被拦截并说明原因', () => {
+    const graduates = STUDENTS.map(s => s.studentNo === '2024001' ? { ...s, status: '毕业' } : s)
+    const scores = []
+    const stat = mergeRows(scores, rowsOf(HEAD, '2024001,张三,期末考试,高等数学,86,100,4,2025-01-10').rows,
+      { sheet: SHEET, students: graduates, detail: true })
+    expect(stat).toMatchObject({ added: 0, skipped: 1 })
+    expect(scores).toHaveLength(0)
+    expect(stat.skippedRows[0].reason).toContain('毕业')
+  })
+
+  it('B3-2：文件里班级与名单不一致（错班）被拦截并说明原因', () => {
+    const scores = []
+    const stat = mergeRows(scores, rowsOf('学号,姓名,班级,考试名称,科目,分数',
+      '2024001,张三,计科2班,期末考试,高等数学,86').rows,
+      { sheet: SHEET, students: STUDENTS, detail: true })
+    expect(stat).toMatchObject({ added: 0, skipped: 1 })
+    expect(scores).toHaveLength(0)
+    expect(stat.skippedRows[0].reason).toContain('错班')
+    expect(stat.skippedRows[0].reason).toContain('计科2班')
+  })
 })
 
 describe('导入警告通道', () => {

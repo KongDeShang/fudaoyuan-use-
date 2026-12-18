@@ -48,5 +48,34 @@ describe('班委同步状态（ADR-0015）', () => {
     expect(syncStatusLabel()).toContain('主节点离线')
     expect(syncStatusLabel()).not.toContain('已是最新')
   })
+
+  it('M-8：被移出班级 / 会话过期有独立状态，不显示已是最新', () => {
+    updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
+    syncSignal.lastSuccessAt = '2026-10-30T00:00:00.000Z'
+    failSync('设备已被移出班级，请重新加入', { code: 'DEVICE_REVOKED' })
+    expect(syncStatusKind()).toBe('device_revoked')
+    expect(syncStatusLabel()).toContain('已被移出班级')
+
+    _resetSyncSignalForTest()
+    updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
+    failSync('会话已过期，请重新输入加入码', { code: 'SESSION_EXPIRED' })
+    expect(syncStatusKind()).toBe('session_expired')
+    expect(syncStatusLabel()).toContain('加入有效期已过')
+
+    // 成功同步后清除「需要重新加入」标记（重新配对加入后的恢复路径）。
+    completeSync({ pulled: 1 }, { remoteHead: { count: 1, updatedAt: new Date().toISOString() } })
+    expect(syncSignal.needsRejoin).toBe(false)
+    expect(syncSignal.errorCode).toBe('')
+  })
+
+  it('S3-1：班级不一致是独立状态，不误判为主节点离线', () => {
+    updateSyncSignal({ running: true, classId: 'cls_1', sessions: [], conflicts: [] }, 0)
+    syncSignal.lastSuccessAt = '2026-10-30T00:00:00.000Z'
+    failSync('班级不一致，拒绝握手', { code: 'CLASS_MISMATCH' })
+    expect(syncStatusKind()).toBe('class_mismatch')
+    expect(syncStatusLabel()).toContain('班级不一致')
+    expect(syncStatusLabel()).not.toContain('主节点离线')
+    expect(syncStatusLabel()).not.toContain('已是最新')
+  })
 })
 

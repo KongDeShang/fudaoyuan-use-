@@ -1,9 +1,15 @@
 {
-  "fullSave": 81.9,
-  "dirtySave": 70.3,
-  "load": 78.6,
-  "heapUsedMb": 252.1,
+  "fullSave": 176.7,
+  "fullSaveP95": 216.5,
+  "dirtySave": 126.1,
+  "dirtySaveP95": 138.9,
+  "load": 0.1,
+  "loadP95": 0.5,
+  "heapUsedMb": 468.7,
   "records": 100000,
   "students": 300,
-  "measuredAt": "2026-10-26T18:42:34.459Z"
+  "totalRecords": 145933,
+  "collections": 44,
+  "node": "22.22.2",
+  "measuredAt": "2026-12-03T13:21:52.198Z"
 }

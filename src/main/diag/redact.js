@@ -57,8 +57,9 @@ const TEXT_RULES = [
   [/[^\s/\\]+\.(?:xlsx?|csv|docx?|pptx?|pdf|jpe?g|png|webp|gif|zip|7z|rar|json|db|sqlite|md|txt)\b/gi, '[文件名]'],
   // 凭据
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [已脱敏]'],
-  [/\b(authorization|proxy-authorization|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|license[_ -]?(?:key|token)|activation[_ -]?(?:code|key)|redeem[_ -]?code|password|passwd|secret|cookie|set-cookie)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:Bearer|Basic)\s+[^\s,;]+|[^\s,;]+)/gi, '$1=[已脱敏]'],
-  [/(许可证令牌|激活码|兑换码|密码|密钥|令牌)\s*[:：=]\s*[^\s,，。；;]+/g, '$1：[已脱敏]'],
+  [/\b(authorization|proxy-authorization|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|license[_ -]?(?:key|token)|activation[_ -]?(?:code|key)|redeem[_ -]?code|authorization[_ -]?code|recovery[_ -]?(?:code|key)|reset[_ -]?code|invite[_ -]?code|pair[_ -]?code|pin|password|passwd|secret|cookie|set-cookie)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:Bearer|Basic)\s+[^\s,;]+|[^\s,;]+)/gi, '$1=[已脱敏]'],
+  [/(许可证令牌|激活码|兑换码|密码|密钥|令牌|找回码|授权码|配对码|配码|邀请码)\s*[:：=]\s*[^\s,，。；;]+/g, '$1：[已脱敏]'],
+  [/\bPIN\b\s*[:：=]\s*[0-9A-Za-z_-]{2,}/g, 'PIN：[已脱敏]'],
   // 学生字段（键值对形态）
   [/\b(student_name|student_number|full_name|identity_number|id_card|workspace_id|device_id|phone|mobile|email)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1=[已脱敏]'],
   [/(学生姓名|姓名|学号|身份证号|手机号码|手机号|邮箱|家庭住址|住址)\s*[:：=]\s*[^\s,，。；;]+/g, '$1：[已脱敏]'],

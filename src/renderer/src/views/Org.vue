@@ -17,7 +17,7 @@
                     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-select>
       </template>
-      <template #actions>
+      <template v-if="canEdit" #actions>
           <el-button type="primary" @click="openAdd">
                     <el-icon><Plus /></el-icon> 新增任职
                   </el-button>
@@ -26,6 +26,7 @@
 
     <!-- C5：批量登记任职（多选学生 → 同一批班委/团干） -->
     <BatchBar
+      v-if="canEdit"
       :student-options="batchStudents"
       :fields="batchFields"
       title="批量登记任职"
@@ -41,8 +42,8 @@
         v-bind="cardProps(g, effectiveViewMode === 'class')"
         @click="ui.drillIn = g.key"
       />
-      <EmptyState v-if="!groups.length" icon="UserFilled" title="暂无班团任职" description="点击右上角按钮新增任职记录">
-        <template #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
+      <EmptyState v-if="!groups.length" icon="UserFilled" title="暂无班团任职" :description="canEdit ? '点击右上角按钮新增任职记录' : '当前为浏览模式，暂无公开的班团任职记录'">
+        <template v-if="canEdit" #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
       </EmptyState>
     </ClassGrid>
 
@@ -67,7 +68,7 @@
           <template #detail>
             {{ record.position }} · {{ record.org || '未填组织' }} · {{ record.startDate }} → {{ record.endDate || '至今' }}
           </template>
-          <template #actions>
+          <template v-if="canEdit" #actions>
             <RowMore label="更多任职操作" @command="(cmd) => onRecordMore(cmd, record)">
               <el-dropdown-item command="edit">编辑任职</el-dropdown-item>
               <el-dropdown-item command="delete">删除任职</el-dropdown-item>
@@ -76,7 +77,7 @@
         </StudentIdentityCard>
       </div>
       <EmptyState v-else icon="UserFilled" title="暂无任职记录" description="该分组暂无任职记录">
-        <template #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
+        <template v-if="canEdit" #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
       </EmptyState>
     </template>
 
@@ -96,6 +97,7 @@ import { useCrud } from '../utils/useCrud'
 import { uid, today } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { ORG_POSITIONS } from '../utils/constants/school'
+import { syncCadreAccountFromOrgRecord } from '../utils/cadreAccountStore'
 import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import RowMore from '../components/common/RowMore.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -107,13 +109,16 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { canWriteRecords } from '../features/accessControl'
 
 const store = useAppStore()
+// 普通学生浏览身份只读：除综测本人材料外不显示任何新增/编辑/删除入口
+const canEdit = computed(() => canWriteRecords({ collection: 'org' }))
 
 // 视图状态走共享存储（模块 B）：跨「按班级/按等级」等双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量 —— 解构是一次性快照。
 // C-5：班委端单班——默认按职务，不提供按班级视图。
-const { singleClass } = useWorkspaceCapabilities()
+const { singleClass, canManageCadre } = useWorkspaceCapabilities()
 const ui = useViewState('org', { viewMode: singleClass ? 'position' : 'class', drillIn: '', filterClass: '' })
 const { canPickClass } = useWorkspaceClassSync(ui)
 const effectiveViewMode = computed({
@@ -147,12 +152,31 @@ function onRecordMore(cmd, record) {
   if (cmd === 'delete') confirmDelete(record)
 }
 
+/**
+ * 任职台账 → 班干部登录账号的联动（仅在导员端生效）：
+ * 在任任职自动指定/更新账号，任职结束或删除自动停用；失败不打断页面。
+ */
+async function syncOrgToCadre(record, action) {
+  if (!canManageCadre || !record) return
+  try {
+    const result = await syncCadreAccountFromOrgRecord(store, record, action)
+    if (result && result.ok === false && result.reason) {
+      ElMessage.info(result.reason)
+    }
+  } catch (_) {
+    // 联动失败不阻塞任职登记；需要时可在操作日志里复核
+  }
+}
+
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'org',
   idPrefix: 'org',
   subject: '任职记录',
   describe: (r) => [r.studentName, r.position].filter(Boolean).join(' · '),
-  defaults: { studentName: '', position: '', org: '', startDate: '', endDate: '', notes: '' }
+  defaults: { studentName: '', position: '', org: '', startDate: '', endDate: '', notes: '' },
+  onAfterCreate: (r) => syncOrgToCadre(r, 'upsert'),
+  onAfterUpdate: (r) => syncOrgToCadre(r, 'upsert'),
+  onAfterDelete: (r) => syncOrgToCadre(r, 'delete')
 })
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
@@ -180,6 +204,9 @@ function onBatchSubmit({ names, ids, values }) {
     make: (v) => ({ ...v, id: uid('org'), createdAt: today() })
   })
   ElMessage.success(`已为 ${created.length} 名学生登记任职`)
+  for (const record of created) {
+    syncOrgToCadre(record, 'upsert')
+  }
 }
 
 // 双视图：按班级 / 按同一职务

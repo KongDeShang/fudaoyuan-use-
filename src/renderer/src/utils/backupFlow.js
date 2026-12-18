@@ -32,6 +32,7 @@ import { STATIC_SENSITIVE_COLLECTIONS, isStaticVault, unlockStaticVault } from '
 import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
 import { backupSavedText } from './pathText'
 import { passphraseRetryText, PASSPHRASE_MAX_ATTEMPTS } from './passphraseRetry'
+import { createImportRecoveryPoint } from './importRecovery'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
 const CANCELED = Symbol('canceled')
@@ -289,7 +290,7 @@ export async function exportMigrationBackupFlow() {
  * @param {any} store
  * @param {any} data
  */
-export function buildImportReport(store, data, { action = '导入' } = {}) {
+export function buildImportReport(store, data, { action = '导入', hasRecovery = false } = {}) {
   const info = analyzeBackup(data)
   const rows = Object.entries(info.stats)
     .filter(([, n]) => n > 0)
@@ -330,10 +331,23 @@ export function buildImportReport(store, data, { action = '导入' } = {}) {
     )
   }
 
+  // S2-2（P1-5）：把「当前库将被整份替换」说清——列出当前库的记录量，让用户
+  // 知道这份备份覆盖的不是空库；并据 hasRecovery 表明是否已建恢复点。
+  const currentRows = Object.entries(info.stats)
+    .filter(([key]) => Array.isArray(store[key]) && store[key].length > 0)
+    .map(([key]) => `<li>${labelOf(key)}：<b>${store[key].length}</b> 条</li>`)
+    .join('')
+  const recoveryNote = hasRecovery
+    ? '已在本机创建恢复点，若恢复后发现问题可在「操作日志」整体撤销。'
+    : '本次恢复不会自动创建恢复点，请先自行做一次完整备份。'
   parts.push(
-    `<p>当前数据：学生 <b>${store.students?.length ?? 0}</b> 名，` +
-    `全部记录将被这份备份<b>整体替换</b>，且无法撤销。</p>`
+    `<p>当前数据：学生 <b>${store.students?.length ?? 0}</b> 名。` +
+    `全部当前记录将被这份备份<b>整体替换</b>。</p>`
   )
+  if (currentRows) {
+    parts.push(`<p>当前库将被替换的记录量：</p><ul class="import-report-list">${currentRows}</ul>`)
+  }
+  parts.push(`<p>${recoveryNote}</p>`)
   if (info.photoCount) {
     parts.push('<p>这份备份还带了 <b>' + info.photoCount + '</b> 张学生照片，会一并恢复。</p>')
   } else {
@@ -481,12 +495,23 @@ export async function importArchiveFlow(store) {
     vaultPassphrase = attempt.password
   }
   try {
-    await ElMessageBox.confirm(buildImportReport(store, picked.data), '导入完整备份前请确认', {
-      type: 'warning',
-      dangerouslyUseHTMLString: true,
-      confirmButtonText: '确定导入',
-      cancelButtonText: '取消'
-    })
+    // S2-2（P1-5）：在整体替换之前先建恢复点（复用导入中心的恢复点，与
+    // autoBackupFlow 同 payload/目录/原子写），让「整体替换」变成可撤销。
+    const recovery = await createImportRecoveryPoint(store)
+    if (!recovery.ok && !recovery.browser) {
+      ElMessage.error('恢复前自动备份失败，已中止本次恢复，现有数据没有改变：' + (recovery.error || '未知原因'))
+      return
+    }
+    await ElMessageBox.confirm(
+      buildImportReport(store, picked.data, { hasRecovery: recovery.ok }),
+      '导入完整备份前请确认',
+      {
+        type: 'warning',
+        dangerouslyUseHTMLString: true,
+        confirmButtonText: '确定导入',
+        cancelButtonText: '取消'
+      }
+    )
     const result = await applyBackup(store, picked.data)
     if (!result.ok) {
       ElMessage.error('导入失败：' + result.error)

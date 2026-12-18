@@ -6,10 +6,15 @@
 // @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
 
 /**
- * 局域网增量同步 · 纯协议核心（ADR-011）。
+ * 局域网增量同步 · 纯协议工具（ADR-011）。
  *
  * 只做确定性纯函数，不碰网络/磁盘/Electron：游标、幂等应用、字段级合并与冲突裁定。
  * 上层（syncServer / syncStore / 渲染 UI）各自持有传输与展示，这里只有算法。
+ *
+ * ⚠️ L-10：`applyOperation` **不是生产写入路径**。生产路径是主进程把入站操作
+ * 经 IPC 交给渲染层 `mutation.applyBatch`（统一审计/幂等/回收站），这里的实现
+ * 只服务于 `createSyncRuntime` 在无渲染层时的内存兜底与协议单测。
+ * 不要把新业务规则加在这里——它不会在真实应用里生效。
  */
 
 /**

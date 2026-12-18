@@ -17,6 +17,10 @@ export {
 } from '../../ai/session/casual'
 export { buildTurnHistory } from '../../ai/session/helpers'
 export { confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending } from '../../ai/session/writes'
+export {
+  uploadImportFile, refineFileImport, confirmFileImport,
+  cancelFileImport, rollbackFileImport, isImportPending as importPending
+} from '../../ai/session/fileImports'
 export { narrateMessage } from '../../ai/session/narrateMessage'
 export { sendMessage } from '../../ai/session/send'
 export {

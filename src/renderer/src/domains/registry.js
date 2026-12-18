@@ -97,11 +97,14 @@ export function getDomains({ edition = currentEdition() } = {}) {
  * @param {object}   [opts]
  * @param {Function} [opts.allow] 当前档位下这个 featureFlag 可不可见。不传 = 全部可见
  *   （registry 不认识档位 store：判定只有 tierStore 一处，界面把它注进来）。
+ * @param {Function} [opts.access] 当前登录身份能不能看这个域（features/accessControl）。
+ *   不传 = 不做身份过滤（单测与构建期清单仍拿全量）。
  * @param {string}   [opts.edition] 当前产品形态；不传时使用构建期注入值。
  */
-export function getMenus({ allow, edition = currentEdition() } = {}) {
+export function getMenus({ allow, access, edition = currentEdition() } = {}) {
   const groups = new Map()
   const canSee = typeof allow === 'function' ? allow : () => true
+  const canOpen = typeof access === 'function' ? access : () => true
   for (const d of getDomains({ edition })) {
     // hidden 的域不出现在侧边栏（设置页里已经有一份同样的入口，占两行只会让人
     // 以为侧边栏那个和设置里那个不是一回事）。
@@ -109,6 +112,8 @@ export function getMenus({ allow, edition = currentEdition() } = {}) {
     // 档位不够的入口不列出来（评审 0.8）：路由那边有守卫会拦，但「点得进去又被打回来」
     // 比一开始就不出现在菜单里更让人困惑。
     if (d.featureFlag && !canSee(d.featureFlag)) continue
+    // 身份不够的入口同理：菜单直接不出现，路由守卫兜底。
+    if (!canOpen(d.id)) continue
     if (!groups.has(d.group)) {
       groups.set(d.group, { name: d.group, items: [] })
     }
@@ -143,10 +148,12 @@ export function domainAt(/** @type {any} */ path, { edition = currentEdition() }
  */
 export function getRoutes({ edition = currentEdition() } = {}) {
   return getDomains({ edition }).flatMap(d => (d.routes || []).map((/** @type {any} */ r) => {
+    // 每条路由带上所属域 id：访问守卫（features/accessControl）按它判定当前
+    // 登录身份能不能进这一页。路由自己写的 meta 优先合并。
+    const base = { ...r, meta: { domainId: d.id, ...(r.meta || {}) } }
     // 域上声明了 featureFlag 的，路由自动带上 meta —— 守卫按它拦（评审 0.8）。
-    // 路由自己写的 meta 优先：同一个域里个别路由要单独网开一面时用得上。
-    if (!d.featureFlag) return r
-    return { ...r, meta: { featureFlag: d.featureFlag, ...(r.meta || {}) } }
+    if (!d.featureFlag) return base
+    return { ...base, meta: { ...base.meta, featureFlag: d.featureFlag } }
   }))
 }
 

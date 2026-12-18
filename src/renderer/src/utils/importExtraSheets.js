@@ -106,12 +106,12 @@ const NODE_COLUMNS = [
   { key: 'notes', label: '备注', example: '' }
 ]
 const DORM_COLUMNS = [
-  { key: 'building', label: '楼栋', example: '1号楼', required: true },
-  { key: 'room', label: '房间号', example: '302', required: true },
-  { key: 'capacity', label: '可住人数', example: '4', type: 'number' },
-  { key: 'members', label: '成员', example: '张伟、李娜' },
-  { key: 'leader', label: '舍长', example: '张伟' },
-  { key: 'date', label: '最近检查日期', example: '2026-10-20', type: 'date' },
+  { key: 'building', label: '楼栋', example: '1号楼', required: true, aliases: ['宿舍楼', '宿舍楼号', '楼号', '楼', '栋', 'building'] },
+  { key: 'room', label: '房间号', example: '302', required: true, aliases: ['宿舍号', '宿舍', '寝室', '寝室号', '房间', '房号', 'room'] },
+  { key: 'capacity', label: '可住人数', example: '4', type: 'number', aliases: ['容量', '床位数', '床位'] },
+  { key: 'members', label: '成员', example: '张伟、李娜', aliases: ['宿舍成员', '成员名单', '学生姓名', '姓名', '学生', '室友', 'members'] },
+  { key: 'leader', label: '舍长', example: '张伟', aliases: ['宿舍长', '寝室长', 'leader'] },
+  { key: 'date', label: '最近检查日期', example: '2026-10-20', type: 'date', aliases: ['检查日期', '查寝日期'] },
   { key: 'issues', label: '问题', example: '' },
   { key: 'status', label: '状态', example: '正常' }
 ]

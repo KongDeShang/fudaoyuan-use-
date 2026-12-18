@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createMutationService } from '../src/renderer/src/stores/mutation.js'
 import {
   applyClassPackageImport,
-  buildClassPackageImport
+  buildClassPackageImport,
+  classPackageImportHistory,
+  formatClassPackageReportText,
+  undoClassPackageImport
 } from '../src/renderer/src/utils/cadre/classPackageImport.js'
 
 function payload() {
@@ -158,5 +161,62 @@ describe('D4 · 班级包导入计划', () => {
 
     expect(plan.unknownFields).toEqual([expect.objectContaining({ fields: ['customTalent'] })])
     expect(plan.operations.find(op => op.collection === 'students').record.customTalent).toBe('编程')
+  })
+})
+
+describe('M-13 · 导入报告与整批撤销', () => {
+  it('导入后写入报告、日志与批次台账；撤销后报告标记 undoneAt', () => {
+    const store = { students: [], talks: [] }
+    const logs = []
+    store.addLog = (entry) => { logs.push(entry); return entry }
+    const mutations = createMutationService({ getCollection: name => store[name], markDirty: () => {} })
+    store.mutations = mutations
+    const p = payload()
+    const plan = buildClassPackageImport(store, p.manifest, p.modules)
+    const applied = applyClassPackageImport(store, plan)
+    expect(applied.ok).toBe(true)
+    const history = classPackageImportHistory(store)
+    expect(history).toHaveLength(1)
+    expect(history[0].counts.applied).toBe(2)
+    expect(logs.some(entry => entry.undoImport?.kind === 'class-package')).toBe(true)
+    const batch = mutations.batches().find(item => item.batchId === plan.batchId)
+    expect(batch.meta.packageId).toBe('pkg-1')
+
+    const undone = undoClassPackageImport(store, plan.batchId)
+    expect(undone.ok).toBe(true)
+    expect(store.students).toHaveLength(0)
+    expect(classPackageImportHistory(store)[0].undoneAt).toBeTruthy()
+    expect(formatClassPackageReportText(history[0])).toContain('班级交接包导入报告')
+  })
+
+  it('导入后又被手工改过的记录，撤销时列为未回滚项', () => {
+    const store = { students: [{ id: 's0', name: '旧名', class: '计算机1班' }], talks: [] }
+    const mutations = createMutationService({ getCollection: name => store[name], markDirty: () => {} })
+    store.mutations = mutations
+    const manifest = { packageId: 'pkg-4', moduleList: ['students'], className: '计算机1班' }
+    const modules = { students: [{ id: 's0', name: '新名', class: '计算机1班' }] }
+    const plan = buildClassPackageImport(store, manifest, modules)
+    applyClassPackageImport(store, plan)
+    expect(store.students[0].name).toBe('新名')
+    // 导入后用户又手工改了一次（模拟）
+    store.students[0].name = '手工再改'
+    const undone = undoClassPackageImport(store, plan.batchId)
+    expect(undone.ok).toBe(true)
+    expect(undone.unrestored.length).toBeGreaterThan(0)
+    expect(undone.unrestored[0].reason).toContain('导入后被修改过')
+  })
+
+  it('报告被裁剪后仍可从批次台账撤销', () => {
+    const store = { students: [], talks: [] }
+    const mutations = createMutationService({ getCollection: name => store[name], markDirty: () => {} })
+    store.mutations = mutations
+    const p = payload()
+    const plan = buildClassPackageImport(store, p.manifest, p.modules)
+    applyClassPackageImport(store, plan)
+    // 模拟 settings 里的报告丢失（只保留批次台账）。
+    store.settings = { ...store.settings, classPackageImports: [] }
+    const undone = undoClassPackageImport(store, plan.batchId)
+    expect(undone.ok).toBe(true)
+    expect(store.students).toHaveLength(0)
   })
 })
