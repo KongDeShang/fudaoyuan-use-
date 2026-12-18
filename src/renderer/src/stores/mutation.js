@@ -263,7 +263,7 @@ export function createMutationService(options) {
   /** @type {AuditEntry[]} */
   const audit = []
   const memorySyncState = {
-    schemaVersion: 1, changes: [], outbox: [], batches: [], deadLetters: [], seenOperationIds: [], seq: 0
+    schemaVersion: 1, changes: [], outbox: [], batches: [], deadLetters: [], recycleBin: [], seenOperationIds: [], seq: 0
   }
 
   function syncState() {
