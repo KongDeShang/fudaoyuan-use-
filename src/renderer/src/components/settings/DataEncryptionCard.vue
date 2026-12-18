@@ -18,11 +18,18 @@
         开启后，谈心谈话、心理摸排、记过处分、家庭困难、家长联系等敏感数据将以加密形式保存在本机，
         每次启动需输入数据口令解锁。忘记口令无法找回，唯一出路是恢复出厂后从最近一次备份恢复。
       </p>
+      <p class="data-note data-note--muted">
+        加密范围仅覆盖上述五类记录；学生档案里的手机号、身份证号、住址、紧急联系人、家庭成员等字段
+        仍以明文保存在本机。自动备份不加密，请把备份文件放到安全位置。
+      </p>
       <el-button type="primary" :loading="busy" @click="enable">开启数据加密</el-button>
     </template>
 
     <template v-else>
       <p class="data-note">敏感数据已加密落盘。改口令只重包裹密钥，不会重加密数据。</p>
+      <p class="data-note data-note--muted">
+        自动备份不加密；学生档案的手机号、身份证号、住址等字段仍为明文，请自行把备份与设备放到安全位置。
+      </p>
       <div class="enc-actions">
         <el-button :loading="busy" @click="changePass">修改口令</el-button>
         <el-button type="danger" plain :loading="busy" @click="disable">关闭加密</el-button>
@@ -164,5 +171,6 @@ async function resetEncryption() {
 }
 .card-badge--warn { color: var(--warn-ink); background: var(--warn-soft); }
 .data-note { font-size: 12px; color: var(--text-3); margin: 12px 0 12px; line-height: 1.7; }
+.data-note--muted { color: var(--text-mute, #667085); background: var(--card-2, #F8FAFC); border-radius: 8px; padding: 8px 10px; }
 .enc-actions { display: flex; gap: 10px; }
 </style>
