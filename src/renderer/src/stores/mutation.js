@@ -978,6 +978,13 @@ export function createMutationService(options) {
    * 设备写闸门（L-7）：班委端里，被撤销或成员已离任的设备不允许再写入。
    * 渲染层写入时如果带了设备上下文「deviceId」则查一遍；没有 deviceId 的
    * 单机操作 / 无身份测试一律放行（避免把单机用户堵死）。
+   *
+   * ⚠️ 已知缺口（P2-12，2026-12-18 核实）：渲染层业务页写入时几乎不传
+   * input.deviceId，且渲染层本机设备 id（tierStore 的 trialInfo.deviceId 指纹）
+   * 与 cadreIdentity.devices 台账 id（device-1 这类）以及主进程同步会话
+   * deviceId 是三套不同体系，导致 canDeviceWrite 的「设备在台账里才查」兜底
+   * 恒放行。真正让「撤销即拒写」生效，需先统一设备身份模型并把撤销状态经
+   * syncStatusSignal 暴露给渲染层——属独立专项，非本处一行可修。
    * @param {MutationInput} input
    */
   function deviceGate(input) {
